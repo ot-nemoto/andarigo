@@ -731,7 +731,7 @@ def build_towns(world: dict) -> str:
 # ---- 物の怪 ---------------------------------------------------------------------------
 STAT_SHORT_NAMES = tuple(view.STAT_SHORT.values())  # 物の怪の表の能力の列（弓・守・武・芸・体・機・略・見）
 MONSTER_NOTE = (
-  "物の怪の能力は型で決まる（型の配分を、どの型のもののふと戦っても平均で HP が 2 割ほど減る強さにのばしたもの。手引き）。"
+  "物の怪の能力は型で決まる（型の配分を、どの型も同じ合計にのばしたもの。型のもののふと戦うと、平均で HP が 2 割ほど減る。手引き）。"
   "同じ型なら、名前や生息地が違っても能力は同じ。弓取りの物の怪は射手（遠間から矢を射る）。"
   "文は倒したときにもらえるお金。"
 )
@@ -927,7 +927,6 @@ def build_guide(world: dict) -> str:
       escape(t["name"]),
       escape(t.get("text", "")),
       escape(" ".join(f"{view.STAT_SHORT[k]}{t['stats'][k]}" for k in B.STATS)),
-      f"{t['monster_total']}・{t['elite_total']}・{t['boss_total']}",
     )
     for t in types.values()
   ]
@@ -935,11 +934,10 @@ def build_guide(world: dict) -> str:
     (
       "型",
       "<p>能力の配分の例。もののふの型は、もとの能力の配分がいちばん近い型で、呼び名にすぎない（戦いには使わない）。"
-      "射手かどうかは弓術だけで決まる。物の怪・大物・主も、7 つの型のどれか。能力は型の配分をのばしたもので、"
-      "合計（強さ）は同じ作り方で決めた（型どおりのもののふのすべての組み合わせで挑んだ平均が目安になる。"
-      f"{standards_text(world)}）。型どうしの相性と、組み合わせごとの手強さは"
-      '<a href="training.html">調練</a>。</p>'
-      + table(("型", "戦い方", "配分（合計 400）", "能力の合計（物の怪・大物・主）"), type_rows),
+      "射手かどうかは弓術だけで決まる。物の怪・大物・主も、7 つの型のどれか。能力は型の配分を、種類ごとに一律の合計"
+      f"（{totals_text(world)}）にのばしたもの。合計が同じでも、配分によって手強い型・倒しやすい型が自然に出る。"
+      "型どうしの相性と、敵の型ごと・組み合わせごとの手強さは"
+      '<a href="training.html">調練</a>。</p>' + table(("型", "戦い方", "配分（合計 400）"), type_rows),
     )
   )
   sk = cfg["skills"]
@@ -1073,6 +1071,11 @@ def build_guide(world: dict) -> str:
 
 
 # ---- 調練 ------------------------------------------------------------------------------------
+def totals_text(world: dict) -> str:
+  """敵の能力の合計の文（例: 物の怪 185・大物 650・主 800）。"""
+  return "・".join(f"{escape(std['name'])} {std['total']:g}" for std in world["season"]["combat"]["standards"].values())
+
+
 def standards_text(world: dict) -> str:
   """敵の強さの目安の文（例: 物の怪は 1 人で残り HP 80%、大物は 2 人で勝つ割合 30%）。"""
   words = {"hp": "残り HP", "win": "勝つ割合"}
@@ -1123,20 +1126,25 @@ def build_training(world: dict, report: dict | None) -> str:
     what = {"hp": "もののふに残る HP", "win": "勝つ割合"}[std["measure"]]
     band = min(target, 1 - target) * 2 / 3  # これより目安から離れた組み合わせに色を付ける
 
-    def cell(v: float) -> str:
+    def cell(v: float, b: bool = False) -> str:
       cls = " hard" if v < target - band else " easy" if v > target + band else ""
-      return f'<td class="num{cls}">{v:.0%}</td>'
+      text = f"<b>{v:.0%}</b>" if b else f"{v:.0%}"
+      return f'<td class="num{cls}">{text}</td>'
 
     head = (
-      f'<tr><th>{who}の型</th><th class="num">能力の合計</th><th class="num">平均</th>'
+      f'<tr><th>{who}の型</th><th class="num">平均</th>'
       '<th class="num">最低</th><th>組</th><th class="num">最高</th><th>組</th></tr>'
     )
-    rows = "".join(
-      f'<tr><th scope="row">{name[ft]}</th><td class="num">{r["total"]:g}</td>'
-      f'<td class="num"><b>{r["mean"]:.0%}</b></td>'
-      f'<td class="num">{r["low"]:.0%}</td><td>{combo(r["low_combo"])}</td>'
-      f'<td class="num">{r["high"]:.0%}</td><td>{combo(r["high_combo"])}</td></tr>'
-      for ft, r in table.items()
+    mean = sum(r["mean"] for r in table.values()) / len(table)
+    rows = (
+      "".join(
+        f'<tr><th scope="row">{name[ft]}</th>'
+        f"{cell(r['mean'], b=True)}"
+        f'<td class="num">{r["low"]:.0%}</td><td>{combo(r["low_combo"])}</td>'
+        f'<td class="num">{r["high"]:.0%}</td><td>{combo(r["high_combo"])}</td></tr>'
+        for ft, r in table.items()
+      )
+      + f'<tr><th scope="row">全体</th><td class="num"><b>{mean:.0%}</b></td><td colspan="4"></td></tr>'
     )
     combos = list(next(iter(table.values()))["values"])
     detail = "".join(
@@ -1146,23 +1154,24 @@ def build_training(world: dict, report: dict | None) -> str:
     size = std["size"]
     by = "型" if size == 1 else f"{size} 人の組"
     return (
-      f'<section class="card"><h3>{who}（{size} 人で挑む）</h3>'
+      f'<section class="card"><h3>{who}（{size} 人で挑む。能力の合計 {std["total"]:g}）</h3>'
       f'<div class="scroll"><table class="guide">{head}{rows}</table></div>'
       f'<p class="note">型どおりのもののふで、{by}（型の重なりを許すすべての組み合わせ {len(combos)} 通り）が挑んだときの{what}。'
-      f"組み合わせごとに {std['per_combo']:,} 回。どの型の{who}も、平均が {target:.0%} になるように能力の合計を決めている。"
-      "組み合わせごとの差（得意・苦手）は、そのまま残している。</p>"
+      f"組み合わせごとに {std['per_combo']:,} 回。{who}の能力の合計はどの型も {std['total']:g} で、"
+      f"全体の平均の目安は {target:.0%}。型ごとの手強さと、組み合わせごとの差（得意・苦手）は、配分から自然に出たまま。"
+      f"色: 目安より {band:.0%} 以上低い（手強い）・高い（やさしい）。</p>"
       f"<details><summary>組み合わせごとの{what}</summary>"
       f'<div class="scroll"><table class="guide"><tr><th>{by}＼{who}</th>'
       + "".join(f'<th class="num">{name[ft]}</th>' for ft in table)
-      + f'</tr>{detail}</table></div><p class="note">色: 目安より {band:.0%} 以上低い（手強い）・高い（やさしい）組み合わせ。</p>'
+      + f"</tr>{detail}</table></div>"
       "</details></section>"
     )
 
   standards = report.get("standards") if isinstance(report.get("standards"), dict) else {}
   intro = (
     f"<p>型の配分そのままのもののふ（スキルなし・HP 満タン）で戦わせた結果。型どうしは組み合わせごとに {report['trials']:,} 回。"
-    "物の怪・大物・主の強さは、どれも同じ作り方で決めている（型どおりのもののふの、型の重なりを許すすべての組み合わせで挑み、"
-    f"敵の型ごとに平均を目安に合わせる。{standards_text(world)}）。"
+    f"物の怪・大物・主の能力の合計は、種類ごとに一律（{totals_text(world)}）。どれも同じ作り方で確かめている"
+    f"（型どおりのもののふの、型の重なりを許すすべての組み合わせで挑み、全体の平均を目安と比べる。{standards_text(world)}）。"
     '型の説明は<a href="guide.html">手引き</a>。</p>'
   )
   return page(

@@ -4,10 +4,11 @@
 - 型どうし: 型 A と型 B が HP 満タンから戦い、A が勝つ割合（先に動く側は交互に入れ替える）。
 - 敵の強さ（物の怪・大物・主で同じ作り方。season.json の combat.standards）:
   1. 挑むのは型どおりのもののふ（合計 400・スキルなし・HP 満タン）。人数は size（物の怪 1・大物 2・主 3）
-  2. 敵の能力は、型の配分を能力の合計（types の monster_total・elite_total・boss_total）に縮めたもの
+  2. 敵の能力は、型の配分を、種類ごとに一律の能力の合計（total。物の怪 185・大物 650・主 800）に縮めたもの。
+     型ごとの強さの違い（手強い型・やさしい型）と、組み合わせごとの相性は、配分の違いから自然に出るので、調整しない
   3. 型の重なりを許すすべての組み合わせで挑み、組み合わせごとの値（measure: 残り HP か勝つ割合）を同じ重みで平均する
-  4. 敵の型ごとに、その平均が target になるように合計を二分探索で決める（calibrate）。組み合わせごとの差（相性）は調整しない
-  5. 戦う回数は、全組み合わせ合わせて combat.standard_fights 戦（組み合わせごとに割る）
+  4. 全部の型・全部の組み合わせをならした平均が、目安（target）に近いことを確かめる（合わせ直すなら calibrate で total を探す）
+  5. 戦う回数は、敵の型ごとに、全組み合わせ合わせて combat.standard_fights 戦（組み合わせごとに割る）
 """
 
 from __future__ import annotations
@@ -93,10 +94,10 @@ def trial(world: dict, kind: str, party: list[dict], foe: dict, ranged: bool, n:
 
 
 def measure(world: dict, kind: str, ft: str, total: float | None = None, n: int | None = None) -> dict[str, float]:
-  """型 ft の敵（能力の合計は total。省くと types の {kind}_total）に、型の組み合わせごとに n 回挑んだ値 {組: 値}。"""
+  """型 ft の敵（能力の合計は total。省くと、その種類の一律の total）に、型の組み合わせごとに n 回挑んだ値 {組: 値}。"""
   types = world["season"]["types"]
   t = types[ft]
-  total = t[f"{kind}_total"] if total is None else total
+  total = standard(world, kind)["total"] if total is None else total
   n = per_combo(world, kind) if n is None else n
   foe = B.scaled(t["stats"], total / sum(t["stats"].values()))
   return {
@@ -121,24 +122,42 @@ def summary(values: dict[str, float], total: float) -> dict:
   }
 
 
-def enemy_table(world: dict, kind: str, n: int | None = None) -> dict[str, dict]:
-  """敵の種類 kind の、型ごとの強さ {型: summary}。"""
+def _measure_one(args: tuple) -> tuple[str, dict[str, float]]:
+  """measure を、プロセスに分けて動かすための形（world は各プロセスで読み直す）。"""
+  kind, ft, total, n = args
+  return ft, measure(W.load_world(), kind, ft, total, n)
+
+
+def enemy_table(
+  world: dict, kind: str, n: int | None = None, total: float | None = None, mapper=None
+) -> dict[str, dict]:
+  """敵の種類 kind の、型ごとの強さ {型: summary}。total を省くと一律の total。
+  mapper（Pool.imap など）を渡すと、型ごとの測定を並べて動かす（world はファイルから読み直すので、変えた world は使えない）。"""
   types = world["season"]["types"]
-  return {ft: summary(measure(world, kind, ft, None, n), types[ft][f"{kind}_total"]) for ft in types}
+  total = standard(world, kind)["total"] if total is None else total
+  if mapper is None:
+    values = {ft: measure(world, kind, ft, total, n) for ft in types}
+  else:
+    values = dict(mapper(_measure_one, [(kind, ft, total, n) for ft in types]))
+  return {ft: summary(values[ft], total) for ft in types}
 
 
-def calibrate(world: dict, kind: str, ft: str, n: int | None = None, steps: int = CALIBRATE_STEPS) -> dict:
-  """型 ft の敵の能力の合計を二分探索で決める（全組み合わせの平均が target）。決めた合計で測り直した summary を返す。
-  値は、合計が大きいほど下がる（残り HP も勝つ割合も）。"""
+def overall(table: dict[str, dict]) -> float:
+  """全部の型・全部の組み合わせをならした平均（どの型も組み合わせの数は同じなので、型ごとの平均の平均）。"""
+  return sum(row["mean"] for row in table.values()) / len(table)
+
+
+def calibrate(world: dict, kind: str, n: int | None = None, steps: int = CALIBRATE_STEPS, mapper=None) -> dict:
+  """種類 kind の一律の能力の合計を二分探索で探す（全部の型・全部の組み合わせの平均が target）。
+  {"total": 合計, "mean": 平均, "table": 型ごとの summary} を返す。値は、合計が大きいほど下がる。"""
   target = standard(world, kind)["target"]
-  t = world["season"]["types"][ft]
-  lo, hi = 20.0, 8.0 * sum(t["stats"].values())
+  lo, hi = 20.0, 8.0 * world["season"]["hero"]["total"]
   for _ in range(steps):
     mid = (lo + hi) / 2
-    values = measure(world, kind, ft, mid, n)
-    lo, hi = (mid, hi) if sum(values.values()) / len(values) > target else (lo, mid)
+    lo, hi = (mid, hi) if overall(enemy_table(world, kind, n, mid, mapper)) > target else (lo, mid)
   total = W.half_up((lo + hi) / 2)
-  return summary(measure(world, kind, ft, total, n), total)
+  table = enemy_table(world, kind, n, total, mapper)
+  return {"total": total, "mean": overall(table), "table": table}
 
 
 def build_report(world: dict, trials: int = TRIALS, n: int | None = None) -> dict:
@@ -150,7 +169,8 @@ def build_report(world: dict, trials: int = TRIALS, n: int | None = None) -> dic
       **std,
       "combos": len(combos(world, kind)),
       "per_combo": per_combo(world, kind) if n is None else n,
-      "table": enemy_table(world, kind, n),
+      "table": (table := enemy_table(world, kind, n)),
+      "mean": overall(table),
     }
   return {"trials": trials, "types": type_table(world, trials), "standards": standards}
 

@@ -538,10 +538,10 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: r["season"]["types"].pop("ninja"), ["types", "7 つ"])
     self.assertError(lambda r: r["season"]["types"]["ninja"]["stats"].pop("bow"), ["ninja", "stats"])
     self.assertError(lambda r: r["season"]["types"]["ninja"]["stats"].update(bow=-1), ["ninja", "stats"])
-    self.assertError(lambda r: r["season"]["types"]["ninja"].update(monster_total=0), ["ninja", "monster_total"])
+    self.assertError(
+      lambda r: r["season"]["types"]["ninja"].update(monster_total=180), ["ninja", "monster_total", "一律"]
+    )
     self.assertError(lambda r: r["season"]["types"]["ninja"].update(ranged="yes"), ["ninja", "ranged"])
-    self.assertError(lambda r: r["season"]["types"]["ninja"].pop("elite_total"), ["ninja", "elite_total"])
-    self.assertError(lambda r: r["season"]["types"]["ninja"].update(boss_total=-5), ["ninja", "boss_total"])
     self.assertError(lambda r: r["season"]["types"]["ninja"].pop("name"), ["ninja", "name"])
 
   def test_skills_are_checked(self):
@@ -568,6 +568,8 @@ class BattleDataTest(unittest.TestCase):
     )
     self.assertError(lambda r: r["season"]["combat"]["standards"]["elite"].pop("name"), ["combat.standards.elite"])
     self.assertError(lambda r: r["season"]["combat"]["standards"]["elite"].update(target=1), ["combat.standards.elite"])
+    self.assertError(lambda r: r["season"]["combat"]["standards"]["boss"].update(total=0), ["combat.standards.boss"])
+    self.assertError(lambda r: r["season"]["combat"]["standards"]["boss"].pop("total"), ["combat.standards.boss"])
     self.assertError(
       lambda r: r["season"]["combat"]["standards"]["elite"].update(measure="hp%"), ["combat.standards.elite"]
     )
@@ -586,13 +588,14 @@ class BattleDataTest(unittest.TestCase):
       self.assertEqual(sorted(kinds), sorted(world["season"]["types"]), home)
 
   def test_monster_stats_follow_the_type(self):
-    """物の怪の能力は、型の配分を、合計が monster_total になるようにのばしたもの。お金はどれも同じ。"""
+    """物の怪の能力は、型の配分を、合計が一律の total（物の怪 185）になるようにのばしたもの。お金はどれも同じ。"""
     season = WORLD["season"]
+    total = season["combat"]["standards"]["monster"]["total"]
     for m in WORLD["monsters"].values():
       t = season["types"][m["type"]]
-      self.assertAlmostEqual(sum(m["stats"].values()), t["monster_total"], msg=m["id"])
+      self.assertAlmostEqual(sum(m["stats"].values()), total, msg=m["id"])
       share = t["stats"]["might"] / sum(t["stats"].values())
-      self.assertAlmostEqual(m["stats"]["might"] / t["monster_total"], share, msg=m["id"])
+      self.assertAlmostEqual(m["stats"]["might"] / total, share, msg=m["id"])
       self.assertEqual(m["ranged"], bool(t.get("ranged")), m["id"])
       self.assertEqual(m["gold"], season["monster_reward"]["gold"])
 

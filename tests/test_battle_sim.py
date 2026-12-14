@@ -75,19 +75,26 @@ class TrainingTest(unittest.TestCase):
     self.assertEqual(training.trial(WORLD, "monster", hero, strong, False, 4, "s"), 0.0)
 
   def test_enemies_meet_their_standard(self):
-    """物の怪・大物・主の強さは、全組み合わせの平均が目安（standards の target）になるように決めてある。"""
+    """物の怪・大物・主の能力の合計は種類ごとに一律で、全部の型・全部の組み合わせの平均が、目安（target）に近い。
+    型ごとの手強さは揃えない（配分から自然に出る）。"""
     for kind in W.ENEMY_KINDS:
       target = training.standard(WORLD, kind)["target"]
-      n = {"monster": 200, "elite": 30, "boss": 10}[kind]
-      for ft in ("commander", "archer"):
-        values = training.measure(WORLD, kind, ft, None, n)
-        self.assertAlmostEqual(sum(values.values()) / len(values), target, delta=0.05, msg=(kind, ft))
+      n = {"monster": 60, "elite": 10, "boss": 4}[kind]
+      table = training.enemy_table(WORLD, kind, n)
+      self.assertAlmostEqual(training.overall(table), target, delta=0.05, msg=kind)
+      self.assertEqual({row["total"] for row in table.values()}, {training.standard(WORLD, kind)["total"]})
 
-  def test_calibrate_finds_a_total_near_the_standard(self):
-    row = training.calibrate(WORLD, "monster", "commander", 20, steps=8)
-    now = WORLD["season"]["types"]["commander"]["monster_total"]
-    self.assertAlmostEqual(row["total"], now, delta=25)
-    self.assertEqual(len(row["values"]), len(WORLD["season"]["types"]))
+  def test_types_differ_in_strength(self):
+    """合計が同じでも、大物の型によって手強さが違う（弓取りは手強く、軍師はやさしい）。"""
+    archer = training.measure(WORLD, "elite", "archer", None, 20)
+    strategist = training.measure(WORLD, "elite", "strategist", None, 20)
+    self.assertLess(sum(archer.values()) + 0.1 * len(archer), sum(strategist.values()))
+
+  def test_calibrate_finds_one_total_for_every_type(self):
+    result = training.calibrate(WORLD, "monster", 10, steps=8)
+    self.assertAlmostEqual(result["total"], training.standard(WORLD, "monster")["total"], delta=25)
+    self.assertEqual({row["total"] for row in result["table"].values()}, {result["total"]})
+    self.assertEqual(result["mean"], training.overall(result["table"]))
 
   def test_cache_is_reused_only_with_the_same_key(self):
     with tempfile.TemporaryDirectory() as tmp:
@@ -111,7 +118,10 @@ class BattleSimTest(unittest.TestCase):
   def test_enemy(self):
     code, out = run("--enemy", "elite", "-n", "1")
     self.assertEqual(code, 0)
-    self.assertIn("大物に 2 人で挑んだときの勝つ割合（型の組み合わせ 28 通り。各 1 戦。目安は平均 30%）", out)
+    self.assertIn(
+      "大物に 2 人で挑んだときの勝つ割合（型の組み合わせ 28 通り。各 1 戦。目安は全体の平均 30%）。能力の合計 650（一律）",
+      out,
+    )
     self.assertIn("組み合わせ＼型", out)
     self.assertIn("弓取り+弓取り\t", out)
     code, out = run("--enemy", "monster", "-n", "1")
@@ -119,11 +129,17 @@ class BattleSimTest(unittest.TestCase):
 
   def test_calibrate(self):
     real = training.calibrate
-    with mock.patch.object(training, "calibrate", lambda w, k, ft, n: real(w, k, ft, n, steps=1)):
+    with mock.patch.object(training, "calibrate", lambda w, k, n, mapper=None: real(w, k, n, steps=1, mapper=mapper)):
       code, out = run("--calibrate", "boss", "-n", "1")
     self.assertEqual(code, 0)
-    self.assertIn("boss_total", out)
-    self.assertEqual(out.count("（今 "), len(WORLD["season"]["types"]))
+    self.assertIn("一律の能力の合計", out)
+    self.assertIn("（今 800）", out)
+    self.assertIn("全体\t", out)
+
+  def test_parallel_jobs_give_the_same_table(self):
+    _, one = run("--enemy", "monster", "-n", "2")
+    _, two = run("--enemy", "monster", "-n", "2", "-j", "2")
+    self.assertEqual(one, two)
 
   def test_stats(self):
     code, out = run("--stats", "40,60,70,50,60,40,40,40", "-n", "2")

@@ -44,8 +44,8 @@
 物の怪は「生息地」ごとに 7 体いる。生息地は、陸なら地方 × 地形（その地方の町につながる陸路にある地形。#267）、海なら海域（地形はどれも海）。
 地方ごとの強さの違いはない（どの生息地も、同じ型の物の怪は同じ強さ）。データは `world/monsters.json`（`area` か `sea`、`terrain`、`type`）。
 
-7 体は、能力の型（弓取り（`archer`）・侍大将（`general`）・剣豪（`swordsman`）・名将（`commander`）・猛将（`berserker`）・忍び（`ninja`）・軍師（`strategist`））を 1 つずつ受け持つ。物の怪の 8 つの能力は、型の配分（`season.json` の `types` の `stats`）を、型ごとの合計（`monster_total`）に縮めたもの（`game.monster_stats`）。
-合計は、7 つの型のもののふ（合計 400）と戦ったときに、もののふに残る HP の平均がどの型の物の怪でも 80% になるように決めた（大物・主と同じ作り方。決め方は [BALANCE.md](BALANCE.md) の「強さの作り方」、数式は [BATTLE.md](BATTLE.md)）。
+7 体は、能力の型（弓取り（`archer`）・侍大将（`general`）・剣豪（`swordsman`）・名将（`commander`）・猛将（`berserker`）・忍び（`ninja`）・軍師（`strategist`））を 1 つずつ受け持つ。物の怪の 8 つの能力は、型の配分（`season.json` の `types` の `stats`）を、一律の合計 185（`season.json` の `combat.standards`）に縮めたもの（`world.monster_stats`）。
+合計はどの型も同じで、型ごとの手強さの違いは配分から自然に出る。7 つの型のもののふ（合計 400）と戦ったときに、もののふに残る HP は全体の平均で 80% ほど（大物・主と同じ作り方。決め方は [BALANCE.md](BALANCE.md) の「強さの作り方」、数式は [BATTLE.md](BATTLE.md)）。
 レベル・属性・性質は、いまの決まりにはない。
 大物（2 人で挑む）・主（3 人で挑む）の戦い方と強さは決めた（[BATTLE.md](BATTLE.md) の「大物・主との戦い」、[BALANCE.md](BALANCE.md) の「大物・主の強さ」）。依頼としてどう出すかと報酬は、あらためて決める（`monsters.json` の `drafts` は、名前を取っておく一覧で、まだゲームには出ない）。
 

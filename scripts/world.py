@@ -40,7 +40,11 @@ TERRAIN_NAMES = {
 }
 HERO_STATS = battle.STATS  # もののふと物の怪の 8 つの能力（弓術・守り・武力・武芸・体力・機動・軍略・見切り）
 TYPE_COUNT = 7  # 生息地ごとの物の怪の種類（型の数）
-ENEMY_KINDS = ("monster", "elite", "boss")  # 敵の種類（物の怪・大物・主）。能力の合計は types の {種類}_total
+ENEMY_KINDS = (
+  "monster",
+  "elite",
+  "boss",
+)  # 敵の種類（物の怪・大物・主）。能力の合計は combat.standards の total（種類ごとに一律）
 MEASURES = {"hp": "もののふの残り HP（負けは 0）", "win": "勝つ割合"}  # 強さを測る値（combat.standards の measure）
 QUEST_TYPES = ("hunt", "deliver")
 ROAD_EVENTS = ("battle", "treasure", "nothing")
@@ -356,11 +360,9 @@ def _check_types(c: _Check):
       err(f"{where}: stats には {'・'.join(HERO_STATS)}（0 以上の数）を書いてください")
     elif not _num_ok(sum(stats.values())):
       err(f"{where}: stats の合計は正の数にしてください")
-    if not _num_ok(t.get("monster_total")):
-      err(f"{where}: monster_total（その型の物の怪の、能力の合計。正の数）を書いてください")
-    for key, what in (("elite_total", "大物"), ("boss_total", "主")):
-      if not _num_ok(t.get(key)):
-        err(f"{where}: {key}（その型の{what}の、能力の合計。正の数）を書いてください")
+    for key in ("monster_total", "elite_total", "boss_total"):
+      if key in t:
+        err(f"{where}: {key} は書けません（敵の能力の合計は、種類ごとに一律。combat.standards の total）")
     if "ranged" in t and not isinstance(t["ranged"], bool):
       err(f"{where}: ranged（射手として戦う物の怪か）は true / false にしてください")
     if "text" in t and not isinstance(t["text"], str):
@@ -671,7 +673,7 @@ def _check_monsters(c: _Check, area_ids: set | None):
     if "text" in m and (not isinstance(m["text"], str) or not m["text"]):
       err(f"{where}: text は空でない文字列にしてください")
     for key in sorted(set(m) - {"id", "name", "type", "terrain", "area", "sea", "text"}):
-      err(f"{where}: {key} は書けません（能力は型と season.json の types の monster_total で決まる）")
+      err(f"{where}: {key} は書けません（能力は型と、season.json の combat.standards.monster の total で決まる）")
     habitats.setdefault((m.get("sea", m.get("area")), m.get("terrain")), []).append(m.get("type"))
   for (home, terrain), kinds in habitats.items():
     if sorted(map(str, kinds)) != sorted(types):
@@ -860,7 +862,8 @@ def _check_combat(c: _Check):
     for kind, v in standards.items():
       ok = (
         isinstance(v, dict)
-        and set(v) == {"name", "size", "measure", "target"}
+        and set(v) == {"name", "size", "total", "measure", "target"}
+        and _num_ok(v["total"])
         and isinstance(v["name"], str)
         and v["name"]
         and type(v["size"]) is int
@@ -872,7 +875,7 @@ def _check_combat(c: _Check):
       if not ok:
         size = "1" if kind == "monster" else "2〜5 の整数"
         err(
-          f"season.json: combat.standards.{kind} は {{name（呼び名）, size（挑む人数。{size}）, "
+          f"season.json: combat.standards.{kind} は {{name（呼び名）, size（挑む人数。{size}）, total（能力の合計。正の数）, "
           f"measure（{' か '.join(MEASURES)}）, target（0〜1 の目安）}} にしてください"
         )
   fights = combat.get("standard_fights")
@@ -1027,10 +1030,10 @@ def half_up(x: float) -> int:
 
 
 def monster_stats(season: dict, monster: dict, kind: str = "monster") -> dict:
-  """物の怪の 8 つの能力: 型の配分（season.json の types の stats）を、能力の合計が monster_total になるようにのばしたもの。
-  kind が elite（大物）・boss（主）なら、合計は elite_total・boss_total。"""
+  """敵の 8 つの能力: 型の配分（season.json の types の stats）を、能力の合計が、敵の種類 kind（物の怪・大物・主）の
+  total（combat.standards。型によらず一律）になるようにのばしたもの。型ごとの強さの違いは、配分の違いから自然に出る。"""
   t = season["types"][monster["type"]]
-  return battle.scaled(t["stats"], t[f"{kind}_total"] / sum(t["stats"].values()))
+  return battle.scaled(t["stats"], season["combat"]["standards"][kind]["total"] / sum(t["stats"].values()))
 
 
 def build(raw: dict) -> dict:

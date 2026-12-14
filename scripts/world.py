@@ -40,6 +40,8 @@ TERRAIN_NAMES = {
 }
 HERO_STATS = battle.STATS  # もののふと物の怪の 8 つの能力（弓術・守り・武力・武芸・体力・機動・軍略・見切り）
 TYPE_COUNT = 7  # 生息地ごとの物の怪の種類（型の数）
+ENEMY_KINDS = ("monster", "elite", "boss")  # 敵の種類（物の怪・大物・主）。能力の合計は types の {種類}_total
+MEASURES = {"hp": "もののふの残り HP（負けは 0）", "win": "勝つ割合"}  # 強さを測る値（combat.standards の measure）
 QUEST_TYPES = ("hunt", "deliver")
 ROAD_EVENTS = ("battle", "treasure", "nothing")
 STROLL_EVENTS = ("battle", "strong_battle", "treasure", "nothing")
@@ -851,25 +853,33 @@ def _check_combat(c: _Check):
     err(
       "season.json: combat.coef の dt（時間の刻み）は party_time_limit（何人かで戦うときの時間切れ）より小さくしてください"
     )
-  party = combat.get("party")
-  if (
-    not isinstance(party, dict)
-    or set(party) != {*PARTY_KINDS, "win_target"}
-    or not _num_ok(party.get("win_target"))
-    or party["win_target"] >= 1
-  ):
-    err("season.json: combat.party には elite・boss（{name, size}）と win_target（0〜1 の目安の勝率）を書いてください")
+  standards = combat.get("standards")
+  if not isinstance(standards, dict) or set(standards) != set(ENEMY_KINDS):
+    err(f"season.json: combat.standards には {'・'.join(ENEMY_KINDS)}（強さの作り方の基準）を書いてください")
   else:
-    for kind in PARTY_KINDS:
-      v = party[kind]
-      if (
-        not isinstance(v, dict)
-        or not isinstance(v.get("name"), str)
-        or not v["name"]
-        or type(v.get("size")) is not int
-        or not 2 <= v["size"] <= 5
-      ):
-        err(f"season.json: combat.party.{kind} は {{name（呼び名）, size（2〜5 の人数）}} にしてください")
+    for kind, v in standards.items():
+      ok = (
+        isinstance(v, dict)
+        and set(v) == {"name", "size", "measure", "target"}
+        and isinstance(v["name"], str)
+        and v["name"]
+        and type(v["size"]) is int
+        and (v["size"] == 1 if kind == "monster" else 2 <= v["size"] <= 5)
+        and v["measure"] in MEASURES
+        and _num_ok(v["target"])
+        and v["target"] < 1
+      )
+      if not ok:
+        size = "1" if kind == "monster" else "2〜5 の整数"
+        err(
+          f"season.json: combat.standards.{kind} は {{name（呼び名）, size（挑む人数。{size}）, "
+          f"measure（{' か '.join(MEASURES)}）, target（0〜1 の目安）}} にしてください"
+        )
+  fights = combat.get("standard_fights")
+  if type(fights) is not int or not 100 <= fights <= 1_000_000:
+    err(
+      "season.json: combat.standard_fights（強さを測るときに、全組み合わせ合わせて戦う回数）は 100〜1000000 の整数にしてください"
+    )
   bouts = combat.get("duel_bouts")
   if type(bouts) is not int or not 1 <= bouts <= 20:
     err("season.json: combat.duel_bouts（番付の総当たりで、1 組が戦う回数）は 1〜20 の整数にしてください")
@@ -1014,9 +1024,6 @@ def _num(v) -> bool:
 def half_up(x: float) -> int:
   """四捨五入（0.5 は切り上げ。Python の round は 0.5 を偶数に寄せるので使わない）。"""
   return math.floor(x + 0.5)
-
-
-PARTY_KINDS = ("elite", "boss")  # 何人かで戦う相手（大物・主）。能力の合計は types の elite_total・boss_total
 
 
 def monster_stats(season: dict, monster: dict, kind: str = "monster") -> dict:

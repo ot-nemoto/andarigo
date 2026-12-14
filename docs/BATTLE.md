@@ -41,7 +41,7 @@
 ### 物の怪
 
 物の怪の能力は、型の配分を、型ごとの合計（`types` の `monster_total`）に縮めたもの（`world.monster_stats`）。射手かどうかは型の `ranged` で決める（弓取りだけ射手）。
-合計の決め方は [BALANCE.md](BALANCE.md)。
+合計の決め方（物の怪・大物・主で共通）は [BALANCE.md](BALANCE.md) の「強さの作り方」。
 
 ## 2. 戦いの流れ
 
@@ -83,7 +83,7 @@
 
 ## 3. 大物・主との戦い（何人かで同時に）
 
-大物には 2 人、主には 3 人で、同時に挑みます（`season.json` の `combat.party`。`battle.fight_party`）。1 回ずつの攻撃の計算は 1 対 1 と同じです。
+大物には 2 人、主には 3 人で、同時に挑みます（人数は `season.json` の `combat.standards`。`battle.fight_party`）。1 回ずつの攻撃の計算は 1 対 1 と同じです。
 
 - 大物・主の能力は、型の配分を、型ごとの合計（`types` の `elite_total`・`boss_total`）に縮めたもの（`world.monster_stats(..., kind)`）
 - 間合い（遠間・近間）は、もののふ 1 人ごとに大物との間で持つ。近接のもののふは、近接の大物なら 4 秒で、射手の大物なら 1 秒ごとの判定で詰める

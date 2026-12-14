@@ -3,17 +3,22 @@
  "combat": {
   "coef": {"hp0": 400, "hp": 6.24, "bow_cd": 1.5, "bow": 1.43, "arrow_ev": 0.006, "arrow_ev_cap": 0.75, "arrow_guard": 0.0039, "ranged_line": 80, "close_base": 0.343, "close_k": 0.004, "esc_base": 0.227, "esc_k": 0.007, "esc_mk": 0.002, "approach": 4.0, "mel_cd0": 1.8, "mel_cd": 0.0049, "mel_cd_mob": 0.0041, "mel_cd_min": 0.6, "first_k": 0.0045, "dmg0": 30, "dmg": 2.48, "crit": 0.0052, "crit_mul": 2.5, "ev_max": 0.75, "ev_tau": 103, "ev_mob_w": 0.25, "ev_pt": 150, "counter": 0.79, "gd_max": 0.9, "gd_tau": 39.5, "gd_pt": 60, "gd_through": 0.18, "read_mul": 1.6, "time_limit": 90, "party_time_limit": 180, "dt": 0.1},
   "duel_bouts": 2,
-  "party": {"elite": {"name": "大物", "size": 2}, "boss": {"name": "主", "size": 3}, "win_target": 0.3},
+  "standards": {
+   "monster": {"name": "物の怪", "size": 1, "measure": "hp", "target": 0.8},
+   "elite": {"name": "大物", "size": 2, "measure": "win", "target": 0.3},
+   "boss": {"name": "主", "size": 3, "measure": "win", "target": 0.3}
+  },
+  "standard_fights": 8400,
   "timeout_flee": true
  },
  "types": {
-  "archer": {"name": "弓取り", "text": "射手。距離を取って射る。足の遅い相手に強い", "stats": {"bow": 95, "guard": 35, "might": 5, "art": 30, "vit": 40, "mob": 80, "wit": 30, "sight": 85}, "monster_total": 185, "elite_total": 600, "boss_total": 754, "ranged": true},
-  "general": {"name": "侍大将", "text": "ガードと重い一撃", "stats": {"bow": 20, "guard": 90, "might": 100, "art": 20, "vit": 60, "mob": 30, "wit": 40, "sight": 40}, "monster_total": 180, "elite_total": 671, "boss_total": 827},
-  "swordsman": {"name": "剣豪", "text": "手数と回避潰し", "stats": {"bow": 30, "guard": 25, "might": 70, "art": 90, "vit": 45, "mob": 65, "wit": 20, "sight": 55}, "monster_total": 191, "elite_total": 626, "boss_total": 775},
-  "commander": {"name": "名将", "text": "万能・安定型。大きな苦手を作らない", "stats": {"bow": 40, "guard": 55, "might": 50, "art": 55, "vit": 45, "mob": 55, "wit": 50, "sight": 50}, "monster_total": 188, "elite_total": 636, "boss_total": 767},
-  "berserker": {"name": "猛将", "text": "突進と耐久", "stats": {"bow": 25, "guard": 35, "might": 55, "art": 45, "vit": 90, "mob": 100, "wit": 15, "sight": 35}, "monster_total": 197, "elite_total": 641, "boss_total": 769},
-  "ninja": {"name": "忍び", "text": "速さと会心", "stats": {"bow": 20, "guard": 25, "might": 35, "art": 70, "vit": 25, "mob": 85, "wit": 95, "sight": 45}, "monster_total": 200, "elite_total": 636, "boss_total": 776},
-  "strategist": {"name": "軍師", "text": "読み打ち", "stats": {"bow": 70, "guard": 30, "might": 55, "art": 30, "vit": 20, "mob": 50, "wit": 80, "sight": 65}, "monster_total": 157, "elite_total": 706, "boss_total": 876}
+  "archer": {"name": "弓取り", "text": "射手。距離を取って射る。足の遅い相手に強い", "stats": {"bow": 95, "guard": 35, "might": 5, "art": 30, "vit": 40, "mob": 80, "wit": 30, "sight": 85}, "monster_total": 183, "elite_total": 600, "boss_total": 752, "ranged": true},
+  "general": {"name": "侍大将", "text": "ガードと重い一撃", "stats": {"bow": 20, "guard": 90, "might": 100, "art": 20, "vit": 60, "mob": 30, "wit": 40, "sight": 40}, "monster_total": 181, "elite_total": 677, "boss_total": 825},
+  "swordsman": {"name": "剣豪", "text": "手数と回避潰し", "stats": {"bow": 30, "guard": 25, "might": 70, "art": 90, "vit": 45, "mob": 65, "wit": 20, "sight": 55}, "monster_total": 187, "elite_total": 627, "boss_total": 781},
+  "commander": {"name": "名将", "text": "万能・安定型。大きな苦手を作らない", "stats": {"bow": 40, "guard": 55, "might": 50, "art": 55, "vit": 45, "mob": 55, "wit": 50, "sight": 50}, "monster_total": 187, "elite_total": 642, "boss_total": 767},
+  "berserker": {"name": "猛将", "text": "突進と耐久", "stats": {"bow": 25, "guard": 35, "might": 55, "art": 45, "vit": 90, "mob": 100, "wit": 15, "sight": 35}, "monster_total": 199, "elite_total": 643, "boss_total": 772},
+  "ninja": {"name": "忍び", "text": "速さと会心", "stats": {"bow": 20, "guard": 25, "might": 35, "art": 70, "vit": 25, "mob": 85, "wit": 95, "sight": 45}, "monster_total": 197, "elite_total": 636, "boss_total": 780},
+  "strategist": {"name": "軍師", "text": "読み打ち", "stats": {"bow": 70, "guard": 30, "might": 55, "art": 30, "vit": 20, "mob": 50, "wit": 80, "sight": 65}, "monster_total": 156, "elite_total": 708, "boss_total": 875}
  },
  "skills": {
   "price": 500,

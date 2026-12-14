@@ -89,6 +89,8 @@ h2{font-size:18px;margin:28px 0 8px;border-left:4px solid var(--accent);padding-
 h3{font-size:16px;margin:0}
 a{color:var(--accent)}
 .note{color:var(--sub);font-size:13px}
+td.hard{background:#fbe3e0}
+td.easy{background:#e2f1e4}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:10px 0}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
 .grid .card{margin:0}
@@ -925,7 +927,7 @@ def build_guide(world: dict) -> str:
       escape(t["name"]),
       escape(t.get("text", "")),
       escape(" ".join(f"{view.STAT_SHORT[k]}{t['stats'][k]}" for k in B.STATS)),
-      f"{t['monster_total']}",
+      f"{t['monster_total']}・{t['elite_total']}・{t['boss_total']}",
     )
     for t in types.values()
   ]
@@ -933,10 +935,11 @@ def build_guide(world: dict) -> str:
     (
       "型",
       "<p>能力の配分の例。もののふの型は、もとの能力の配分がいちばん近い型で、呼び名にすぎない（戦いには使わない）。"
-      "射手かどうかは弓術だけで決まる。物の怪も、7 つの型のどれか。物の怪の能力は型の配分をのばしたもので、合計（物の怪の強さ）は、"
-      f"7 つの型のもののふと戦ったときに残る HP の平均が {training.TARGET:.0%} になるように決めた。型どうしの相性は"
+      "射手かどうかは弓術だけで決まる。物の怪・大物・主も、7 つの型のどれか。能力は型の配分をのばしたもので、"
+      "合計（強さ）は同じ作り方で決めた（型どおりのもののふのすべての組み合わせで挑んだ平均が目安になる。"
+      f"{standards_text(world)}）。型どうしの相性と、組み合わせごとの手強さは"
       '<a href="training.html">調練</a>。</p>'
-      + table(("型", "戦い方", "配分（合計 400）", "物の怪の能力の合計"), type_rows),
+      + table(("型", "戦い方", "配分（合計 400）", "能力の合計（物の怪・大物・主）"), type_rows),
     )
   )
   sk = cfg["skills"]
@@ -1070,15 +1073,27 @@ def build_guide(world: dict) -> str:
 
 
 # ---- 調練 ------------------------------------------------------------------------------------
+def standards_text(world: dict) -> str:
+  """敵の強さの目安の文（例: 物の怪は 1 人で残り HP 80%、大物は 2 人で勝つ割合 30%）。"""
+  words = {"hp": "残り HP", "win": "勝つ割合"}
+  return "、".join(
+    f"{escape(std['name'])}は {std['size']} 人で{words[std['measure']]} {std['target']:.0%}"
+    for std in world["season"]["combat"]["standards"].values()
+  )
+
+
 def build_training(world: dict, report: dict | None) -> str:
-  """調練: 型どうしの勝率と、型のもののふが物の怪と戦ったときの残り HP（training.py）。"""
+  """調練: 型どうしの勝率と、敵（物の怪・大物・主）の強さ（training.py。どの敵も同じ作り方で測る）。"""
   title = "<h2>調練</h2>"
   if report is None:
     return page("調練", title + "<p>調練結果はサイトの公開時に生成されます。</p>", "training.html")
   types = world["season"]["types"]
   name = {t: escape(x["name"]) for t, x in types.items()}
 
-  def matrix(caption: str, table: dict, note: str) -> str:
+  def combo(text: str) -> str:
+    return "＋".join(name.get(x, escape(x)) for x in text.split("+"))
+
+  def type_matrix(table: dict) -> str:
     cols = [c for c in types if c in next(iter(table.values()), {})]
     rows = []
     for r, vals in table.items():
@@ -1091,60 +1106,71 @@ def build_training(world: dict, report: dict | None) -> str:
         + f'<td class="num"><b>{avg:.0%}</b></td></tr>'
       )
     return (
-      f'<section class="card"><h3>{caption}</h3><div class="scroll"><table class="guide">'
+      '<section class="card"><h3>型どうしの勝率</h3><div class="scroll"><table class="guide">'
       "<tr><th></th>"
       + "".join(f'<th class="num">{name[c]}</th>' for c in cols)
       + '<th class="num">平均</th></tr>'
       + "".join(rows)
-      + f'</table></div><p class="note">{note}</p></section>'
+      + '</table></div><p class="note">行の型が、列の型に勝つ割合（HP 満タンから。先に並ぶ側は交互）。</p></section>'
     )
 
-  def party_card(kind: str) -> str:
-    table = report.get(kind)
-    if not isinstance(table, dict):  # 大物・主を入れる前のキャッシュ
+  def enemy_card(kind: str, std: dict) -> str:
+    """敵の種類ごとのカード: 型ごとのまとめ（合計・平均・最低・最高）と、組み合わせごとの値（得意・苦手）。"""
+    table = {ft: row for ft, row in std["table"].items() if ft in types}
+    if not table:
       return ""
-    party = world["season"]["combat"]["party"]
-    who, size = escape(party[kind]["name"]), party[kind]["size"]
-    target = report.get("party_target", party["win_target"])
+    who, target = escape(std["name"]), std["target"]
+    what = {"hp": "もののふに残る HP", "win": "勝つ割合"}[std["measure"]]
+    band = min(target, 1 - target) * 2 / 3  # これより目安から離れた組み合わせに色を付ける
 
-    def combo(text: str) -> str:
-      return "＋".join(name.get(x, escape(x)) for x in text.split("+"))
+    def cell(v: float) -> str:
+      cls = " hard" if v < target - band else " easy" if v > target + band else ""
+      return f'<td class="num{cls}">{v:.0%}</td>'
 
+    head = (
+      f'<tr><th>{who}の型</th><th class="num">能力の合計</th><th class="num">平均</th>'
+      '<th class="num">最低</th><th>組</th><th class="num">最高</th><th>組</th></tr>'
+    )
     rows = "".join(
       f'<tr><th scope="row">{name[ft]}</th><td class="num">{r["total"]:g}</td>'
       f'<td class="num"><b>{r["mean"]:.0%}</b></td>'
       f'<td class="num">{r["low"]:.0%}</td><td>{combo(r["low_combo"])}</td>'
-      f'<td class="num">{r["high"]:.0%}</td><td>{combo(r["high_combo"])}</td>'
-      f'<td class="num">{r["near"]:.0%}</td></tr>'
+      f'<td class="num">{r["high"]:.0%}</td><td>{combo(r["high_combo"])}</td></tr>'
       for ft, r in table.items()
-      if ft in types
     )
+    combos = list(next(iter(table.values()))["values"])
+    detail = "".join(
+      f'<tr><th scope="row">{combo(c)}</th>' + "".join(cell(r["values"][c]) for r in table.values()) + "</tr>"
+      for c in combos
+    )
+    size = std["size"]
+    by = "型" if size == 1 else f"{size} 人の組"
     return (
-      f'<section class="card"><h3>{who}に {size} 人で挑む</h3><div class="scroll"><table class="guide">'
-      f'<tr><th>{who}の型</th><th class="num">能力の合計</th><th class="num">平均</th>'
-      '<th class="num">最低</th><th>組</th><th class="num">最高</th><th>組</th>'
-      f'<th class="num">{target:.0%}±10</th></tr>{rows}</table></div>'
-      f'<p class="note">型のもののふ {size} 人（型の重なりを許すすべての組み合わせ）が、同時に{who}と戦って勝つ割合。'
-      f"組み合わせごとに {report.get('party_trials', 0):,} 回。{who}の強さは、平均が {target:.0%} になるように決めている。"
-      f"いちばん右は、勝つ割合が {target:.0%}±10 ポイントに入る組み合わせの割合。</p></section>"
+      f'<section class="card"><h3>{who}（{size} 人で挑む）</h3>'
+      f'<div class="scroll"><table class="guide">{head}{rows}</table></div>'
+      f'<p class="note">型どおりのもののふで、{by}（型の重なりを許すすべての組み合わせ {len(combos)} 通り）が挑んだときの{what}。'
+      f"組み合わせごとに {std['per_combo']:,} 回。どの型の{who}も、平均が {target:.0%} になるように能力の合計を決めている。"
+      "組み合わせごとの差（得意・苦手）は、そのまま残している。</p>"
+      f"<details><summary>組み合わせごとの{what}</summary>"
+      f'<div class="scroll"><table class="guide"><tr><th>{by}＼{who}</th>'
+      + "".join(f'<th class="num">{name[ft]}</th>' for ft in table)
+      + f'</tr>{detail}</table></div><p class="note">色: 目安より {band:.0%} 以上低い（手強い）・高い（やさしい）組み合わせ。</p>'
+      "</details></section>"
     )
 
+  standards = report.get("standards") if isinstance(report.get("standards"), dict) else {}
   intro = (
-    f"<p>型の配分そのままのもののふ（スキルなし）で、組み合わせごとに {report['trials']:,} 回戦った結果。"
+    f"<p>型の配分そのままのもののふ（スキルなし・HP 満タン）で戦わせた結果。型どうしは組み合わせごとに {report['trials']:,} 回。"
+    "物の怪・大物・主の強さは、どれも同じ作り方で決めている（型どおりのもののふの、型の重なりを許すすべての組み合わせで挑み、"
+    f"敵の型ごとに平均を目安に合わせる。{standards_text(world)}）。"
     '型の説明は<a href="guide.html">手引き</a>。</p>'
   )
   return page(
     "調練",
     title
     + intro
-    + matrix("型どうしの勝率", report["types"], "行の型が、列の型に勝つ割合（HP 満タンから。先に並ぶ側は交互）。")
-    + matrix(
-      "物の怪と戦ったあとの残り HP",
-      report["monsters"],
-      f"行の型の物の怪と戦ったあと、列の型のもののふに残る HP の割合（負けは 0%）。物の怪の強さは、平均が {report['target']:.0%} になるように決めている。",
-    )
-    + party_card("elite")
-    + party_card("boss"),
+    + type_matrix(report["types"])
+    + "".join(enemy_card(kind, std) for kind, std in standards.items() if isinstance(std, dict) and "table" in std),
     "training.html",
   )
 

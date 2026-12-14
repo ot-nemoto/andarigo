@@ -560,10 +560,18 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: r["season"]["combat"]["coef"].update(dt=100), ["dt"])
     self.assertError(lambda r: r["season"]["combat"].update(duel_bouts=0), ["duel_bouts"])
     self.assertError(lambda r: r["season"]["combat"]["coef"].update(party_time_limit=0.05), ["party_time_limit"])
-    self.assertError(lambda r: r["season"]["combat"].pop("party"), ["combat.party"])
-    self.assertError(lambda r: r["season"]["combat"]["party"].update(win_target=1), ["combat.party"])
-    self.assertError(lambda r: r["season"]["combat"]["party"]["boss"].update(size=1), ["combat.party.boss"])
-    self.assertError(lambda r: r["season"]["combat"]["party"]["elite"].pop("name"), ["combat.party.elite"])
+    self.assertError(lambda r: r["season"]["combat"].pop("standards"), ["combat.standards"])
+    self.assertError(lambda r: r["season"]["combat"]["standards"].pop("boss"), ["combat.standards"])
+    self.assertError(lambda r: r["season"]["combat"]["standards"]["boss"].update(size=1), ["combat.standards.boss"])
+    self.assertError(
+      lambda r: r["season"]["combat"]["standards"]["monster"].update(size=2), ["combat.standards.monster"]
+    )
+    self.assertError(lambda r: r["season"]["combat"]["standards"]["elite"].pop("name"), ["combat.standards.elite"])
+    self.assertError(lambda r: r["season"]["combat"]["standards"]["elite"].update(target=1), ["combat.standards.elite"])
+    self.assertError(
+      lambda r: r["season"]["combat"]["standards"]["elite"].update(measure="hp%"), ["combat.standards.elite"]
+    )
+    self.assertError(lambda r: r["season"]["combat"].update(standard_fights=10), ["standard_fights"])
     self.assertError(lambda r: r["season"].pop("combat"), ["combat"])
 
   def test_every_habitat_has_one_monster_of_each_type(self):

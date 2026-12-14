@@ -85,7 +85,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 - **場所は町だけ**（野外の場所はない）。道を 1 行動進むごとに、道の地形に合った物の怪に出会ったり、宝箱を見つけたりする
 - **能力**: 弓術・守り・武力・武芸・体力・機動・軍略・見切りの 8 つ。もののふを作るときに、合計 400 をランダムに配る（もののふの ID で決まり、変わらない。0 の能力も 100 を超える能力も出る）。最大 HP ＝ 400 ＋ 6.24 × 体力。弓術が 80 以上なら**射手**（遠間から矢を射る）
 - **戦い**: 物の怪とは 1 対 1 のリアルタイムの一騎打ち（0.1 秒刻み、90 秒まで。遠間と近間の 2 つの間合い。[docs/BATTLE.md](docs/BATTLE.md)）。HP は戦いのあとも減ったまま。時間切れなら物の怪は逃げる（お金は入らない）
-- **物の怪**: 生息地（地方 × 地形。海は海域）ごとに、7 つの型（弓取り・侍大将・剣豪・名将・猛将・忍び・軍師）の物の怪が 1 体ずつ（陸 25 か所・海 3 か所で 196 体）。能力は型の配分を、7 つの型のもののふと戦ったときに残る HP の平均が 80% になる合計（`season.json` の `types` の `monster_total`）にのばしたもの。倒すと 12 文（`monster_reward`）。陸路で出会うのは、道の両端の町がある地方の、道の地形に住む物の怪、航路ではその海域の物の怪
+- **物の怪**: 生息地（地方 × 地形。海は海域）ごとに、7 つの型（弓取り・侍大将・剣豪・名将・猛将・忍び・軍師）の物の怪が 1 体ずつ（陸 25 か所・海 3 か所で 196 体）。能力は型の配分を、7 つの型のもののふと戦ったときに残る HP の平均が 80% になる合計（`season.json` の `types` の `monster_total`）にのばしたもの（大物・主と同じ作り方。[docs/BALANCE.md](docs/BALANCE.md) の「強さの作り方」）。倒すと 12 文（`monster_reward`）。陸路で出会うのは、道の両端の町がある地方の、道の地形に住む物の怪、航路ではその海域の物の怪
 - **スキル**: 町に着くと道場で、500 文（`season.json` の `skills.price`）でスキルを 1 つ学ぶ（1 日 1 回。払っても旅籠代が残るときだけ）。スキルは「能力 +n（+5〜+20）」か「能力 +n%（+5%〜+30%。もとの能力に対する割合）」で、枠（武器・頭・胴・御守）・能力・値はランダム。枠ごとに 1 つまでで、埋まっていれば、能力が多く上がるときだけ付け替える。射手かどうかは、もとの弓術で決まる（スキルでは変わらない）
 - **総当たりの番付**: 毎日の冒険のあと、全員がほかの全員と 2 回ずつ（`combat.duel_bouts`）、HP 満タンから一騎打ちをして、勝ち数で番付を決める（冒険の HP には響かない）
 - **最初の町はランダム**: 開放した町のうち 3 つ（`starts`。江戸・小田原・長野）から、もののふごとに決める
@@ -117,7 +117,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 - 参照はすべて ID。編集したら `python -m unittest discover -s tests` で確かめる（`tests/test_world.py` がデータの誤りを調べる）
 - データに誤りがあると毎日の実行の Test で止まり、その日の冒険は進まない（壊れたデータで進むことはない）
 - 場所を消しても、もののふの状態は壊れない（消えた場所にいるもののふは最初の町に戻り、消えた依頼は取り消す）
-- 型の配分や戦いの係数を変えたら、`python tools/battle_sim.py --calibrate` で物の怪の `monster_total` を、`--party elite --calibrate`・`--party boss --calibrate` で大物・主の `elite_total`・`boss_total` を測り直す
+- 型の配分や戦いの係数を変えたら、`python tools/battle_sim.py --calibrate monster`（`elite`・`boss`）で、物の怪・大物・主の能力の合計（`monster_total`・`elite_total`・`boss_total`）を探し直す
 
 | ファイル | 役割 |
 |---|---|
@@ -146,9 +146,7 @@ python scripts/rpg.py --dry-run --actions 4       # 記録せずに今日の分�
 python scripts/rpg.py --map-grid /tmp/grid.svg    # 座標の目盛りつきの確認用の地図（場所の pos を決めるときに）
 python scripts/website.py /tmp/site               # サイトを書き出す（ブラウザで /tmp/site/index.html を開いて確かめる）
 python tools/battle_sim.py                        # 型どうしの勝率の表（強さの調整に使う）
-python tools/battle_sim.py --monsters             # 型のもののふが、各型の物の怪と戦ったあとの残り HP
-python tools/battle_sim.py --calibrate            # 残り HP が平均 80% になる物の怪の monster_total を探す
-python tools/battle_sim.py --party elite         # 型のもののふ 2 人が、各型の大物に勝つ割合（主は --party boss で 3 人）
-python tools/battle_sim.py --party elite --calibrate   # 勝つ割合が平均 30% になる大物の elite_total を探す
+python tools/battle_sim.py --enemy monster      # 型のもののふ（の組み合わせ）が、各型の敵に挑んだときの値（elite・boss も）
+python tools/battle_sim.py --calibrate boss -j 4  # 全組み合わせの平均が目安になる敵の能力の合計を探す（monster・elite も）
 python tools/battle_sim.py --stats 40,60,70,50,60,40,40,40   # 能力を直に書いたもののふと、型ごとの勝率
 ```

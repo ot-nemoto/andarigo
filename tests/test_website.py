@@ -472,14 +472,16 @@ class PagesTest(unittest.TestCase):
   def test_training_page(self):
     report = training.build_report(WORLD, 4, 1)
     html = website.build_training(WORLD, report)
+    n = len(WORLD["season"]["types"])
     self.assertIn("組み合わせごとに 4 回", html)
     self.assertIn("型どうしの勝率", html)
-    self.assertIn("物の怪と戦ったあとの残り HP", html)
-    self.assertIn("大物に 2 人で挑む", html)
-    self.assertIn("主に 3 人で挑む", html)
-    self.assertEqual(html.count('<th scope="row">'), 4 * len(WORLD["season"]["types"]))
-    old = {k: v for k, v in report.items() if k not in ("elite", "boss")}  # 大物・主を入れる前のキャッシュ
-    self.assertNotIn("挑む", website.build_training(WORLD, old))
+    for text in ("物の怪（1 人で挑む）", "大物（2 人で挑む）", "主（3 人で挑む）", "大物は 2 人で勝つ割合 30%"):
+      self.assertIn(text, html)
+    # 型どうし n 行 + 敵 3 種の、型ごとのまとめ n 行と、組み合わせごとの行（7 + 28 + 84）
+    self.assertEqual(html.count('<th scope="row">'), n + 3 * n + 7 + 28 + 84)
+    self.assertIn("弓取り＋弓取り＋弓取り", html)
+    old = {"trials": 4, "types": report["types"]}  # 敵の強さを入れる前のキャッシュ
+    self.assertNotIn("挑む）", website.build_training(WORLD, old))
     self.assertIn("公開時に生成", website.build_training(WORLD, None))
 
 

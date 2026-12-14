@@ -28,41 +28,66 @@ def run(*argv):
 
 
 class TrainingTest(unittest.TestCase):
-  def test_report_has_every_pair_of_types(self):
+  def test_report_has_every_type_and_kind(self):
     report = training.build_report(WORLD, 4, 1)
     types = set(WORLD["season"]["types"])
-    self.assertEqual((report["trials"], report["party_trials"]), (4, 1))
-    for kind in ("elite", "boss"):
-      self.assertEqual(set(report[kind]), types)
-      for row in report[kind].values():
+    self.assertEqual(report["trials"], 4)
+    self.assertEqual(set(report["types"]), types)
+    for row in report["types"].values():
+      self.assertEqual(set(row), types)
+    self.assertEqual(set(report["standards"]), set(W.ENEMY_KINDS))
+    for kind, std in report["standards"].items():
+      self.assertEqual(std["per_combo"], 1)
+      self.assertEqual(set(std["table"]), types, kind)
+      for row in std["table"].values():
+        self.assertEqual(len(row["values"]), std["combos"])
         self.assertTrue(0 <= row["low"] <= row["mean"] <= row["high"] <= 1)
-        self.assertTrue(0 <= row["near"] <= 1)
-    for key in ("types", "monsters"):
-      self.assertEqual(set(report[key]), types)
-      for row in report[key].values():
-        self.assertEqual(set(row), types)
-        self.assertTrue(all(0 <= v <= 1 for v in row.values()))
+        self.assertEqual(row["values"][row["low_combo"]], row["low"])
 
   def test_results_are_reproducible(self):
     self.assertEqual(training.type_table(WORLD, 6), training.type_table(WORLD, 6))
+    self.assertEqual(
+      training.measure(WORLD, "elite", "ninja", None, 2), training.measure(WORLD, "elite", "ninja", None, 2)
+    )
 
-  def test_monsters_leave_about_eighty_percent(self):
-    """物の怪の強さ（monster_total）は、7 つの型の残り HP の平均がおよそ 80% になるように決めてある。"""
-    for mt, row in training.monster_table(WORLD, 200).items():
-      self.assertAlmostEqual(sum(row.values()) / len(row), training.TARGET, delta=0.04, msg=mt)
-
-  def test_party_combos(self):
+  def test_combos_follow_the_size(self):
     n = len(WORLD["season"]["types"])
-    self.assertEqual(len(training.party_combos(WORLD, "elite")), n * (n + 1) // 2)  # 2 人: 28 通り
-    self.assertEqual(len(training.party_combos(WORLD, "boss")), n * (n + 1) * (n + 2) // 6)  # 3 人: 84 通り
+    self.assertEqual(len(training.combos(WORLD, "monster")), n)  # 1 人: 7 通り
+    self.assertEqual(len(training.combos(WORLD, "elite")), n * (n + 1) // 2)  # 2 人: 28 通り
+    self.assertEqual(len(training.combos(WORLD, "boss")), n * (n + 1) * (n + 2) // 6)  # 3 人: 84 通り
+    self.assertIn("archer+archer", training.combos(WORLD, "elite"))  # 型の重なりを許す
 
-  def test_party_strength_is_about_thirty_percent(self):
-    """大物・主の強さ（elite_total・boss_total）は、すべての組み合わせの平均がおよそ 30% になるように決めてある。"""
-    target = WORLD["season"]["combat"]["party"]["win_target"]
-    for kind in ("elite", "boss"):
+  def test_every_kind_fights_about_the_same_number_of_times(self):
+    """戦う回数は、全組み合わせ合わせて standard_fights 戦（組み合わせごとに割って切り上げ）。"""
+    fights = WORLD["season"]["combat"]["standard_fights"]
+    for kind in W.ENEMY_KINDS:
+      total = training.per_combo(WORLD, kind) * len(training.combos(WORLD, kind))
+      self.assertTrue(fights <= total < fights + len(training.combos(WORLD, kind)), kind)
+
+  def test_measures(self):
+    """残り HP は 0〜1 の割合、勝つ割合は勝った回数の割合。弱い敵には勝ち、強い敵には負ける。"""
+    weak = {k: 1 for k in training.B.STATS}
+    strong = {k: 400 for k in training.B.STATS}
+    hero = [WORLD["season"]["types"]["commander"]["stats"]]
+    self.assertEqual(training.trial(WORLD, "elite", hero * 2, weak, False, 4, "s"), 1.0)
+    self.assertEqual(training.trial(WORLD, "elite", hero * 2, strong, False, 4, "s"), 0.0)
+    self.assertGreater(training.trial(WORLD, "monster", hero, weak, False, 4, "s"), 0.9)
+    self.assertEqual(training.trial(WORLD, "monster", hero, strong, False, 4, "s"), 0.0)
+
+  def test_enemies_meet_their_standard(self):
+    """物の怪・大物・主の強さは、全組み合わせの平均が目安（standards の target）になるように決めてある。"""
+    for kind in W.ENEMY_KINDS:
+      target = training.standard(WORLD, kind)["target"]
+      n = {"monster": 200, "elite": 30, "boss": 10}[kind]
       for ft in ("commander", "archer"):
-        rates = training.party_rates(WORLD, kind, ft, None, 20)
-        self.assertAlmostEqual(sum(rates.values()) / len(rates), target, delta=0.07, msg=(kind, ft))
+        values = training.measure(WORLD, kind, ft, None, n)
+        self.assertAlmostEqual(sum(values.values()) / len(values), target, delta=0.05, msg=(kind, ft))
+
+  def test_calibrate_finds_a_total_near_the_standard(self):
+    row = training.calibrate(WORLD, "monster", "commander", 20, steps=8)
+    now = WORLD["season"]["types"]["commander"]["monster_total"]
+    self.assertAlmostEqual(row["total"], now, delta=25)
+    self.assertEqual(len(row["values"]), len(WORLD["season"]["types"]))
 
   def test_cache_is_reused_only_with_the_same_key(self):
     with tempfile.TemporaryDirectory() as tmp:
@@ -83,33 +108,22 @@ class BattleSimTest(unittest.TestCase):
     self.assertIn("型＼相手", out)
     self.assertEqual(len(out.strip().splitlines()), 2 + len(WORLD["season"]["types"]))
 
-  def test_monster_table(self):
-    code, out = run("--monsters", "-n", "2")
+  def test_enemy(self):
+    code, out = run("--enemy", "elite", "-n", "1")
     self.assertEqual(code, 0)
-    self.assertIn("物の怪＼型", out)
+    self.assertIn("大物に 2 人で挑んだときの勝つ割合（型の組み合わせ 28 通り。各 1 戦。目安は平均 30%）", out)
+    self.assertIn("組み合わせ＼型", out)
+    self.assertIn("弓取り+弓取り\t", out)
+    code, out = run("--enemy", "monster", "-n", "1")
+    self.assertIn("物の怪に 1 人で挑んだときのもののふの残り HP", out)
 
   def test_calibrate(self):
-    real = S.calibrate
-    with mock.patch.object(S, "calibrate", lambda w, mt, n, target: real(w, mt, n, target, steps=2)):
-      code, out = run("--calibrate", "-n", "2")
-    self.assertEqual(code, 0)
-    self.assertIn("monster_total", out)
-    self.assertEqual(out.count("（今 "), len(WORLD["season"]["types"]))
-
-  def test_party(self):
-    code, out = run("--party", "elite", "-n", "1")
-    self.assertEqual(code, 0)
-    self.assertIn("大物（行）に 2 人で勝つ割合（型の組み合わせ 28 通り。各 1 戦）", out)
-
-  def test_calibrate_party(self):
-    real = S.calibrate_party
-    with mock.patch.object(S, "calibrate_party", lambda w, k, ft, n, target: real(w, k, ft, n, target, steps=1)):
-      code, out = run("--party", "boss", "--calibrate", "-n", "1")
+    real = training.calibrate
+    with mock.patch.object(training, "calibrate", lambda w, k, ft, n: real(w, k, ft, n, steps=1)):
+      code, out = run("--calibrate", "boss", "-n", "1")
     self.assertEqual(code, 0)
     self.assertIn("boss_total", out)
     self.assertEqual(out.count("（今 "), len(WORLD["season"]["types"]))
-    with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-      run("--party", "boss", "--monsters")
 
   def test_stats(self):
     code, out = run("--stats", "40,60,70,50,60,40,40,40", "-n", "2")
@@ -119,9 +133,10 @@ class BattleSimTest(unittest.TestCase):
     with self.assertRaises(SystemExit):
       run("--stats", "1,2,3")
 
-  def test_bad_trials(self):
-    with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-      run("-n", "0")
+  def test_bad_arguments(self):
+    for argv in (("-n", "0"), ("-j", "0"), ("--calibrate", "dragon"), ("--enemy", "boss", "--calibrate", "boss")):
+      with self.subTest(argv=argv), self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+        run(*argv)
 
 
 if __name__ == "__main__":

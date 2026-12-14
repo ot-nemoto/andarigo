@@ -121,11 +121,6 @@ class TablesTest(unittest.TestCase):
   def test_guild_sizes_are_in_range(self):
     self.assertTrue(all(1 <= n <= 50 for n in build_world.QUESTS_PER_DAY.values()))
 
-  def test_shops_sell_known_items(self):
-    items = json.loads((ROOT / "world" / "items.json").read_text(encoding="utf-8"))
-    ids = {i["id"] for i in items["items"]}
-    self.assertTrue(set(build_world.SHOP) <= ids)
-
 
 class CommittedMapTest(unittest.TestCase):
   """作り直した結果が、コミット済みの world/map.json と一致する（map.json を手で直したら、生成元も直す）。"""
@@ -139,15 +134,7 @@ class CommittedMapTest(unittest.TestCase):
   def test_areas_open_towns_and_layout_match(self):
     self.assertEqual(
       MAP["areas"],
-      [
-        {"id": a, "name": n, "en": en}
-        | (
-          {"stone": build_world.AREA_STONES[a][0], "stone_effect": build_world.AREA_STONES[a][1]}
-          if a in build_world.AREA_STONES
-          else {}
-        )
-        for a, n, en, _ in lore.AREAS
-      ],
+      [{"id": a, "name": n, "en": en} for a, n, en, _ in lore.AREAS],
     )
     self.assertEqual(MAP["open"], [build_world.pid(n) for n in build_world.OPEN])
     self.assertEqual(MAP["starts"], [build_world.pid(n) for n in build_world.STARTS])

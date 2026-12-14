@@ -4,7 +4,7 @@ world/map.json の layout（大きさとベースの地図）と、場所ごと�
 layout.background にベースの地図（world/ の中の画像）があれば一番下に敷く。
 陸路・航路・霊場への道を描き、道の途中に移動にかかる行動回数の札を出す（町や名前に重なるときは道に沿ってずらす）。
 霊場への道は町からまっすぐ引き、行動回数は霊場の名前の下に添える（#340）。
-もののふがいる町（道の途中なら、進んだ分だけ道の上）には、名前とレベルの札を出す。
+もののふがいる町（道の途中なら、進んだ分だけ道の上）には、名前の札を出す。
 grid=True にすると、座標の目盛りと場所の ID を重ねた確認用の画像になる（pos を決めるときに使う）。
 """
 
@@ -275,13 +275,13 @@ def render(world: dict, entries: list[tuple[dict, dict]], grid: bool = False) ->
   # 札は場所の印より後に描く（甲府〜富士山のような短い山道では、札のふちが印にわずかに触れるので、数字を隠さないように。#342）
   out += costs
 
-  # もののふのいる場所（同じ位置ごとに赤い丸を 1 つ。名前は出さず、マウスを乗せると名前と Lv が出る。
+  # もののふのいる場所（同じ位置ごとに赤い丸を 1 つ。名前は出さず、マウスを乗せると名前が出る。
   # もののふの名前と居場所の一覧は、サイトのもののふのページ（heroes.html）で見る）
   here: dict[tuple[float, float], list[str]] = {}
   for hero, state in entries:
     spot = hero_spot(world, state)
     if spot:
-      here.setdefault((round(spot[0]), round(spot[1])), []).append(f"{hero['name']} Lv.{state['hero']['level']}")
+      here.setdefault((round(spot[0]), round(spot[1])), []).append(hero["name"])
   for (sx, sy), names in here.items():
     x, y = at(sx, sy)
     out.append(f'<g class="hero"><title>{escape("、".join(names))}</title>')

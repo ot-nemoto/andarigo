@@ -1,143 +1,190 @@
-"""戦闘の試験と、調練ページに載せる基準勝率。"""
+"""調練: 型（season.json の types）どうしの勝率と、敵（物の怪・大物・主）の強さを、戦いを何度も試して測る。
+サイトの調練ページ（website.py）と、tools/battle_sim.py が使う。ゲームの状態は変えない。
+
+- 型どうし: 型 A と型 B が HP 満タンから戦い、A が勝つ割合（先に動く側は交互に入れ替える）。
+- 敵の強さ（物の怪・大物・主で同じ作り方。season.json の combat.standards）:
+  1. 挑むのは型どおりのもののふ（合計 400・スキルなし・HP 満タン）。人数は size（物の怪 1・大物 2・主 3）
+  2. 敵の能力は、型の配分を、種類ごとに一律の能力の合計（total。物の怪 185・大物 650・主 800）に縮めたもの。
+     型ごとの強さの違い（手強い型・やさしい型）と、組み合わせごとの相性は、配分の違いから自然に出るので、調整しない
+  3. 型の重なりを許すすべての組み合わせで挑み、組み合わせごとの値（measure: 残り HP か勝つ割合）を同じ重みで平均する
+  4. 全部の型・全部の組み合わせをならした平均が、目安（target）に近いことを確かめる（合わせ直すなら calibrate で total を探す）
+  5. 戦う回数は、敵の型ごとに、全組み合わせ合わせて combat.standard_fights 戦（組み合わせごとに割る）
+"""
 
 from __future__ import annotations
 
-import copy
 import hashlib
+import itertools
 import json
+import math
 import random
 import sys
-from concurrent.futures import ProcessPoolExecutor
-from datetime import date
-from functools import partial
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+import battle as B
 import common
-import game
 import world as W
 
-DAY = date(2026, 12, 1)
+TRIALS = 1000  # 型どうし: 組み合わせごとに戦う回数
+CALIBRATE_STEPS = 12  # 合計の二分探索の回数
 
 
-def make_hero(
-  world: dict, trait: str, level: int, gear: list[str], potions: int, personality: str | None = None
-) -> dict:
-  """特性 trait のもののふを、レベルアップの伸びだけで level まで育てる（装備は gear、丸薬は potions 個）。
-  gear は装備の ID か「装備の ID:追加スキルの ID」（追加スキル付きで測る。#412。2 つなら「ID:A+B」。#484）。
-  personality が None なら性格のないもののふ（倒れる前に丸薬を使う）。"""
-  state = game.new_state(world, "sim", "試し")
-  state["trait"] = trait
-  state["personality"] = personality
-  state["style"] = None  # 流派のないもののふ（優先スキルなし。#414）
-  state["hero"]["level"] = level
-  game.set_max_hp(world, state)  # レベルと特性で決まる最大 HP（レベルアップを繰り返したのと同じ）
-  state["inventory"] = [
-    {"id": g.partition(":")[0], "skills": [x for x in g.partition(":")[2].split("+") if x]} for g in gear
-  ]
-  state["hero"].update(potions=potions, hp=game.stats(world, state)["max_hp"], exp=0)
-  return state
+def win_rate(world: dict, a: dict, b: dict, ra: bool | None, rb: bool | None, n: int, seed: str) -> float:
+  """能力 a と b のもののふが n 回戦って、a が勝つ割合（偶数回目は a が先、奇数回目は b が先に並ぶ）。"""
+  c = world["season"]["combat"]["coef"]
+  rng = random.Random(seed)
+  wins = 0
+  for i in range(n):
+    fa, fb = B.fighter(a, ra, None, c), B.fighter(b, rb, None, c)
+    if i % 2 == 0:
+      wins += B.fight(fa, fb, rng, c)["winner"] == 0
+    else:
+      wins += B.fight(fb, fa, rng, c)["winner"] == 1
+  return wins / n
 
 
-def personality_of(personalities: list[str], i: int, k: int) -> str:
-  """i 回目の戦いの k 人目の性格（#432）。i を性格の数の位取りで表した 0〜k 桁目の和を、性格の数で割った余り。
-  - 何人目でも、続けて 性格の数 回戦えば、どの性格もちょうど 1 回ずつ出る（1 人なら i % 数。今までと同じ）
-  - 性格の数 ** 人数 の倍数回戦えば、並びも含めたすべての組み合わせが同じ回数ずつ出る（桁から組み合わせへの対応が 1 対 1）"""
-  kinds = len(personalities)
-  return personalities[sum((i // kinds**j) % kinds for j in range(k + 1)) % kinds]
+def type_table(world: dict, n: int = TRIALS) -> dict[str, dict[str, float]]:
+  """型どうしの勝率 {A: {B: A が勝つ割合}}（A と B が同じなら 0.5 とせず、測ったまま）。"""
+  types = world["season"]["types"]
+  return {
+    a: {b: win_rate(world, types[a]["stats"], types[b]["stats"], None, None, n, f"type-{a}-{b}") for b in types}
+    for a in types
+  }
 
 
-def even_trials(n: int, kinds: int, party: int) -> int:
-  """n 以上で、性格の組み合わせ（kinds ** party 通り）がちょうど同じ回数ずつ出る、いちばん少ない戦う回数。
-  組み合わせの数が n より多いときは、n 以上の kinds の倍数（どの人にも、どの性格も同じ回数ずつ出る回数）。"""
-  combos = kinds**party
-  step = combos if combos <= n else kinds
-  return -(-n // step) * step
+# ---- 敵の強さ（共通の作り方） -----------------------------------------------------------
+def standard(world: dict, kind: str) -> dict:
+  """敵の種類 kind（monster・elite・boss）の基準 {name, size, measure, target}。"""
+  return world["season"]["combat"]["standards"][kind]
 
 
-def fight(
-  world: dict,
-  monster: dict,
-  trait: str,
-  level: int,
-  gear: list[str],
-  potions: int,
-  n: int,
-  party: int = 1,
-  personalities: list[str] | None = None,
-) -> tuple[float, float | None]:
-  """n 回戦って、(勝った割合, 勝ったときに減った HP の割合の平均。1 回も勝てなければ None)。
-  party 人で力を合わせて戦う（みな同じ特性・レベル・装備・丸薬）。personalities を渡すと、i 回目の k 人目は
-  personality_of(personalities, i, k) の性格（n が 数 の倍数なら、どの人にもどの性格も同じ回数ずつ出て、
-  数 ** party の倍数なら、並びも含めたすべての組み合わせが同じ回数ずつ出る。#432）。渡さなければ性格のないもののふ（HP 0 で丸薬を使う。
-  ゲームのもののふは全員性格があるので、ゲームにはない動き）。
-  乱数の種は 0〜n-1（k 人目は i * party + k）なので、同じ条件なら何度やっても同じ結果（1 人なら種は i）。
-  減った HP は戦いの前後の差（何人かなら全員の平均）なので、丸薬を使うと、回復した分だけ少なく出る（道の物の怪は --potions 0 で測る）。"""
-  wins, lost = 0, 0.0
-  heroes = {p: make_hero(world, trait, level, gear, potions, p) for p in (personalities or [None])}
-  max_hp = game.stats(world, next(iter(heroes.values())))["max_hp"]
-  for seed in range(n):
-    days = []
-    for k in range(party):
-      pers = personality_of(personalities, seed, k) if personalities else None
-      state = copy.deepcopy(heroes[pers])
-      day = game.Day(world, state, DAY, random.Random(seed * party + k))
-      day.gain_exp = lambda exp: None  # 勝っても育たない（戦いの結果だけを見る）
-      days.append(day)
-    if game.party_battle(days, dict(monster)):
-      wins += 1
-      lost += sum(1 - d.state["hero"]["hp"] / max_hp for d in days) / party
-  return wins / n, (lost / wins if wins else None)
+def combos(world: dict, kind: str) -> list[str]:
+  """挑む組の、型の組み合わせ（型の重なりを許す。型を "+" でつなぐ。並びは types の順）。"""
+  size = standard(world, kind)["size"]
+  return ["+".join(c) for c in itertools.combinations_with_replacement(world["season"]["types"], size)]
 
 
-TRIALS = 10_125  # 15 性格の 2 人（225 通り）・3 人（3375 通り）のどちらでも割り切れる（#432）
-POTIONS = 3
-TRAIT = "versatile"  # 基準勝率は、自在のもののふで測る（#438 の物差し）
-TARGETS = (
-  ("sea_monk", 15, 2),
-  ("great_eagle", 15, 2),
-  ("rock_golem", 15, 2),
-  ("yeti", 15, 2),
-  ("nue", 15, 2),  # 東海の大物（#344）
-  ("tenryu_serpent", 15, 2),
-  ("giant_centipede", 15, 2),
-  ("ushi_oni", 15, 2),
-  ("den_lord", 20, 3),
-  ("akiba_sanjakubo", 20, 3),  # 東海の主（#345）
-)
+def per_combo(world: dict, kind: str) -> int:
+  """組み合わせごとに戦う回数（全組み合わせ合わせて standard_fights 戦）。"""
+  return math.ceil(world["season"]["combat"]["standard_fights"] / len(combos(world, kind)))
 
 
-def measure_opponent(target: tuple[str, int, int], *, world: dict, trials: int, personalities: list[str]) -> dict:
-  mid, level, party = target
-  rate, _ = fight(world, world["monsters"][mid], TRAIT, level, [], POTIONS, trials, party, personalities)
-  return {"monster": mid, "level": level, "party": party, "baseline": round(rate * trials)}
+def trial(world: dict, kind: str, party: list[dict], foe: dict, ranged: bool, n: int, seed: str) -> float:
+  """能力の一覧 party（射手かは弓術で決まる）が、能力 foe の敵と n 回戦ったときの値の平均。
+  値は measure で決まる: hp は、もののふに残る HP の割合（何人かなら全員の平均。負けて倒れた人は 0）、win は勝ったら 1。
+  何人かで戦うときは、i 回目に並びを i 人ずらす（同じ 0.1 秒の中で先に動く人を入れ替える）。"""
+  c = world["season"]["combat"]["coef"]
+  measure = standard(world, kind)["measure"]
+  rng = random.Random(seed)
+  total = 0.0
+  for i in range(n):
+    k = i % len(party)
+    me = [B.fighter(s, None, None, c) for s in party[k:] + party[:k]]
+    enemy = B.fighter(foe, ranged, None, c)
+    if len(me) == 1:
+      win = B.fight(me[0], enemy, rng, c)["winner"] == 0
+    else:
+      win = B.fight_party(me, enemy, rng, c)["win"]
+    if measure == "win":
+      total += win
+    else:
+      total += sum(max(0.0, f["hp"]) / f["hp_max"] for f in me) / len(me)
+  return total / n
 
 
-def build_report(world: dict, trials: int = TRIALS) -> dict:
-  """既存の戦闘処理で調練を試し、勝利数と比較条件を返す。"""
-  personalities = sorted(world["season"]["personalities"])
-  targets = [t for t in TARGETS if t[0] in world["monsters"] and t[1] <= world["season"]["max_level"]]
-  measure = partial(measure_opponent, world=world, trials=trials, personalities=personalities)
-  if trials < TRIALS or len(targets) < 2:
-    opponents = list(map(measure, targets))
+def measure(world: dict, kind: str, ft: str, total: float | None = None, n: int | None = None) -> dict[str, float]:
+  """型 ft の敵（能力の合計は total。省くと、その種類の一律の total）に、型の組み合わせごとに n 回挑んだ値 {組: 値}。"""
+  types = world["season"]["types"]
+  t = types[ft]
+  total = standard(world, kind)["total"] if total is None else total
+  n = per_combo(world, kind) if n is None else n
+  foe = B.scaled(t["stats"], total / sum(t["stats"].values()))
+  return {
+    combo: trial(
+      world, kind, [types[h]["stats"] for h in combo.split("+")], foe, bool(t.get("ranged")), n, f"{kind}-{ft}-{combo}"
+    )
+    for combo in combos(world, kind)
+  }
+
+
+def summary(values: dict[str, float], total: float) -> dict:
+  """組み合わせごとの値から、表の 1 行 {total, mean, low, low_combo, high, high_combo, values}。"""
+  low, high = min(values, key=values.get), max(values, key=values.get)
+  return {
+    "total": total,
+    "mean": sum(values.values()) / len(values),
+    "low": values[low],
+    "low_combo": low,
+    "high": values[high],
+    "high_combo": high,
+    "values": values,
+  }
+
+
+def _measure_one(args: tuple) -> tuple[str, dict[str, float]]:
+  """measure を、プロセスに分けて動かすための形（world は各プロセスで読み直す）。"""
+  kind, ft, total, n = args
+  return ft, measure(W.load_world(), kind, ft, total, n)
+
+
+def enemy_table(
+  world: dict, kind: str, n: int | None = None, total: float | None = None, mapper=None
+) -> dict[str, dict]:
+  """敵の種類 kind の、型ごとの強さ {型: summary}。total を省くと一律の total。
+  mapper（Pool.imap など）を渡すと、型ごとの測定を並べて動かす（world はファイルから読み直すので、変えた world は使えない）。"""
+  types = world["season"]["types"]
+  total = standard(world, kind)["total"] if total is None else total
+  if mapper is None:
+    values = {ft: measure(world, kind, ft, total, n) for ft in types}
   else:
-    with ProcessPoolExecutor(max_workers=len(targets)) as pool:
-      opponents = list(pool.map(measure, targets))
-  return {"trials": trials, "trait": TRAIT, "potions": POTIONS, "opponents": opponents}
+    values = dict(mapper(_measure_one, [(kind, ft, total, n) for ft in types]))
+  return {ft: summary(values[ft], total) for ft in types}
+
+
+def overall(table: dict[str, dict]) -> float:
+  """全部の型・全部の組み合わせをならした平均（どの型も組み合わせの数は同じなので、型ごとの平均の平均）。"""
+  return sum(row["mean"] for row in table.values()) / len(table)
+
+
+def calibrate(world: dict, kind: str, n: int | None = None, steps: int = CALIBRATE_STEPS, mapper=None) -> dict:
+  """種類 kind の一律の能力の合計を二分探索で探す（全部の型・全部の組み合わせの平均が target）。
+  {"total": 合計, "mean": 平均, "table": 型ごとの summary} を返す。値は、合計が大きいほど下がる。"""
+  target = standard(world, kind)["target"]
+  lo, hi = 20.0, 8.0 * world["season"]["hero"]["total"]
+  for _ in range(steps):
+    mid = (lo + hi) / 2
+    lo, hi = (mid, hi) if overall(enemy_table(world, kind, n, mid, mapper)) > target else (lo, mid)
+  total = W.half_up((lo + hi) / 2)
+  table = enemy_table(world, kind, n, total, mapper)
+  return {"total": total, "mean": overall(table), "table": table}
+
+
+def build_report(world: dict, trials: int = TRIALS, n: int | None = None) -> dict:
+  """調練の結果。n を省くと、敵は standard_fights の回数で測る。"""
+  standards = {}
+  for kind in W.ENEMY_KINDS:
+    std = standard(world, kind)
+    standards[kind] = {
+      **std,
+      "combos": len(combos(world, kind)),
+      "per_combo": per_combo(world, kind) if n is None else n,
+      "table": (table := enemy_table(world, kind, n)),
+      "mean": overall(table),
+    }
+  return {"trials": trials, "types": type_table(world, trials), "standards": standards}
 
 
 def cache_key(world: dict) -> str:
-  """戦闘・世界・検証条件の同じ結果だけを再利用する。"""
+  """戦闘・型・検証条件の同じ結果だけを再利用する。"""
   root = common.ROOT
-  inputs = [root / "scripts" / f"{stem}.py" for stem in ("common", "game", "training", "world")] + sorted(
-    (root / "world").glob("*.json")
-  )
+  inputs = [root / "scripts" / f"{stem}.py" for stem in ("battle", "training", "world")]
   key = hashlib.sha256(sys.version.encode())
   for path in inputs:
     key.update(path.name.encode())
     key.update(path.read_bytes())
-  battle_data = ("season", "starts", "monsters", "traits", "elements", "rarities", "items", "skills")
-  key.update(json.dumps({name: world[name] for name in battle_data}, sort_keys=True).encode())
+  season = world["season"]
+  key.update(json.dumps({"types": season["types"], "combat": season["combat"]}, sort_keys=True).encode())
   return f"cryepis-training-{key.hexdigest()}"
 
 

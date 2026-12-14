@@ -6,46 +6,49 @@ from __future__ import annotations
 import random
 import re
 
+import battle as B
 import common
 import game
 import world as W
 
 # 優先して出す出来事（前ほど優先）
 HIGHLIGHTS = (
-  "★★「",  # レアの武具（★★「…」以上。ふつうの装備は ★「…」、依頼のレアリティは「★ 名前」で区別する）
-  "シーズン",
   "依頼達成",
+  "授かった",
+  "道場で",
   "力尽きた",
   "依頼失敗",
-  "レベルが上がった",
-  "手に入れた",
-  "買った",
+  "総当たりの番付",
   "目標を果たした",
   "依頼を受けた",
+  "買った",
 )
 POTIONS_ONLY = re.compile(r"で丸薬\d+個を買った$")  # 丸薬だけを買った日は、目立つ出来事にしない（#382）
 TEASERS = ("新しい依頼を探している…", "次の町を目指している…", "腕が鳴る…")
-RANKING_TOP = 10  # 番付の順位表に出す人数（同じ順位でも 10 人で切る。並びは登録の早い順）
+RANKING_TOP = 10  # 記録の番付に出す人数（同じ順位でも 10 人で切る。並びは登録の早い順）
+STAT_SHORT = {
+  "bow": "弓",
+  "guard": "守",
+  "might": "武",
+  "art": "芸",
+  "vit": "体",
+  "mob": "機",
+  "wit": "略",
+  "sight": "見",
+}
 
 
-def stat(key: str):
-  return lambda s: s["season_stats"][key]
+def record(key: str):
+  return lambda s: s["record"][key]
 
 
-def monster_kills(s: dict) -> int:
-  """大物・主を除いて倒した物の怪の数。"""
-  ss = s["season_stats"]
-  return ss["kills"] - ss["elite_kills"] - ss["boss_kills"]
-
-
-RANKINGS = (  # (見出し, 並べる値, 表示する値, 単位)
-  ("レベル", lambda s: s["hero"]["level"], lambda s: s["hero"]["level"], ""),
-  # 討伐は物の怪・大物・主に、依頼達成は討伐・配達に分ける（#396）
-  ("物の怪討伐数", monster_kills, monster_kills, "体"),
-  ("大物討伐数", stat("elite_kills"), stat("elite_kills"), "体"),
-  ("主討伐数", stat("boss_kills"), stat("boss_kills"), "体"),
-  ("依頼達成（討伐）", stat("hunts_done"), stat("hunts_done"), "件"),
-  ("依頼達成（配達）", stat("delivers_done"), stat("delivers_done"), "件"),
+RANKINGS = (  # 記録の番付 (見出し, 並べる値, 単位)。総当たりの番付は別に出す
+  ("物の怪討伐数", record("kills"), "体"),
+  ("依頼達成（討伐）", record("hunts_done"), "件"),
+  ("依頼達成（配達）", record("delivers_done"), "件"),
+  ("大物討伐", record("elites_won"), "体"),
+  ("主討伐", record("bosses_won"), "体"),
+  ("学んだスキル", record("skills_learned"), "回"),
 )
 
 
@@ -57,64 +60,39 @@ def highlight_rank(event: str) -> int:
 
 
 def highlights(events: list[str], n: int = 2) -> list[str]:
-  """目立つ出来事を n 個選ぶ（レア・依頼達成・力尽きたなどを優先し、起きた順に並べる）。"""
-  ups = [i for i, e in enumerate(events) if "レベルが上がった" in e]
-  events = [e for i, e in enumerate(events) if i not in ups[:-1]]  # レベルアップは最後の 1 つだけ
-
-  def rank(i: int) -> int:
-    return highlight_rank(events[i])
-
-  return [events[i] for i in sorted(sorted(range(len(events)), key=rank)[:n])]
-
-
-def item_label(world: dict, iid: str) -> str:
-  item = world["items"][iid]
-  return game.rarity_mark(world, item["rarity"]) + item["name"]
-
-
-def trait_text(world: dict, state: dict) -> str:
-  """特性（もののふを作るときにランダムで決まる）。"""
-  t = game.hero_trait(world, state)
-  return f"特性: {t.get('name', '-')}（{t.get('text', '')}）"
-
-
-def personality_text(world: dict, state: dict) -> str:
-  """性格と流派（もののふごとに決まる。#414）と、溜めた行動力。"""
-  p, st = game.personality(world, state), game.style(world, state)
-  stored = f"  溜めた行動力: {state['hero'].get('stored', 0)}/{game.stored_max(world)}"
-  text = f"性格: {p.get('name', '-')}（{p.get('text', '')}）" if p else "性格: -"
-  return text + f"  流派: {st.get('name', '-')}" + stored
-
-
-STAT_SHORT = {"vit": "体", "atk": "攻", "def": "防", "spd": "速", "dex": "器", "eva": "見", "ki": "気"}
-STAT_LONG = {
-  "vit": "体力",
-  "atk": "攻撃",
-  "def": "防御",
-  "spd": "素早さ",
-  "dex": "器用さ",
-  "eva": "見切り",
-  "ki": "気力",
-}
+  """目立つ出来事を n 個選ぶ（依頼達成・スキル・力尽きたなどを優先し、起きた順に並べる）。"""
+  return [events[i] for i in sorted(sorted(range(len(events)), key=lambda i: highlight_rank(events[i]))[:n])]
 
 
 def stat_line(s: dict) -> str:
-  """7 つの能力を短い名前で並べる（体9 攻10 防9 …。#449）。"""
-  return " ".join(f"{name}{s[k]}" for k, name in STAT_SHORT.items())
+  """8 つの能力を短い名前で並べる（弓52 守40 …）。小数は四捨五入。"""
+  return " ".join(f"{name}{W.half_up(s[k])}" for k, name in STAT_SHORT.items())
 
 
-def item_power(item: dict, world: dict | None = None) -> str:
-  """装備の性能（固定スキル。能力のスキルは 攻+1 などの短い形。と、炎属性 など。#483）。world を渡すと、スキルと属性の名前を出す。"""
-  fixed = ((world or {}).get("skills") or {}).get(item.get("fixed_skill") or "")
-  if not fixed:
-    parts = []
-  elif fixed.get("stat"):
-    parts = [f"{STAT_SHORT[fixed['stat']]}{fixed['value']:+g}"]
-  else:
-    parts = [fixed["name"]]  # ★★★ 以上の固定スキル（鎧通し など）
-  if item.get("element"):
-    parts.append((world or {}).get("elements", {}).get(item["element"], {}).get("name", item["element"]) + "属性")
-  return " ".join(parts)
+def type_name(world: dict, state: dict) -> str:
+  """もとの能力の配分がいちばん近い型の名前（射手なら「射手」と添える）。"""
+  name = world["season"]["types"][game.nearest_type(world, state["stats"])]["name"]
+  return name + ("・射手" if game.is_ranged(world, state) else "")
+
+
+def skills_text(world: dict, state: dict) -> str:
+  """スキルの枠を「/」でつなぐ（空の枠は出さない）。"""
+  return (
+    "/".join(
+      f"{name}〔{game.skill_text(sk)}〕"
+      for slot, name in game.slots(world).items()
+      if (sk := state["skills"].get(slot))
+    )
+    or "なし"
+  )
+
+
+def duel_text(state: dict) -> str:
+  """最後の総当たりの番付（まだなければ「—」）。"""
+  d = state.get("duel")
+  if not d:
+    return "番付 —"
+  return f"番付 {d['rank']}/{d['of']} 位（{d['wins']} 勝 {d['losses']} 敗）"
 
 
 def location(world: dict, state: dict) -> str:
@@ -127,6 +105,9 @@ def location(world: dict, state: dict) -> str:
     if quest["type"] == "hunt":
       phase = {"go": "（狩り場へ）", "hunt": "", "back": "（帰り道）"}[quest["steps"][0][0]] if quest["steps"] else ""
       goal = f"{world['monsters'][quest['monster']]['name']} {quest['progress']}/{quest['count']}{phase}"
+    elif quest["type"] in game.PARTY_TYPES:
+      phase = {"go": "（向かう）", "fight": "", "back": "（帰り道）"}[quest["steps"][0][0]] if quest["steps"] else ""
+      goal = f"{game.foe_of(world, quest)['name']}討伐{phase}"
     elif quest["type"] == "deliver":
       goal = f"{world['places'][quest['place']]['name']}へ配達"
     else:
@@ -136,116 +117,68 @@ def location(world: dict, state: dict) -> str:
   return text
 
 
-def gear_text(world: dict, state: dict) -> str:
-  """装備の名前を「/」でつなぐ（4 か所あるので、行が切れても見えるように ★ の多いものを先に、同じ ★ なら部位の順）。"""
-  rank = {r: i for i, r in enumerate(world["rarities"])}
-  worn = [x for x in game.worn(world, state).values() if x]
-  worn.sort(key=lambda x: -rank[world["items"][x["id"]]["rarity"]])  # 安定ソートなので部位の順は保つ
-  return "/".join(item_label(world, x["id"]) + game.equipment_skill_note(world, x) for x in worn) or "なし"
+def slain_text(world: dict, state: dict) -> str:
+  """討った大物・主（主が先。いまの世界にいないものは出さない）。なければ空。"""
+  foes = [f for kind in ("bosses", "elites") for f in world[kind].values() if f["id"] in state["slain"]]
+  return "、".join(f["name"] + (f"×{n}" if (n := state["slain"][f["id"]]) > 1 else "") for f in foes)
+
+
+def today_text(state: dict) -> str:
+  if state["last"] is None:
+    return "新たなもののふが旅立とうとしている…"
+  if state["last"]["events"]:
+    return "、".join(highlights(state["last"]["events"]))
+  return random.Random(f"teaser-{state['last_date']}").choice(TEASERS)
 
 
 def build_text(world: dict, state: dict) -> str:
-  """もののふの詳細の文章（サイトのもののふのページと、毎日の実行のログに出す。幅には詰めない）。
-  最初の 5 行は概要（名前と Lv・居場所・HP と能力・装備・今日の出来事）。"""
-  hero, (s, base) = state["hero"], game.shown_stats(world, state)
+  """もののふの詳細の文章（毎日の実行のログに出す。幅には詰めない）。
+  最初の 5 行は概要（名前と型・居場所・HP と能力・スキル・今日の出来事）。"""
+  hero, s = state["hero"], game.stats(world, state)
   hp_bar = common.bar(hero["hp"], s["max_hp"], 10).replace(" ", "░")
-  worn = game.equipment(world, state)
-  gear = gear_text(world, state)
-  season = "旅立ち前" if state["season"] is None else f"S{state['season']}"
-  if state["last"] is None:
-    today = "新たなもののふが旅立とうとしている…"
-  elif state["last"]["events"]:
-    today = "、".join(highlights(state["last"]["events"]))
-  else:
-    today = random.Random(f"teaser-{state['last_date']}").choice(TEASERS)
   lines = [
-    f"⚔️ {state['name']} Lv.{hero['level']}  {season} {state['season_day']}日目",
+    f"⚔️ {state['name']}（{type_name(world, state)}）  {state['day']}日目  {duel_text(state)}",
     location(world, state),
-    f"HP {hp_bar} {hero['hp']}/{s['max_hp']}  攻{s['atk']} 防{s['def']}  {hero['gold']}文",
-    f"装備: {gear}",
-    f"今日: {today}",
+    f"HP {hp_bar} {hero['hp']}/{s['max_hp']}  {stat_line(s)}  {hero['gold']}文",
+    f"スキル: {skills_text(world, state)}",
+    f"今日: {today_text(state)}",
   ]
-  ss = state["season_stats"]
+  rec = state["record"]
   detail = [
     "",
-    "── 能力 ──",
-    f"シーズン{state['season'] or '-'} {state['season_day']}日目 / 通算 {state['day']}日",
-    f"Lv.{hero['level']}  "
-    + (
-      "経験値は上限"
-      if hero["level"] >= world["season"]["max_level"]
-      else f"経験値 {hero['exp']}/{game.exp_need(world, hero['level'])}"
-    )
-    + f"  丸薬: {hero['potions']}",
-    f"最大HP {s['max_hp']}（基本 {base['max_hp']}）  "
-    + "  ".join(f"{name} {s[k]}（基本 {base[k]}）" for k, name in STAT_LONG.items()),
-    trait_text(world, state),
-    personality_text(world, state),
+    "── 能力（もと ＋ スキル）──",
+    f"最大HP {s['max_hp']}  丸薬: {hero['potions']}",
+    "  ".join(
+      f"{B.STAT_NAMES[k]} {W.half_up(s[k])}"
+      + (f"（もと {state['stats'][k]}）" if W.half_up(s[k]) != state["stats"][k] else "")
+      for k in B.STATS
+    ),
     "",
-    "── 装備 ──",
+    "── スキル ──",
+    *(
+      f"{name}: " + (game.skill_text(sk) if (sk := state["skills"].get(slot)) else "なし")
+      for slot, name in game.slots(world).items()
+    ),
   ]
-  for slot, iid in worn.items():
-    detail.append(
-      f"{W.SLOT_NAMES[slot]}: "
-      + (f"{item_label(world, iid)}（{item_power(world['items'][iid], world)}）" if iid else "なし")
-    )
-  rank = {r: i for i, r in enumerate(world["rarities"])}
-
-  def listing(xs: list[dict]) -> list[str]:
-    xs = sorted(
-      xs,
-      key=lambda x: (
-        -rank[world["items"][x["id"]]["rarity"]],
-        x["id"],
-      ),
-    )
-    return [item_label(world, x["id"]) + game.equipment_skill_note(world, x) for x in xs] or ["なし"]
-
-  detail += ["", "── 持ち物（シーズンをまたいで持ち越す）──", *listing(game.carried(state))]
-  detail += ["", "── 蔵（どの町の口入れ屋でも出し入れできる）──", *listing(game.stored(state))]
-  stones = game.stone_counts(world, state)
-  if stones:
-    detail += ["", "── 原石 ──", *stones]
-  renown = game.renown_counts(world, state)
-  if renown:
-    detail += ["", "── 人望（社への奉納でたまる。シーズンが変わると 0）──", *renown]
   quest = state["quest"]
   if quest and quest["type"] != "patrol":
     detail += ["", "── 受けている依頼 ──", game.quest_text(world, quest)]
     if quest.get("text"):
       detail.append(f"「{quest['text']}」（{world['places'][quest['town']]['name']}の口入れ屋）")
-    left = sum(n for _, n in quest["steps"]) if quest["type"] == "hunt" else None
-    detail.append(
-      f"必要な行動力 {quest.get('cost', '-')}"
-      + (f"（残り {left}）" if left is not None else "")
-      + f"  進み具合 {quest['progress']}/{quest['count']}  "
-      f"報酬 {quest['reward']['exp']}EXP {quest['reward']['gold']}文"
-    )
+    detail.append(f"進み具合 {quest['progress']}/{quest['count']}  報酬 {quest['reward']['gold']}文")
+  best = state.get("best_rank")
   detail += [
     "",
-    "── 今シーズンの成績 ──",
-    f"依頼達成 {ss['quests_done']}  依頼失敗 {ss['quests_failed']}  倒した敵 {ss['kills']}  "
-    f"力尽きた回数 {ss['deaths']}",
-    "手に入れた珍しい武具: " + ("、".join(item_label(world, i) for i in ss["rares"]) or "まだない"),
+    "── これまでの成績 ──",
+    f"依頼達成 {rec['quests_done']}  依頼失敗 {rec['quests_failed']}  倒した物の怪 {rec['kills']}  "
+    f"大物討伐 {rec['elites_won']}  主討伐 {rec['bosses_won']}  "
+    f"力尽きた回数 {rec['deaths']}  学んだスキル {rec['skills_learned']}  最高の番付 {best if best else '—'} 位",
   ]
+  if slain := slain_text(world, state):
+    detail.append(f"討った大物・主: {slain}")
   detail += ["", "── 冒険の記録（日付は進めた日、カッコ内は行動回数）──"]
   detail += [f"{j['date']} ({j['actions']}回) {j['text']}" for j in state["journal"]]
-  if state["seasons"]:
-    detail += ["", "── 歴代のシーズン ──"]
-    for r in state["seasons"]:
-      rares = "、".join(item_label(world, i) for i in r["rares"] if i in world["items"]) or "なし"
-      detail.append(
-        f"シーズン{r['season']}: Lv.{r['level']}（{r['days']}日） 依頼達成 {r['quests_done']}  "
-        f"倒した敵 {r['kills']}  力尽きた回数 {r['deaths']}  珍しい武具: {rares}"
-      )
   return "\n".join(lines + detail) + "\n"
-
-
-def season_view(world: dict, state: dict, season: int) -> dict:
-  """番付用に、今のシーズンの状態を返す（まだ今のシーズンを進めていないもののふは最初の状態として扱う）。"""
-  if state["season"] == season:
-    return state
-  return {**state, "hero": game.new_hero(world), "season_stats": game.new_season_stats(), "season_day": 0}
 
 
 def ranked(entries: list[tuple[dict, dict]], key) -> list[tuple[int, dict, dict]]:
@@ -257,3 +190,10 @@ def ranked(entries: list[tuple[dict, dict]], key) -> list[tuple[int, dict, dict]
       rank, prev = i, key(state)
     out.append((rank, hero, state))
   return out
+
+
+def duel_table(entries: list[tuple[dict, dict]]) -> list[tuple[dict, dict]]:
+  """総当たりの番付の順（最後の番付の順位の順。まだ番付のないもののふは最後に、登録の順）。"""
+  rows = [(i, h, s) for i, (h, s) in enumerate(entries)]
+  rows.sort(key=lambda r: (r[2].get("duel") is None, (r[2].get("duel") or {}).get("rank", 0), r[0]))
+  return [(h, s) for _, h, s in rows]

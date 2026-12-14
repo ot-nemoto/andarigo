@@ -1,168 +1,147 @@
-"""戦いを何度も試して、勝率を出す（強さの調整に使う。ゲームの状態は変えない）。
+"""戦いを何度も試して、強さを測る（強さの調整に使う。ゲームの状態は変えない）。戦いの処理はゲームと同じ（scripts/battle.py）。
 
-もののふはレベルアップの伸び（特性つき）だけで作り、装備は指定したものだけを持たせる。戦いの処理はゲームと同じ（game.party_battle）。
-性格は、既定（--personality all）でゲームにいる性格を入れ、何人かなら並びも含めた組み合わせを同じ回数ずつ試す（丸薬の使い方が性格で変わる。#242・#432）。
-そのため -n は「性格の数 ** 人数」の倍数に切り上げる（組み合わせの数が -n より多ければ、性格の数の倍数に切り上げ、そう表示する）。--personality none は、ゲームにはない性格のないもののふ（HP 0 で丸薬を使って起き上がる）。
---party で、何人かで力を合わせて戦う（霊場の主。#72）。
+敵（物の怪・大物・主）の強さは、同じ作り方の基準で決める（season.json の combat.standards。決まりは scripts/training.py と
+docs/BALANCE.md の「強さの作り方」）。
+
+- 既定: 型（season.json の types）どうしの勝率の表（行の型が列の型に勝つ割合）
+- --enemy monster|elite|boss: 型のもののふ（の組み合わせ）が、各型の敵（能力の合計は種類ごとに一律）に挑んだときの値
+  （残り HP か勝つ割合）。型ごとの手強さと、組み合わせごとの相性が分かる
+- --calibrate monster|elite|boss: 全部の型・全部の組み合わせの平均が目安になる、一律の能力の合計（standards の total）を探す
+- --stats: 能力を直に書いたもののふ（「弓術,守り,武力,武芸,体力,機動,軍略,見切り」の 8 つの数）と、型ごとの勝率
 
 使い方:
-  python tools/battle_sim.py                          # 酒呑童子に、Lv15・装備なし・丸薬 3 個で、特性ごとの勝率
-  python tools/battle_sim.py --level 16 --gear steel_sword,cavalry_lance
-  python tools/battle_sim.py --level 10 --gear steel_sword:crit_art,steel_shield:zanshin   # 追加スキル付き（#412）
-  python tools/battle_sim.py --level 20 --gear gengaku_odachi:crit_art+combo   # ★★★★ は追加スキル 2 つ（#484）
-  python tools/battle_sim.py --reach                  # 特性ごとに、勝率 50% に届くレベル（とレベルごとの勝率）
-  python tools/battle_sim.py --monster wild_dog --level 1 --potions 0 --hp-loss  # 勝ったときに減る HP（道の物の怪の調整）
-  python tools/battle_sim.py --monster rock_golem -n 5000
-  python tools/battle_sim.py --level 20 --party 3 --trait versatile   # 3 人で主と戦う（性格の組み合わせを同じ回数ずつ）
-  python tools/battle_sim.py --personality none        # 性格のないもののふ（ゲームにはない。#432 より前の表はこれで測った）
+  python tools/battle_sim.py
+  python tools/battle_sim.py --enemy boss
+  python tools/battle_sim.py --calibrate elite -j 4
+  python tools/battle_sim.py --stats 40,60,70,50,60,40,40,40
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import sys
+from multiprocessing import Pool
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+import battle as B  # noqa: E402
+import training  # noqa: E402
 import world as W  # noqa: E402
-from training import DAY as DAY  # noqa: E402
-from training import even_trials, fight  # noqa: E402
-from training import make_hero as make_hero
 
 
-def win_rate(
-  world: dict,
-  monster: dict,
-  trait: str,
-  level: int,
-  gear: list[str],
-  potions: int,
-  n: int,
-  party: int = 1,
-  personalities: list[str] | None = None,
-) -> float:
-  """n 回戦って、勝った割合。"""
-  return fight(world, monster, trait, level, gear, potions, n, party, personalities)[0]
+def short(world: dict, tid: str) -> str:
+  return world["season"]["types"][tid]["name"]
 
 
-def gear_name(world: dict, g: str) -> str:
-  """「装備の ID:スキルの ID（+ でいくつか）」を「装備の名前〔スキルの名前〕…」にする。"""
-  iid, _, spec = g.partition(":")
-  return world["items"][iid]["name"] + "".join(f"〔{world['skills'][x]['name']}〕" for x in spec.split("+") if x)
+def combo_name(world: dict, combo: str) -> str:
+  return "+".join(short(world, t) for t in combo.split("+"))
 
 
-def reach_level(rates: dict[int, float], goal: float = 0.5) -> int | None:
-  """勝率が goal に届く、いちばん低いレベル（届かなければ None）。"""
-  return next((lv for lv in sorted(rates) if rates[lv] >= goal), None)
+def print_table(world: dict, table: dict[str, dict[str, float]], corner: str) -> None:
+  """{行: {列: 割合}} を % の表で出す（行と列は型。最後の列は行の平均）。"""
+  cols = list(next(iter(table.values())))
+  print(corner + "\t" + "\t".join(short(world, c) for c in cols) + "\t平均")
+  for row, vals in table.items():
+    avg = sum(vals.values()) / len(vals)
+    print(short(world, row) + "\t" + "\t".join(f"{vals[c]:.1%}" for c in cols) + f"\t{avg:.1%}")
+
+
+def parse_stats(text: str) -> dict[str, int]:
+  values = [int(x) for x in text.split(",")]
+  if len(values) != len(B.STATS) or min(values) < 0:
+    raise SystemExit(
+      f"--stats には 0 以上の数を {len(B.STATS)} つ、カンマで区切って書いてください（{','.join(B.STAT_NAMES.values())}）"
+    )
+  return dict(zip(B.STATS, values, strict=True))
+
+
+def heading(world: dict, kind: str, n: int) -> str:
+  std = training.standard(world, kind)
+  what = W.MEASURES[std["measure"]]
+  return (
+    f"{std['name']}に {std['size']} 人で挑んだときの{what}（型の組み合わせ {len(training.combos(world, kind))} 通り。"
+    f"各 {n} 戦。目安は全体の平均 {std['target']:.0%}）"
+  )
+
+
+def print_rows(world: dict, table: dict[str, dict]) -> None:
+  print("型\t平均\t最低\t最高")
+  for ft, row in table.items():
+    print(
+      f"{short(world, ft)}\t{row['mean']:.1%}"
+      f"\t{row['low']:.1%}（{combo_name(world, row['low_combo'])}）\t{row['high']:.1%}（{combo_name(world, row['high_combo'])}）"
+    )
+  print(f"全体\t{training.overall(table):.1%}")
+
+
+def print_enemy(world: dict, kind: str, n: int, jobs: int) -> None:
+  std = training.standard(world, kind)
+  print(heading(world, kind, n) + f"。能力の合計 {std['total']:g}（一律）")
+  with pool(jobs) as mapper:
+    table = training.enemy_table(world, kind, n, None, mapper)
+  print_rows(world, table)
+  print()
+  print("組み合わせ＼型\t" + "\t".join(short(world, ft) for ft in table))
+  for combo in training.combos(world, kind):
+    print(combo_name(world, combo) + "\t" + "\t".join(f"{row['values'][combo]:.1%}" for row in table.values()))
+
+
+@contextlib.contextmanager
+def pool(jobs: int):
+  """jobs が 2 以上なら、型ごとの測定を並べて動かす Pool.imap を渡す（1 なら None: その場で順に測る）。"""
+  if jobs < 2:
+    yield None
+    return
+  with Pool(jobs) as p:
+    yield p.imap
+
+
+def run_calibrate(world: dict, kind: str, n: int, jobs: int) -> None:
+  std = training.standard(world, kind)
+  print("全体の平均が目安になる、一律の能力の合計を探す。" + heading(world, kind, n))
+  with pool(jobs) as mapper:
+    result = training.calibrate(world, kind, n, mapper=mapper)
+  print(f"合計 {result['total']}（今 {std['total']:g}）  全体の平均 {result['mean']:.1%}")
+  print_rows(world, result["table"])
 
 
 def main() -> int:
-  ap = argparse.ArgumentParser(description="戦いを何度も試して、勝率を出す")
+  ap = argparse.ArgumentParser(description="戦いを何度も試して、強さを測る")
+  mode = ap.add_mutually_exclusive_group()
+  mode.add_argument("--enemy", choices=W.ENEMY_KINDS, help="型ごとの敵（物の怪・大物・主）に挑んだときの値")
+  mode.add_argument("--calibrate", choices=W.ENEMY_KINDS, help="敵の一律の能力の合計（standards の total）を探す")
+  mode.add_argument("--stats", help="能力を直に書いたもののふと、型ごとの勝率")
   ap.add_argument(
-    "--monster",
-    default="den_lord",
-    help="戦う物の怪の ID（既定: 酒呑童子）",
+    "-n",
+    type=int,
+    default=None,
+    help=f"組み合わせごとに戦う回数（既定: 型どうしは {training.TRIALS}、敵は standard_fights を割った数）",
   )
-  ap.add_argument("--level", type=int, help="もののふのレベル（既定: 15）")
-  ap.add_argument("--trait", help="特性の ID（既定: 全部の特性）")
-  ap.add_argument(
-    "--gear",
-    default="",
-    help="装備の ID（追加スキルは「ID:スキル」、2 つなら「ID:A+B」）を , でつなぐ（既定: 装備なし）",
-  )
-  ap.add_argument("--potions", type=int, help="丸薬の数（既定: 3）")
-  ap.add_argument("-n", type=int, default=2000, help="戦う回数（既定: 2000）")
-  ap.add_argument("--party", type=int, default=1, help="何人で力を合わせて戦うか（既定: 1）")
-  ap.add_argument(
-    "--personality",
-    help="性格の ID か、all（ゲームにいる性格の組み合わせを同じ回数ずつ。既定）、"
-    "none（性格なし。HP 0 で丸薬を使う、ゲームにはないもののふ）",
-  )
-  ap.add_argument("--goal", type=float, default=0.5, help="--reach の目標の勝率（既定: 0.5）")
-  ap.add_argument(
-    "--reach", action="store_true", help="特性ごとに、勝率 --goal（既定 50%%）に届くレベルを出す（Lv10〜最大レベル）"
-  )
-  ap.add_argument("--hp-loss", action="store_true", help="特性ごとに、勝率と、勝ったときに減る HP の平均を出す")
+  ap.add_argument("-j", type=int, default=1, help="--enemy・--calibrate で、型ごとに並べて動かすプロセスの数（既定 1）")
   a = ap.parse_args()
+  if (a.n is not None and a.n < 1) or a.j < 1:
+    ap.error("-n・-j は 1 以上にしてください")
   world = W.load_world()
-  a.level = 15 if a.level is None else a.level
-  a.personality = "all" if a.personality is None else a.personality
-  a.trait = "all" if a.trait is None else a.trait
-  a.potions = 3 if a.potions is None else a.potions
-  if a.monster not in world["monsters"]:
-    raise SystemExit(f"物の怪 {a.monster!r} がいません")
-  gear = [g for g in a.gear.split(",") if g]
-  for g in gear:
-    iid, _, spec = g.partition(":")
-    if iid not in world["items"]:
-      raise SystemExit(f"装備 {iid!r} がありません")
-    item = world["items"][iid]
-    extras = [x for x in spec.split("+") if x]  # 追加スキルは + でつなぐ（★★★★ は 2 つまで。#484）
-    if not extras:
-      continue
-    n = (world.get("extra_skills") or {}).get(item["rarity"], 0)
-    if n == 0:
-      raise SystemExit(f"{item['name']}には、追加のスキルが付きません（鍛冶で付けられる珍しさではない）")
-    if len(extras) > n:
-      raise SystemExit(f"{item['name']}に付けられる追加のスキルは {n} つまでです")
-    for skill in extras:
-      if skill not in world["skills"]:
-        raise SystemExit(f"スキル {skill!r} がありません")
-      if not W.skill_fits(world["skills"][skill], item["slot"]) or skill == item.get("fixed_skill"):
-        raise SystemExit(f"スキル {skill!r} は、{item['name']}に付けられません（部位が違うか、固定のスキルと同じ）")
-    if len(set(extras)) < len(extras):
-      raise SystemExit(f"{item['name']}に、同じ追加のスキルを 2 つ付けることはできません")
-  table = world["season"]["hero_traits"]
-  if a.trait != "all" and a.trait not in table:
-    raise SystemExit(f"特性 {a.trait!r} がありません（{'/'.join(sorted(table))}）")
-  traits = sorted(table) if a.trait == "all" else [a.trait]
-  pers_all = sorted(world["season"].get("personalities") or {})
-  if a.personality == "all":
-    pers = pers_all
-  elif a.personality == "none":
-    pers = None
-  elif a.personality in pers_all:
-    pers = [a.personality]
-  else:
-    raise SystemExit(f"性格 {a.personality!r} がありません（{'/'.join(pers_all)}・all・none）")
-  if a.party < 1 or not 0 < a.goal < 1:
-    raise SystemExit("--party は 1 以上、--goal は 0 より大きく 1 より小さい値にしてください")
-  if pers:  # 組み合わせが同じ回数ずつ出るように切り上げる（#432）
-    a.n = even_trials(a.n, len(pers), a.party)
-    if len(pers) ** a.party > a.n:
-      print(
-        f"（性格の組み合わせ {len(pers) ** a.party:,} 通りは試しきれないので、どの人にもどの性格も同じ回数ずつ入れる。"
-        f"すべての組み合わせを同じ回数ずつ試すには -n {len(pers) ** a.party}）"
-      )
-  opt = {"party": a.party, "personalities": pers}
-  monster = world["monsters"][a.monster]
-  names = table
-  print(
-    f"{monster['name']} と戦う（装備: {'・'.join(gear_name(world, g) for g in gear) or 'なし'}、"
-    f"丸薬 {a.potions} 個、{a.party} 人、性格 {a.personality}、{a.n} 回ずつ）"
-  )
-  if a.hp_loss:
-    for t in traits:
-      rate, lost = fight(world, monster, t, a.level, gear, a.potions, a.n, **opt)
-      shown = "—（勝てない）" if lost is None else f"{lost:.0%}"
-      print(f"  {names[t]['name']:4s} Lv{a.level}: 勝率 {rate:.1%}  勝ったときに減る HP {shown}")
-    return 0
-  if not a.reach:
-    for t in traits:
-      print(
-        f"  {names[t]['name']:4s} Lv{a.level}: "
-        f"勝率 {win_rate(world, monster, t, a.level, gear, a.potions, a.n, **opt):.1%}"
-      )
-    return 0
-  levels = range(10, world["season"]["max_level"] + 1)
-  print(f"  特性   {a.goal:.0%}に届くLv  " + " ".join(f"Lv{lv:<4d}" for lv in levels))
-  for t in traits:
-    rates = {lv: win_rate(world, monster, t, lv, gear, a.potions, a.n, **opt) for lv in levels}
-    reach = reach_level(rates, a.goal)
+  types = world["season"]["types"]
+  if a.enemy:
+    print_enemy(world, a.enemy, a.n or training.per_combo(world, a.enemy), a.j)
+  elif a.calibrate:
+    run_calibrate(world, a.calibrate, a.n or training.per_combo(world, a.calibrate), a.j)
+  elif a.stats:
+    me = parse_stats(a.stats)
+    coef = world["season"]["combat"]["coef"]
+    n = a.n or training.TRIALS
     print(
-      f"  {names[t]['name']:4s}  {('Lv' + str(reach)) if reach else '届かない':>8s}    "
-      + " ".join(f"{rates[lv]:5.0%} " for lv in levels)
+      f"能力 {a.stats}（最大 HP {B.max_hp(me, coef)}、{'射手' if B.is_ranged(me, coef) else '近間'}）の勝率（各 {n} 戦）"
     )
+    for tid, t in types.items():
+      rate = training.win_rate(world, me, t["stats"], None, None, n, f"stats-{tid}")
+      print(f"  対 {t['name']}: {rate:.1%}")
+  else:
+    n = a.n or training.TRIALS
+    print(f"行の型が列の型に勝つ割合（各 {n} 戦。先に並ぶ側は交互）")
+    print_table(world, training.type_table(world, n), "型＼相手")
   return 0
 
 

@@ -38,18 +38,6 @@ TERRAIN = {
   "lava": "volcano",
 }
 
-# 店の品ぞろえは、どの町も同じ（町ごとの特産はない。町の違いは、その町でしか受けられない依頼）
-SHOP = [
-  "iron_sword",
-  "iron_axe",
-  "wooden_helm",
-  "iron_helm",
-  "wooden_shield",
-  "iron_shield",
-  "soaring_leaf_charm",
-  "silkvine_charm",
-  "lifeblood_charm",
-]
 # 町の名前 → (ID, 絵文字, 地域＝国)
 TOWN_INFO = {
   "十三湊": ("tosaminato", "⚓", "陸奥"),
@@ -108,16 +96,6 @@ QUESTS_PER_DAY = {
   "豊後府内": 4,
   "鹿児島": 4,
 }
-AREA_STONES = {
-  "ou": ("霧氷石", "冷たく澄み、氷の力を宿す"),
-  "bando": ("玄岳鋼", "重く頑丈で、攻めと守りに優れる"),
-  "tokai": ("潮風銀", "軽くしなやかで、素早さを活かす"),
-  "hokuriku": ("星鏡鉱", "星を映すように澄み、器用さを助ける"),
-  "kinai": ("紫電鉄", "雷の力を宿す"),
-  "saigoku": ("常盤玉", "命の力を蓄え、体を支える"),
-  "kyushu": ("熾焔鋼", "熱く燃え、炎の力を宿す"),
-}
-LEGENDARY_FORGES = {"小田原", "浜松"}  # 地方の名工の鍛冶屋（★★★★ 武具を作る。東海は #336）
 # 霊場の名前 → (ID, 地域)
 DUNGEON_INFO = {
   "八甲田山": ("hakkoda", "陸奥"),
@@ -185,11 +163,9 @@ def build_places():
         "region": region,
         "emoji": emoji,
         "text": TEXT[name],
-        "shop": list(SHOP),
         "pos": [x, y],
       }
       | {"quests_per_day": QUESTS_PER_DAY[name]}
-      | ({"legendary_forge": True} if name in LEGENDARY_FORGES else {})
       | ({"label": LABEL[name]} if name in LABEL else {})
     )
   for name, x, y in DUNGEONS:
@@ -255,11 +231,7 @@ def main():
   if missing:  # 書き間違いで、閉じたつもりの道が開かないように
     raise SystemExit(f"CLOSED に、道のない組があります: {sorted(sorted(m) for m in missing)}")
 
-  areas = [
-    {"id": aid, "name": n, "en": en}
-    | ({"stone": AREA_STONES[aid][0], "stone_effect": AREA_STONES[aid][1]} if aid in AREA_STONES else {})
-    for aid, n, en, _ in AREAS
-  ]
+  areas = [{"id": aid, "name": n, "en": en} for aid, n, en, _ in AREAS]
   seas = [{"id": sid, "name": n, "en": en} for sid, n, en, _ in SEAS]
   mp = {
     "areas": areas,
@@ -278,7 +250,7 @@ def main():
       inline[token] = json.dumps(area, ensure_ascii=False, separators=(", ", ": "))
       group[i] = token
   for obj in places + roads:
-    for key in ("pos", "shop", "terrain", "path"):
+    for key in ("pos", "terrain", "path"):
       if key in obj:
         token = f"@@{len(inline)}@@"
         inline[token] = json.dumps(obj[key], ensure_ascii=False, separators=(",", ":"))

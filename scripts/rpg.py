@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""シーズン制のテキスト RPG。もののふ（最大 store.MAX_HEROES 人）を 1 日分ずつ進める。
+"""テキスト RPG。もののふ（最大 store.MAX_HEROES 人）を 1 日分ずつ進め、毎日の終わりに総当たりの番付を決める。
 
-もののふは名簿（world/roster.json）に書いて投入する（登録・引退の操作はない。名簿に足したもののふは、次の毎日の実行で加わる。#328）。世界（MAP・敵・武具・依頼）は world/ の下のデータで、
-1 日分の進め方は game.py にある。もののふは毎日、乱数で決まる回数だけ行動し、町の口入れ屋の依頼をこなして育つ。
-シーズン（world/season.json）が変わると、武具以外は最初に戻る。
+もののふは名簿（world/roster.json）に書いて投入する（登録・引退の操作はない。名簿に足したもののふは、次の毎日の実行で加わる。#328）。世界（MAP・物の怪・依頼）は world/ の下のデータで、
+1 日分の進め方は game.py にある。もののふは毎日、決まった回数だけ行動し、町の口入れ屋の依頼をこなしてお金を貯め、道場でスキルを学ぶ。
 workflow が動かなかった日があれば、次の実行で最大 CATCH_UP_DAYS 日分までさかのぼって進める。
 
 状態は .state/heroes/<id>.json（もののふごとの状態）に保存し、
-番付・もののふごとの詳細（ステータス・装備・持ち物・日誌）・絵図は、サイト（scripts/website.py）で見る（番付の Gist は #331 でやめた）。
+番付・もののふごとの詳細（能力・スキル・日誌）・絵図は、サイト（scripts/website.py）で見る。
 状態は workflow が Cloudflare R2 から取得し、R2 に保存する。
-乱数は「日付＋シーズン＋もののふの ID」を種にするので、同じ日に何度実行しても結果は同じ（その日の分が処理済みなら進めない）。
+乱数は「日付＋もののふの ID」を種にするので、同じ日に何度実行しても結果は同じ（その日の分が処理済みなら進めない）。
 
 使い方:
   python scripts/rpg.py                          # 名簿のもののふを全員 1 日分進める（毎日の workflow）
@@ -66,6 +65,7 @@ def pending_days(state: dict, today: date) -> list[date]:
 def advance_heroes(world: dict, loaded: dict, today: date, actions: int | None, guild: dict) -> dict:
   """もののふたちを 1 日ずつそろえて進める（loaded はもののふの ID → (名簿の行, 状態, 進める日)）。
   口入れ屋の依頼は、毎朝、もののふを進める前に糶で決める（#426）。もののふを進める順番は日ごとに混ぜる。
+  その日を進め終えたら、全員の総当たりで番付を決める（その日に進めたもののふだけ）。
   進められなかったもののふは、その日以降は進めない。戻り値は失敗したもののふの ID → エラー。"""
   errors: dict = {}
   days = sorted({d for _, _, ds in loaded.values() for d in ds})
@@ -74,32 +74,27 @@ def advance_heroes(world: dict, loaded: dict, today: date, actions: int | None, 
   for day in days:
     order = [hid for hid, (_, _, ds) in loaded.items() if (day in ds or actions is not None) and hid not in errors]
     random.Random(f"order-{day.isoformat()}").shuffle(order)
-    # 何人かで受ける大物の依頼は、その町に受けられるもののふが人数分いるときだけ出す（その日の朝の居場所と Lv。#72・#297）
-    guild["levels"] = game.town_levels(world, (st for hid, (_, st, _) in loaded.items() if hid not in errors))
-    # 朝の糶: 町にいるもののふが、その日の依頼をくじで決める（町の人望のあるもののふは、大物・主のくじより先。#426・#404）
-    try:
+    try:  # 朝の糶: 町にいるもののふが、その日の依頼をくじで決める（#426）
       game.morning_auction(world, guild, day, {hid: loaded[hid][1] for hid in order}, order)
     except Exception as e:  # noqa: BLE001  糶ができなくても、その日は早い者勝ちで進める（失敗はもののふごとに扱う）
       guild.pop("auction", None)
       common.warn(f"{day.isoformat()} の朝の糶ができませんでした（その日は早い者勝ち）: {e}")
-    # 一緒に戦う仲間の状態（この日を進めるもののふだけ。ほかは進めないので保存されず、一緒に戦った結果が残らない）
-    others = {hid: loaded[hid][1] for hid in order}
+    done = []
     for hid in order:
-      hero, state, _ = loaded[hid]
-      # 失敗したら、そのもののふが高札とほかのもののふ（一緒に戦った仲間）に加えた変更も取り消す
-      before = copy.deepcopy((guild, {h: st for h, st in others.items() if h != hid}))
+      _, state, _ = loaded[hid]
+      before = copy.deepcopy(guild)  # 失敗したら、そのもののふが高札に加えた変更も取り消す
       try:
-        game.advance(world, state, day, actions, guild, others)
+        game.advance(world, state, day, actions, guild)
+        done.append(state)
       except (Exception, SystemExit) as e:  # noqa: BLE001  もののふごとに失敗を隔離する
         errors[hid] = e
         guild.clear()
-        guild.update(before[0])
-        for h, st in before[1].items():
-          others[h].clear()
-          others[h].update(st)
-        others.pop(hid, None)  # 進められなかったもののふとは、もう一緒に戦わない
-  guild.pop("levels", None)  # その日の朝の居場所と Lv は保存しない
-  guild.pop("auction", None)  # 朝の糶の結果も保存しない（#426）
+        guild.update(before)
+    try:
+      game.duel_ranking(world, done, day)
+    except Exception as e:  # noqa: BLE001  番付が決められなくても、冒険の進みは残す
+      common.warn(f"{day.isoformat()} の総当たりの番付を決められませんでした: {e}")
+  guild.pop("auction", None)  # 朝の糶の結果は保存しない（#426）
   return errors
 
 
@@ -146,12 +141,12 @@ def advance_all(world: dict, today: date, actions: int | None, dry_run: bool) ->
   store.record_names(names, roster, {hero["id"] for hero, _ in states})
   rename = store.renamer(names, roster)
   for hero, state in states:
-    try:  # 名前・特性・性格は名簿のもの。日誌に残る前の名前も今の名前にする
+    try:  # 名前は名簿のもの。日誌に残る前の名前も今の名前にする
       store.apply_roster(world, hero, state, rename)
       loaded[hero["id"]] = (hero, state, pending_days(state, today))
     except (Exception, SystemExit) as e:  # noqa: BLE001
       fail(hero, e)
-  guild = store.load_guild(world=world)
+  guild = store.load_guild()
   errors = advance_heroes(world, loaded, today, actions, guild)
   # 読めなかった・進められなかったもののふの依頼は残す（名簿にない ID が持っていた依頼は、翌日の朝に受付中に戻す）
   game.release_orphans(
@@ -169,7 +164,7 @@ def advance_all(world: dict, today: date, actions: int | None, dry_run: bool) ->
     if not days:
       print(f"{hero['name']}: {today} の分は処理済みのため進めません")
     try:
-      if not dry_run:  # 進めていなくても保存する（名簿で変えた名前・特性を状態にも残す）
+      if not dry_run:  # 進めていなくても保存する（名簿で変えた名前を状態にも残す）
         game.save_state(state, store.hero_state_path(hero["id"]))
         existing.add(hero["id"])
       print(view.build_text(world, state))

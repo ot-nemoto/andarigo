@@ -117,7 +117,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 - 参照はすべて ID。編集したら `python -m unittest discover -s tests` で確かめる（`tests/test_world.py` がデータの誤りを調べる）
 - データに誤りがあると毎日の実行の Test で止まり、その日の冒険は進まない（壊れたデータで進むことはない）
 - 場所を消しても、もののふの状態は壊れない（消えた場所にいるもののふは最初の町に戻り、消えた依頼は取り消す）
-- 型の配分や戦いの係数を変えたら、`python tools/battle_sim.py --calibrate` で物の怪の `monster_total` を測り直す
+- 型の配分や戦いの係数を変えたら、`python tools/battle_sim.py --calibrate` で物の怪の `monster_total` を、`--party elite --calibrate`・`--party boss --calibrate` で大物・主の `elite_total`・`boss_total` を測り直す
 
 | ファイル | 役割 |
 |---|---|
@@ -125,7 +125,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 | `scripts/battle.py` | 一騎打ちのリアルタイム戦闘（[docs/BATTLE.md](docs/BATTLE.md)） |
 | `scripts/world.py` | `world/` の読み込みと検証、最短経路の計算、物の怪の能力 |
 | `scripts/game.py` | 1 日分の進行（依頼・戦い・道場）、総当たりの番付、もののふの状態の読み書き |
-| `scripts/training.py` | 調練（型どうしの勝率と、物の怪と戦ったあとの残り HP）。サイトの調練ページと `tools/battle_sim.py` が使う |
+| `scripts/training.py` | 調練（型どうしの勝率、物の怪と戦ったあとの残り HP、大物・主に何人かで勝つ割合）。サイトの調練ページと `tools/battle_sim.py` が使う |
 | `scripts/mapsvg.py` | 地図の画像（SVG）を描く。ベースの地図（`layout.background`）があれば一番下に敷く。作り方は [docs/BASE_MAP.md](docs/BASE_MAP.md) |
 | `scripts/website.py` | GitHub Pages のサイト（絵図・番付・もののふ・町・口入れ屋・物の怪・手引き・調練・もののふの詳細の HTML）を書き出す（冒険は進めない） |
 | `scripts/rpg.py` | 名簿のもののふを 1 日分ずつ進めて（名簿に足したもののふは加える）、総当たりの番付を決め、状態を保存する |
@@ -148,5 +148,7 @@ python scripts/website.py /tmp/site               # サイトを書き出す（�
 python tools/battle_sim.py                        # 型どうしの勝率の表（強さの調整に使う）
 python tools/battle_sim.py --monsters             # 型のもののふが、各型の物の怪と戦ったあとの残り HP
 python tools/battle_sim.py --calibrate            # 残り HP が平均 80% になる物の怪の monster_total を探す
+python tools/battle_sim.py --party elite         # 型のもののふ 2 人が、各型の大物に勝つ割合（主は --party boss で 3 人）
+python tools/battle_sim.py --party elite --calibrate   # 勝つ割合が平均 30% になる大物の elite_total を探す
 python tools/battle_sim.py --stats 40,60,70,50,60,40,40,40   # 能力を直に書いたもののふと、型ごとの勝率
 ```

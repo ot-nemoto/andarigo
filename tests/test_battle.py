@@ -75,6 +75,55 @@ class BattleTest(unittest.TestCase):
     self.assertEqual(s["wit"], TYPES["軍師"]["wit"] / 2)
     self.assertEqual(set(s), set(B.STATS))
 
+  def party(self, *names: str) -> list[dict]:
+    return [B.fighter(TYPES[n]) for n in names]
+
+  def test_party_fight_is_reproducible(self):
+    def once() -> tuple:
+      party, foe = self.party("剣豪", "軍師"), B.fighter(B.scaled(TYPES["名将"], 1.5))
+      r = B.fight_party(party, foe, random.Random(3))
+      return r, [f["hp"] for f in party], foe["hp"]
+
+    first = once()
+    self.assertEqual(first, once())
+    r, hps, foe_hp = first
+    self.assertEqual(r["down"], sum(hp <= 0 for hp in hps))
+    self.assertTrue(foe_hp == 0 if r["win"] else all(hp == 0 for hp in hps) or r["timeout"])
+
+  def test_party_fight_cleans_up(self):
+    party, foe = self.party("弓取り", "猛将", "忍び"), B.fighter(B.scaled(TYPES["侍大将"], 2))
+    B.fight_party(party, foe, random.Random(1))
+    for f in (*party, foe):
+      self.assertFalse({"cb", "cm", "near", "approach"} & set(f))
+      self.assertGreaterEqual(f["hp"], 0)
+
+  def test_party_beats_a_weak_foe_and_loses_to_a_strong_one(self):
+    wins = [
+      B.fight_party(self.party("名将", "名将"), B.fighter(TYPES["名将"]), random.Random(s))["win"] for s in range(20)
+    ]
+    self.assertGreaterEqual(sum(wins), 19)  # 同じ強さの相手に 2 人なら、ほぼ勝つ
+    strong = B.fighter(B.scaled(TYPES["名将"], 4))
+    r = B.fight_party(self.party("名将", "名将"), strong, random.Random(0))
+    self.assertEqual((r["win"], r["down"]), (False, 2))
+
+  def test_party_timeout_means_the_foe_escapes(self):
+    zero = {k: 0 for k in B.STATS}
+    party, foe = [B.fighter(zero, ranged=True), B.fighter(zero, ranged=True)], B.fighter(zero, ranged=True)
+    r = B.fight_party(party, foe, random.Random(0))
+    self.assertEqual((r["win"], r["timeout"]), (False, True))
+    self.assertAlmostEqual(r["time"], 180, delta=0.15)  # 0.1 秒刻みの和なので、端数の誤差がある
+
+  def test_foe_attacks_only_its_target(self):
+    """大物は 1 人だけを狙う。狙われていない射手は、遠間から射続けられる（HP は減らない）。"""
+    hits = []
+    for seed in range(10):
+      party = self.party("弓取り", "弓取り")
+      r = B.fight_party(party, B.fighter(TYPES["侍大将"]), random.Random(seed))
+      if r["down"] == 0:
+        hits.append(sum(f["hp"] < f["hp_max"] for f in party))
+    self.assertTrue(hits)
+    self.assertTrue(all(n == 1 for n in hits), hits)
+
   def test_win_rates_are_balanced(self):
     """型どうしの勝率の平均は、どの型も 40〜60%（軍師調整版の表は 48〜52%）。"""
     names = list(TYPES)

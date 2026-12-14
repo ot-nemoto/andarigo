@@ -6,6 +6,8 @@
 係数は season.json の combat.coef（DEFAULT_COEF と同じ形）。計算式は docs/BATTLE.md を参照。
 
 もののふは HP を戦いのあとも持ち越すので、始まりの HP を渡せる（渡さなければ最大 HP から）。
+
+大物・主とは、何人かで同時に戦う（fight_party）。間合いはもののふごとに持ち、大物は 1 人を狙って攻める。
 """
 
 from __future__ import annotations
@@ -61,6 +63,7 @@ DEFAULT_COEF = {
   "gd_through": 0.18,
   "read_mul": 1.6,
   "time_limit": 90,
+  "party_time_limit": 180,  # 何人かで戦うときの時間切れ（大物・主が逃げる）
   "dt": 0.1,
 }
 
@@ -89,6 +92,49 @@ def fighter(stats: dict, ranged: bool | None = None, hp: float | None = None, co
   }
 
 
+def _first_wait(me: dict, op: dict, c: dict) -> float:
+  """近間に入ったときの、最初の一撃までの時間（攻撃間隔 × 0〜1。機動の高いほうが早い）。"""
+  return me["itv"] * min(1.0, max(0.0, 0.5 - c["first_k"] * (me["s"]["mob"] - op["s"]["mob"])))
+
+
+def _close_p(me: dict, op: dict, c: dict) -> float:
+  """近接の me が、射手の op に詰める確率（1 秒ごと）。"""
+  return min(0.9, max(0.05, c["close_base"] + c["close_k"] * (me["s"]["mob"] - op["s"]["mob"])))
+
+
+def _escape_p(me: dict, op: dict, c: dict) -> float:
+  """射手の me が、近接の op から離れる確率（1 秒ごと）。"""
+  p = c["esc_base"] + c["esc_k"] * (me["s"]["mob"] - op["s"]["mob"]) + c["esc_mk"] * (me["s"]["sight"] - 50)
+  return min(0.85, max(0.05, p))
+
+
+def _strike(me: dict, op: dict, near: bool, rng: random.Random, c: dict) -> None:
+  """me が op を攻める（攻撃の時が来ていれば）。遠間は矢、近間は回避 → ガード → 読み打ち → 命中。HP を書き換える。"""
+  s, o = me["s"], op["s"]
+  if not near:  # 遠間: 弓
+    if me["cb"] <= 0 and s["bow"] > 0:
+      me["cb"] = c["bow_cd"]
+      if rng.random() > min(c["arrow_ev_cap"], c["arrow_ev"] * o["sight"]):
+        op["hp"] -= c["bow"] * s["bow"] * max(0.0, 1 - c["arrow_guard"] * o["guard"])
+  elif me["cm"] <= 0:  # 近間: 回避 → ガード → 読み打ち → 命中
+    me["cm"] = me["itv"]
+    ev = c["ev_max"] * (1 - math.exp(-(o["sight"] + c["ev_mob_w"] * o["mob"]) / c["ev_tau"]))
+    ev *= math.exp(-s["art"] / c["ev_pt"])
+    gd0 = c["gd_max"] * (1 - math.exp(-o["guard"] / c["gd_tau"]))
+    gd = gd0 * math.exp(-s["wit"] / c["gd_pt"])
+    rd = gd0 - gd
+    dmg = c["dmg0"] + c["dmg"] * s["might"]
+    r = rng.random()
+    if r < ev:  # かわされて、反撃を受ける
+      me["hp"] -= c["counter"] * (c["dmg0"] + c["dmg"] * o["might"])
+    elif r < ev + gd:  # ガード
+      op["hp"] -= dmg * c["gd_through"]
+    else:
+      if rng.random() < c["crit"] * s["wit"]:
+        dmg *= c["crit_mul"]
+      op["hp"] -= dmg * (c["read_mul"] if r < ev + gd + rd else 1.0)
+
+
 def fight(a: dict, b: dict, rng: random.Random, coef: dict | None = None) -> dict:
   """a と b（fighter）が戦う。a・b の hp は書き換える（戦いのあとの残り HP）。
   戻り値: {"winner": 0 か 1, "time": 決着の秒, "timeout": 時間切れか}。
@@ -104,9 +150,7 @@ def fight(a: dict, b: dict, rng: random.Random, coef: dict | None = None) -> dic
 
   def enter_near() -> None:
     for i in (0, 1):
-      me, op = F[i], F[1 - i]
-      f = min(1.0, max(0.0, 0.5 - c["first_k"] * (me["s"]["mob"] - op["s"]["mob"])))
-      me["cm"] = me["itv"] * f
+      F[i]["cm"] = _first_wait(F[i], F[1 - i], c)
 
   def done(i: int) -> dict:
     for f in F:
@@ -122,13 +166,11 @@ def fight(a: dict, b: dict, rng: random.Random, coef: dict | None = None) -> dic
       for i in (0, 1):
         me, op = F[i], F[1 - i]
         if not near and not me["ranged"] and op["ranged"]:
-          p = c["close_base"] + c["close_k"] * (me["s"]["mob"] - op["s"]["mob"])
-          if rng.random() < min(0.9, max(0.05, p)):
+          if rng.random() < _close_p(me, op, c):
             near = True
             enter_near()
         elif near and me["ranged"] and not op["ranged"]:
-          p = c["esc_base"] + c["esc_k"] * (me["s"]["mob"] - op["s"]["mob"]) + c["esc_mk"] * (me["s"]["sight"] - 50)
-          if rng.random() < min(0.85, max(0.05, p)):
+          if rng.random() < _escape_p(me, op, c):
             near = False
     if not near and both_melee:
       approach_left -= dt
@@ -138,31 +180,9 @@ def fight(a: dict, b: dict, rng: random.Random, coef: dict | None = None) -> dic
 
     for i in (0, 1):
       me, op = F[i], F[1 - i]
-      s, o = me["s"], op["s"]
       me["cb"] -= dt
       me["cm"] -= dt
-      if not near:  # 遠間: 弓
-        if me["cb"] <= 0 and s["bow"] > 0:
-          me["cb"] = c["bow_cd"]
-          if rng.random() > min(c["arrow_ev_cap"], c["arrow_ev"] * o["sight"]):
-            op["hp"] -= c["bow"] * s["bow"] * max(0.0, 1 - c["arrow_guard"] * o["guard"])
-      elif me["cm"] <= 0:  # 近間: 回避 → ガード → 読み打ち → 命中
-        me["cm"] = me["itv"]
-        ev = c["ev_max"] * (1 - math.exp(-(o["sight"] + c["ev_mob_w"] * o["mob"]) / c["ev_tau"]))
-        ev *= math.exp(-s["art"] / c["ev_pt"])
-        gd0 = c["gd_max"] * (1 - math.exp(-o["guard"] / c["gd_tau"]))
-        gd = gd0 * math.exp(-s["wit"] / c["gd_pt"])
-        rd = gd0 - gd
-        dmg = c["dmg0"] + c["dmg"] * s["might"]
-        r = rng.random()
-        if r < ev:  # かわされて、反撃を受ける
-          me["hp"] -= c["counter"] * (c["dmg0"] + c["dmg"] * o["might"])
-        elif r < ev + gd:  # ガード
-          op["hp"] -= dmg * c["gd_through"]
-        else:
-          if rng.random() < c["crit"] * s["wit"]:
-            dmg *= c["crit_mul"]
-          op["hp"] -= dmg * (c["read_mul"] if r < ev + gd + rd else 1.0)
+      _strike(me, op, near, rng, c)
       if op["hp"] <= 0 and me["hp"] > 0:
         return done(i)
       if me["hp"] <= 0:
@@ -174,6 +194,78 @@ def fight(a: dict, b: dict, rng: random.Random, coef: dict | None = None) -> dic
   result = done(winner)
   result["timeout"] = True
   return result
+
+
+def fight_party(party: list[dict], foe: dict, rng: random.Random, coef: dict | None = None) -> dict:
+  """何人か（party。fighter の一覧）が、大物・主（foe）と同時に戦う。HP は書き換える。
+  間合いはもののふごとに持つ（近接どうしは 4 秒で近間。射手と近接は 1 秒ごとに詰める・離れるを判定）。
+  大物は 1 人（狙い）だけを攻め、狙いとの間合いだけを動かす。狙いは始めに抽選し、倒れたら残りから選び直す。
+  同じ 0.1 秒の中では、party の順に動き、大物が最後に動く。party_time_limit 秒で決着がつかなければ、大物が逃げる（負け）。
+  戻り値: {"win": もののふが勝ったか, "time": 決着の秒, "timeout": 時間切れか, "down": 倒れた人数}。"""
+  c = coef or DEFAULT_COEF
+  dt = c["dt"]
+  foe["cb"], foe["cm"] = 0.3, 0.0
+  for f in party:
+    f["cb"], f["cm"], f["near"], f["approach"] = 0.3, 0.0, False, c["approach"]
+  target = rng.randrange(len(party))
+  tick, t = 0.0, 0.0
+
+  def enter_near(h: dict) -> None:
+    h["near"] = True
+    h["cm"] = _first_wait(h, foe, c)
+    if h is party[target]:
+      foe["cm"] = _first_wait(foe, h, c)
+
+  def done(win: bool, timeout: bool = False) -> dict:
+    for f in (*party, foe):
+      for key in ("cb", "cm", "near", "approach"):
+        f.pop(key, None)
+      f["hp"] = max(0.0, f["hp"])
+    return {"win": win, "time": round(t, 1), "timeout": timeout, "down": sum(f["hp"] <= 0 for f in party)}
+
+  while t < c["party_time_limit"]:
+    tick += dt
+    alive = [h for h in party if h["hp"] > 0]
+    if tick >= 1.0:  # 1 秒ごとの間合いの判定
+      tick = 0.0
+      for h in alive:
+        aimed = h is party[target]
+        if not h["near"]:
+          if (not h["ranged"] and foe["ranged"] and rng.random() < _close_p(h, foe, c)) or (
+            aimed and not foe["ranged"] and h["ranged"] and rng.random() < _close_p(foe, h, c)
+          ):
+            enter_near(h)
+        elif (h["ranged"] and not foe["ranged"] and rng.random() < _escape_p(h, foe, c)) or (
+          aimed and foe["ranged"] and not h["ranged"] and rng.random() < _escape_p(foe, h, c)
+        ):
+          h["near"] = False
+    if not foe["ranged"]:
+      for h in alive:
+        if not h["near"] and not h["ranged"]:
+          h["approach"] -= dt
+          if h["approach"] <= 0:
+            enter_near(h)
+    for h in alive:
+      h["cb"] -= dt
+      h["cm"] -= dt
+      _strike(h, foe, h["near"], rng, c)
+      if foe["hp"] <= 0:
+        return done(True)
+    if party[target]["hp"] <= 0:
+      left = [i for i, h in enumerate(party) if h["hp"] > 0]
+      if not left:
+        return done(False)
+      target = rng.choice(left)
+    foe["cb"] -= dt
+    foe["cm"] -= dt
+    aim = party[target]
+    _strike(foe, aim, aim["near"], rng, c)
+    if foe["hp"] <= 0:  # 反撃で倒れた
+      return done(True)
+    if all(h["hp"] <= 0 for h in party):
+      return done(False)
+    t += dt
+  return done(False, timeout=True)
 
 
 def scaled(stats: dict, k: float) -> dict:

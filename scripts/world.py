@@ -356,6 +356,9 @@ def _check_types(c: _Check):
       err(f"{where}: stats の合計は正の数にしてください")
     if not _num_ok(t.get("monster_total")):
       err(f"{where}: monster_total（その型の物の怪の、能力の合計。正の数）を書いてください")
+    for key, what in (("elite_total", "大物"), ("boss_total", "主")):
+      if not _num_ok(t.get(key)):
+        err(f"{where}: {key}（その型の{what}の、能力の合計。正の数）を書いてください")
     if "ranged" in t and not isinstance(t["ranged"], bool):
       err(f"{where}: ranged（射手として戦う物の怪か）は true / false にしてください")
     if "text" in t and not isinstance(t["text"], str):
@@ -844,6 +847,29 @@ def _check_combat(c: _Check):
     err(f"season.json: combat.coef には {'・'.join(keys)}（正の数）を書いてください")
   elif coef["dt"] >= coef["time_limit"]:
     err("season.json: combat.coef の dt（時間の刻み）は time_limit（時間切れ）より小さくしてください")
+  elif coef["dt"] >= coef["party_time_limit"]:
+    err(
+      "season.json: combat.coef の dt（時間の刻み）は party_time_limit（何人かで戦うときの時間切れ）より小さくしてください"
+    )
+  party = combat.get("party")
+  if (
+    not isinstance(party, dict)
+    or set(party) != {*PARTY_KINDS, "win_target"}
+    or not _num_ok(party.get("win_target"))
+    or party["win_target"] >= 1
+  ):
+    err("season.json: combat.party には elite・boss（{name, size}）と win_target（0〜1 の目安の勝率）を書いてください")
+  else:
+    for kind in PARTY_KINDS:
+      v = party[kind]
+      if (
+        not isinstance(v, dict)
+        or not isinstance(v.get("name"), str)
+        or not v["name"]
+        or type(v.get("size")) is not int
+        or not 2 <= v["size"] <= 5
+      ):
+        err(f"season.json: combat.party.{kind} は {{name（呼び名）, size（2〜5 の人数）}} にしてください")
   bouts = combat.get("duel_bouts")
   if type(bouts) is not int or not 1 <= bouts <= 20:
     err("season.json: combat.duel_bouts（番付の総当たりで、1 組が戦う回数）は 1〜20 の整数にしてください")
@@ -990,10 +1016,14 @@ def half_up(x: float) -> int:
   return math.floor(x + 0.5)
 
 
-def monster_stats(season: dict, monster: dict) -> dict:
-  """物の怪の 8 つの能力: 型の配分（season.json の types の stats）を、能力の合計が monster_total になるようにのばしたもの。"""
+PARTY_KINDS = ("elite", "boss")  # 何人かで戦う相手（大物・主）。能力の合計は types の elite_total・boss_total
+
+
+def monster_stats(season: dict, monster: dict, kind: str = "monster") -> dict:
+  """物の怪の 8 つの能力: 型の配分（season.json の types の stats）を、能力の合計が monster_total になるようにのばしたもの。
+  kind が elite（大物）・boss（主）なら、合計は elite_total・boss_total。"""
   t = season["types"][monster["type"]]
-  return battle.scaled(t["stats"], t["monster_total"] / sum(t["stats"].values()))
+  return battle.scaled(t["stats"], t[f"{kind}_total"] / sum(t["stats"].values()))
 
 
 def build(raw: dict) -> dict:

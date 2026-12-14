@@ -1099,6 +1099,36 @@ def build_training(world: dict, report: dict | None) -> str:
       + f'</table></div><p class="note">{note}</p></section>'
     )
 
+  def party_card(kind: str) -> str:
+    table = report.get(kind)
+    if not isinstance(table, dict):  # 大物・主を入れる前のキャッシュ
+      return ""
+    party = world["season"]["combat"]["party"]
+    who, size = escape(party[kind]["name"]), party[kind]["size"]
+    target = report.get("party_target", party["win_target"])
+
+    def combo(text: str) -> str:
+      return "＋".join(name.get(x, escape(x)) for x in text.split("+"))
+
+    rows = "".join(
+      f'<tr><th scope="row">{name[ft]}</th><td class="num">{r["total"]:g}</td>'
+      f'<td class="num"><b>{r["mean"]:.0%}</b></td>'
+      f'<td class="num">{r["low"]:.0%}</td><td>{combo(r["low_combo"])}</td>'
+      f'<td class="num">{r["high"]:.0%}</td><td>{combo(r["high_combo"])}</td>'
+      f'<td class="num">{r["near"]:.0%}</td></tr>'
+      for ft, r in table.items()
+      if ft in types
+    )
+    return (
+      f'<section class="card"><h3>{who}に {size} 人で挑む</h3><div class="scroll"><table class="guide">'
+      f'<tr><th>{who}の型</th><th class="num">能力の合計</th><th class="num">平均</th>'
+      '<th class="num">最低</th><th>組</th><th class="num">最高</th><th>組</th>'
+      f'<th class="num">{target:.0%}±10</th></tr>{rows}</table></div>'
+      f'<p class="note">型のもののふ {size} 人（型の重なりを許すすべての組み合わせ）が、同時に{who}と戦って勝つ割合。'
+      f"組み合わせごとに {report.get('party_trials', 0):,} 回。{who}の強さは、平均が {target:.0%} になるように決めている。"
+      f"いちばん右は、勝つ割合が {target:.0%}±10 ポイントに入る組み合わせの割合。</p></section>"
+    )
+
   intro = (
     f"<p>型の配分そのままのもののふ（スキルなし）で、組み合わせごとに {report['trials']:,} 回戦った結果。"
     '型の説明は<a href="guide.html">手引き</a>。</p>'
@@ -1112,7 +1142,9 @@ def build_training(world: dict, report: dict | None) -> str:
       "物の怪と戦ったあとの残り HP",
       report["monsters"],
       f"行の型の物の怪と戦ったあと、列の型のもののふに残る HP の割合（負けは 0%）。物の怪の強さは、平均が {report['target']:.0%} になるように決めている。",
-    ),
+    )
+    + party_card("elite")
+    + party_card("boss"),
     "training.html",
   )
 

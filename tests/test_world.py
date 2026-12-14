@@ -540,6 +540,8 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: r["season"]["types"]["ninja"]["stats"].update(bow=-1), ["ninja", "stats"])
     self.assertError(lambda r: r["season"]["types"]["ninja"].update(monster_total=0), ["ninja", "monster_total"])
     self.assertError(lambda r: r["season"]["types"]["ninja"].update(ranged="yes"), ["ninja", "ranged"])
+    self.assertError(lambda r: r["season"]["types"]["ninja"].pop("elite_total"), ["ninja", "elite_total"])
+    self.assertError(lambda r: r["season"]["types"]["ninja"].update(boss_total=-5), ["ninja", "boss_total"])
     self.assertError(lambda r: r["season"]["types"]["ninja"].pop("name"), ["ninja", "name"])
 
   def test_skills_are_checked(self):
@@ -557,6 +559,11 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: r["season"]["combat"]["coef"].update(laser=1), ["combat.coef"])
     self.assertError(lambda r: r["season"]["combat"]["coef"].update(dt=100), ["dt"])
     self.assertError(lambda r: r["season"]["combat"].update(duel_bouts=0), ["duel_bouts"])
+    self.assertError(lambda r: r["season"]["combat"]["coef"].update(party_time_limit=0.05), ["party_time_limit"])
+    self.assertError(lambda r: r["season"]["combat"].pop("party"), ["combat.party"])
+    self.assertError(lambda r: r["season"]["combat"]["party"].update(win_target=1), ["combat.party"])
+    self.assertError(lambda r: r["season"]["combat"]["party"]["boss"].update(size=1), ["combat.party.boss"])
+    self.assertError(lambda r: r["season"]["combat"]["party"]["elite"].pop("name"), ["combat.party.elite"])
     self.assertError(lambda r: r["season"].pop("combat"), ["combat"])
 
   def test_every_habitat_has_one_monster_of_each_type(self):

@@ -615,6 +615,8 @@ def guild_status(world: dict, e: dict, today: date) -> str:
   受付中なら、受けられる残りの日数。"""
   if e["status"] in ("held", "done", "failed"):
     note = {"done": "明日入れ替え", "failed": "明日また受付"}.get(e["status"])
+    if e["status"] == "failed" and game.last_open_day(world, e) <= today:  # 主は、受付の終わりを過ぎれば眠る
+      note = "受付終了（明日はがす）" if e.get("type") == "boss" else note
     return '<span class="taken">引受済</span>' + (f'<div class="note">{note}</div>' if note else "")
   last = game.last_open_day(world, e)
   left = (last - today).days
@@ -635,14 +637,17 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
   def card(town: str) -> str:
     p = places[town]
     rows = []
-    # ★ の多い順（同じ ★ なら高札に並んでいる順）。並べ替えるのは見せるときだけで、高札のデータの順は変えない（#389）
-    for e in sorted(guild.get("towns", {}).get(town, []), key=lambda e: -e["rank"]):
+    # 大物・主を先に、あとは ★ の多い順（同じ ★ なら高札に並んでいる順）。並べ替えるのは見せるときだけで、高札のデータの順は変えない（#389）
+    for e in sorted(
+      guild.get("towns", {}).get(town, []), key=lambda e: (e.get("type") not in game.PARTY_TYPES, -e["rank"])
+    ):
       mark, _, rest = game.quest_text(world, e).partition(" ")
       notes = ([f"「{escape(e['text'])}」"] if e.get("text") else []) + (
         ["前のもののふが失敗した依頼"] if e.get("returned") else []
       )
+      kind = "party" if e.get("type") in game.PARTY_TYPES else e["rank"]  # 大物・主は、珍しさとは別に絞り込む
       rows.append(
-        f'<tr data-f="{e["rank"]}"><td class="mark">{escape(mark)}</td><td>{escape(rest)}'
+        f'<tr data-f="{kind}"><td class="mark">{escape(mark)}</td><td>{escape(rest)}'
         + "".join(f'<div class="note">{n}</div>' for n in notes)
         + "</td>"
         f'<td class="num">{e["reward"]["gold"]}文</td>'
@@ -660,7 +665,10 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
   body = [
     f"<h2>町の口入れ屋の高札（{today.isoformat()}）</h2>",
     tab_bar([(aid, a["name"]) for aid, a, _ in groups]),
-    rarity_filter([(str(i), r["mark"]) for i, r in enumerate(world["quest_ranks"], 1)], "条件に合う依頼はありません。"),
+    rarity_filter(
+      [(str(i), r["mark"]) for i, r in enumerate(world["quest_ranks"], 1)] + [("party", "大物・主")],
+      "条件に合う依頼はありません。",
+    ),
   ]
   for aid, area, members in groups:
     body.append(tab_panel(aid, name_html(area["name"], area.get("en")), "".join(card(t) for t in members)))

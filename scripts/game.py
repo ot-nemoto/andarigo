@@ -264,6 +264,11 @@ def party_quest_ok(world: dict, quest: dict, steps: bool = True) -> bool:
   foe = foe_of(world, quest)
   if foe is None or foe["town"] != quest.get("town") or quest.get("place") != quest["town"]:
     return False
+  if quest["type"] == "boss" and "members" not in quest:  # 高札の主は、目覚めた日（受付の始まり）が読めること
+    try:
+      date.fromisoformat(quest.get("woke"))
+    except (TypeError, ValueError):
+      return False
   if not steps:
     return True
   members, battle, path = quest.get("members"), quest.get("battle"), quest.get("steps")
@@ -392,7 +397,7 @@ def party_entry(world: dict, kind: str, foe: dict, d: date) -> dict:
     "report": foe["town"],
     "monster": None,
     "count": 1,
-    "rank": len(world["quest_ranks"]),  # 高札では、いちばん珍しい依頼と並べる
+    "rank": len(world["quest_ranks"]),  # 高札では、いちばん珍しい依頼と並べる（珍しさの絞り込みは別の「大物・主」）
     "progress": 0,
     "deadline": None,
     "cost": sum(n for _, n in cfg["steps"]),
@@ -741,13 +746,13 @@ def morning_auction(world: dict, guild: dict, d: date, states: dict[str, dict], 
     board_ = guild["towns"].get(town, [])
     free = {e["id"] for e in board_ if e["status"] == "open"}
     left, lost, rnd = list(hids), set(), 0
-    alone: set[str] = set()  # 大物・主の組がそろわなかったもののふ（ひとりで受ける依頼を選び直す）
     while left:
       rnd += 1
       bids: dict[str, list[str]] = {}
       for hid in left:
         rng = random.Random(f"auction-{d.isoformat()}-{hid}-{rnd}")
-        e = pick_bid(world, [e for e in board_ if e["id"] in free], states[hid], rng, hid not in alone)
+        # 大物・主を望むのは最初の回だけ（回をまたいで希望者を合わせないので、あとの回は 1 人で受ける依頼から選ぶ）
+        e = pick_bid(world, [e for e in board_ if e["id"] in free], states[hid], rng, rnd == 1)
         if e is not None:
           bids.setdefault(e["id"], []).append(hid)
         elif hid in lost:
@@ -758,7 +763,7 @@ def morning_auction(world: dict, guild: dict, d: date, states: dict[str, dict], 
         e = next(x for x in board_ if x["id"] == eid)
         rng.shuffle(bidders)
         if e.get("type") in PARTY_TYPES:
-          left += form_party(world, auction, e, bidders, states, d, name, alone)
+          left += form_party(world, auction, e, bidders, states, d, name)
           if e["id"] in auction["parties"]:
             free.discard(eid)
           continue
@@ -776,9 +781,7 @@ def morning_auction(world: dict, guild: dict, d: date, states: dict[str, dict], 
           left.append(h)
 
 
-def form_party(
-  world: dict, auction: dict, e: dict, bidders: list[str], states: dict, d: date, town: str, alone: set
-) -> list[str]:
+def form_party(world: dict, auction: dict, e: dict, bidders: list[str], states: dict, d: date, town: str) -> list[str]:
   """大物・主の依頼の組を作る。希望者（くじの順）が人数に届けば、先頭から人数分で組になり、その場で戦いの結果を決める
   （挑むときは全員 HP 満タンなので、朝の能力で決まる）。届かなければ組にならない。
   組に入れなかったもののふを返す（ひとりで受ける依頼を選び直す）。"""
@@ -786,7 +789,6 @@ def form_party(
   foe = foe_of(world, e)
   if len(bidders) < size:
     for hid in bidders:
-      alone.add(hid)
       auction["notes"].setdefault(hid, []).append(f"{town}の糶で{e['name']}を望んだが、{size} 人そろわなかった")
     return bidders
   members = bidders[:size]
@@ -799,7 +801,6 @@ def form_party(
     others = "・".join(names[h] for h in members if h != hid)
     auction["notes"].setdefault(hid, []).append(f"{town}の糶で、{others}と組んで{e['name']}に挑むことになった")
   for hid in bidders[size:]:
-    alone.add(hid)
     auction["notes"].setdefault(hid, []).append(f"{town}の糶で{e['name']}を望んだが、くじに外れた")
   return bidders[size:]
 

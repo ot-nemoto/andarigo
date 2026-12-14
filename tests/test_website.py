@@ -148,8 +148,22 @@ class SiteTest(unittest.TestCase):
     for town, es in guild["towns"].items():
       card = html.split(f'<div class="card board" id="{town}">')[1].split("</table>")[0]
       shown = [int(r) for r in re.findall(r'<tr data-f="(\d+)"', card)]
-      self.assertEqual(shown, [e["rank"] for e in sorted(es, key=lambda e: -e["rank"])], town)
+      usual = [e for e in es if e.get("type") not in game.PARTY_TYPES]  # 大物・主は data-f="party"（いちばん上に出す）
+      self.assertEqual(shown, [e["rank"] for e in sorted(usual, key=lambda e: -e["rank"])], town)
+      if len(usual) < len(es):
+        self.assertTrue(card.split("<tr data-f=")[1].startswith('"party"'), town)
       self.assertEqual(shown, sorted(shown, reverse=True), town)
+
+  def test_failed_boss_on_its_last_day(self):
+    """主が受付の最後の日に負けたら、「明日また受付」ではなく、受付が終わると出す。"""
+    guild = game.new_guild()
+    guild["areas"] = {"bando": {"elites": 3}}
+    game.refresh_guild(WORLD, guild, DAY)
+    boss = next(e for e in guild["towns"]["kofu"] if e.get("type") == "boss")
+    boss.update(status="failed", holder=["h1", "h2", "h3"])
+    last = game.last_open_day(WORLD, boss)
+    self.assertIn("明日また受付", website.guild_status(WORLD, boss, last - timedelta(days=1)))
+    self.assertIn("受付終了", website.guild_status(WORLD, boss, last))
 
   def test_guild_shows_who_took_todays_quests(self):
     entries, guild, today = party(4, 3)
@@ -164,7 +178,10 @@ class SiteTest(unittest.TestCase):
     self.assertEqual(html.count("<tr data-f="), total)
     self.assertNotIn("町ごとに決まった数の依頼", html)  # 説明文は出さない
     self.assertNotIn('data-town="', html)  # 町の絞り込みはない
-    self.assertEqual(html.count('class="chip" data-f='), len(WORLD["quest_ranks"]))  # レアリティで絞り込める
+    self.assertEqual(
+      html.count('class="chip" data-f='), len(WORLD["quest_ranks"]) + 1
+    )  # レアリティと大物・主で絞り込める
+    self.assertIn('class="chip" data-f="party"', html)
     self.assertIn('data-tab="bando" aria-selected="true" tabindex="0">坂東</button>', html)  # 地方のタブ
     self.assertIn('id="panel-bando"', html)
     self.assertNotIn('id="panel-kinai"', html)  # 開放した町のない地方のタブは出さない

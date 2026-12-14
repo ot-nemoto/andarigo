@@ -184,7 +184,10 @@ def cache_key(world: dict) -> str:
     key.update(path.name.encode())
     key.update(path.read_bytes())
   season = world["season"]
-  key.update(json.dumps({"types": season["types"], "combat": season["combat"]}, sort_keys=True).encode())
+  types = {
+    t: {"stats": x["stats"], "ranged": bool(x.get("ranged"))} for t, x in season["types"].items()
+  }  # 型の名前は戦いに効かない
+  key.update(json.dumps({"types": types, "combat": season["combat"]}, sort_keys=True).encode())
   return f"cryepis-training-{key.hexdigest()}"
 
 

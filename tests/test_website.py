@@ -467,6 +467,7 @@ class PagesTest(unittest.TestCase):
     self.assertIn(f'<td class="num">{hp}</td>', html)
     self.assertIn("<td>飛礫・射手</td>", html)  # 物の怪には、物の怪の型の名前で出す
     self.assertIn("<td>古老</td>", html)
+    self.assertIn("飛礫の物の怪は射手", html)  # 説明の文も、射手の型の名前を season.json から出す
     for t in WORLD["season"]["types"].values():
       self.assertNotIn(f"<td>{t['name']}", html)  # もののふの型の名前は出さない
     chips = set(re.findall(r'class="chip" data-f="(\w+)"', html))
@@ -488,6 +489,14 @@ class PagesTest(unittest.TestCase):
     self.assertIn("+5% 30%", html.replace("&#x27;", "'"))  # スキルの値の出る割合
     for word in ("Lv", "経験値", "属性", "特性"):
       self.assertNotIn(word, html)
+
+  def test_training_cache_key_ignores_type_names(self):
+    world = copy.deepcopy(WORLD)
+    world["season"]["types"]["archer"]["monster_name"] = "礫打ち"  # 名前は戦いに効かないので、測り直さない
+    world["season"]["types"]["archer"]["name"] = "射手"
+    self.assertEqual(training.cache_key(world), training.cache_key(WORLD))
+    world["season"]["types"]["archer"]["stats"]["bow"] += 1
+    self.assertNotEqual(training.cache_key(world), training.cache_key(WORLD))
 
   def test_training_page(self):
     report = training.build_report(WORLD, 4, 1)

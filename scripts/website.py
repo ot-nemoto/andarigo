@@ -741,9 +741,9 @@ STAT_SHORT_NAMES = tuple(view.STAT_SHORT.values())  # 物の怪の表の能力�
 MONSTER_NOTE = (
   "物の怪の能力は型で決まる（型の配分を、どの型も同じ合計にのばしたもの。型のもののふと戦うと、平均で HP が 2 割ほど減る。手引き）。"
   "同じ型なら、名前や生息地が違っても能力は同じ。型の名前は物の怪の呼び方で、もののふの型との対応は手引き。"
-  "飛礫の物の怪は射手（遠間から矢を射る）。"
+  "{ranged}の物の怪は射手（遠間から矢を射る）。"
   "文は倒したときにもらえるお金。"
-)
+)  # {ranged} は、射手として戦う型の名前（season.json の types の ranged）
 
 
 def terrain_label(terrain: str) -> str:
@@ -795,6 +795,7 @@ def build_monsters(world: dict) -> str:
   places, monsters = world["places"], world["monsters"]
   types = world["season"]["types"]
   coef = world["season"]["combat"]["coef"]
+  ranged = "・".join(t["monster_name"] for t in types.values() if t.get("ranged"))  # 射手の型（説明の文）
   towns = [t for t, p in places.items() if p["type"] == "town"]
   t_order = {t: i for i, t in enumerate(W.TERRAINS)}
   y_order = {t: i for i, t in enumerate(types)}
@@ -828,7 +829,7 @@ def build_monsters(world: dict) -> str:
       + "".join(f'<th class="num">{name}</th>' for name in STAT_SHORT_NAMES)
       + '<th class="num">文</th></tr>'
       + "".join(monster_row(mid) for mid in ordered(mids))
-      + f'</table></div><p class="note">{MONSTER_NOTE}</p></div>'
+      + f'</table></div><p class="note">{escape(MONSTER_NOTE.format(ranged=ranged))}</p></div>'
     )
 
   def road_item(a: str, b: str) -> str:  # 道 1 本: 地形の割合の円グラフと、名前（行動回数）と、地形ごとの割合

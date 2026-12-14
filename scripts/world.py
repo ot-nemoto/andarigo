@@ -114,6 +114,8 @@ def load_raw(directory: Path | None = None) -> dict:
     "background": background,
     "monsters": _need(monsters, "monsters", "monsters.json"),
     "monster_drafts": monsters.get("drafts", []),  # 出番待ちの大物・主（#421。ゲームには出さない）
+    "elites": monsters.get("elites", []),  # 大物（町ごとに 1 体。2 人で挑む依頼になる）
+    "bosses": monsters.get("bosses", []),  # 主（霊場ごとに 1 体。地方の大物が討たれると目覚め、3 人で挑む依頼になる）
     "quests": _need(quests, "templates", "quests.json"),
     "quest_ranks": quests.get("ranks"),
     "quest_reward": quests.get("reward"),
@@ -246,6 +248,11 @@ def _check_shape(c: _Check):
       err(f"{where}: terrain は [地形（文字列）, 重み] の一覧にしてください")
   keys("map.json の open", mp.get("open"))
   keys("map.json の starts", mp.get("starts"))
+  for key in ("elites", "bosses"):
+    for i, m in enumerate(rows(f"monsters.json の {key}", raw.get(key), False)):
+      for k in ("id", "type", "town", "dungeon"):
+        if not _hashable(m.get(k)):
+          err(f"monsters.json の {key}[{i}]: {k} は文字列にしてください")
   for i, m in enumerate(rows("monsters.json の monsters", raw.get("monsters"))):
     for key in ("terrain", "area", "sea", "type"):
       if not _hashable(m.get(key)):
@@ -382,10 +389,15 @@ def _check_skills(c: _Check):
     err("season.json: skills の slots は {枠の ID: 名前} にしてください")
   if not _weights_dict_ok(sk.get("kinds"), SKILL_KINDS):
     err(f"season.json: skills の kinds は {'/'.join(SKILL_KINDS)} の重み（0 以上、合計が正）にしてください")
-  for kind in SKILL_KINDS:
-    table = sk.get(kind)
+  secret = sk.get("secret")
+  if not isinstance(secret, dict) or set(secret) != set(SKILL_KINDS):
+    err(f"season.json: skills の secret（主を討って学ぶ秘伝の値）は {'・'.join(SKILL_KINDS)} の表にしてください")
+    secret = {}
+  for table, where in [(sk.get(k), k) for k in SKILL_KINDS] + [
+    (secret.get(k), f"secret.{k}") for k in SKILL_KINDS if k in secret
+  ]:
     if not _weights_ok(table) or not all(type(v) is int and v > 0 for v, _ in table):
-      err(f"season.json: skills の {kind} は [値（正の整数）, 正の重み] の一覧にしてください")
+      err(f"season.json: skills の {where} は [値（正の整数）, 正の重み] の一覧にしてください")
 
 
 def _check_areas(c: _Check) -> set | None:
@@ -883,9 +895,102 @@ def _check_combat(c: _Check):
     err(
       "season.json: combat.standard_fights（強さを測るときに、全組み合わせ合わせて戦う回数）は 100〜1000000 の整数にしてください"
     )
+  _check_party(c, combat.get("party"))
   bouts = combat.get("duel_bouts")
   if type(bouts) is not int or not 1 <= bouts <= 20:
     err("season.json: combat.duel_bouts（番付の総当たりで、1 組が戦う回数）は 1〜20 の整数にしてください")
+
+
+PARTY_REWARD_SKILLS = ("dojo", "secret")  # 大物・主を討ったときのスキル（道場と同じ抽選か、秘伝の表）
+
+
+def _check_party(c: _Check, party) -> None:
+  """season.json の combat.party（大物・主の依頼の出し方と報酬）。"""
+  err = c.err
+  if not isinstance(party, dict) or set(party) != {"elite", "boss"}:
+    err("season.json: combat.party には elite（大物）と boss（主）の依頼の決まりを書いてください")
+    return
+  need = {
+    "elite": {"post_chance", "bid_rate", "steps", "reward"},
+    "boss": {"wake_after", "open_days", "bid_rate", "steps", "reward"},
+  }
+  for kind, v in party.items():
+    where = f"season.json: combat.party.{kind}"
+    if not isinstance(v, dict) or set(v) != need[kind]:
+      err(f"{where} には {'・'.join(sorted(need[kind]))} を書いてください")
+      continue
+    for key in ("post_chance", "bid_rate"):
+      if key in v and not (_num(v[key]) and 0 < v[key] <= 1):
+        err(f"{where}.{key} は 0 より大きく 1 以下の数にしてください")
+    for key in ("wake_after", "open_days"):
+      if key in v and (type(v[key]) is not int or v[key] < 1):
+        err(f"{where}.{key} は 1 以上の整数にしてください")
+    steps = v["steps"]
+    if (
+      not isinstance(steps, list)
+      or [p[0] if isinstance(p, list) and p else None for p in steps] != ["go", "fight", "back"]
+      or not all(len(p) == 2 and type(p[1]) is int and p[1] >= 1 for p in steps)
+      or steps[1][1] != 1
+    ):
+      err(f'{where}.steps は [["go", 行動], ["fight", 1], ["back", 行動]] にしてください')
+    reward = v["reward"]
+    if (
+      not isinstance(reward, dict)
+      or set(reward) != {"gold", "skill"}
+      or type(reward.get("gold")) is not int
+      or reward["gold"] < 0
+      or reward.get("skill") not in PARTY_REWARD_SKILLS
+    ):
+      err(f"{where}.reward は {{gold（0 以上の整数）, skill（{' か '.join(PARTY_REWARD_SKILLS)}）}} にしてください")
+
+
+def _check_party_foes(c: _Check):
+  """monsters.json の elites（大物。町ごとに 1 体まで）と bosses（主。霊場ごとに 1 体、地方ごとに 1 体まで）。"""
+  err, places, monsters = c.err, c.places, c.monsters
+  types = c.season.get("types") if isinstance(c.season.get("types"), dict) else {}
+  names = {m.get("name") for m in monsters.values()}
+  ids: set = set(monsters)
+  towns: set = set()
+  areas: set = set()
+  for key in ("elites", "bosses"):
+    for i, m in enumerate(c.raw.get(key) or []):
+      mid = m.get("id")
+      where = f"monsters.json の {key} の {mid}" if isinstance(mid, str) and mid else f"monsters.json の {key}[{i}]"
+      if not isinstance(mid, str) or not mid or mid in ids:
+        err(f"{where}: id は、ほかの物の怪と重ならない文字列にしてください")
+      ids.add(mid)
+      for k in ("name", "quest"):
+        if not isinstance(m.get(k), str) or not m[k]:
+          err(f"{where}: {k}（{'名前' if k == 'name' else '依頼の名前'}）を書いてください")
+      if m.get("name") in names:
+        err(f"{where}: name は、ほかの物の怪と重ならない名前にしてください")
+      names.add(m.get("name") if _hashable(m.get("name")) else None)
+      if "text" in m and not isinstance(m["text"], str):
+        err(f"{where}: text は文字列にしてください")
+      if m.get("type") not in types:
+        err(f"{where}: type は season.json の types の型にしてください")
+      town = m.get("town")
+      if places.get(town, {}).get("type") != "town":
+        err(f"{where}: town（依頼を出す町）は町の ID にしてください")
+      allowed = {"id", "name", "quest", "text", "type", "town"}
+      if key == "elites":
+        if town in towns:
+          err(f"{where}: 大物は 1 つの町に 1 体までです（{town}）")
+        towns.add(town)
+      else:
+        allowed.add("dungeon")
+        dungeon = m.get("dungeon")
+        if places.get(dungeon, {}).get("type") != "dungeon":
+          err(f"{where}: dungeon は霊場の ID にしてください")
+        else:
+          area = places[dungeon].get("area")
+          if places.get(town, {}).get("area") != area:
+            err(f"{where}: town は、霊場と同じ地方の町にしてください")
+          if area in areas:
+            err(f"{where}: 主は 1 つの地方に 1 体までです（{area}）")
+          areas.add(area)
+      for k in sorted(set(m) - allowed):
+        err(f"{where}: {k} は書けません")
 
 
 def validate(raw: dict) -> list[str]:
@@ -907,6 +1012,7 @@ def validate(raw: dict) -> list[str]:
   _run(c, _check_connectivity, start)
   _run(c, _check_monsters, area_ids)
   _run(c, _check_monster_drafts, area_ids)
+  _run(c, _check_party_foes)
   ranks = _run(c, _check_quest_ranks) or []
   _run(c, _check_quest_reward)
   _run(c, _check_hunt_ranks, ranks)
@@ -1036,6 +1142,17 @@ def monster_stats(season: dict, monster: dict, kind: str = "monster") -> dict:
   return battle.scaled(t["stats"], season["combat"]["standards"][kind]["total"] / sum(t["stats"].values()))
 
 
+def party_foe(season: dict, places: dict, m: dict, kind: str) -> dict:
+  """大物・主の、ゲームで使う形（能力・射手か・種類・地方。地方は、大物は町の、主は霊場の地方）。"""
+  where = m.get("dungeon") or m["town"]
+  return m | {
+    "kind": kind,
+    "stats": monster_stats(season, m, kind),
+    "ranged": bool(season["types"][m["type"]].get("ranged")),
+    "area": places[where].get("area"),
+  }
+
+
 def build(raw: dict) -> dict:
   mp, season = raw["map"], raw["season"]
   places = {p["id"]: p for p in mp["places"]}
@@ -1105,6 +1222,10 @@ def build(raw: dict) -> dict:
       }
       for m in raw["monsters"]
     },
+    "elites": {  # 開放した町の大物だけ（町 → 大物の ID は elite_of）
+      m["id"]: party_foe(season, places, m, "elite") for m in raw.get("elites") or [] if m["town"] in towns
+    },
+    "bosses": {m["id"]: party_foe(season, places, m, "boss") for m in raw.get("bosses") or [] if m["town"] in towns},
     "quests": raw["quests"],
     "quest_ranks": raw["quest_ranks"],
     "quest_reward": raw["quest_reward"],

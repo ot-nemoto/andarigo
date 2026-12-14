@@ -261,10 +261,18 @@ def load_guild(path: Path | None = None) -> dict:
     raise SystemExit(f"{path} が JSON として読めません（マージ衝突などを確認してください）: {e}") from e
   if not isinstance(data, dict) or not isinstance(data.get("towns"), dict):
     return game.new_guild()
-  return {
+  guild = {
     **game.new_guild(),
     **{k: v for k, v in data.items() if k not in ("season", "elite_kills", "awake", "levels")},
   }
+  # 地方ごとの討たれた大物の数（主が目覚める数）。形が崩れていたら、その地方は 0 から数え直す
+  areas = guild.get("areas") if isinstance(guild.get("areas"), dict) else {}
+  guild["areas"] = {
+    k: {**v, "elites": v["elites"] if type(v.get("elites")) is int and v["elites"] >= 0 else 0}
+    for k, v in areas.items()
+    if isinstance(v, dict)
+  }
+  return guild
 
 
 def save_guild(guild: dict) -> None:

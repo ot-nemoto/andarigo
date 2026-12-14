@@ -9,6 +9,10 @@
    "boss": {"name": "主", "size": 3, "total": 800, "measure": "win", "target": 0.3}
   },
   "standard_fights": 8400,
+  "party": {
+   "elite": {"post_chance": 0.14, "bid_rate": 0.5, "steps": [["go", 1], ["fight", 1], ["back", 1]], "reward": {"gold": 150, "skill": "dojo"}},
+   "boss": {"wake_after": 3, "open_days": 7, "bid_rate": 0.5, "steps": [["go", 3], ["fight", 1], ["back", 1]], "reward": {"gold": 300, "skill": "secret"}}
+  },
   "timeout_flee": true
  },
  "types": {
@@ -25,7 +29,7 @@
   "slots": {"weapon": "武器", "head": "頭", "body": "胴", "charm": "御守"},
   "kinds": {"flat": 50, "rate": 50},
   "flat": [[5, 40], [10, 30], [15, 20], [20, 10]],
-  "rate": [[5, 30], [10, 25], [15, 20], [20, 13], [25, 8], [30, 4]]
+  "rate": [[5, 30], [10, 25], [15, 20], [20, 13], [25, 8], [30, 4]], "secret": {"flat": [[15, 40], [20, 30], [25, 20], [30, 10]], "rate": [[15, 30], [20, 25], [25, 20], [30, 13], [35, 8], [40, 4]]}
  },
  "monster_reward": {"gold": 12},
  "strong_power": 1.3,

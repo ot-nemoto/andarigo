@@ -14,6 +14,7 @@ import world as W
 # 優先して出す出来事（前ほど優先）
 HIGHLIGHTS = (
   "依頼達成",
+  "授かった",
   "道場で",
   "力尽きた",
   "依頼失敗",
@@ -45,6 +46,8 @@ RANKINGS = (  # 記録の番付 (見出し, 並べる値, 単位)。総当たり
   ("物の怪討伐数", record("kills"), "体"),
   ("依頼達成（討伐）", record("hunts_done"), "件"),
   ("依頼達成（配達）", record("delivers_done"), "件"),
+  ("大物討伐", record("elites_won"), "体"),
+  ("主討伐", record("bosses_won"), "体"),
   ("学んだスキル", record("skills_learned"), "回"),
 )
 
@@ -102,6 +105,9 @@ def location(world: dict, state: dict) -> str:
     if quest["type"] == "hunt":
       phase = {"go": "（狩り場へ）", "hunt": "", "back": "（帰り道）"}[quest["steps"][0][0]] if quest["steps"] else ""
       goal = f"{world['monsters'][quest['monster']]['name']} {quest['progress']}/{quest['count']}{phase}"
+    elif quest["type"] in game.PARTY_TYPES:
+      phase = {"go": "（向かう）", "fight": "", "back": "（帰り道）"}[quest["steps"][0][0]] if quest["steps"] else ""
+      goal = f"{game.foe_of(world, quest)['name']}討伐{phase}"
     elif quest["type"] == "deliver":
       goal = f"{world['places'][quest['place']]['name']}へ配達"
     else:
@@ -109,6 +115,12 @@ def location(world: dict, state: dict) -> str:
     done = quest["report"] and quest["progress"] >= quest["count"]
     text += f" 🎯 {goal}" + ("（報告へ）" if done else "")
   return text
+
+
+def slain_text(world: dict, state: dict) -> str:
+  """討った大物・主（主が先。いまの世界にいないものは出さない）。なければ空。"""
+  foes = [f for kind in ("bosses", "elites") for f in world[kind].values() if f["id"] in state["slain"]]
+  return "、".join(f["name"] + (f"×{n}" if (n := state["slain"][f["id"]]) > 1 else "") for f in foes)
 
 
 def today_text(state: dict) -> str:
@@ -159,8 +171,11 @@ def build_text(world: dict, state: dict) -> str:
     "",
     "── これまでの成績 ──",
     f"依頼達成 {rec['quests_done']}  依頼失敗 {rec['quests_failed']}  倒した物の怪 {rec['kills']}  "
+    f"大物討伐 {rec['elites_won']}  主討伐 {rec['bosses_won']}  "
     f"力尽きた回数 {rec['deaths']}  学んだスキル {rec['skills_learned']}  最高の番付 {best if best else '—'} 位",
   ]
+  if slain := slain_text(world, state):
+    detail.append(f"討った大物・主: {slain}")
   detail += ["", "── 冒険の記録（日付は進めた日、カッコ内は行動回数）──"]
   detail += [f"{j['date']} ({j['actions']}回) {j['text']}" for j in state["journal"]]
   return "\n".join(lines + detail) + "\n"

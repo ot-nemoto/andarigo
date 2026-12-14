@@ -388,14 +388,23 @@ class HeroesTest(unittest.TestCase):
     guild = json.loads((self.dir / "guild.json").read_text(encoding="utf-8"))
     held = [e for es in guild["towns"].values() for e in es if e["status"] == "held"]
     self.assertTrue(guild["towns"])
-    for e in held:  # 受注中の依頼は、受けたもののふがちょうどその依頼を持っている
-      self.assertEqual(load(e["holder"])["quest"]["id"], e["id"])
+    for e in held:  # 受注中の依頼は、受けたもののふ（大物・主は組のだれか）がちょうどその依頼を持っている
+      holders = e["holder"] if isinstance(e["holder"], list) else [e["holder"]]
+      self.assertIn(e["id"], [(load(h)["quest"] or {}).get("id") for h in holders])
     ids = [e["id"] for e in held]
     self.assertEqual(len(ids), len(set(ids)))
     holding = [load(f"h{i}")["quest"] for i in range(1, 7)]
     for q in holding:  # もののふが持っている依頼（旅を除く）は、高札で受注中になっている
       if q and q["type"] != "patrol":
         self.assertIn(q["id"], ids)
+
+  def test_broken_guild_areas_count_again(self):
+    areas = {"bando": {"elites": "x", "woke": "2026-12-01"}, "tokai": [1], "kinai": {"elites": 2}}
+    store.GUILD_PATH.write_text(json.dumps({"towns": {}, "areas": areas}), encoding="utf-8")
+    got = store.load_guild()["areas"]
+    self.assertEqual(got, {"bando": {"elites": 0, "woke": "2026-12-01"}, "kinai": {"elites": 2}})
+    store.GUILD_PATH.write_text(json.dumps({"towns": {}, "areas": 3}), encoding="utf-8")
+    self.assertEqual(store.load_guild()["areas"], {})
 
   def test_old_guild_format_is_reposted(self):
     store.GUILD_PATH.write_text(json.dumps({"taken": {"2026-12-01-aurea-0": "h2"}}), encoding="utf-8")

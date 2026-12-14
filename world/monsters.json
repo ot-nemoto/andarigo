@@ -197,6 +197,20 @@
   {"id": "kyushu_13a", "name": "鬼蜘蛛", "type": "ninja", "terrain": "jungle", "area": "kyushu"},
   {"id": "kyushu_07b", "name": "山姫", "type": "strategist", "terrain": "jungle", "area": "kyushu"}
  ],
+ "elites": [
+  {"id": "sea_monk", "name": "海坊主", "type": "berserker", "town": "edo", "quest": "入り江の海坊主", "text": "入り江から現れ、舟を大波でひっくり返す"},
+  {"id": "great_eagle", "name": "大天狗", "type": "archer", "town": "odawara", "quest": "箱根の大天狗", "text": "箱根の峠の空から、旅人を射すくめる"},
+  {"id": "rock_golem", "name": "だいだらぼっち", "type": "general", "town": "kofu", "quest": "裾野のだいだらぼっち", "text": "富士の裾野をまたいで歩く大男。硬く、一撃が重い"},
+  {"id": "yeti", "name": "雪女", "type": "ninja", "town": "nagano", "quest": "吹雪の雪女", "text": "吹雪とともに現れ、音もなく急所を突く"},
+  {"id": "nue", "name": "鵺", "type": "strategist", "town": "sumpu", "quest": "安倍の山の鵺", "text": "正体のつかめない声で鳴き、守りの隙を読む"},
+  {"id": "tenryu_serpent", "name": "天竜川の大蛇", "type": "berserker", "town": "hamamatsu", "quest": "天竜川の大蛇", "text": "暴れ川の主。押し流すように突き進み、なかなか倒れない"},
+  {"id": "giant_centipede", "name": "大百足", "type": "swordsman", "town": "kiyosu", "quest": "三河の山の大百足", "text": "無数の脚で、息つく間もなく斬りかかる"},
+  {"id": "ushi_oni", "name": "牛鬼", "type": "commander", "town": "ujiyamada", "quest": "伊勢の浜の牛鬼", "text": "浜に現れる牛の頭の鬼。攻めも守りも隙がない"}
+ ],
+ "bosses": [
+  {"id": "den_lord", "name": "酒呑童子", "type": "commander", "dungeon": "fuji", "town": "kofu", "quest": "富士山の酒呑童子", "text": "鬼の頭領。坂東の大物が討たれると、山の奥で目を覚ます"},
+  {"id": "akiba_sanjakubo", "name": "秋葉三尺坊", "type": "archer", "dungeon": "akiba", "town": "hamamatsu", "quest": "秋葉山の秋葉三尺坊", "text": "火をまとう大天狗。東海の大物が討たれると、山の上から火の矢を降らせる"}
+ ],
  "drafts": [
   {"id": "ryomen_sukuna", "name": "両面宿儺", "kind": "boss", "home": "hokuriku", "terrain": "mountain"},
   {"id": "kuzuryu", "name": "九頭竜", "kind": "boss", "home": "hokuriku", "terrain": "mountain"},
@@ -218,16 +232,6 @@
   {"id": "kusenbo", "name": "九千坊", "kind": "elite", "home": "kyushu", "terrain": "plain"},
   {"id": "aso_orochi", "name": "阿蘇の大蛇", "kind": "elite", "home": "kyushu", "terrain": "forest"},
   {"id": "sake_no_osuke", "name": "鮭の大助", "kind": "elite", "home": "sea_of_japan", "terrain": "sea"},
-  {"id": "shibaemon_tanuki", "name": "芝右衛門狸", "kind": "elite", "home": "saigoku", "terrain": "forest"},
-  {"id": "yeti", "name": "雪女", "kind": "elite", "terrain": "snow"},
-  {"id": "rock_golem", "name": "だいだらぼっち", "kind": "elite", "terrain": "mountain"},
-  {"id": "great_eagle", "name": "大天狗", "kind": "elite", "terrain": "mountain"},
-  {"id": "sea_monk", "name": "海坊主", "kind": "elite", "terrain": "sea"},
-  {"id": "nue", "name": "鵺", "kind": "elite", "terrain": "mountain"},
-  {"id": "tenryu_serpent", "name": "天竜川の大蛇", "kind": "elite", "terrain": "forest"},
-  {"id": "giant_centipede", "name": "大百足", "kind": "elite", "terrain": "mountain"},
-  {"id": "ushi_oni", "name": "牛鬼", "kind": "elite", "terrain": "sea"},
-  {"id": "den_lord", "name": "酒呑童子", "kind": "boss", "terrain": "mountain", "dungeon": "fuji"},
-  {"id": "akiba_sanjakubo", "name": "秋葉三尺坊", "kind": "boss", "terrain": "mountain", "dungeon": "akiba"}
+  {"id": "shibaemon_tanuki", "name": "芝右衛門狸", "kind": "elite", "home": "saigoku", "terrain": "forest"}
  ]
 }

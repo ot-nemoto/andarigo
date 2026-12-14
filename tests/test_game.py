@@ -131,6 +131,7 @@ class StateTest(unittest.TestCase):
     state["record"] = {"kills": 3, "deaths": "x"}
     state["place"] = "moon"
     state["hero"]["hp"] = 10**6
+    state["slain"] = {"den_lord": 2, "nue": "x", "yeti": 0}
     with tempfile.TemporaryDirectory() as tmp:
       path = Path(tmp) / "h1.json"
       path.write_text(json.dumps(state), encoding="utf-8")
@@ -139,6 +140,7 @@ class StateTest(unittest.TestCase):
     self.assertEqual((got["record"]["kills"], got["record"]["deaths"]), (3, 0))
     self.assertIn(got["place"], WORLD["towns"])
     self.assertEqual(got["hero"]["hp"], game.stats(WORLD, got)["max_hp"])
+    self.assertEqual(got["slain"], {"den_lord": 2})
 
   def test_old_level_state_is_migrated(self):
     """レベル制のころの状態は、名前・居場所・お金・丸薬・日にち・日誌だけを引き継ぎ、能力は配り直す。"""
@@ -402,8 +404,9 @@ class QuestTest(unittest.TestCase):
     guild = game.new_guild()
     game.refresh_guild(WORLD, guild, DAY)
     for town in WORLD["towns"]:
-      self.assertEqual(len(guild["towns"][town]), game.quests_per_day(WORLD, town))
-      for e in guild["towns"][town]:
+      usual = [e for e in guild["towns"][town] if e.get("type") not in game.PARTY_TYPES]
+      self.assertEqual(len(usual), game.quests_per_day(WORLD, town))
+      for e in usual:
         self.assertTrue(game.quest_ok(WORLD, e, steps=False))
         self.assertEqual(e["status"], "open")
         self.assertTrue(game.quest_text(WORLD, e).startswith("★"))
@@ -415,6 +418,158 @@ class QuestTest(unittest.TestCase):
     won = guild["auction"]["won"]
     self.assertEqual(len(set(won.values())), len(won))  # 同じ依頼は 1 人だけ
     self.assertEqual(len(won), min(3, game.quests_per_day(WORLD, TOWN)))
+
+
+PARTY_TOWN = "kofu"  # 大物（だいだらぼっち）と主（酒呑童子）の依頼が出る町（坂東）
+
+
+def party_world(**change) -> dict:
+  """大物・主の決まりを変えた world（post_chance・bid_rate を 1 にして、必ず貼られ、必ず望まれるようにする）。"""
+  world = copy.deepcopy(WORLD)
+  for kind in game.PARTY_TYPES:
+    world["season"]["combat"]["party"][kind].update(bid_rate=1)
+  world["season"]["combat"]["party"]["elite"].update(post_chance=1, **change)
+  return world
+
+
+def board_of(guild: dict, kind: str, town: str = PARTY_TOWN) -> list[dict]:
+  return [e for e in guild["towns"][town] if e.get("type") == kind]
+
+
+class PartyTest(unittest.TestCase):
+  """大物（2 人）・主（3 人）の依頼: 貼り方・朝の糶で組になる・戦いの結果・報酬。"""
+
+  def test_elite_is_posted_once_per_town(self):
+    world, guild = party_world(), game.new_guild()
+    game.refresh_guild(world, guild, DAY)
+    for town in world["towns"]:
+      elites = board_of(guild, "elite", town)
+      self.assertEqual(len(elites), int(any(m["town"] == town for m in world["elites"].values())), town)
+    e = board_of(guild, "elite")[0]
+    self.assertTrue(game.quest_ok(world, e, steps=False))
+    self.assertTrue(game.quest_text(world, e).startswith("【大物】 "))
+    self.assertEqual(e["foe"], "rock_golem")
+    game.refresh_guild(world, guild, DAY + timedelta(days=1))
+    self.assertEqual([x["id"] for x in board_of(guild, "elite")], [e["id"]])  # 貼られている間は、もう 1 枚貼らない
+
+  def test_elite_post_chance(self):
+    """大物は、貼られていない朝に post_chance の割合で貼られる（受付が終われば、はがれてまた貼られる）。"""
+    guild, days, posted = game.new_guild(), 400, 0
+    for k in range(days):
+      game.refresh_guild(WORLD, guild, DAY + timedelta(days=k))
+      posted += len(board_of(guild, "elite"))
+      guild["towns"][PARTY_TOWN] = [e for e in guild["towns"][PARTY_TOWN] if e.get("type") != "elite"]
+    chance = WORLD["season"]["combat"]["party"]["elite"]["post_chance"]
+    self.assertLess(abs(posted / days - chance), 0.05)
+
+  def test_boss_wakes_after_elites_and_sleeps_again(self):
+    guild = game.new_guild()
+    guild["areas"] = {"bando": {"elites": WORLD["season"]["combat"]["party"]["boss"]["wake_after"]}}
+    game.refresh_guild(WORLD, guild, DAY)
+    (boss,) = board_of(guild, "boss")
+    self.assertEqual(boss["foe"], "den_lord")
+    self.assertTrue(game.quest_text(WORLD, boss).startswith("【主】 "))
+    self.assertEqual(guild["areas"]["bando"], {"elites": 0, "woke": DAY.isoformat()})
+    days = WORLD["season"]["combat"]["party"]["boss"]["open_days"]
+    self.assertEqual(game.last_open_day(WORLD, boss), DAY + timedelta(days=days - 1))
+    boss.update(status="failed", holder=["h1", "h2", "h3"])  # 負けても、受付の終わりは延びない
+    game.refresh_guild(WORLD, guild, DAY + timedelta(days=2))
+    (boss,) = board_of(guild, "boss")
+    self.assertEqual((boss["status"], boss["returned"], boss["woke"]), ("open", True, DAY.isoformat()))
+    self.assertEqual(game.last_open_day(WORLD, boss), DAY + timedelta(days=days - 1))
+    game.refresh_guild(WORLD, guild, DAY + timedelta(days=days))
+    self.assertEqual(board_of(guild, "boss"), [])  # 討たれないまま眠った
+    self.assertEqual(guild["areas"]["bando"]["elites"], 0)
+
+  def test_auction_forms_a_party(self):
+    world = party_world()
+    states = {h: hero(h, place=PARTY_TOWN, home_town=PARTY_TOWN) for h in ("h1", "h2", "h3")}
+    guild = game.new_guild()
+    game.morning_auction(world, guild, DAY, states, list(states))
+    auction = guild["auction"]
+    (eid,) = auction["parties"]
+    party = auction["parties"][eid]
+    self.assertEqual(len(party["members"]), 2)
+    self.assertEqual(set(party["battle"]["hp"]), set(party["members"]))
+    for h in party["members"]:
+      self.assertEqual(auction["won"][h], eid)
+      self.assertTrue(any("と組んで" in n for n in auction["notes"][h]))
+    (left,) = set(states) - set(party["members"])
+    self.assertNotEqual(auction["won"].get(left), eid)  # 3 人目はくじに外れ、ひとりの依頼を選び直す
+    self.assertTrue(any("くじに外れた" in n for n in auction["notes"][left]))
+
+  def test_one_bidder_cannot_take_a_party_quest(self):
+    world = party_world()
+    states = {"h1": hero("h1", place=PARTY_TOWN, home_town=PARTY_TOWN)}
+    guild = game.new_guild()
+    game.morning_auction(world, guild, DAY, states, list(states))
+    auction = guild["auction"]
+    self.assertEqual(auction["parties"], {})
+    self.assertTrue(any("そろわなかった" in n for n in auction["notes"]["h1"]))
+    self.assertIn(auction["won"]["h1"], {e["id"] for e in guild["towns"][PARTY_TOWN] if "type" in e})
+    self.assertNotIn(guild["auction"]["won"]["h1"], {e["id"] for e in board_of(guild, "elite")})
+
+  def play_party(self, battle: dict, days: int = 1):
+    world = party_world()
+    states = {h: hero(h, place=PARTY_TOWN, home_town=PARTY_TOWN) for h in ("h1", "h2")}
+    for s in states.values():
+      s["day"] = 1  # 旅立ちの日の支度（道場）を飛ばす
+    guild = game.new_guild()
+    with mock.patch.object(game, "party_battle", return_value=battle):
+      for k in range(days):
+        d = DAY + timedelta(days=k)
+        game.morning_auction(world, guild, d, states, list(states))
+        for h in states:
+          game.advance(world, states[h], d, None, guild)
+        guild.pop("auction", None)
+    return world, states, guild
+
+  def test_party_wins_and_each_gets_the_reward(self):
+    battle = {"win": True, "time": 80.0, "timeout": False, "hp": {"h1": 30, "h2": 0}}
+    world, states, guild = self.play_party(battle)
+    reward = world["season"]["combat"]["party"]["elite"]["reward"]
+    for h, s in states.items():
+      rec = s["record"]
+      self.assertEqual((rec["elites_won"], rec["quests_done"], rec["skills_learned"]), (1, 1, 1), h)
+      self.assertEqual(s["slain"], {"rock_golem": 1})
+      self.assertIsNone(s["quest"])
+      self.assertTrue(any("討ち取った" in e for e in s["last"]["events"]))
+      self.assertTrue(any("褒美に、技" in e for e in s["last"]["events"]))
+      self.assertTrue(any(f"+{reward['gold']}文" in e for e in s["last"]["events"]))
+    self.assertEqual(states["h2"]["hero"]["hp"], 1)  # 倒れていても、勝てば HP 1 で帰る
+    self.assertEqual(guild["areas"]["bando"]["elites"], 1)  # 組で 1 体
+    self.assertEqual([e["status"] for e in board_of(guild, "elite")], ["done"])
+
+  def test_party_loses(self):
+    battle = {"win": False, "time": 120.0, "timeout": False, "hp": {"h1": 0, "h2": 12}}
+    _, states, guild = self.play_party(battle)
+    self.assertEqual(states["h1"]["record"]["deaths"], 1)  # 倒れたもののふは力尽きる
+    self.assertEqual(states["h2"]["record"]["deaths"], 0)
+    self.assertEqual(states["h2"]["record"]["quests_failed"], 1)
+    self.assertTrue(any("生きて退いた（HP 12/" in e for e in states["h2"]["last"]["events"]))  # HP はそのまま
+    for s in states.values():
+      self.assertEqual(s["record"]["elites_won"], 0)
+      self.assertIsNone(s["quest"])
+    (e,) = board_of(guild, "elite")
+    self.assertEqual(e["status"], "failed")
+    game.refresh_guild(party_world(), guild, DAY + timedelta(days=1))
+    self.assertEqual((e["status"], e["returned"]), ("open", True))  # 翌朝、受付中に戻る
+
+  def test_secret_skill_table(self):
+    state = hero()
+    secret = WORLD["season"]["skills"]["secret"]
+    for i in range(200):
+      _, sk = day_of(state, i).draw_skill(secret=True)
+      self.assertIn(sk["value"], [v for v, _ in secret[sk["kind"]]])
+
+  def test_release_orphans_with_a_party(self):
+    guild = {"towns": {PARTY_TOWN: [{"id": "x", "status": "held", "holder": ["h1", "h2"]}]}}
+    states = {"h1": hero("h1"), "h2": hero("h2", quest={"id": "x"})}
+    self.assertEqual(game.release_orphans(guild, states), 0)  # 組のだれかがまだ持っている
+    self.assertEqual(game.release_orphans(guild, states, keep={"h2"}), 0)
+    states["h2"]["quest"] = None
+    self.assertEqual(game.release_orphans(guild, states), 1)
+    self.assertEqual(guild["towns"][PARTY_TOWN][0]["status"], "failed")
 
 
 class AdvanceTest(unittest.TestCase):

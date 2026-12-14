@@ -405,7 +405,7 @@ class PagesTest(unittest.TestCase):
     self.assertEqual(positions, sorted(positions))  # 番付の順に並ぶ
     for title, *_ in view.RANKINGS:
       self.assertIn(f"<h3>{title}</h3>", html)
-    for word in ("Lv", "レベル", "大物", "主討伐"):
+    for word in ("Lv", "レベル"):
       self.assertNotIn(word, html)
 
   def test_heroes_without_a_ranking_come_last(self):

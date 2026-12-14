@@ -1254,6 +1254,8 @@ def hero_quest(world: dict, state: dict) -> str:
     if quest.get("text")
     else ""
   )
+  if quest.get("allies"):
+    words += f'<p class="note">ともに挑む: {escape("・".join(quest["allies"]))}</p>'
   return (
     '<section class="hp-sec hp-quest"><h3>受けている依頼</h3>'
     f'<div class="q">{escape(game.quest_text(world, quest))}</div>{words}'
@@ -1303,20 +1305,25 @@ def hero_skills(world: dict, state: dict) -> str:
   )
 
 
-def hero_results(state: dict) -> str:
+def hero_results(world: dict, state: dict) -> str:
   rec = state["record"]
   tiles = (
     ("依頼達成", rec["quests_done"]),
     ("依頼失敗", rec["quests_failed"]),
     ("倒した物の怪", rec["kills"]),
+    ("大物討伐", rec["elites_won"]),
+    ("主討伐", rec["bosses_won"]),
     ("力尽きた", rec["deaths"]),
   )
+  slain = view.slain_text(world, state)
   d = state.get("duel")
   duel = f"最後の番付: {d['wins']} 勝 {d['losses']} 敗（{d['date']}）" if d else "まだ番付に出ていない"
   return (
     '<section class="hp-sec"><h3>これまでの成績</h3><div class="hp-tiles">'
     + "".join(f'<div class="hp-tile"><div class="v">{v}</div><div class="k">{k}</div></div>' for k, v in tiles)
-    + f'</div><p class="note">学んだスキル {rec["skills_learned"]} 回。{escape(duel)}</p></section>'
+    + f'</div><p class="note">学んだスキル {rec["skills_learned"]} 回。{escape(duel)}</p>'
+    + (f'<p class="note">討った大物・主: {escape(slain)}</p>' if slain else "")
+    + "</section>"
   )
 
 
@@ -1370,7 +1377,7 @@ def build_hero(world: dict, hero: dict, state: dict, prev: dict | None = None, n
     hero_head(world, hero, state)
     + f'<div class="hp-cols">{hero_today(state)}{hero_quest(world, state)}</div>'
     + f'<div class="hp-cols">{hero_stats(world, state)}{hero_skills(world, state)}</div>'
-    + hero_results(state)
+    + hero_results(world, state)
     + hero_journal(state)
     + '<p><a href="../heroes.html">もののふの一覧へ戻る</a></p>'
     + hero_nav(prev, nxt)

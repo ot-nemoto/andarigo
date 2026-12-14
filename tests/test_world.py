@@ -576,6 +576,50 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: r["season"]["combat"].update(standard_fights=10), ["standard_fights"])
     self.assertError(lambda r: r["season"].pop("combat"), ["combat"])
 
+  def test_secret_skills_are_checked(self):
+    self.assertError(lambda r: r["season"]["skills"].pop("secret"), ["skills", "secret"])
+    self.assertError(lambda r: r["season"]["skills"]["secret"].pop("rate"), ["skills", "secret"])
+    self.assertError(lambda r: r["season"]["skills"]["secret"].update(flat=[[0, 1]]), ["secret.flat"])
+
+  def test_party_rules_are_checked(self):
+    party = lambda r: r["season"]["combat"]["party"]  # noqa: E731
+    self.assertError(lambda r: r["season"]["combat"].pop("party"), ["combat.party"])
+    self.assertError(lambda r: party(r)["elite"].pop("bid_rate"), ["combat.party.elite"])
+    self.assertError(lambda r: party(r)["elite"].update(post_chance=0), ["combat.party.elite.post_chance"])
+    self.assertError(lambda r: party(r)["boss"].update(wake_after=0), ["combat.party.boss.wake_after"])
+    self.assertError(lambda r: party(r)["boss"].update(steps=[["go", 1], ["back", 1]]), ["combat.party.boss.steps"])
+    self.assertError(
+      lambda r: party(r)["boss"].update(steps=[["go", 1], ["fight", 2], ["back", 1]]), ["combat.party.boss.steps"]
+    )
+    self.assertError(lambda r: party(r)["elite"]["reward"].update(skill="gold"), ["combat.party.elite.reward"])
+
+  def test_elites_and_bosses_are_checked(self):
+    self.assertError(lambda r: r["elites"][0].update(id="griffon"), ["elites", "id"])
+    self.assertError(lambda r: r["elites"][1].update(name=r["elites"][0]["name"]), ["elites", "name"])
+    self.assertError(lambda r: r["elites"][0].update(type="laser"), ["elites", "type"])
+    self.assertError(lambda r: r["elites"][0].update(town="fuji"), ["elites", "town"])
+    self.assertError(lambda r: r["elites"][1].update(town=r["elites"][0]["town"]), ["elites", "1 つの町に 1 体"])
+    self.assertError(lambda r: r["elites"][0].update(level=3), ["elites", "level", "書けません"])
+    self.assertError(lambda r: r["bosses"][0].update(dungeon="edo"), ["bosses", "dungeon"])
+    self.assertError(lambda r: r["bosses"][0].update(town="hamamatsu"), ["bosses", "同じ地方"])
+    self.assertError(
+      lambda r: r["bosses"][1].update(dungeon=r["bosses"][0]["dungeon"], town=r["bosses"][0]["town"]),
+      ["bosses", "1 つの地方に 1 体"],
+    )
+
+  def test_elites_and_bosses_are_built(self):
+    """大物・主は、開いた町の分だけ入り、能力は種類ごとに一律の合計（大物 650・主 800）。"""
+    total = WORLD["season"]["combat"]["standards"]
+    self.assertEqual(
+      {m["town"] for m in WORLD["elites"].values()}, set(WORLD["towns"]) & {m["town"] for m in RAW["elites"]}
+    )
+    for kind, foes in (("elite", WORLD["elites"]), ("boss", WORLD["bosses"])):
+      self.assertTrue(foes)
+      for m in foes.values():
+        self.assertEqual(m["kind"], kind)
+        self.assertAlmostEqual(sum(m["stats"].values()), total[kind]["total"], msg=m["id"])
+    self.assertEqual(WORLD["bosses"]["den_lord"]["area"], WORLD["places"]["fuji"]["area"])
+
   def test_every_habitat_has_one_monster_of_each_type(self):
     self.assertError(lambda r: r["monsters"][0].update(type="general"), ["生息地", "7 種"])
     self.assertError(lambda r: r["monsters"].pop(0), ["生息地", "7 種"])

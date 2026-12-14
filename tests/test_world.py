@@ -534,6 +534,15 @@ class BattleDataTest(unittest.TestCase):
     errors = errors_after(change)
     self.assertTrue(any(all(w in e for w in words) for e in errors), errors)
 
+  def test_monster_type_names_are_checked(self):
+    self.assertError(lambda r: r["season"]["types"]["ninja"].pop("monster_name"), ["ninja", "monster_name"])
+    self.assertError(lambda r: r["season"]["types"]["ninja"].update(monster_name=""), ["ninja", "monster_name"])
+    self.assertError(
+      lambda r: r["season"]["types"]["ninja"].update(monster_name="古老"), ["monster_name", "重なって", "古老"]
+    )
+    names = [t["monster_name"] for t in WORLD["season"]["types"].values()]
+    self.assertEqual(names, ["飛礫", "剛力", "爪牙", "古老", "荒魂", "隠形", "呪詛"])
+
   def test_types_are_checked(self):
     self.assertError(lambda r: r["season"]["types"].pop("ninja"), ["types", "7 つ"])
     self.assertError(lambda r: r["season"]["types"]["ninja"]["stats"].pop("bow"), ["ninja", "stats"])

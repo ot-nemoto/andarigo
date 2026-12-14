@@ -465,7 +465,10 @@ class PagesTest(unittest.TestCase):
     archer = next(m for m in WORLD["monsters"].values() if m["type"] == "archer")
     hp = website.B.max_hp(archer["stats"], WORLD["season"]["combat"]["coef"])
     self.assertIn(f'<td class="num">{hp}</td>', html)
-    self.assertIn("弓取り・射手", html)
+    self.assertIn("<td>飛礫・射手</td>", html)  # 物の怪には、物の怪の型の名前で出す
+    self.assertIn("<td>古老</td>", html)
+    for t in WORLD["season"]["types"].values():
+      self.assertNotIn(f"<td>{t['name']}", html)  # もののふの型の名前は出さない
     chips = set(re.findall(r'class="chip" data-f="(\w+)"', html))
     rows = set(re.findall(r'<tr data-f="(\w+)"', html))
     self.assertEqual(chips, rows)  # 絞り込みのボタンは、表に出した地形だけ
@@ -478,8 +481,8 @@ class PagesTest(unittest.TestCase):
 
   def test_guide_page(self):
     html = website.build_guide(WORLD)
-    for t in WORLD["season"]["types"].values():
-      self.assertIn(escape(t["name"]), html)
+    for t in WORLD["season"]["types"].values():  # もののふの型と、物の怪の型の対応
+      self.assertIn(f"<td>{escape(t['name'])}</td><td>{escape(t['monster_name'])}</td>", html)
     for name in ("弓術", "守り", "武力", "武芸", "体力", "機動", "軍略", "見切り"):
       self.assertIn(f"<td>{name}</td>", html)
     self.assertIn("+5% 30%", html.replace("&#x27;", "'"))  # スキルの値の出る割合
@@ -497,7 +500,11 @@ class PagesTest(unittest.TestCase):
     self.assertIn("大物（2 人で挑む。能力の合計 650）", html)
     # 型どうし n 行 + 敵 3 種の、型ごとのまとめ n 行と全体 1 行、組み合わせごとの行（7 + 28 + 84）
     self.assertEqual(html.count('<th scope="row">'), n + 3 * (n + 1) + 7 + 28 + 84)
-    self.assertIn("弓取り＋弓取り＋弓取り", html)
+    self.assertIn("弓取り＋弓取り＋弓取り", html)  # 挑む組は、もののふの型の名前
+    self.assertIn("<th>主の型</th>", html)
+    for t in WORLD["season"]["types"].values():  # 敵の型は、物の怪の型の名前
+      self.assertIn(f'<th scope="row">{t["monster_name"]}</th>', html)
+      self.assertIn(f'<th class="num">{t["monster_name"]}</th>', html)
     old = {"trials": 4, "types": report["types"]}  # 敵の強さを入れる前のキャッシュ
     self.assertNotIn("挑む）", website.build_training(WORLD, old))
     self.assertIn("公開時に生成", website.build_training(WORLD, None))

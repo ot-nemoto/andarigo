@@ -740,7 +740,8 @@ def build_towns(world: dict) -> str:
 STAT_SHORT_NAMES = tuple(view.STAT_SHORT.values())  # 物の怪の表の能力の列（弓・守・武・芸・体・機・略・見）
 MONSTER_NOTE = (
   "物の怪の能力は型で決まる（型の配分を、どの型も同じ合計にのばしたもの。型のもののふと戦うと、平均で HP が 2 割ほど減る。手引き）。"
-  "同じ型なら、名前や生息地が違っても能力は同じ。弓取りの物の怪は射手（遠間から矢を射る）。"
+  "同じ型なら、名前や生息地が違っても能力は同じ。型の名前は物の怪の呼び方で、もののふの型との対応は手引き。"
+  "飛礫の物の怪は射手（遠間から矢を射る）。"
   "文は倒したときにもらえるお金。"
 )
 
@@ -809,7 +810,7 @@ def build_monsters(world: dict) -> str:
     m = monsters[mid]
     s = m["stats"]
     shown.add(m["terrain"])
-    kind = types[m["type"]]["name"] + ("・射手" if m["ranged"] else "")
+    kind = types[m["type"]]["monster_name"] + ("・射手" if m["ranged"] else "")
     return (
       f'<tr data-f="{escape(m["terrain"])}"><td>{escape(m["name"])}</td><td>{terrain_label(m["terrain"])}</td>'
       f"<td>{escape(kind)}</td>"
@@ -933,6 +934,7 @@ def build_guide(world: dict) -> str:
   type_rows = [
     (
       escape(t["name"]),
+      escape(t["monster_name"]),
       escape(t.get("text", "")),
       escape(" ".join(f"{view.STAT_SHORT[k]}{t['stats'][k]}" for k in B.STATS)),
     )
@@ -942,10 +944,11 @@ def build_guide(world: dict) -> str:
     (
       "型",
       "<p>能力の配分の例。もののふの型は、もとの能力の配分がいちばん近い型で、呼び名にすぎない（戦いには使わない）。"
-      "射手かどうかは弓術だけで決まる。物の怪・大物・主も、7 つの型のどれか。能力は型の配分を、種類ごとに一律の合計"
+      "射手かどうかは弓術だけで決まる。物の怪・大物・主も、7 つの型のどれか（物の怪には、物の怪の型の名前で出す）。"
+      "能力は型の配分を、種類ごとに一律の合計"
       f"（{totals_text(world)}）にのばしたもの。合計が同じでも、配分によって手強い型・倒しやすい型が自然に出る。"
       "型どうしの相性と、敵の型ごと・組み合わせごとの手強さは"
-      '<a href="training.html">調練</a>。</p>' + table(("型", "戦い方", "配分（合計 400）"), type_rows),
+      '<a href="training.html">調練</a>。</p>' + table(("型", "物の怪の型", "戦い方", "配分（合計 400）"), type_rows),
     )
   )
   sk = cfg["skills"]
@@ -1099,7 +1102,8 @@ def build_training(world: dict, report: dict | None) -> str:
   if report is None:
     return page("調練", title + "<p>調練結果はサイトの公開時に生成されます。</p>", "training.html")
   types = world["season"]["types"]
-  name = {t: escape(x["name"]) for t, x in types.items()}
+  name = {t: escape(x["name"]) for t, x in types.items()}  # もののふの型名（組み合わせ・型どうし）
+  foe_name = {t: escape(x["monster_name"]) for t, x in types.items()}  # 物の怪・大物・主の型名
 
   def combo(text: str) -> str:
     return "＋".join(name.get(x, escape(x)) for x in text.split("+"))
@@ -1146,7 +1150,7 @@ def build_training(world: dict, report: dict | None) -> str:
     mean = sum(r["mean"] for r in table.values()) / len(table)
     rows = (
       "".join(
-        f'<tr><th scope="row">{name[ft]}</th>'
+        f'<tr><th scope="row">{foe_name[ft]}</th>'
         f"{cell(r['mean'], b=True)}"
         f'<td class="num">{r["low"]:.0%}</td><td>{combo(r["low_combo"])}</td>'
         f'<td class="num">{r["high"]:.0%}</td><td>{combo(r["high_combo"])}</td></tr>'
@@ -1170,7 +1174,7 @@ def build_training(world: dict, report: dict | None) -> str:
       f"色: 目安より {band:.0%} 以上低い（手強い）・高い（やさしい）。</p>"
       f"<details><summary>組み合わせごとの{what}</summary>"
       f'<div class="scroll"><table class="guide"><tr><th>{by}＼{who}</th>'
-      + "".join(f'<th class="num">{name[ft]}</th>' for ft in table)
+      + "".join(f'<th class="num">{foe_name[ft]}</th>' for ft in table)
       + f"</tr>{detail}</table></div>"
       "</details></section>"
     )

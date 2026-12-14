@@ -16,13 +16,13 @@
   "timeout_flee": true
  },
  "types": {
-  "archer": {"name": "弓取り", "text": "射手。距離を取って射る。足の遅い相手に強い", "stats": {"bow": 95, "guard": 35, "might": 5, "art": 30, "vit": 40, "mob": 80, "wit": 30, "sight": 85}, "ranged": true},
-  "general": {"name": "侍大将", "text": "ガードと重い一撃", "stats": {"bow": 20, "guard": 90, "might": 100, "art": 20, "vit": 60, "mob": 30, "wit": 40, "sight": 40}},
-  "swordsman": {"name": "剣豪", "text": "手数と回避潰し", "stats": {"bow": 30, "guard": 25, "might": 70, "art": 90, "vit": 45, "mob": 65, "wit": 20, "sight": 55}},
-  "commander": {"name": "名将", "text": "万能・安定型。大きな苦手を作らない", "stats": {"bow": 40, "guard": 55, "might": 50, "art": 55, "vit": 45, "mob": 55, "wit": 50, "sight": 50}},
-  "berserker": {"name": "猛将", "text": "突進と耐久", "stats": {"bow": 25, "guard": 35, "might": 55, "art": 45, "vit": 90, "mob": 100, "wit": 15, "sight": 35}},
-  "ninja": {"name": "忍び", "text": "速さと会心", "stats": {"bow": 20, "guard": 25, "might": 35, "art": 70, "vit": 25, "mob": 85, "wit": 95, "sight": 45}},
-  "strategist": {"name": "軍師", "text": "読み打ち", "stats": {"bow": 70, "guard": 30, "might": 55, "art": 30, "vit": 20, "mob": 50, "wit": 80, "sight": 65}}
+  "archer": {"name": "弓取り", "monster_name": "飛礫", "text": "射手。距離を取って射る。足の遅い相手に強い", "stats": {"bow": 95, "guard": 35, "might": 5, "art": 30, "vit": 40, "mob": 80, "wit": 30, "sight": 85}, "ranged": true},
+  "general": {"name": "侍大将", "monster_name": "剛力", "text": "ガードと重い一撃", "stats": {"bow": 20, "guard": 90, "might": 100, "art": 20, "vit": 60, "mob": 30, "wit": 40, "sight": 40}},
+  "swordsman": {"name": "剣豪", "monster_name": "爪牙", "text": "手数と回避潰し", "stats": {"bow": 30, "guard": 25, "might": 70, "art": 90, "vit": 45, "mob": 65, "wit": 20, "sight": 55}},
+  "commander": {"name": "名将", "monster_name": "古老", "text": "万能・安定型。大きな苦手を作らない", "stats": {"bow": 40, "guard": 55, "might": 50, "art": 55, "vit": 45, "mob": 55, "wit": 50, "sight": 50}},
+  "berserker": {"name": "猛将", "monster_name": "荒魂", "text": "突進と耐久", "stats": {"bow": 25, "guard": 35, "might": 55, "art": 45, "vit": 90, "mob": 100, "wit": 15, "sight": 35}},
+  "ninja": {"name": "忍び", "monster_name": "隠形", "text": "速さと会心", "stats": {"bow": 20, "guard": 25, "might": 35, "art": 70, "vit": 25, "mob": 85, "wit": 95, "sight": 45}},
+  "strategist": {"name": "軍師", "monster_name": "呪詛", "text": "読み打ち", "stats": {"bow": 70, "guard": 30, "might": 55, "art": 30, "vit": 20, "mob": 50, "wit": 80, "sight": 65}}
  },
  "skills": {
   "price": 500,

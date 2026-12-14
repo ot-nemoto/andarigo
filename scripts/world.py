@@ -359,6 +359,8 @@ def _check_types(c: _Check):
     if not isinstance(t, dict) or not isinstance(t.get("name"), str) or not t["name"]:
       err(f"{where}: name（型の名前）を書いてください")
       continue
+    if not isinstance(t.get("monster_name"), str) or not t["monster_name"]:
+      err(f"{where}: monster_name（物の怪・大物・主に出す型の名前）を書いてください")
     if (
       not isinstance(stats, dict)
       or set(stats) != set(HERO_STATS)
@@ -374,6 +376,10 @@ def _check_types(c: _Check):
       err(f"{where}: ranged（射手として戦う物の怪か）は true / false にしてください")
     if "text" in t and not isinstance(t["text"], str):
       err(f"{where}: text は文字列にしてください")
+  monster_names = [t.get("monster_name") for t in types.values() if isinstance(t, dict)]
+  dup = sorted({n for n in monster_names if isinstance(n, str) and n and monster_names.count(n) > 1})
+  if dup:
+    err(f"season.json の types: monster_name が重なっています（{'・'.join(dup)}）")
 
 
 def _check_skills(c: _Check):

@@ -1,8 +1,8 @@
 """もののふの名簿（world/roster.json）と、もののふの状態・口入れ屋の高札（.state/）の読み書き。
 rpg.py（毎日の実行）と website.py（サイトの書き出し）の両方から使う。
 
-もののふは名簿に書いて投入する（登録・引退の操作はない。#328）。名前・二つ名・特性・性格は名簿から読み、
-状態（.state/heroes/<id>.json）はもののふの ID で持つ。名簿を直せば、次に読んだときから名前や特性が変わる。"""
+もののふは名簿に書いて投入する（登録・引退の操作はない。#328）。名前・二つ名・絵は名簿から読み、
+状態（.state/heroes/<id>.json）はもののふの ID で持つ。名簿を直せば、次に読んだときから名前や絵が変わる。"""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ HERO_ID = re.compile(r"h[1-9][0-9]*")
 IMG_DIR = common.ROOT / "assets" / "img"
 PORTRAIT_WIDTHS = (176, 352)
 IMG_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
-ROSTER_KEYS = {"id", "name", "title", "trait", "personality", "style", "portrait", "background"}
+ROSTER_KEYS = {"id", "name", "title", "portrait", "background"}
 NAME_MARKS = (
   "・",
   "/",
@@ -47,11 +47,8 @@ def roster_errors(world: dict, data) -> list[str]:
   """名簿の誤りの一覧（空なら問題なし）。"""
   rows = data.get("heroes") if isinstance(data, dict) else None
   if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
-    return ['roster.json は {"heroes": [{id, name, title, trait, personality, style}, ...]} の形にしてください']
+    return ['roster.json は {"heroes": [{id, name, title, portrait, background}, ...]} の形にしてください']
   errors = []
-  traits = world["season"]["hero_traits"]
-  personalities = world["season"].get("personalities") or {}
-  styles = world["season"].get("styles") or {}
   ids, names, portraits = set(), set(), set()
   for i, row in enumerate(rows, 1):
     hid = row.get("id")
@@ -83,12 +80,6 @@ def roster_errors(world: dict, data) -> list[str]:
       errors.append(
         f"{where}: title の表示幅は {TITLE_WIDTH_MAX} まで（全角 {TITLE_WIDTH_MAX // 2} 文字）にしてください"
       )
-    if not isinstance(row.get("trait"), str) or row["trait"] not in traits:
-      errors.append(f"{where}: trait は {'/'.join(traits)} のどれかにしてください")
-    if not isinstance(row.get("personality"), str) or row["personality"] not in personalities:
-      errors.append(f"{where}: personality は {'/'.join(personalities)} のどれかにしてください")
-    if not isinstance(row.get("style"), str) or row["style"] not in styles:
-      errors.append(f"{where}: style（流派）は {'/'.join(styles)} のどれかにしてください")
     errors += image_errors(where, row, portraits)
   if len(rows) > MAX_HEROES:
     errors.append(f"roster.json: もののふは {MAX_HEROES} 人までです（今は {len(rows)} 人）")
@@ -222,11 +213,9 @@ def renamer(members: dict[str, list[str]], roster: list[dict]):
 
 
 def apply_roster(world: dict, row: dict, state: dict, rename=None) -> None:
-  """名簿の名前・特性・性格・流派を状態に移す。rename（renamer の関数）があれば、日誌などに残る前の名前も今の名前にする
-  （何人かで戦った日誌には、ほかのもののふの名前も入るので、全員に当てる）。"""
-  state.update(name=row["name"], trait=row["trait"], personality=row["personality"], style=row["style"])
-  game.set_max_hp(world, state)  # 能力は特性とレベルで決まるので、特性が変わればすぐに合う
-  state["hero"]["hp"] = min(state["hero"]["hp"], game.stats(world, state)["max_hp"])
+  """名簿の名前を状態に移す。rename（renamer の関数）があれば、日誌などに残る前の名前も今の名前にする
+  （前の形式で何人かで戦った日誌には、ほかのもののふの名前も入るので、全員に当てる）。"""
+  state["name"] = row["name"]
   if rename:
     for entry in state.get("journal") or []:
       entry["text"] = rename(entry["text"])
@@ -245,7 +234,7 @@ def new_state(world: dict, row: dict) -> dict:
 
 def current_entries(world: dict, roster: list[dict] | None = None) -> list[tuple[dict, dict]]:
   """名簿のもののふの今の状態（冒険は進めない。名簿の順）。状態がまだないもののふ（次の毎日の実行で加わる）は飛ばす。
-  名前・特性・性格は名簿のものにし、日誌の前の名前も今の名前で出す（毎日の実行の前でも、名簿のとおりに見える）。"""
+  名前は名簿のものにし、日誌の前の名前も今の名前で出す（毎日の実行の前でも、名簿のとおりに見える）。"""
   roster = load_roster(world) if roster is None else roster
   members = load_members()
   record_names(members, roster, {row["id"] for row in roster if hero_state_path(row["id"]).exists()})
@@ -260,9 +249,9 @@ def current_entries(world: dict, roster: list[dict] | None = None) -> list[tuple
   return entries
 
 
-def load_guild(path: Path | None = None, world: dict | None = None) -> dict:
+def load_guild(path: Path | None = None) -> dict:
   """町ごとの口入れ屋の高札（日をまたいで持ち越す）。前の形式（受けられた依頼の一覧だけ）なら、新しく貼り直す。
-  world を渡すと、シーズンの番号を最後に貼り替えた日に合わせて数え直す（game.renumber_season）。"""
+  シーズン・大物・主の項目（前の形式）は捨てる。"""
   path = path or GUILD_PATH
   try:
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -272,10 +261,10 @@ def load_guild(path: Path | None = None, world: dict | None = None) -> dict:
     raise SystemExit(f"{path} が JSON として読めません（マージ衝突などを確認してください）: {e}") from e
   if not isinstance(data, dict) or not isinstance(data.get("towns"), dict):
     return game.new_guild()
-  guild = {**game.new_guild(), **data}
-  if world is not None:
-    game.renumber_season(world, guild, max((guild.get("refreshed") or {}).values(), default=None))
-  return guild
+  return {
+    **game.new_guild(),
+    **{k: v for k, v in data.items() if k not in ("season", "elite_kills", "awake", "levels")},
+  }
 
 
 def save_guild(guild: dict) -> None:

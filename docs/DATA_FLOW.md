@@ -14,13 +14,13 @@ flowchart LR
         test ==> rpg ==> commit
     end
 
-    roster[("world/roster.json<br/>名簿（名前・二つ名・特性・性格・絵）")]
+    roster[("world/roster.json<br/>名簿（名前・二つ名・絵）")]
 
     subgraph state[".state/（R2 の master/latest.tar.gz）"]
-        heroState[("heroes/&lt;id&gt;.json<br/>もののふごとの状態・持ち物・日誌・シーズンの記録")]
+        heroState[("heroes/&lt;id&gt;.json<br/>もののふごとの状態・スキル・日誌・番付")]
     end
 
-    world[("world/*.json<br/>シーズン・MAP・敵・武具・依頼")]
+    world[("world/*.json<br/>戦いの決まり・MAP・敵・スキル・依頼")]
     site["サイト（GitHub Pages）<br/>pages.yml の website.py が書き出す<br/>地図・番付・もののふの詳細など"]
 
     world --> rpg
@@ -39,9 +39,9 @@ flowchart LR
 
 | ファイル | 書き込み元 | 中身 | 使い道 |
 |---|---|---|---|
-| `world/*.json` | 人（手で編集） | テキスト RPG の世界（シーズン・MAP・敵・武具・口入れ屋の依頼）。形式は README の「世界を広げる」 | `rpg.py` の入力（Test で検証してから使う） |
-| `world/roster.json` | 人（手で編集。PR でマージ） | もののふの名簿（ID・名前・二つ名・特性・性格・立ち絵・背景）。最大 30 人 | 毎日の更新の対象。名前・特性・性格はここから読む。立ち絵・背景はサイトの書き出しが読む（絵は `assets/img/`） |
-| `.state/heroes/<id>.json` | `rpg.py` | もののふの状態（場所・HP・レベル・依頼など）、持ち物、直近 30 日の日誌、シーズンの記録 | 翌日の続きと、サイトの表示 |
+| `world/*.json` | 人（手で編集） | テキスト RPG の世界（戦いの決まり・能力の型・スキル・MAP・敵・口入れ屋の依頼）。形式は README の「世界を広げる」 | `rpg.py` の入力（Test で検証してから使う） |
+| `world/roster.json` | 人（手で編集。PR でマージ） | もののふの名簿（ID・名前・二つ名・立ち絵・背景）。最大 30 人 | 毎日の更新の対象。名前・二つ名はここから読む。立ち絵・背景はサイトの書き出しが読む（絵は `assets/img/`） |
+| `.state/heroes/<id>.json` | `rpg.py` | もののふの状態（能力・スキル・場所・HP・お金・依頼・番付など）と直近 30 日の日誌 | 翌日の続きと、サイトの表示 |
 | `.state/members.json` | `rpg.py`（毎日の実行） | 加わったもののふの ID と、これまでの名前 | 状態が消えたもののふを作り直さない。日誌の前の名前を今の名前で出す |
 | `.state/guild.json` | `rpg.py`（毎日の実行） | 町ごとの口入れ屋の高札（日をまたいで残る。受付中・受注中・達成・失敗） | もののふが依頼を受ける（毎朝の糶で決まる。#426）。サイトの口入れ屋のページで、受付の残り日数と受けたもののふを出す |
 | サイト（GitHub Pages） | `website.py`（`pages.yml`） | 地図・番付・口入れ屋の今日の依頼・もののふの詳細の HTML（`.state/` と `world/` から書き出す。コミットしない） | ブラウザで見る |
@@ -49,7 +49,7 @@ flowchart LR
 `.state/` の各ファイルの JSON 構成・項目の意味・例は [STATE_FORMAT.md](STATE_FORMAT.md) を参照してください。
 
 保持期間:
-- `heroes/<id>.json` は毎日上書きします（日誌は直近 30 日分、シーズンの記録と持ち物は無制限）。名簿に足したもののふは、最初の毎日の実行で作ります。
+- `heroes/<id>.json` は毎日上書きします（日誌は直近 30 日分）。名簿に足したもののふは、最初の毎日の実行で作ります。
 - 以前の `board.json`（番付の Gist の ID）は、Gist をやめたので書かず、どこからも読みません（#331）。
 
 ## 毎日の workflow の処理順
@@ -65,10 +65,11 @@ sequenceDiagram
     WF->>WF: Test（unittest）
     Note over WF,RP: Test が失敗したら rpg.py はスキップ。もののふがいなければ何もしない
     WF->>RP: 実行
-    RP->>S: 名簿（world/roster.json）のもののふの状態を読む（ないもののふは作る。名前・特性・性格は名簿のもの）
+    RP->>S: 名簿（world/roster.json）のもののふの状態を読む（ないもののふは作る。名前は名簿のもの、能力はもののふの ID で決まる）
     loop 現役のもののふごと（失敗はもののふごとに隔離）
-        RP->>S: heroes/<id>.json を 1 日分進める（行動回数は毎日同じ、出来事は乱数。シーズンが変わったら持ち物以外をリセット。処理済みなら進めない。実行されなかった日があればさかのぼって進める）
+        RP->>S: heroes/<id>.json を 1 日分進める（行動回数は毎日同じ、出来事は乱数。処理済みなら進めない。実行されなかった日があればさかのぼって進める）
     end
+    RP->>S: 進めたもののふ全員の総当たり戦で、その日の番付を決めて heroes/<id>.json に書く
     Note over WF,M: 保存は前のステップが失敗しても実行（!cancelled()）
     WF->>M: .state/* を tar.gz にまとめ、R2 にスナップショットを書いてから最新を置き換える
 ```

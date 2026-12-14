@@ -2,7 +2,6 @@ import json
 import sys
 import tempfile
 import unittest
-from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
@@ -17,9 +16,7 @@ import view  # noqa: E402
 import website  # noqa: E402
 
 WORLD = rpg.load_world()
-# season.json の start は未定（null。試しのシーズン 0）なので、テストではシーズン 1 の始まりを決めて動かす（#383）
-WORLD["season"]["start"] = "2026-12-01"
-DAY = date.fromisoformat(WORLD["season"]["start"])
+DAY = date(2026, 12, 1)
 
 
 def play(days, hero_id="h1"):
@@ -41,78 +38,23 @@ class DisplayTest(unittest.TestCase):
       self.assertEqual(lines[5], "")  # 概要の 5 行のあとに詳細が続く
       self.assertTrue(lines[0].startswith("⚔️ "))
       self.assertTrue(lines[1].startswith("📍 "))
-      self.assertTrue(lines[3].startswith("装備: "))
+      self.assertTrue(lines[3].startswith("スキル: "))
       self.assertTrue(lines[4].startswith("今日: "))
-
-  def test_gear_shows_rares_first(self):
-    world = {
-      **WORLD,
-      "items": {
-        **WORLD["items"],
-        "x_epic": {
-          "id": "x_epic",
-          "name": "試しの兜",
-          "slot": "helmet",
-          "rarity": "epic",
-          "towns": ["edo"],
-        },
-      },
-    }
-    state = game.new_state(world)
-    state["inventory"] = {"iron_sword": 1, "wooden_helm": 1, "x_epic": 1, "steel_shield": 1}
-    # 能力のスキルも出す（#483）
-    self.assertEqual(view.gear_text(world, state), "★★★試しの兜/★★大鎧〔体力 +1〕/★打刀〔攻撃 +1〕")
-
-  def test_item_power_shows_the_fixed_skill(self):
-    items = WORLD["items"]
-    self.assertEqual(view.item_power(items["iron_axe"], WORLD), "体+1")  # 能力のスキルは短い形（#483）
-    self.assertEqual(view.item_power(items["crimson_grass_charm"], WORLD), "気+1 炎属性")
-    self.assertEqual(
-      view.item_power(items["cross_spear"], WORLD), "鎧通し"
-    )  # ★★★ は固定スキルの名前（空の「（）」にしない）
-
-  def test_quest_marks_are_not_rare_items(self):
-    events = [
-      "アウレアの口入れ屋で依頼を受けた: ★ 王家の書状（カエルムへ荷物を届ける）",
-      "送り犬を倒した (+9EXP)",
-      "宝箱から★「木の剣」を手に入れた",
-      "宝箱から★★「狩人の短剣」を手に入れた！",
-    ]
-    self.assertEqual(view.highlights(events, 1), ["宝箱から★★「狩人の短剣」を手に入れた！"])
 
   def test_detail_shows_the_current_quest(self):
     state = play(1)
     t = next(x for x in WORLD["quests"] if x["type"] == "hunt")
-    q = game.make_quest(WORLD, t, "edo", DAY, game.random.Random(0), 1)
+    q = game.make_quest(WORLD, t, "edo", game.random.Random(0), 1)
     state["quest"] = q
     text = view.build_text(WORLD, state)
     self.assertIn("── 受けている依頼 ──", text)
     self.assertIn(q["text"], text)
 
   def test_card_before_the_journey(self):
-    lines = view.build_text(WORLD, game.new_state(WORLD, "h1", "アリス")).splitlines()
-    self.assertEqual(lines[0], "⚔️ アリス Lv.1  旅立ち前 0日目")
+    state = game.new_state(WORLD, "h1", "アリス")
+    lines = view.build_text(WORLD, state).splitlines()
+    self.assertEqual(lines[0], f"⚔️ アリス（{view.type_name(WORLD, state)}）  0日目  番付 —")
     self.assertIn("旅立とうとしている", lines[4])
-
-  def test_detail_lists_items_and_past_seasons(self):
-    state = play(3)
-    game.carried(state).append({"id": "steel_sword", "skill": None})
-    state["seasons"].append(
-      {
-        "season": 0,
-        "days": 90,
-        "level": 20,
-        "quests_done": 30,
-        "quests_failed": 2,
-        "kills": 140,
-        "deaths": 1,
-        "rares": ["steel_sword"],
-        "ended_on": "2026-11-30",
-      }
-    )
-    text = view.build_text(WORLD, state)
-    self.assertIn("★★業物の太刀", text)
-    self.assertIn("シーズン0: Lv.20", text)
 
   def test_ranked_shares_rank_on_ties(self):
     rows = [({"name": n}, {"v": v}) for n, v in (("a", 5), ("b", 7), ("c", 5), ("d", 1))]
@@ -120,12 +62,24 @@ class DisplayTest(unittest.TestCase):
       [(r, h["name"]) for r, h, _ in view.ranked(rows, lambda s: s["v"])], [(1, "b"), (2, "a"), (2, "c"), (4, "d")]
     )
 
-  def test_highlights_prefer_important_events_and_merge_level_ups(self):
-    events = ["小鬼を倒した", "レベルが上がった！ Lv.2", "レベルが上がった！ Lv.3", "依頼達成！x", "景色"]
-    self.assertEqual(view.highlights(events), ["レベルが上がった！ Lv.3", "依頼達成！x"])
+  def test_detail_lists_stats_skills_and_record(self):
+    state = play(3)
+    state["skills"]["weapon"] = {"stat": "might", "kind": "flat", "value": 10}
+    state["duel"] = {"date": "2026-12-03", "rank": 2, "wins": 5, "losses": 3, "of": 5}
+    state["best_rank"] = 1
+    text = view.build_text(WORLD, state)
+    self.assertIn("武器: 武力 +10", text)
+    self.assertIn(f"武力 {state['stats']['might'] + 10}（もと {state['stats']['might']}）", text)
+    self.assertIn("番付 2/5 位（5 勝 3 敗）", text.splitlines()[0])
+    self.assertIn("最高の番付 1 位", text)
+    self.assertIn("スキル: 武器〔武力 +10〕", text.splitlines()[3])
+
+  def test_highlights_prefer_important_events(self):
+    events = ["小鬼を倒した", "江戸の道場で〔武力 +5〕を学んだ（-500文）。武器の枠に付けた", "依頼達成！x", "景色"]
+    self.assertEqual(view.highlights(events), [events[1], "依頼達成！x"])
     self.assertEqual(
-      view.highlights(["a", "宝箱から★★「蒼炎の剣」を手に入れた！", "力尽きた…"]),
-      ["宝箱から★★「蒼炎の剣」を手に入れた！", "力尽きた…"],
+      view.highlights(["a", "力尽きた…", "総当たりの番付: 1 位（4 勝 0 敗）"]),
+      ["力尽きた…", "総当たりの番付: 1 位（4 勝 0 敗）"],
     )
 
   def test_highlights_skip_potion_only_purchases(self):
@@ -133,7 +87,7 @@ class DisplayTest(unittest.TestCase):
     events = ["小田原で丸薬1個を買った", "小田原の口入れ屋で依頼を受けた: ★ 手紙の配達", "景色"]
     self.assertEqual(view.highlights(events, 1), ["小田原の口入れ屋で依頼を受けた: ★ 手紙の配達"])
     self.assertEqual(view.highlight_rank("小田原で丸薬1個を買った"), len(view.HIGHLIGHTS))
-    self.assertEqual(view.highlight_rank("小田原で鉢金と丸薬1個を買った"), view.HIGHLIGHTS.index("買った"))
+    self.assertEqual(view.highlight_rank("小田原で何かと丸薬1個を買った"), view.HIGHLIGHTS.index("買った"))
 
   def test_pending_days(self):
     state = game.new_state(WORLD)
@@ -146,21 +100,9 @@ class DisplayTest(unittest.TestCase):
     self.assertEqual(rpg.pending_days(state, DAY), [])
 
 
-TRAITS = sorted(WORLD["season"]["hero_traits"])
-PERSONALITIES = sorted(WORLD["season"]["personalities"])
-STYLES = sorted(WORLD["season"]["styles"])
-
-
-def row(n, name, title="", trait=None, personality=None, style=None):
-  """名簿の 1 行（特性・性格・流派は、指定しなければ順に割り当てる）。"""
-  return {
-    "id": f"h{n}",
-    "name": name,
-    "title": title,
-    "trait": trait or TRAITS[(n - 1) % len(TRAITS)],
-    "personality": personality or PERSONALITIES[(n - 1) % len(PERSONALITIES)],
-    "style": style or STYLES[(n - 1) % len(STYLES)],
-  }
+def row(n, name, title=""):
+  """名簿の 1 行。"""
+  return {"id": f"h{n}", "name": name, "title": title}
 
 
 class HeroesTest(unittest.TestCase):
@@ -200,42 +142,30 @@ class HeroesTest(unittest.TestCase):
   def daily(self, day="2026-12-01"):
     return self.run_main(["--date", day])
 
-  def test_season_one_board_and_heroes_become_season_zero(self):
-    """シーズン 1 として貼った高札と進めたもののふは、start が未定ならシーズン 0 に数え直し、高札を貼り直さない（#383）。"""
-    self.new_game("アリス")
-    self.daily("2026-12-01")
-    path = store.hero_state_path("h1")
-    state = json.loads(path.read_text(encoding="utf-8"))
-    state.update(season=1)
-    state["hero"]["level"] = 5
-    path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
-    guild = json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))
-    guild["season"] = 1
-    store.GUILD_PATH.write_text(json.dumps(guild, ensure_ascii=False), encoding="utf-8")
-    ids = {e["id"] for es in guild["towns"].values() for e in es}
-    self.assertEqual(store.load_guild(world=rpg.load_world())["season"], 0)
-    self.daily("2026-12-02")
-    state = json.loads(path.read_text(encoding="utf-8"))
-    self.assertEqual((state["season"], state["season_day"], state["hero"]["level"]), (0, 2, 5))
-    self.assertEqual(state["seasons"], [])
-    guild = json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))
-    self.assertEqual(guild["season"], 0)
-    self.assertTrue(ids & {e["id"] for es in guild["towns"].values() for e in es})  # 貼り直していない
-
   def test_long_names(self):
-    # 表示幅 32 の名前でも、もののふの文章は詰めないので、名前も Lv・日も全部出る
+    # 表示幅 32 の名前でも、もののふの文章は詰めないので、名前も型・日も全部出る
     name = "あいうえおかきくけこさしすせそた"
     world = WORLD
     state = game.new_state(world, "h1", name)
     game.advance(world, state, DAY)
     head = view.build_text(world, state).splitlines()[0]
-    self.assertEqual(head, f"⚔️ {name} Lv.{state['hero']['level']}  S{state['season']} {state['season_day']}日目")
+    self.assertEqual(head, f"⚔️ {name}（{view.type_name(world, state)}）  1日目  番付 —")
 
   def test_daily_advances_the_roster(self):
     self.new_game("アリス", title="鉄壁の")
     self.new_game("ボブ")
     self.assertEqual(self.daily(), 0)
     self.assertEqual((load("h1")["day"], load("h2")["day"]), (1, 1))  # 名簿に書いたもののふは、最初の実行から進む
+
+  def test_daily_ends_with_the_round_robin(self):
+    for name in ("アリス", "ボブ", "キャロル"):
+      self.new_game(name)
+    self.daily("2026-12-01")
+    duels = [load(f"h{i}")["duel"] for i in (1, 2, 3)]
+    bouts = WORLD["season"]["combat"]["duel_bouts"]
+    self.assertTrue(all(d["date"] == "2026-12-01" and d["of"] == 3 for d in duels))
+    self.assertEqual(sum(d["wins"] for d in duels), 3 * bouts)
+    self.assertIn("総当たりの番付", load("h1")["journal"][0]["text"])
 
   def test_heroes_added_to_the_roster_join_on_the_next_daily(self):
     self.new_game("アリス")
@@ -245,7 +175,7 @@ class HeroesTest(unittest.TestCase):
     self.assertEqual([h["id"] for h, _ in store.current_entries(WORLD)], ["h1"])  # サイトにも、まだ出ない
     self.daily("2026-12-02")
     self.assertEqual((load("h1")["day"], load("h2")["day"]), (2, 1))  # 加わった日から進む
-    self.assertEqual((load("h2")["trait"], load("h2")["personality"]), (TRAITS[1], PERSONALITIES[1]))
+    self.assertEqual(load("h2")["stats"], game.random_stats(WORLD, "h2"))  # 能力はもののふの ID で決まる
 
   def test_roster_changes_rename_and_retrain_heroes(self):
     self.new_game("アリス")
@@ -255,23 +185,15 @@ class HeroesTest(unittest.TestCase):
     state["journal"][0]["text"] = "アリス・ボブで大物に挑んだ"
     state["last"]["events"] = ["アリス・ボブで大物に挑んだ"]
     game.save_state(state, store.hero_state_path("h2"))
-    self.write_roster([row(1, "千代", "大槌の", "guard"), row(2, "権六")])
+    self.write_roster([row(1, "千代", "大槌の"), row(2, "権六")])
     entries = dict((h["id"], s) for h, s in store.current_entries(WORLD))  # サイトの書き出しでも、すぐに名簿のとおり
     self.assertEqual(entries["h2"]["journal"][0]["text"], "千代・権六で大物に挑んだ")
-    self.assertEqual(entries["h1"]["trait"], "guard")
+    self.assertEqual(entries["h1"]["name"], "千代")
     self.daily("2026-12-02")
     alice, bob = load("h1"), load("h2")
-    self.assertEqual((alice["name"], alice["trait"]), ("千代", "guard"))
-    vit = game.level_stats(WORLD, "guard", alice["hero"]["level"])["vit"]
-    self.assertEqual(alice["hero"]["max_hp"], game.hp_of(WORLD, vit))
+    self.assertEqual(alice["name"], "千代")
     self.assertIn("千代・権六で大物に挑んだ", [e["text"] for e in bob["journal"]])
     self.assertNotIn("アリス", json.dumps(bob, ensure_ascii=False))
-
-  def test_trait_change_keeps_hp_within_the_new_max(self):
-    state = game.new_state(WORLD, "h1", "アリス")
-    state["hero"]["hp"] = 10_000
-    store.apply_roster(WORLD, row(1, "アリス", trait="sturdy"), state)
-    self.assertEqual(state["hero"]["hp"], state["hero"]["max_hp"])
 
   def test_missing_state_file_is_an_error_not_a_reset(self):
     self.new_game("アリス")
@@ -414,45 +336,12 @@ class HeroesTest(unittest.TestCase):
     self.assertIn('<a href="heroes/h1.html">アリス</a>', html)
     self.assertIn('<a href="heroes/h2.html">ボブ</a>', html)
 
-  def test_only_heroes_advanced_today_fight_together(self):
-    world = rpg.load_world()
-    seen = {}
-
-    def capture(world, st, day, actions, g, others=None):
-      seen[st["id"]] = sorted(others or {})
-      return True
-
-    a, b = game.new_state(world, "a", "アリス"), game.new_state(world, "b", "ボブ")
-    with mock.patch.object(game, "advance", side_effect=capture):
-      rpg.advance_heroes(
-        world, {"a": ({"id": "a"}, a, [date(2026, 12, 1)]), "b": ({"id": "b"}, b, [])}, date(2026, 12, 1), None, {}
-      )
-    self.assertEqual(seen, {"a": ["a"]})  # その日を進めない（保存しない）もののふとは一緒に戦わない
-
-  def test_guild_preview_uses_the_heroes_levels(self):
-    world = rpg.load_world()
-    state = game.new_state(world, "h1", "アリス")
-    state["hero"]["level"] = 14
-    seen = []
-    real = game.refresh_guild
-
-    def capture(world, guild, d, season, towns=None):
-      seen.append(guild.get("levels"))
-      return real(world, guild, d, season, towns)
-
-    with mock.patch.object(game, "refresh_guild", side_effect=capture):
-      website.build_guild(world, [({"id": "h1"}, state)], date(2026, 12, 1), game.new_guild())
-    # 毎日の実行と同じく、町ごとの居場所と、受ける討伐の Lv の上限（Lv ＋ 性格の範囲の上限。#502）で大物の依頼を抽選する
-    self.assertEqual(seen, [{state["place"]: [game.quest_reach(world, state)]}])
-    self.assertGreaterEqual(seen[0][state["place"]][0], 14)
-
   def test_failed_heros_changes_to_the_guild_are_undone(self):
     guild = game.new_guild()
     state = game.new_state(rpg.load_world(), "h1", "アリス")
-    state["hero"]["level"] = 99
 
-    def take_then_fail(world, st, day, actions, g, others=None):
-      game.refresh_guild(world, g, day, 1)
+    def take_then_fail(world, st, day, actions, g):
+      game.refresh_guild(world, g, day)
       next(e for es in g["towns"].values() for e in es).update(status="held", holder="h1")
       raise RuntimeError("壊れた")
 
@@ -557,17 +446,9 @@ class RosterTest(unittest.TestCase):
   def test_the_roster_is_valid_and_balanced(self):
     rows = store.load_roster(WORLD)
     self.assertEqual(len(rows), store.MAX_HEROES)
-    counts = {key: Counter(r[key] for r in rows) for key in ("trait", "personality", "style")}
-    self.assertEqual(len(set(counts["personality"].values())), 1, counts["personality"])  # 性格は、どれも同じ人数
-    # 特性は 8 つで 30 人を分ける（4 人ずつ。空蝉・不屈は 3 人。#445）
-    self.assertEqual(set(counts["trait"]), set(WORLD["season"]["hero_traits"]))
-    self.assertLessEqual(max(counts["trait"].values()) - min(counts["trait"].values()), 1, counts["trait"])
-    self.assertEqual(set(counts["personality"]), set(PERSONALITIES))  # どの性格もいる
-    self.assertEqual(set(counts["style"]), set(STYLES))  # 流派は 3〜4 人ずつ（#414）
-    self.assertLessEqual(max(counts["style"].values()) - min(counts["style"].values()), 1, counts["style"])
-    for p in PERSONALITIES:  # 同じ性格のもののふは、流派が違う（#414）
-      styles = [r["style"] for r in rows if r["personality"] == p]
-      self.assertEqual(len(styles), len(set(styles)), p)
+    self.assertEqual(store.roster_errors(WORLD, {"heroes": rows}), [])
+    # 能力はもののふごとに違い、型もいろいろ
+    self.assertGreater(len({game.nearest_type(WORLD, game.random_stats(WORLD, r["id"])) for r in rows}), 3)
 
   def test_errors(self):
     def errors(*rows):
@@ -581,17 +462,12 @@ class RosterTest(unittest.TestCase):
     self.assertTrue(errors(row(1, " アリス")))
     self.assertTrue(errors(row(1, "アリス", title="あいうえおかき")))  # 二つ名は表示幅 12 まで
     self.assertTrue(errors({**row(1, "アリス"), "title": None}))
-    self.assertTrue(errors(row(1, "アリス", trait="nope")))
-    self.assertTrue(errors(row(1, "アリス", personality="nope")))
-    self.assertTrue(errors(row(1, "アリス", style="nope")))
-    self.assertTrue(errors({k: v for k, v in row(1, "アリス").items() if k != "style"}))  # 流派は要る
+    self.assertTrue(errors({**row(1, "アリス"), "trait": "strong"}))  # 特性・性格・流派はなくなった
     self.assertTrue(errors({**row(1, "アリス"), "active": True}))  # 知らない項目
     self.assertTrue(errors(*(row(i, f"も{i}") for i in range(1, store.MAX_HEROES + 2))))
     self.assertTrue(store.roster_errors(WORLD, []))
     self.assertTrue(errors(row(1, "千代・霞")))  # 日誌で名前の区切りに使う文字
     # 値の型が違っても、落ちずに誤りとして知らせる
-    self.assertTrue(errors({**row(1, "アリス"), "trait": ["strong"]}))
-    self.assertTrue(errors({**row(1, "アリス"), "personality": {}}))
     self.assertTrue(errors({**row(1, "アリス"), "id": [1]}))
     self.assertEqual(len(errors(*(row(i, f"も{i}") for i in range(1, store.MAX_HEROES + 1)))), 0)
 

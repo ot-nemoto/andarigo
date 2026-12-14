@@ -113,7 +113,7 @@ class RenderTest(unittest.TestCase):
     town = WORLD["starts"][0]
     _, state = hero(1, "アリス", town)
     t = next(x for x in WORLD["quests"] if x["type"] == "hunt")
-    q = game.make_quest(WORLD, t, town, game.date(2026, 12, 1), game.random.Random(0), 1)
+    q = game.make_quest(WORLD, t, town, game.random.Random(0), 1)
     state["quest"] = q | {"away": 1}
     info, total = WORLD["road_info"][(town, q["place"])], WORLD["roads"][(town, q["place"])]
     self.assertEqual(mapsvg.hero_spot(WORLD, state), mapsvg.point_along(info["path"], 1 / total))
@@ -138,7 +138,7 @@ class RenderTest(unittest.TestCase):
     self.assertFalse(any("ア<&>リス" in (t or "") for t in texts))  # 名前の札は出さない
     marks = [g for g in root.iter(f"{NS}g") if g.get("class") == "hero"]
     self.assertEqual(len(marks), 1)
-    self.assertEqual(marks[0].find(f"{NS}title").text, "ア<&>リス Lv.1")  # マウスを乗せると名前と Lv
+    self.assertEqual(marks[0].find(f"{NS}title").text, "ア<&>リス")  # マウスを乗せると名前
     self.assertEqual(marks[0].find(f"{NS}circle").get("pointer-events"), "all")  # 丸の中も当たり（町の印に負けない）
 
   def test_heroes_in_one_place_share_one_mark(self):

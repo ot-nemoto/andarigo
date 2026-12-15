@@ -69,10 +69,10 @@ class TrainingTest(unittest.TestCase):
     weak = {k: 1 for k in training.B.STATS}
     strong = {k: 400 for k in training.B.STATS}
     hero = [WORLD["season"]["types"]["commander"]["stats"]]
-    self.assertEqual(training.trial(WORLD, "elite", hero * 2, weak, False, 4, "s"), 1.0)
-    self.assertEqual(training.trial(WORLD, "elite", hero * 2, strong, False, 4, "s"), 0.0)
-    self.assertGreater(training.trial(WORLD, "monster", hero, weak, False, 4, "s"), 0.9)
-    self.assertEqual(training.trial(WORLD, "monster", hero, strong, False, 4, "s"), 0.0)
+    self.assertEqual(training.trial(WORLD, "elite", hero * 2, [weak], False, 4, "s"), 1.0)
+    self.assertEqual(training.trial(WORLD, "elite", hero * 2, [strong], False, 4, "s"), 0.0)
+    self.assertGreater(training.trial(WORLD, "monster", hero, [weak], False, 4, "s"), 0.9)
+    self.assertEqual(training.trial(WORLD, "monster", hero, [strong], False, 4, "s"), 0.0)
 
   def test_enemies_meet_their_standard(self):
     """物の怪・大物・主の能力の合計は種類ごとに一律で、全部の型・全部の組み合わせの平均が、目安（target）に近い。

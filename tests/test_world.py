@@ -6,9 +6,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+import battle  # noqa: E402
 import world as W  # noqa: E402
 
 RAW = W.load_raw()
@@ -645,17 +647,56 @@ class BattleDataTest(unittest.TestCase):
     for home, kinds in homes.items():
       self.assertEqual(sorted(kinds), sorted(world["season"]["types"]), home)
 
-  def test_monster_stats_follow_the_type(self):
-    """物の怪の能力は、型の配分を、合計が一律の total（物の怪 185）になるようにのばしたもの。お金はどれも同じ。"""
+  def test_enemy_stats_are_dealt_within_the_type(self):
+    """物の怪・大物・主の能力は、種類ごとに一律の合計を ID で決まる乱数で配り、その型が当てはまるもの。
+    同じ型でも能力は敵ごとに違う。射手は型で決まる。物の怪のお金はどれも同じ。"""
     season = WORLD["season"]
-    total = season["combat"]["standards"]["monster"]["total"]
+    for group, kind in (("monsters", "monster"), ("elites", "elite"), ("bosses", "boss")):
+      total = season["combat"]["standards"][kind]["total"]
+      cap = season["hero"]["stat_max"] * total / season["hero"]["total"]
+      for m in WORLD[group].values():
+        self.assertEqual(sum(m["stats"].values()), total, m["id"])
+        self.assertTrue(all(type(v) is int and 0 <= v <= cap for v in m["stats"].values()), m["id"])
+        self.assertIn(m["type"], W.types_of(season, m["stats"]), m["id"])
+        self.assertEqual(m["ranged"], bool(season["types"][m["type"]].get("ranged")), m["id"])
+        self.assertEqual(m["stats"], W.monster_stats(season, m, kind), m["id"])  # ID で決まる（毎回同じ）
     for m in WORLD["monsters"].values():
-      t = season["types"][m["type"]]
-      self.assertAlmostEqual(sum(m["stats"].values()), total, msg=m["id"])
-      share = t["stats"]["might"] / sum(t["stats"].values())
-      self.assertAlmostEqual(m["stats"]["might"] / total, share, msg=m["id"])
-      self.assertEqual(m["ranged"], bool(t.get("ranged")), m["id"])
       self.assertEqual(m["gold"], season["monster_reward"]["gold"])
+    archers = [m["stats"] for m in WORLD["monsters"].values() if m["type"] == "archer"]
+    self.assertEqual(len({tuple(s.values()) for s in archers}), len(archers))  # 同じ型でも能力は違う
+
+  def test_foe_stats_falls_back_to_the_type_base(self):
+    """型の条件に合うまで DEAL_TRIES 回配り直し、合わなければ型の基準値を合計にのばしたもの。"""
+    season = WORLD["season"]
+    base = season["types"]["general"]["stats"]
+    with mock.patch.object(W, "DEAL_TRIES", 0):
+      stats = W.foe_stats(season, "general", 185, "x")
+    self.assertEqual(stats, battle.scaled(base, 185 / sum(base.values())))
+    self.assertIsInstance(next(iter(W.deal_stats(season, 185.5, "x").values())), float)  # 合計が小数なら小数のまま
+    self.assertAlmostEqual(sum(W.deal_stats(season, 185.5, "x").values()), 185.5)
+
+  def test_type_rule_keys_are_checked(self):
+    """名将のほかの型は、配分の 2 番目と 3 番目が同じ値ではいけない。上位 3 つに 3 つの型が同時に入ってもいけない。
+    hero がなければ、type_rule の検査はしない（hero のエラーだけ）。"""
+    tie = {"bow": 90, "guard": 80, "might": 80, "art": 10, "vit": 10, "mob": 10, "wit": 10, "sight": 10}
+    self.assertError(lambda r: r["season"]["types"]["general"].update(stats=tie), ["general", "2 番目と 3 番目"])
+
+    def triangle(r):  # 軍師（軍略・弓術）・弓取り（弓術・見切り）に、見切り・軍略の型を足す
+      r["season"]["types"]["ninja"]["stats"] = {
+        "bow": 10,
+        "guard": 10,
+        "might": 10,
+        "art": 10,
+        "vit": 10,
+        "mob": 10,
+        "wit": 90,
+        "sight": 95,
+      }
+
+    self.assertError(triangle, ["3 つ以上"])
+    errors = errors_after(lambda r: r["season"].update(hero=[]))
+    self.assertTrue(errors)
+    self.assertFalse([e for e in errors if "type_rule" in e], errors)
 
 
 if __name__ == "__main__":

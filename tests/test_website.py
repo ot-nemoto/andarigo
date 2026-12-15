@@ -457,6 +457,7 @@ class PagesTest(unittest.TestCase):
     self.assertGreater(total, 300)
     self.assertIn(f'<i style="width:66.7%"></i><i class="up" style="width:33.3%"></i></div><b>{total}', stats)
     self.assertNotIn("最大HP", stats)  # HP は見出しのバーにある
+    self.assertIn("棒の目盛りは 300。", html)
     for name in ("武器", "頭", "胴", "御守", "弓術", "見切"):
       self.assertIn(name, html)
     chips = html.split('<div class="hp-chips">')[1].split("</div>")[0]

@@ -1370,7 +1370,7 @@ def hero_stats(world: dict, state: dict) -> str:
     )
   return (
     '<section class="hp-sec"><h3>能力<small class="note">もとの合計 '
-    f"{sum(state['stats'].values())}。緑はスキルで上がった分</small></h3>"
+    f"{sum(state['stats'].values())}。棒の目盛りは {STAT_BAR_MAX}。緑はスキルで上がった分</small></h3>"
     '<div class="hp-stats">' + "".join(rows) + "</div></section>"
   )
 

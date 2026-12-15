@@ -532,9 +532,17 @@ class PagesTest(unittest.TestCase):
     n = len(WORLD["season"]["types"])
     self.assertIn("組み合わせごとに 4 回", html)
     self.assertIn("型どうしの勝率", html)
-    for text in ("物の怪（1 人で挑む。", "大物（2 人で挑む。", "主（3 人で挑む。", "大物は 2 人で勝つ割合 30%"):
+    for text in (
+      "物の怪（1 人で挑む。",
+      "大物（2 人で挑む。",
+      "主（3 人で挑む。",
+      "物の怪は 1 人で全体の平均の残り HP 80%",
+      "大物は 2 人でいちばん勝てる組の勝つ割合 50%",
+      "型ごとのいちばん勝てる組の勝つ割合（最高）の、型どうしの平均を、目安 50% と並べる",
+      "全体の平均の目安は 80%",
+    ):
       self.assertIn(text, html)
-    self.assertIn("大物（2 人で挑む。能力の合計 730）", html)
+    self.assertIn(f"大物（2 人で挑む。能力の合計 {WORLD['season']['combat']['standards']['elite']['total']}）", html)
     # 型どうし n 行 + 敵 3 種の、型ごとのまとめ n 行と全体 1 行、組み合わせごとの行（7 + 28 + 84）
     self.assertEqual(html.count('<th scope="row">'), n + 3 * (n + 1) + 7 + 28 + 84)
     self.assertIn("弓取り＋弓取り＋弓取り", html)  # 挑む組は、もののふの型の名前

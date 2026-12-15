@@ -9,8 +9,11 @@
      物の怪は、その型の実際の物の怪（生息地ごとに 1 体ずつ）。大物・主は数が少ないので、同じ作り方の見本 SAMPLES 体。
      値は敵ごとに平均してから、敵どうし同じ重みでならす（trial）
      型ごとの強さの違い（手強い型・やさしい型）と、組み合わせごとの相性は、配分の違いから自然に出るので、調整しない
-  3. 型の重なりを許すすべての組み合わせで挑み、組み合わせごとの値（measure: 残り HP か勝つ割合）を同じ重みで平均する
-  4. 全部の型・全部の組み合わせをならした平均が、目安（target）に近いことを確かめる（合わせ直すなら calibrate で total を探す）
+  3. 型の重なりを許すすべての組み合わせで挑み、組み合わせごとの値（measure: 残り HP か勝つ割合）を出す
+  4. 基準の値（score）を目安（goal）と比べる。
+     物の怪は、全部の型・全部の組み合わせ（型）をならした平均（目安は target。合わせ直すなら calibrate で total を探す）。
+     大物・主は、型ごとのいちばん勝てる組の値（表の「最高」）を、型どうしで平均したもの（目安は best）。大物・主の合計は
+     変えず、実際の 1 体ごとに deal で目安に合わせる（下の pick_deal）ので、見本の値は参考
   5. 戦う回数は、敵の型ごとに、全組み合わせ合わせて combat.standard_fights 戦（組み合わせごとに割る）
 - 大物・主 1 体ごと: 実際の大物・主の能力で、すべての組み合わせで挑み、いちばん勝てる組の勝つ割合（foe_values）。
   これが目安（standards の best）±BEST_TOLERANCE に入るよう、能力を配る乱数の種を 1 体ごとに選ぶ（pick_deal。monsters.json の deal）。
@@ -214,17 +217,33 @@ def overall(table: dict[str, dict]) -> float:
   return sum(row["mean"] for row in table.values()) / len(table)
 
 
+def best_mean(table: dict[str, dict]) -> float:
+  """型ごとの、いちばん勝てる組の値（表の「最高」）を、型どうしで平均したもの。"""
+  return sum(row["high"] for row in table.values()) / len(table)
+
+
+def goal(world: dict, kind: str) -> float:
+  """種類 kind の目安: 大物・主は best（いちばん勝てる組の勝つ割合）、物の怪は target（全体の平均）。"""
+  std = standard(world, kind)
+  return std["best"] if "best" in std else std["target"]
+
+
+def score(world: dict, kind: str, table: dict[str, dict]) -> float:
+  """目安（goal）と比べる、種類 kind の基準の値: 大物・主は best_mean、物の怪は overall。"""
+  return best_mean(table) if "best" in standard(world, kind) else overall(table)
+
+
 def calibrate(world: dict, kind: str, n: int | None = None, steps: int = CALIBRATE_STEPS, mapper=None) -> dict:
-  """種類 kind の一律の能力の合計を二分探索で探す（全部の型・全部の組み合わせの平均が target）。
-  {"total": 合計, "mean": 平均, "table": 型ごとの summary} を返す。値は、合計が大きいほど下がる。"""
-  target = standard(world, kind)["target"]
+  """種類 kind の一律の能力の合計を二分探索で探す（基準の値 score が目安 goal になる合計）。
+  {"total": 合計, "score": 基準の値, "mean": 全体の平均, "table": 型ごとの summary} を返す。値は、合計が大きいほど下がる。"""
+  target = goal(world, kind)
   lo, hi = 20.0, 8.0 * world["season"]["hero"]["total"]
   for _ in range(steps):
     mid = (lo + hi) / 2
-    lo, hi = (mid, hi) if overall(enemy_table(world, kind, n, mid, mapper)) > target else (lo, mid)
+    lo, hi = (mid, hi) if score(world, kind, enemy_table(world, kind, n, mid, mapper)) > target else (lo, mid)
   total = W.half_up((lo + hi) / 2)
   table = enemy_table(world, kind, n, total, mapper)
-  return {"total": total, "mean": overall(table), "table": table}
+  return {"total": total, "score": score(world, kind, table), "mean": overall(table), "table": table}
 
 
 def build_report(world: dict, trials: int = TRIALS, n: int | None = None) -> dict:
@@ -238,6 +257,7 @@ def build_report(world: dict, trials: int = TRIALS, n: int | None = None) -> dic
       "per_combo": per_combo(world, kind) if n is None else n,
       "table": (table := enemy_table(world, kind, n)),
       "mean": overall(table),
+      "score": score(world, kind, table),
     }
   return {"trials": trials, "types": type_table(world, trials), "standards": standards}
 

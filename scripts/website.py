@@ -1140,11 +1140,13 @@ def totals_text(world: dict) -> str:
 
 
 def standards_text(world: dict) -> str:
-  """敵の強さの目安の文（例: 物の怪は 1 人で残り HP 80%、大物は 2 人で勝つ割合 30%）。"""
+  """敵の強さの目安の文（例: 物の怪は 1 人で全体の平均の残り HP 80%、大物は 2 人でいちばん勝てる組の勝つ割合 50%）。"""
   words = {"hp": "残り HP", "win": "勝つ割合"}
   return "、".join(
-    f"{escape(std['name'])}は {std['size']} 人で{words[std['measure']]} {std['target']:.0%}"
-    for std in world["season"]["combat"]["standards"].values()
+    f"{escape(std['name'])}は {std['size']} 人で"
+    + (f"全体の平均の{words[std['measure']]}" if "best" not in std else f"いちばん勝てる組の{words[std['measure']]}")
+    + f" {training.goal(world, kind):.0%}"
+    for kind, std in world["season"]["combat"]["standards"].items()
   )
 
 
@@ -1186,7 +1188,7 @@ def build_training(world: dict, report: dict | None) -> str:
     table = {ft: row for ft, row in std["table"].items() if ft in types}
     if not table:
       return ""
-    who, target = escape(std["name"]), std["target"]
+    who, target, by_best = escape(std["name"]), training.goal(world, kind), "best" in std
     what = {"hp": "もののふに残る HP", "win": "勝つ割合"}[std["measure"]]
     band = min(target, 1 - target) * 2 / 3  # これより目安から離れた組み合わせに色を付ける
 
@@ -1199,16 +1201,29 @@ def build_training(world: dict, report: dict | None) -> str:
       f'<tr><th>{who}の型</th><th class="num">平均</th>'
       '<th class="num">最低</th><th>組</th><th class="num">最高</th><th>組</th></tr>'
     )
-    mean = sum(r["mean"] for r in table.values()) / len(table)
+    mean, high = training.overall(table), training.best_mean(table)
+
+    def high_cell(v: float) -> str:  # 大物・主は、いちばん勝てる組の値が目安と比べる値
+      return cell(v, b=True) if by_best else f'<td class="num">{v:.0%}</td>'
+
     rows = (
       "".join(
         f'<tr><th scope="row">{foe_name[ft]}</th>'
-        f"{cell(r['mean'], b=True)}"
-        f'<td class="num">{r["low"]:.0%}</td><td>{combo(r["low_combo"])}</td>'
-        f'<td class="num">{r["high"]:.0%}</td><td>{combo(r["high_combo"])}</td></tr>'
+        + (f'<td class="num">{r["mean"]:.0%}</td>' if by_best else cell(r["mean"], b=True))
+        + f'<td class="num">{r["low"]:.0%}</td><td>{combo(r["low_combo"])}</td>'
+        + high_cell(r["high"])
+        + f"<td>{combo(r['high_combo'])}</td></tr>"
         for ft, r in table.items()
       )
-      + f'<tr><th scope="row">全体</th><td class="num"><b>{mean:.0%}</b></td><td colspan="4"></td></tr>'
+      + f'<tr><th scope="row">全体</th><td class="num">{"" if by_best else "<b>"}{mean:.0%}{"" if by_best else "</b>"}</td>'
+      + '<td colspan="2"></td>'
+      + (f'<td class="num"><b>{high:.0%}</b></td><td></td></tr>' if by_best else '<td colspan="2"></td></tr>')
+    )
+    aim = (
+      f"型ごとのいちばん勝てる組の{what}（最高）の、型どうしの平均を、目安 {target:.0%} と並べる（見本の値は参考。"
+      f"実際の{who}は 1 体ごとに、いちばん勝てる組で {target:.0%} ほどになる配り方を選んでいる）"
+      if by_best
+      else f"全体の平均の目安は {target:.0%}"
     )
     combos = list(next(iter(table.values()))["values"])
     detail = "".join(
@@ -1222,7 +1237,7 @@ def build_training(world: dict, report: dict | None) -> str:
       f'<div class="scroll"><table class="guide">{head}{rows}</table></div>'
       f'<p class="note">型どおりのもののふで、{by}（型の重なりを許すすべての組み合わせ {len(combos)} 通り）が挑んだときの{what}。'
       f"組み合わせごとに {std['per_combo']:,} 回。{who}の能力の合計はどの型も {std['total']:g} で、"
-      f"全体の平均の目安は {target:.0%}。型ごとの手強さと、組み合わせごとの差（得意・苦手）は、配分から自然に出たまま。"
+      f"{aim}。型ごとの手強さと、組み合わせごとの差（得意・苦手）は、配分から自然に出たまま。"
       f"色: 目安より {band:.0%} 以上低い（手強い）・高い（やさしい）。</p>"
       f"<details><summary>組み合わせごとの{what}</summary>"
       f'<div class="scroll"><table class="guide"><tr><th>{by}＼{who}</th>'
@@ -1235,7 +1250,7 @@ def build_training(world: dict, report: dict | None) -> str:
   intro = (
     f"<p>型の配分そのままのもののふ（スキルなし・HP 満タン）で戦わせた結果。型どうしは組み合わせごとに {report['trials']:,} 回。"
     f"物の怪・大物・主の能力の合計は、種類ごとに一律（{totals_text(world)}）。どれも同じ作り方で確かめている"
-    f"（型どおりのもののふの、型の重なりを許すすべての組み合わせで挑み、全体の平均を目安と比べる。敵は同じ型でも能力が違うので、型ごとに、物の怪はその型の物の怪すべて、大物・主は同じ作り方の見本 {training.SAMPLES} 体と戦ってならす。{standards_text(world)}）。"
+    f"（型どおりのもののふの、型の重なりを許すすべての組み合わせで挑み、物の怪は全体の平均、大物・主はいちばん勝てる組の値を目安と比べる。敵は同じ型でも能力が違うので、型ごとに、物の怪はその型の物の怪すべて、大物・主は同じ作り方の見本 {training.SAMPLES} 体と戦ってならす。{standards_text(world)}）。"
     '型の説明は<a href="guide.html">手引き</a>。</p>'
   )
   return page(

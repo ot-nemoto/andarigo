@@ -91,13 +91,14 @@ class TrainingTest(unittest.TestCase):
     self.assertEqual(len(training.foes(WORLD, "boss", "archer", 920)), training.SAMPLES)
 
   def test_enemies_meet_their_standard(self):
-    """物の怪・大物・主の能力の合計は種類ごとに一律で、全部の型・全部の組み合わせの平均が、目安（target）に近い。
+    """物の怪・大物・主の能力の合計は種類ごとに一律。物の怪は、全部の型・全部の組み合わせの平均が目安（target）に近い。
+    大物・主の合計は変えず、1 体ごとの deal で目安（best）に合わせる（test_every_party_foe_is_near_its_best）。
     型ごとの手強さは揃えない（配分から自然に出る）。"""
     for kind in W.ENEMY_KINDS:
-      target = training.standard(WORLD, kind)["target"]
       n = {"monster": 60, "elite": 30, "boss": 12}[kind]
       table = training.enemy_table(WORLD, kind, n)
-      self.assertAlmostEqual(training.overall(table), target, delta=0.05, msg=kind)
+      if kind == "monster":
+        self.assertAlmostEqual(training.score(WORLD, kind, table), training.goal(WORLD, kind), delta=0.05)
       self.assertEqual({row["total"] for row in table.values()}, {training.standard(WORLD, kind)["total"]})
 
   def test_every_party_foe_is_near_its_best(self):
@@ -132,6 +133,14 @@ class TrainingTest(unittest.TestCase):
     strategist = training.measure(WORLD, "elite", "strategist", None, 20)
     self.assertLess(sum(commander.values()) + 0.1 * len(commander), sum(strategist.values()))
 
+  def test_score_follows_the_kind(self):
+    """物の怪は全体の平均と target、大物・主はいちばん勝てる組の値の平均と best で比べる。"""
+    table = {"a": {"mean": 0.2, "high": 0.6}, "b": {"mean": 0.4, "high": 0.4}}
+    self.assertAlmostEqual(training.score(WORLD, "monster", table), 0.3)
+    self.assertAlmostEqual(training.score(WORLD, "elite", table), 0.5)
+    self.assertEqual(training.goal(WORLD, "monster"), 0.8)
+    self.assertEqual(training.goal(WORLD, "boss"), 0.5)
+
   def test_calibrate_finds_one_total_for_every_type(self):
     result = training.calibrate(WORLD, "monster", 10, steps=8)
     self.assertAlmostEqual(result["total"], training.standard(WORLD, "monster")["total"], delta=25)
@@ -161,7 +170,8 @@ class BattleSimTest(unittest.TestCase):
     code, out = run("--enemy", "elite", "-n", "1")
     self.assertEqual(code, 0)
     self.assertIn(
-      "大物に 2 人で挑んだときの勝つ割合（型の組み合わせ 28 通り。各 1 戦。目安は全体の平均 30%）。能力の合計 730（一律）",
+      "大物に 2 人で挑んだときの勝つ割合（型の組み合わせ 28 通り。各 1 戦。目安はいちばん勝てる組の、型の平均 50%）。"
+      f"能力の合計 {training.standard(WORLD, 'elite')['total']}（一律）",
       out,
     )
     self.assertIn("組み合わせ＼型", out)
@@ -175,8 +185,11 @@ class BattleSimTest(unittest.TestCase):
       code, out = run("--calibrate", "boss", "-n", "1")
     self.assertEqual(code, 0)
     self.assertIn("一律の能力の合計", out)
-    self.assertIn("（今 920）", out)
-    self.assertIn("全体\t", out)
+    self.assertIn(f"（今 {training.standard(WORLD, 'boss')['total']}）", out)
+    self.assertIn("いちばん勝てる組の、型の平均 ", out)
+    self.assertIn("（最高の平均）", out)
+    _, out = run("--enemy", "monster", "-n", "1")
+    self.assertIn("目安は全体の平均 80%", out)
 
   def test_deal(self):
     found = {"deal": 4, "stats": {}, "best": 0.5, "best_combo": "ninja+ninja+ninja", "mean": 0.2}

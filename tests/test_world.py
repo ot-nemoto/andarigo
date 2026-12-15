@@ -583,7 +583,12 @@ class BattleDataTest(unittest.TestCase):
       lambda r: r["season"]["combat"]["standards"]["monster"].update(size=2), ["combat.standards.monster"]
     )
     self.assertError(lambda r: r["season"]["combat"]["standards"]["elite"].pop("name"), ["combat.standards.elite"])
-    self.assertError(lambda r: r["season"]["combat"]["standards"]["elite"].update(target=1), ["combat.standards.elite"])
+    self.assertError(
+      lambda r: r["season"]["combat"]["standards"]["monster"].update(target=1), ["combat.standards.monster"]
+    )
+    self.assertError(
+      lambda r: r["season"]["combat"]["standards"]["elite"].update(target=0.3), ["combat.standards.elite"]
+    )
     self.assertError(lambda r: r["season"]["combat"]["standards"]["boss"].update(total=0), ["combat.standards.boss"])
     self.assertError(lambda r: r["season"]["combat"]["standards"]["boss"].pop("total"), ["combat.standards.boss"])
     self.assertError(

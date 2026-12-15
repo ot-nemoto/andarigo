@@ -749,6 +749,11 @@ MONSTER_NOTE = (
   "{ranged}の物の怪は射手（遠間から矢を射る）。"
   "文は倒したときにもらえるお金。"
 )  # {ranged} は、射手として戦う型の名前（season.json の types の ranged）
+FOE_KINDS = {"elite": "大物", "boss": "主"}  # 物の怪の表の、道では出会わない敵（生息地の札・絞り込みの値）
+FOE_NOTE = (
+  "大物・主は道では出会わず、口入れ屋の高札に出る、何人かで受ける依頼で戦う（大物は {elite} 人、主は {boss} 人）。"
+  "生息地の町は、依頼の出る町。大物・主の文は、討ったときに 1 人がもらえる報酬。"
+)
 
 
 def terrain_label(terrain: str) -> str:
@@ -796,7 +801,8 @@ def pie_svg(shares: list[tuple[str, float]]) -> str:
 
 def build_monsters(world: dict) -> str:
   """物の怪の一覧（地方・海域ごとのタブ。生息地は地方 × 地形で、生息地ごとに型の 7 体）。地形で絞り込める。
-  地方のタブには、その地方の町につながる開放した街道（地形の割合）と、その地方の物の怪（地形の順、同じ地形なら型の順）を出す。"""
+  地方のタブには、その地方の町につながる開放した街道（地形の割合）と、その地方の物の怪（地形の順、同じ地形なら型の順）を出す。
+  物の怪のあとに、その地方の大物（開放した町の口入れ屋に出る）と主（霊場の地方）を出す（生息地は「大物」「主」の札と町）。"""
   places, monsters = world["places"], world["monsters"]
   types = world["season"]["types"]
   coef = world["season"]["combat"]["coef"]
@@ -825,16 +831,34 @@ def build_monsters(world: dict) -> str:
       + f'<td class="num">{m["gold"]}</td></tr>'
     )
 
-  def monster_table(mids: list[str]) -> str:
+  def foe_row(foe: dict) -> str:  # 大物・主の 1 行（生息地は種類の札と、依頼の出る町。文は討ったときの 1 人分の報酬）
+    kind = foe["kind"]
+    s = foe["stats"]
+    shown.add(kind)
+    where = f'<span class="habitat">{FOE_KINDS[kind]}</span> {escape(places[foe["town"]]["name"])}'
+    return (
+      f'<tr data-f="{kind}"><td>{escape(foe["name"])}</td><td>{where}</td>'
+      f"<td>{escape(types[foe['type']]['monster_name'])}</td>"
+      f'<td class="num">{B.max_hp(s, coef)}</td>'
+      + "".join(f'<td class="num">{W.half_up(s[k])}</td>' for k in B.STATS)
+      + f'<td class="num">{game.party_cfg(world, kind)["reward"]["gold"]}</td></tr>'
+    )
+
+  def monster_table(mids: list[str], foes: list[dict] | None = None) -> str:
+    foes = foes or []
+    note = escape(MONSTER_NOTE.format(ranged=ranged))
+    if foes:
+      note += escape(FOE_NOTE.format(elite=game.party_size(world, "elite"), boss=game.party_size(world, "boss")))
     return (
       '<div class="card board"><div class="scroll"><table class="wide-table monsters"><colgroup><col style="width:7em">'
-      '<col style="width:5em"><col style="width:6.5em"><col style="width:3.5em">'
+      '<col style="width:7.5em"><col style="width:4em"><col style="width:3.5em">'
       + '<col style="width:3em">' * len(B.STATS)
       + '<col style="width:3em"></colgroup><tr><th>名前</th><th>生息地</th><th>型</th><th class="num">HP</th>'
       + "".join(f'<th class="num">{name}</th>' for name in STAT_SHORT_NAMES)
       + '<th class="num">文</th></tr>'
       + "".join(monster_row(mid) for mid in ordered(mids))
-      + f'</table></div><p class="note">{escape(MONSTER_NOTE.format(ranged=ranged))}</p></div>'
+      + "".join(foe_row(f) for f in foes)
+      + f'</table></div><p class="note">{note}</p></div>'
     )
 
   def road_item(a: str, b: str) -> str:  # 道 1 本: 地形の割合の円グラフと、名前（行動回数）と、地形ごとの割合
@@ -858,12 +882,17 @@ def build_monsters(world: dict) -> str:
       if place_order[a] < place_order[b] and {a, b} & set(members) and not info.get("sea")  # 航路は海域のタブ（#356）
     ]
     mids = [mid for mid, m in monsters.items() if "sea" not in m and m.get("area") == aid]
+    town_order = {t: i for i, t in enumerate(world["towns"])}
+    foes = sorted(
+      (f for f in [*world["elites"].values(), *world["bosses"].values()] if f.get("area") == aid),
+      key=lambda f: (f["kind"] == "boss", town_order.get(f["town"], 99), f["id"]),
+    )
     note = (
       ""
       if set(members) & set(world["towns"])
       else '<div class="card"><p class="note">まだ開放されていません。下の物の怪は、この地方を開放すると道に出ます。</p></div>'
     )
-    return note + road_card("街道", routes) + (monster_table(mids) if mids else "")
+    return note + road_card("街道", routes) + (monster_table(mids, foes) if mids or foes else "")
 
   def sea_panel(sid: str) -> str:
     routes = [
@@ -885,6 +914,7 @@ def build_monsters(world: dict) -> str:
     tab_panel(sid, name_html(s["name"], s.get("en")), sea_panel(sid)) for sid, s in world.get("seas", {}).items()
   ]
   chips = [(t, terrain_label(t)) for t in W.TERRAINS if t in shown]  # 表に出した地形だけ
+  chips += [(k, f'<span class="habitat">{v}</span>') for k, v in FOE_KINDS.items() if k in shown]  # 大物・主
   body = [
     "<h2>物の怪の情報</h2>",
     '<p class="note">道で戦いになると、道の両端の町がある地方の物の怪のうち、道の地形（街道の円グラフ）に住む物の怪が出る'

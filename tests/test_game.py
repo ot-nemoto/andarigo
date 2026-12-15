@@ -77,6 +77,23 @@ class StatsTest(unittest.TestCase):
     world["season"]["hero"]["stat_max"] = 50  # 8 × 50 = 400: 全部 50
     self.assertEqual(set(game.random_stats(world, "h1").values()), {50})
 
+  def test_type_of(self):
+    """型は、要の能力が上位 3 つに入る型 → 偏りが小さければ名将 → どれでもなければ None。"""
+    types = WORLD["season"]["types"]
+    for tid, t in types.items():  # 型の基準値そのものは、その型（合計が違ってものばして比べる）
+      self.assertEqual(game.type_of(WORLD, t["stats"]), tid)
+      self.assertEqual(game.type_of(WORLD, {k: v * 3 for k, v in t["stats"].items()}), tid)
+    self.assertEqual(game.key_stats(WORLD, "general"), ["might", "guard"])
+    base = dict.fromkeys(B.STATS, 40)
+    # 侍大将（武力・守り）と剣豪（武芸・武力）の両方に当てはまる: 要の能力の合計が大きい侍大将
+    self.assertEqual(game.type_of(WORLD, base | {"guard": 109, "art": 64, "might": 54}), "general")
+    self.assertEqual(game.type_of(WORLD, base | {"art": 90, "might": 60, "guard": 55}), "swordsman")
+    # 軍略だけが突出（お竜）: 要の能力の組がなく、90 を超えるので名将でもない
+    oryu = {"bow": 22, "guard": 29, "might": 42, "art": 21, "vit": 44, "mob": 28, "wit": 152, "sight": 62}
+    self.assertIsNone(game.type_of(WORLD, oryu))
+    self.assertEqual(game.type_of(WORLD, dict.fromkeys(B.STATS, 50)), "commander")  # 偏りが小さい
+    self.assertIsNone(game.type_of(WORLD, dict.fromkeys(B.STATS, 50) | {"bow": 19, "guard": 81}))  # 20 未満がある
+
   def test_stats_ok(self):
     s = game.random_stats(WORLD, "h1")
     self.assertFalse(game.stats_ok(WORLD, {**s, "bow": s["bow"] + 1}))  # 合計が違う

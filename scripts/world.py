@@ -303,6 +303,20 @@ def _check_season(c: _Check):
         name = "整数" if kind is int else "数"
         err(f"{where}: {key} は {low}〜{high} の{name}にしてください")
   hero = season.get("hero")
+  rule = hero.get("type_rule") if isinstance(hero, dict) else None
+  if not isinstance(rule, dict) or not isinstance(rule.get("top"), int) or not 2 <= rule["top"] < len(HERO_STATS):
+    err(
+      f"season.json: hero の type_rule の top（要の能力が入る上位の数）は 2〜{len(HERO_STATS) - 1} の整数にしてください"
+    )
+  if not isinstance(rule, dict) or not (
+    isinstance(rule.get("balanced"), list)
+    and len(rule["balanced"]) == 2
+    and all(type(v) is int and v >= 0 for v in rule["balanced"])
+    and rule["balanced"][0] <= rule["balanced"][1]
+  ):
+    err("season.json: hero の type_rule の balanced（名将の、能力の下限と上限）は [下限, 上限] の整数にしてください")
+  if not isinstance(rule, dict) or rule.get("balanced_type") not in (season.get("types") or {}):
+    err("season.json: hero の type_rule の balanced_type（偏りの小さい能力の型）は、types にある型にしてください")
   if isinstance(hero, dict) and type(hero.get("total")) is int and type(hero.get("stat_max")) is int:
     if hero["stat_max"] * len(HERO_STATS) < hero["total"]:
       err(f"season.json: hero の stat_max（もとの能力の上限）× {len(HERO_STATS)} が total に届かず、配りきれません")

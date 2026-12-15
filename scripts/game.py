@@ -63,6 +63,32 @@ def random_stats(world: dict, hero_id: str) -> dict[str, int]:
   return dict(zip(B.STATS, out, strict=True))
 
 
+def key_stats(world: dict, tid: str) -> list[str]:
+  """型の要の能力（基準値の上位 2 つ。同じ値は能力の並び順）。"""
+  base = world["season"]["types"][tid]["stats"]
+  return sorted(B.STATS, key=lambda k: (-base[k], B.STATS.index(k)))[:2]
+
+
+def type_of(world: dict, stats: dict) -> str | None:
+  """能力（もとの値）が当てはまる型の ID（hero.type_rule。当てはまらなければ None）。表示用で、戦いには使わない。
+  1. 要の能力の 2 つが、どちらも能力の上位 top に入る型（2 つ以上なら、要の能力の合計が大きい型）。
+     上位 top の境目で同じ値が並ぶ能力は、上位に入れない（どの能力も同じなら、どの型にも当てはまらない）
+  2. 1 に当てはまらず、どの能力も balanced の範囲（下限〜上限）に入れば balanced_type（名将）
+  範囲は合計 hero.total に対する値で、合計が違う能力（物の怪など）は合計の比でのばす。"""
+  rule, total = world["season"]["hero"]["type_rule"], world["season"]["hero"]["total"]
+  edge = sorted((stats[k] for k in B.STATS), reverse=True)[rule["top"]]  # 上位 top のすぐ下の値
+  found = []
+  for i, tid in enumerate(world["season"]["types"]):
+    keys = key_stats(world, tid)
+    if tid != rule["balanced_type"] and all(stats[k] > edge for k in keys):
+      found.append((sum(stats[k] for k in keys), -i, tid))
+  if found:
+    return max(found)[2]
+  scale = sum(stats[k] for k in B.STATS) / total
+  low, high = (v * scale for v in rule["balanced"])
+  return rule["balanced_type"] if all(low <= stats[k] <= high for k in B.STATS) else None
+
+
 def stats_ok(world: dict, value) -> bool:
   """状態の能力が、8 つの能力の 0 以上の整数で、合計が hero.total か（上限 hero.stat_max は見ない。超えたときは load_state が配り直す）。"""
   return (

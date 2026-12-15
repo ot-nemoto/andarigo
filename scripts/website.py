@@ -160,9 +160,10 @@ td.icon .tag,.items-table td .tag{margin-left:0}
 .pill:hover{border-color:#e8833a}
 .guide-nav{margin:4px 0 12px}
 svg.tri{display:block;max-width:100%;height:auto;color:var(--ink);margin:6px 0}
-.sk{display:inline-flex;align-items:stretch;border:1.5px solid #e8833a;border-radius:999px;overflow:hidden;
+.sk{position:relative;display:inline-flex;align-items:stretch;border:1.5px solid #e8833a;border-radius:999px;overflow:hidden;
 font-size:13px;line-height:1.6;white-space:nowrap;vertical-align:middle;background:var(--card)}
 .sk b{background:#e8833a;color:#fff;padding:0 8px}
+.sk s{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .sk i{font-style:normal;font-weight:bold;padding:0 8px;color:var(--ink)}
 .sks{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
 .sks .slot{font-size:12px;color:var(--sub);margin-right:4px}
@@ -703,7 +704,7 @@ def build_towns(world: dict) -> str:
   def dojo(town: str) -> str:
     slot, stat = game.dojo_of(world, town)
     return (
-      f"{escape(cfg['skills']['slots'][slot])}の枠の{skill_badge(stat=stat)}のスキルを 1 つ学べる"
+      f"{escape(cfg['skills']['slots'][slot])}の枠の{stat_badge(stat)}のスキルを 1 つ学べる"
       f'<span class="note">（{cfg["skills"]["price"]:,}文。1 日 1 回。種類と値は運しだい。能力は地方ごと、枠は町ごと。手引きの「スキル」）</span>'
     )
 
@@ -1397,12 +1398,15 @@ def hero_stats(world: dict, state: dict) -> str:
   )
 
 
-def skill_badge(skill: dict | None = None, stat: str | None = None) -> str:
-  """スキルのバッジ（例: 「武力 | +5」）。stat だけなら、能力だけのバッジ（道場で学べる能力）。"""
-  if skill is None:
-    return f'<span class="sk"><b>{escape(B.STAT_NAMES[stat])}</b></span>'
+def stat_badge(stat: str) -> str:
+  """能力だけのバッジ（道場で学べる能力）。"""
+  return f'<span class="sk"><b>{escape(B.STAT_NAMES[stat])}</b></span>'
+
+
+def skill_badge(skill: dict) -> str:
+  """スキルのバッジ（例: 「武力 | +5」）。読み上げやコピーでは「武力 +5」になるよう、区切りに空白を入れる。"""
   unit = "%" if skill["kind"] == "rate" else ""
-  return f'<span class="sk"><b>{escape(B.STAT_NAMES[skill["stat"]])}</b><i>+{skill["value"]}{unit}</i></span>'
+  return f'<span class="sk"><b>{escape(B.STAT_NAMES[skill["stat"]])}</b><s> </s><i>+{skill["value"]}{unit}</i></span>'
 
 
 def skill_badges(world: dict, state: dict) -> str:

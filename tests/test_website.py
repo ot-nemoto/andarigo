@@ -524,8 +524,7 @@ class PagesTest(unittest.TestCase):
     edo = re.search(r"<th>道場</th><td>(.*?)</td>", card).group(1)
     badges = re.findall(r'<span class="sk"><b>(\w+)</b><s> </s><i>([^<]+)</i></span>', edo)
     self.assertEqual(badges, [("武力", v) for v in ("+5", "+10", "+20", "+5%", "+10%", "+20%")])
-    self.assertIn('<svg class="slot-icon"', edo)
-    self.assertIn("<title>頭</title>", edo)
+    self.assertIn('<span class="slot-icon" role="img" aria-label="頭" title="頭">🪖</span>', edo)
     for slot in WORLD["season"]["skills"]["slots"].values():  # どの枠のアイコンも出る
       self.assertIn(f'aria-label="{slot}"', html)
     world = copy.deepcopy(WORLD)  # アイコンのない枠は、枠の名前を出す

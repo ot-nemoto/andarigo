@@ -167,7 +167,8 @@ font-size:13px;line-height:1.6;white-space:nowrap;vertical-align:middle;backgrou
 .sk i{font-style:normal;font-weight:bold;padding:0 8px;color:var(--ink)}
 .dojo{display:inline-flex;flex-wrap:wrap;gap:4px 6px;align-items:center;vertical-align:middle;margin-right:6px}
 .nowrap{white-space:nowrap}
-.slot-icon{min-width:24px;height:24px;flex:none;color:var(--accent);font-weight:bold}
+.slot-icon{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;flex:none;color:var(--accent);font-weight:bold;line-height:1}
+.slot-icon[role=img]{font-size:20px}
 .sks{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
 .sks .slot{font-size:12px;color:var(--sub);margin-right:4px}
 .tag{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid #e8833a;border-radius:4px;color:#c2621c;font-size:11px;white-space:nowrap}
@@ -1402,48 +1403,15 @@ def hero_stats(world: dict, state: dict) -> str:
   return '<section class="hp-sec"><h3>能力</h3><div class="hp-stats">' + "".join(rows) + "</div></section>"
 
 
-SLOT_ICONS = {  # スキルの枠のアイコン（24×24 の塗りのシルエット。色は文字の色）
-  # 刀（柄から切っ先まで、ひと続きの反り。鍔・はばき・柄巻の菱）。点の列は、2 次ベジェ曲線（(2.4, 21.6)・(12.9, 14.6)・
-  # (22.2, 2.6)）に沿って幅を付けて作った: 刃は t=0.30〜0.975 で半幅 1.2→0.55（切っ先は t=1）、はばきは t=0.27〜0.30 で 1.35、
-  # 柄は t=0〜0.235 で 1.45→1.5（菱の抜きは t=0.05・0.105・0.16・0.215）、鍔は t=0.252 の楕円（曲線に直角）
-  "weapon": (
-    '<path fill="currentColor" d="M9.36 17.87 L10.32 16.99 L11.28 16.09 L12.22 15.16 L13.16 14.22 L14.09 13.25 L15.01 12.26 L15.93 11.25 L16.84 10.21 L17.75 9.16 L18.64 8.08 L19.53 6.97 L20.42 5.85 L21.30 4.70 L22.17 3.54 L22.20 2.60 L21.30 2.86 L20.37 3.96 L19.43 5.03 L18.49 6.08 L17.54 7.11 L16.59 8.11 L15.63 9.09 L14.67 10.04 L13.70 10.97 L12.73 11.87 L11.76 12.75 L10.78 13.61 L9.80 14.44 L8.81 15.25 L7.82 16.03 Z"/>'
-    '<path fill="currentColor" d="M8.84 18.50 L9.13 18.22 L9.43 17.95 L7.76 15.95 L7.44 16.18 L7.13 16.41 Z"/>'
-    '<path fill="currentColor" fill-rule="evenodd" d="M3.20 22.81 L3.84 22.39 L4.47 21.96 L5.10 21.52 L5.72 21.08 L6.35 20.62 L6.97 20.16 L7.59 19.69 L8.21 19.21 L6.33 16.86 L5.75 17.33 L5.16 17.80 L4.57 18.25 L3.98 18.70 L3.39 19.13 L2.79 19.56 L2.19 19.98 L1.60 20.39 Z M4.06 20.46 L3.80 21.40 L2.83 21.32 L3.09 20.38 Z M5.20 19.63 L4.96 20.58 L3.98 20.52 L4.23 19.57 Z M6.33 18.78 L6.10 19.73 L5.13 19.68 L5.36 18.74 Z M7.45 17.89 L7.24 18.85 L6.27 18.82 L6.48 17.87 Z"/>'
-    '<ellipse fill="currentColor" cx="7.62" cy="17.75" rx="0.85" ry="2.9" transform="rotate(-39.0 7.62 17.75)"/>'
-  ),
-  # 正面から見た兜（鉢・眉庇・錣・吹返し・鍬形・前立て）
-  "head": (
-    '<path fill="currentColor" d="M5.2 11.6 C5.2 7.6 8.2 5.6 12 5.6 S18.8 7.6 18.8 11.6 Z"/>'
-    '<path fill="currentColor" d="M4.2 12.3 H19.8 L19.2 13.8 H4.8 Z"/>'
-    '<path fill="currentColor" fill-rule="evenodd" d="M5 14.4 H19 L21.6 21 H2.4 Z M9 14.4 H15 V21 H9 Z M4.1 17.2 H8.9 V17.9 H3.8 Z M15.1 17.2 H19.9 L20.2 17.9 H15.1 Z"/>'
-    '<path fill="currentColor" d="M5.4 14.4 L1.6 12.6 L2.4 16.6 Z M18.6 14.4 L22.4 12.6 L21.6 16.6 Z"/>'
-    '<path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="M11.2 7.6 C8.6 6.4 6.8 4.4 6.6 1.8 M12.8 7.6 C15.4 6.4 17.2 4.4 17.4 1.8"/>'
-    '<circle fill="currentColor" cx="12" cy="5" r="1.5"/>'
-  ),
-  # 前から見た陣羽織（張り出した肩・前の開き・襟・結び紐）
-  "body": (
-    '<path fill="currentColor" fill-rule="evenodd" d="M11.6 9.4 L8.4 3.4 L1.2 5.8 L2.2 8 H6.8 L7.6 11.4 L5 21.4 H11.6 Z M8.9 5.1 L10.6 8.3 V20.4 H9.7 V8.5 L8.6 5.7 Z"/>'
-    '<path fill="currentColor" fill-rule="evenodd" d="M12.4 9.4 L15.6 3.4 L22.8 5.8 L21.8 8 H17.2 L16.4 11.4 L19 21.4 H12.4 Z M15.1 5.1 L13.4 8.3 V20.4 H14.3 V8.5 L15.4 5.7 Z"/>'
-    '<path fill="currentColor" d="M10.4 12 H13.6 V13.3 H10.4 Z"/>'
-  ),
-  # お守り袋（結び紐と菱の模様）
-  "charm": (
-    '<path fill="currentColor" fill-rule="evenodd" d="M8.6 7 H15.4 L17.6 9.6 V19.6 A2 2 0 0 1 15.6 21.6 H8.4 A2 2 0 0 1 6.4 19.6 V9.6 Z M6.4 11.2 H17.6 V12.2 H6.4 Z M12 13.8 L14.4 16.4 L12 19 L9.6 16.4 Z"/>'
-    '<path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M12 7 C10.6 5.4 8.8 4.2 9.6 3.2 C10.4 2.2 11.6 3.6 12 5 C12.4 3.6 13.6 2.2 14.4 3.2 C15.2 4.2 13.4 5.4 12 7 Z"/>'
-  ),
-}
+SLOT_ICONS = {"weapon": "🗡️", "head": "🪖", "body": "👘", "charm": "📿"}  # スキルの枠のアイコン（絵文字。#554）
 
 
 def slot_icon(world: dict, slot: str) -> str:
-  """スキルの枠のアイコン（SVG）。枠の名前は title と読み上げ用に付ける。アイコンのない枠は、枠の名前を出す。"""
+  """スキルの枠のアイコン（絵文字）。枠の名前は title と読み上げ用に付ける。アイコンのない枠は、枠の名前を出す。"""
   name = escape(world["season"]["skills"]["slots"][slot])
   if slot not in SLOT_ICONS:
     return f'<span class="slot-icon">{name}</span>'
-  return (
-    f'<svg class="slot-icon" viewBox="0 0 24 24" role="img" aria-label="{name}"><title>{name}</title>'
-    f"{SLOT_ICONS[slot]}</svg>"
-  )
+  return f'<span class="slot-icon" role="img" aria-label="{name}" title="{name}">{SLOT_ICONS[slot]}</span>'
 
 
 def skill_badge(skill: dict) -> str:

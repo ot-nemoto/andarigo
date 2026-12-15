@@ -323,10 +323,10 @@ class DojoTest(unittest.TestCase):
       day_of(state).learn_skill(TOWN)  # 50 の 10% = 5 < 10
     self.assertEqual(state["skills"]["head"], flat("wit", 10))
     self.assertEqual(state["record"]["skills_learned"], 1)  # 学んだが付けなかった
-    with mock.patch.object(game.Day, "draw_skill", return_value=("head", rate("sight", 30))):
+    with mock.patch.object(game.Day, "draw_skill", return_value=("head", rate("wit", 30))):
       d = day_of(state)
       d.learn_skill(TOWN)  # 50 の 30% = 15 > 10
-    self.assertEqual(state["skills"]["head"], rate("sight", 30))
+    self.assertEqual(state["skills"]["head"], rate("wit", 30))
     self.assertIn("付け替えた", d.events[-1])
 
   def test_swap_goes_to_the_stronger_self(self):

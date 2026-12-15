@@ -974,7 +974,7 @@ class Day:
         skills[slot] = skill
         self.log(f"{head}。{slot_name}の枠の〔{skill_text(now)}〕と付け替えた")
       else:
-        self.log(f"{head}が、{slot_name}の枠の〔{skill_text(now)}〕のほうが上がるので、付けなかった")
+        self.log(f"{head}が、{slot_name}の枠の〔{skill_text(now)}〕より上がらないので、付けなかった")
       return
     seed = f"swap-{self.state['id']}-{self.today.isoformat()}-{slot}"
     before = type_power(self.world, self.state, skills, seed)

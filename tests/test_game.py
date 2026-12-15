@@ -103,6 +103,36 @@ class StatsTest(unittest.TestCase):
     self.assertEqual(game.skill_text(flat("wit", 15)), "軍略 +15")
     self.assertEqual(game.skill_text(rate("sight", 5)), "見切 +5%")
 
+  def test_title_pool_follows_the_stats(self):
+    """二つ名の候補: 突出型（top_min 以上）→ 射手 → 平らな型（flat_max 以下）→ いちばん高い能力の順。"""
+    titles = WORLD["season"]["titles"]
+    base = dict.fromkeys(B.STATS, 40)
+    self.assertEqual(game.title_pool(WORLD, base | {"wit": 140, "bow": 90}), titles["top"]["wit"])  # 突出型が先
+    self.assertEqual(game.title_pool(WORLD, base | {"wit": 120, "bow": 80}), titles["stat"]["bow"])  # 射手
+    self.assertEqual(game.title_pool(WORLD, base | {"guard": 70}), titles["flat"])  # 平らな型
+    self.assertEqual(game.title_pool(WORLD, base | {"guard": 71}), titles["stat"]["guard"])
+    self.assertEqual(game.title_pool(WORLD, base | {"art": 85, "vit": 85}), titles["stat"]["art"])  # 同じ値は能力の順
+
+  def test_hero_titles_do_not_overlap(self):
+    """名簿の順に、まだ使われていない最初の候補。手で付けた名（空なら二つ名なし）はそのまま。後ろに足しても前は変わらない。"""
+    rows = [{"id": f"h{i}"} for i in range(1, 31)]
+    titles = game.hero_titles(WORLD, rows)
+    self.assertEqual(len(set(titles.values())), 30)
+    for r in rows:
+      self.assertIn(titles[r["id"]], game.title_pool(WORLD, game.random_stats(WORLD, r["id"])))
+    more = game.hero_titles(WORLD, [*rows, {"id": "h31"}])
+    self.assertEqual({k: more[k] for k in titles}, titles)
+    first = titles["h1"]
+    manual = game.hero_titles(WORLD, [{"id": "h2", "title": first}, {"id": "h1"}, {"id": "h3", "title": ""}])
+    self.assertEqual(manual["h2"], first)
+    self.assertNotEqual(manual["h1"], first)  # 手で付けた名とも重ならない
+    self.assertEqual(manual["h3"], "")
+    world = copy.deepcopy(WORLD)  # 候補を使い切ったら、候補を順に繰り返す
+    world["season"]["titles"] |= {"top_min": 999, "flat_max": 998}
+    world["season"]["titles"]["flat"] = ["甲の", "乙の"]
+    same = game.hero_titles(world, [{"id": f"h{i}"} for i in range(1, 6)])
+    self.assertEqual(list(same.values()), ["甲の", "乙の", "甲の", "乙の", "甲の"])
+
   def test_ranged_uses_the_stats_before_skills(self):
     state = hero(stats={k: 50 for k in B.STATS} | {"bow": 75, "sight": 25})
     state["skills"]["weapon"] = flat("bow", 20)

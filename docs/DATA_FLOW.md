@@ -14,7 +14,7 @@ flowchart LR
         test ==> rpg ==> commit
     end
 
-    roster[("world/roster.json<br/>名簿（名前・二つ名・絵）")]
+    roster[("world/roster.json<br/>名簿（名前・絵）")]
 
     subgraph state[".state/（R2 の master/latest.tar.gz）"]
         heroState[("heroes/&lt;id&gt;.json<br/>もののふごとの状態・スキル・日誌・番付")]
@@ -40,7 +40,7 @@ flowchart LR
 | ファイル | 書き込み元 | 中身 | 使い道 |
 |---|---|---|---|
 | `world/*.json` | 人（手で編集） | テキスト RPG の世界（戦いの決まり・能力の型・スキル・MAP・敵・口入れ屋の依頼）。形式は README の「世界を広げる」 | `rpg.py` の入力（Test で検証してから使う） |
-| `world/roster.json` | 人（手で編集。PR でマージ） | もののふの名簿（ID・名前・二つ名・立ち絵・背景）。最大 30 人 | 毎日の更新の対象。名前・二つ名はここから読む。立ち絵・背景はサイトの書き出しが読む（絵は `assets/img/`） |
+| `world/roster.json` | 人（手で編集。PR でマージ） | もののふの名簿（ID・名前・立ち絵・背景。手で付ける二つ名）。最大 30 人 | 毎日の更新の対象。名前はここから読む。二つ名は、書いていなければ、もとの能力と `season.json` の `titles` で決まる。立ち絵・背景はサイトの書き出しが読む（絵は `assets/img/`） |
 | `.state/heroes/<id>.json` | `rpg.py` | もののふの状態（能力・スキル・場所・HP・お金・依頼・番付など）と直近 30 日の日誌 | 翌日の続きと、サイトの表示 |
 | `.state/members.json` | `rpg.py`（毎日の実行） | 加わったもののふの ID と、これまでの名前 | 状態が消えたもののふを作り直さない。日誌の前の名前を今の名前で出す |
 | `.state/guild.json` | `rpg.py`（毎日の実行） | 町ごとの口入れ屋の高札（日をまたいで残る。受付中・受注中・達成・失敗） | もののふが依頼を受ける（毎朝の糶で決まる。#426）。サイトの口入れ屋のページで、受付の残り日数と受けたもののふを出す |

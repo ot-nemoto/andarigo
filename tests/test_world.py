@@ -724,6 +724,14 @@ class BattleDataTest(unittest.TestCase):
       W.types_of(season, dict.fromkeys(battle.STATS, 50) | {"bow": 19, "guard": 81}), []
     )  # 20 未満がある
 
+  def test_titles_are_checked(self):
+    self.assertError(lambda r: r["season"].pop("titles"), ["titles"])
+    self.assertError(lambda r: r["season"]["titles"].update(flat_max=200), ["titles", "flat_max"])
+    self.assertError(lambda r: r["season"]["titles"]["top"].pop("bow"), ["titles", "top"])
+    self.assertError(lambda r: r["season"]["titles"]["stat"].update(bow=[]), ["titles", "stat.bow"])
+    self.assertError(lambda r: r["season"]["titles"].update(flat=["あいうえおかき"]), ["titles", "flat", "表示幅"])
+    self.assertError(lambda r: r["season"]["titles"].update(flat=["甲の", "甲の"]), ["titles", "flat", "重な"])
+
   def test_type_rule_keys_are_checked(self):
     """名将のほかの型は、配分の 2 番目と 3 番目が同じ値ではいけない。上位 3 つに 3 つの型が同時に入ってもいけない。
     type_rule がなければ、その誤りを知らせる。"""

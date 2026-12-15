@@ -12,6 +12,7 @@ from pathlib import Path
 
 import common
 import game
+import world as W
 
 ROSTER_PATH = common.ROOT / "world" / "roster.json"
 HERO_DIR = common.ROOT / ".state" / "heroes"
@@ -21,7 +22,7 @@ GUILD_PATH = common.ROOT / ".state" / "guild.json"  # 全員で共有する、�
 MEMBERS_PATH = common.ROOT / ".state" / "members.json"
 MAX_HEROES = 30  # 同時に冒険できるもののふの数（名簿の行の数）
 NAME_WIDTH_MAX = 8  # 名前の表示幅（全角 = 2）
-TITLE_WIDTH_MAX = 12  # 二つ名の表示幅（「〜の」まで含める）
+TITLE_WIDTH_MAX = W.TITLE_WIDTH_MAX  # 二つ名の表示幅（「〜の」まで含める）
 HERO_ID = re.compile(r"h[1-9][0-9]*")
 # もののふの絵（#374）。立ち絵は幅 176・352 の 2 枚（{名前}-{幅}.webp）、背景は 1 枚（{名前}.webp）
 IMG_DIR = common.ROOT / "assets" / "img"
@@ -74,8 +75,10 @@ def roster_errors(world: dict, data) -> list[str]:
       if name in names:
         errors.append(f"{where}: name「{name}」が重なっています")
       names.add(name)
-    if not isinstance(title, str) or not title.isprintable() or title != title.strip():
-      errors.append(f"{where}: title（二つ名）を文字列で書いてください（なければ空の文字列）")
+    if "title" not in row:  # 書かなければ、もとの能力で決まる二つ名（game.hero_titles）
+      pass
+    elif not isinstance(title, str) or not title.isprintable() or title != title.strip():
+      errors.append(f"{where}: title（手で付ける二つ名）は文字列にしてください（二つ名なしなら空の文字列）")
     elif common.width(title) > TITLE_WIDTH_MAX:
       errors.append(
         f"{where}: title の表示幅は {TITLE_WIDTH_MAX} まで（全角 {TITLE_WIDTH_MAX // 2} 文字）にしてください"
@@ -129,7 +132,8 @@ def image_errors(where: str, row: dict, portraits: set) -> list[str]:
 
 
 def load_roster(world: dict, path: Path | None = None) -> list[dict]:
-  """名簿の行（名簿の順）。誤りがあれば SystemExit。"""
+  """名簿の行（名簿の順）。二つ名（title）は、書いていなければ、もとの能力で決まる名を入れる（game.hero_titles）。
+  誤りがあれば SystemExit。"""
   path = path or ROSTER_PATH
   try:
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -140,7 +144,9 @@ def load_roster(world: dict, path: Path | None = None) -> list[dict]:
   errors = roster_errors(world, data)
   if errors:
     raise SystemExit("名簿に誤りがあります:\n" + "\n".join(f"  - {e}" for e in errors))
-  return data["heroes"]
+  rows = data["heroes"]
+  titles = game.hero_titles(world, rows)
+  return [row | {"title": titles[row["id"]]} for row in rows]
 
 
 def stray_states(roster: list[dict]) -> list[str]:

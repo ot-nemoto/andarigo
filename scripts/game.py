@@ -101,6 +101,47 @@ def coef(world: dict) -> dict:
   return world["season"]["combat"]["coef"]
 
 
+def title_pool(world: dict, stats: dict) -> list[str]:
+  """もとの能力 stats に合う二つ名の候補（season.json の titles）。次の順で決める。
+  1. 突出型: いちばん高い能力が top_min 以上なら、その能力の上位の名（top）
+  2. 射手: もとの弓術が射手の線（ranged_line）以上なら、弓術の名（stat.bow）
+  3. 平らな型: いちばん高い能力が flat_max 以下なら、平らな型の名（flat）
+  4. それ以外は、いちばん高い能力の名（stat。同じ値なら能力の順で先のもの）"""
+  titles = world["season"]["titles"]
+  best = max(B.STATS, key=lambda k: stats[k])  # 同じ値なら能力の順で先のもの
+  if stats[best] >= titles["top_min"]:
+    return titles["top"][best]
+  if B.is_ranged(stats, coef(world)):
+    return titles["stat"]["bow"]
+  if stats[best] <= titles["flat_max"]:
+    return titles["flat"]
+  return titles["stat"][best]
+
+
+def hero_titles(world: dict, rows: list[dict]) -> dict[str, str]:
+  """名簿の行（名簿の順）ごとの二つ名 {ID: 二つ名}。行に title があればそれ（手で付けた名。空なら二つ名なし）。
+  なければ、もとの能力に合う候補（title_pool）のうち、名簿の順でまだ使われていない最初の名（使い切ったら候補を繰り返す）。
+  もとの能力は変わらないので、二つ名も変わらない。名簿の後ろに足しても、前のもののふの二つ名は変わらない。"""
+  used = {row["title"] for row in rows if isinstance(row.get("title"), str) and row["title"]}
+  counts: dict[tuple, int] = {}
+  out = {}
+  for row in rows:
+    if "title" in row:
+      out[row["id"]] = row["title"]
+      continue
+    pool = title_pool(world, random_stats(world, row["id"]))
+    free = [t for t in pool if t not in used]
+    if free:
+      title = free[0]
+    else:  # 候補を使い切った: 候補を順に繰り返す
+      n = counts.get(tuple(pool), 0)
+      counts[tuple(pool)] = n + 1
+      title = pool[n % len(pool)]
+    used.add(title)
+    out[row["id"]] = title
+  return out
+
+
 def is_ranged(world: dict, state: dict) -> bool:
   """射手か（もとの弓術が ranged_line 以上。スキルで上がっても変わらない）。"""
   return B.is_ranged(state["stats"], coef(world))

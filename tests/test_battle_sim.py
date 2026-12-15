@@ -74,6 +74,20 @@ class TrainingTest(unittest.TestCase):
     self.assertGreater(training.trial(WORLD, "monster", hero, [weak], False, 4, "s"), 0.9)
     self.assertEqual(training.trial(WORLD, "monster", hero, [strong], False, 4, "s"), 0.0)
 
+  def test_every_foe_weighs_the_same(self):
+    """敵ごとに平均してから、敵どうし同じ重みでならす（3 回を 2 体に分けても、多く戦った敵に寄らない）。"""
+    weak = {k: 1 for k in training.B.STATS}
+    strong = {k: 400 for k in training.B.STATS}
+    hero = [WORLD["season"]["types"]["commander"]["stats"]]
+    self.assertEqual(training.trial(WORLD, "elite", hero * 2, [weak, strong], False, 3, "s"), 0.5)
+
+  def test_foes_fall_back_to_samples(self):
+    """物の怪は、その型の実際の物の怪。1 体もいなければ、大物・主と同じく見本 SAMPLES 体。"""
+    self.assertEqual(len(training.foes(WORLD, "monster", "archer", 185)), 28)
+    world = dict(WORLD, monsters={k: m for k, m in WORLD["monsters"].items() if m["type"] != "archer"})
+    self.assertEqual(len(training.foes(world, "monster", "archer", 185)), training.SAMPLES)
+    self.assertEqual(len(training.foes(WORLD, "boss", "archer", 920)), training.SAMPLES)
+
   def test_enemies_meet_their_standard(self):
     """物の怪・大物・主の能力の合計は種類ごとに一律で、全部の型・全部の組み合わせの平均が、目安（target）に近い。
     型ごとの手強さは揃えない（配分から自然に出る）。"""

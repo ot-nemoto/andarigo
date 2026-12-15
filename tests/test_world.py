@@ -693,7 +693,11 @@ class BattleDataTest(unittest.TestCase):
         "sight": 95,
       }
 
-    self.assertError(triangle, ["3 つ以上"])
+    self.assertError(triangle, ["3 つ以上", "top を小さく"])
+    # top が誤っていても、ほかの誤りもまとめて知らせる
+    errors = errors_after(lambda r: r["season"]["hero"]["type_rule"].update(top=9, balanced="x", balanced_type="nope"))
+    for word in ("top", "balanced（", "balanced_type"):
+      self.assertTrue([e for e in errors if word in e], (word, errors))
     errors = errors_after(lambda r: r["season"].update(hero=[]))
     self.assertTrue(errors)
     self.assertFalse([e for e in errors if "type_rule" in e], errors)

@@ -4,9 +4,10 @@
 - 型どうし: 型 A と型 B が HP 満タンから戦い、A が勝つ割合（先に動く側は交互に入れ替える）。
 - 敵の強さ（物の怪・大物・主で同じ作り方。season.json の combat.standards）:
   1. 挑むのは型どおりのもののふ（合計 400・スキルなし・HP 満タン）。人数は size（物の怪 1・大物 2・主 3）
-  2. 敵の能力は、種類ごとに一律の能力の合計（total。物の怪 185・大物 650・主 800）を乱数で配り、その型が当てはまるもの
+  2. 敵の能力は、種類ごとに一律の能力の合計（total。物の怪 185・大物 730・主 920）を乱数で配り、その型が当てはまるもの
      （world.foe_stats）。同じ型でも敵ごとに能力が違うので、型ごとに何体かと戦い、ならす（foes）。
      物の怪は、その型の実際の物の怪（生息地ごとに 1 体ずつ）。大物・主は数が少ないので、同じ作り方の見本 SAMPLES 体。
+     値は敵ごとに平均してから、敵どうし同じ重みでならす（trial）
      型ごとの強さの違い（手強い型・やさしい型）と、組み合わせごとの相性は、配分の違いから自然に出るので、調整しない
   3. 型の重なりを許すすべての組み合わせで挑み、組み合わせごとの値（measure: 残り HP か勝つ割合）を同じ重みで平均する
   4. 全部の型・全部の組み合わせをならした平均が、目安（target）に近いことを確かめる（合わせ直すなら calibrate で total を探す）
@@ -76,37 +77,39 @@ def per_combo(world: dict, kind: str) -> int:
 def foes(world: dict, kind: str, ft: str, total: float) -> list[dict]:
   """強さを測るときに戦う、型 ft の敵の能力の一覧（能力の合計は total）。
   物の怪は、型 ft の実際の物の怪（合計 total で配り直す。total が一律の合計なら、ゲームの物の怪と同じ能力）。
-  大物・主は、同じ作り方の見本 SAMPLES 体。"""
+  大物・主（と、型 ft の物の怪が 1 体もいないとき）は、同じ作り方の見本 SAMPLES 体。"""
   season = world["season"]
-  if kind == "monster":
-    seeds = [f"monster-{m['id']}" for m in world["monsters"].values() if m["type"] == ft]
-  else:
+  seeds = [f"monster-{m['id']}" for m in world["monsters"].values() if m["type"] == ft] if kind == "monster" else []
+  if not seeds:
     seeds = [f"{kind}-{ft}-sample-{j}" for j in range(SAMPLES)]
   return [W.foe_stats(season, ft, total, seed) for seed in seeds]
 
 
 def trial(world: dict, kind: str, party: list[dict], foe: list[dict], ranged: bool, n: int, seed: str) -> float:
-  """能力の一覧 party（射手かは弓術で決まる）が、敵（能力の一覧 foe の中から順に 1 体）と n 回戦ったときの値の平均。
+  """能力の一覧 party（射手かは弓術で決まる）が、敵（能力の一覧 foe）と合わせて n 回戦ったときの値の平均。
   値は measure で決まる: hp は、もののふに残る HP の割合（何人かなら全員の平均。負けて倒れた人は 0）、win は勝ったら 1。
-  何人かで戦うときは、i 回目に並びを i 人ずらす（同じ 0.1 秒の中で先に動く人を入れ替える）。
-  敵は、並びを一巡するごとに次の 1 体にする。"""
+  i 回目の敵は foe[i % len(foe)]。値は敵ごとに平均してから、戦った敵どうし同じ重みでならす（n が敵の数で割り切れなくても、
+  多く戦った敵に寄らない）。何人かで戦うときは、敵を一巡するごとに並びを 1 人ずらす（同じ 0.1 秒の中で先に動く人を入れ替える）。"""
   c = world["season"]["combat"]["coef"]
   measure = standard(world, kind)["measure"]
   rng = random.Random(seed)
-  total = 0.0
+  sums, counts = [0.0] * len(foe), [0] * len(foe)
   for i in range(n):
-    k = i % len(party)
+    j = i % len(foe)
+    k = (i // len(foe)) % len(party)
     me = [B.fighter(s, None, None, c) for s in party[k:] + party[:k]]
-    enemy = B.fighter(foe[(i // len(party)) % len(foe)], ranged, None, c)
+    enemy = B.fighter(foe[j], ranged, None, c)
     if len(me) == 1:
       win = B.fight(me[0], enemy, rng, c)["winner"] == 0
     else:
       win = B.fight_party(me, enemy, rng, c)["win"]
+    counts[j] += 1
     if measure == "win":
-      total += win
+      sums[j] += win
     else:
-      total += sum(max(0.0, f["hp"]) / f["hp_max"] for f in me) / len(me)
-  return total / n
+      sums[j] += sum(max(0.0, f["hp"]) / f["hp_max"] for f in me) / len(me)
+  means = [sums[j] / counts[j] for j in range(len(foe)) if counts[j]]
+  return sum(means) / len(means)
 
 
 def measure(world: dict, kind: str, ft: str, total: float | None = None, n: int | None = None) -> dict[str, float]:

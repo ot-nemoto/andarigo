@@ -118,7 +118,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 - 参照はすべて ID。編集したら `python -m unittest discover -s tests` で確かめる（`tests/test_world.py` がデータの誤りを調べる）
 - データに誤りがあると毎日の実行の Test で止まり、その日の冒険は進まない（壊れたデータで進むことはない）
 - 場所を消しても、もののふの状態は壊れない（消えた場所にいるもののふは最初の町に戻り、消えた依頼は取り消す）
-- 型の配分・型の条件や戦いの係数を変えたら、`python tools/battle_sim.py --enemy monster`（`elite`・`boss`）で、物の怪・大物・主の手強さを測り直す（全体の平均が目安から大きくずれたら、`combat.standards` の `total` を直す。大物・主は `--deal elite`（`boss`）で、1 体ごとの `deal` も探し直す）
+- 型の配分・型の条件や戦いの係数を変えたら、`python tools/battle_sim.py --enemy monster`（`elite`・`boss`）で、物の怪・大物・主の手強さを測り直す（全体の平均が目安から大きくずれたら、`combat.standards` の `total` を直す。大物・主は `--deal elite`（`boss`）で、1 体ごとの `deal` も探し直す。町や霊場を開いて大物・主が増えたときも）
 
 | ファイル | 役割 |
 |---|---|

@@ -106,7 +106,7 @@ class TrainingTest(unittest.TestCase):
     for kind, group in (("elite", "elites"), ("boss", "bosses")):
       best = training.standard(WORLD, kind)["best"]
       for foe in WORLD[group].values():
-        values = training.foe_values(WORLD, kind, foe, 100)
+        values = training.foe_values(WORLD, kind, foe, 200)
         self.assertEqual(len(values), len(training.combos(WORLD, kind)))
         self.assertAlmostEqual(max(values.values()), best, delta=0.12, msg=foe["id"])
 
@@ -120,7 +120,7 @@ class TrainingTest(unittest.TestCase):
     world = W.load_world()
     world["season"]["combat"]["standards"]["elite"]["best"] = 5  # 届かない目安
     with (
-      mock.patch.object(W, "DEAL_MAX", 1),
+      mock.patch.object(training, "DEAL_SEARCH", 2),
       mock.patch.object(training, "SCREEN_TRIALS", 1),
       self.assertRaisesRegex(ValueError, foe["id"]),
     ):

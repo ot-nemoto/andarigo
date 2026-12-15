@@ -478,6 +478,21 @@ class PagesTest(unittest.TestCase):
     self.assertNotIn("・射手", html)
     self.assertIn("<td>古老</td>", html)
     self.assertIn("飛礫の物の怪は射手", html)  # 説明の文も、射手の型の名前を season.json から出す
+    # 大物・主も、能力つきで出す（生息地は札と依頼の出る町、文は 1 人分の報酬）
+    types = WORLD["season"]["types"]
+    for kind, foes in (("elite", WORLD["elites"]), ("boss", WORLD["bosses"])):
+      self.assertTrue(foes)
+      reward = WORLD["season"]["combat"]["party"][kind]["reward"]["gold"]
+      for f in foes.values():
+        hp = website.B.max_hp(f["stats"], WORLD["season"]["combat"]["coef"])
+        row = (
+          f'<tr data-f="{kind}"><td>{escape(f["name"])}</td><td><span class="habitat">{website.FOE_KINDS[kind]}</span> '
+          f'{WORLD["places"][f["town"]]["name"]}</td><td>{types[f["type"]]["monster_name"]}</td><td class="num">{hp}</td>'
+        )
+        self.assertIn(row, html)
+        self.assertIn(f'<td class="num">{reward}</td></tr>', html.split(row)[1].split("</tr>")[0] + "</tr>")
+      self.assertIn(f'class="chip" data-f="{kind}"', html)  # 絞り込みのボタン
+    self.assertIn("大物は 2 人、主は 3 人", html)
     for t in WORLD["season"]["types"].values():
       self.assertNotIn(f"<td>{t['name']}", html)  # もののふの型の名前は出さない
     chips = set(re.findall(r'class="chip" data-f="(\w+)"', html))

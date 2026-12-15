@@ -1344,25 +1344,28 @@ def hero_quest(world: dict, state: dict) -> str:
   )
 
 
+STAT_BAR_MAX = 300  # 能力の棒グラフの目盛り（もののふどうしで見比べられるよう固定）
+
+
 def hero_stats(world: dict, state: dict) -> str:
-  """能力の棒グラフ（もとの値と、スキルで上がった分を色で分ける。目盛りは 100 か、いちばん高い能力を 50 刻みで切り上げたもの）。"""
+  """能力の棒グラフ（もとの値と、スキルで上がった分を色で分ける。目盛りは STAT_BAR_MAX。超えた分は棒を満杯で止める）。"""
   st = game.stats(world, state)
   now = {k: W.half_up(st[k]) for k in B.STATS}
-  top = max(100, -(-max(now.values()) // 50) * 50)
 
   def pct(v: int) -> str:
-    return f"{v * 100 / top:.1f}"
+    return f"{v * 100 / STAT_BAR_MAX:.1f}"
 
   rows = []
   for key in B.STATS:
-    base = state["stats"][key]
-    up = max(0, now[key] - base)
+    base = min(state["stats"][key], now[key], STAT_BAR_MAX)  # 棒のもとの分
+    up = min(max(0, now[key] - state["stats"][key]), STAT_BAR_MAX - base)  # 棒のスキルの分（満杯まで）
+    plus = max(0, now[key] - state["stats"][key])
     rows.append(
       f'<div class="hp-meter stat"><span>{B.STAT_NAMES[key]}</span>'
-      f'<div class="bar"><i style="width:{pct(min(base, now[key]))}%"></i>'
+      f'<div class="bar"><i style="width:{pct(base)}%"></i>'
       + (f'<i class="up" style="width:{pct(up)}%"></i>' if up else "")
       + f"</div><b>{now[key]}"
-      + (f'<small class="up">+{up}</small>' if up else "")
+      + (f'<small class="up">+{plus}</small>' if plus else "")
       + "</b></div>"
     )
   return (

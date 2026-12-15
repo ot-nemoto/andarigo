@@ -447,6 +447,15 @@ class PagesTest(unittest.TestCase):
     self.assertEqual(stats.count('<i class="up"'), 1)  # スキルで上がった分は、武力だけ
     might = state["stats"]["might"]
     self.assertIn(f'<b>{might + 15}<small class="up">+15</small></b>', stats)
+    self.assertIn(
+      f'<i style="width:{might * 100 / 300:.1f}%"></i><i class="up" style="width:{15 * 100 / 300:.1f}%">', stats
+    )
+    state["stats"]["might"] = 200  # 目盛りは 300 で固定。スキルで 300 を超えたら、棒は満杯で止め、数値はそのまま
+    state["skills"]["head"] = {"stat": "might", "kind": "rate", "value": 50}
+    stats = website.hero_stats(WORLD, state)
+    total = website.W.half_up(game.stats(WORLD, state)["might"])
+    self.assertGreater(total, 300)
+    self.assertIn(f'<i style="width:66.7%"></i><i class="up" style="width:33.3%"></i></div><b>{total}', stats)
     self.assertNotIn("最大HP", stats)  # HP は見出しのバーにある
     for name in ("武器", "頭", "胴", "御守", "弓術", "見切"):
       self.assertIn(name, html)

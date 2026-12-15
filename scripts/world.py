@@ -304,9 +304,8 @@ def _check_season(c: _Check):
       if not ok or isinstance(value, bool) or not low <= value <= high:
         name = "整数" if kind is int else "数"
         err(f"{where}: {key} は {low}〜{high} の{name}にしてください")
+  _check_type_rule(season, season.get("type_rule"), err)
   hero = season.get("hero")
-  if isinstance(hero, dict):  # hero がなければ、上の検査で知らせてある
-    _check_type_rule(season, hero.get("type_rule"), err)
   if isinstance(hero, dict) and type(hero.get("total")) is int and type(hero.get("stat_max")) is int:
     if hero["stat_max"] * len(HERO_STATS) < hero["total"]:
       err(f"season.json: hero の stat_max（もとの能力の上限）× {len(HERO_STATS)} が total に届かず、配りきれません")
@@ -357,25 +356,23 @@ def _weights_dict_ok(table, keys) -> bool:
 
 
 def _check_type_rule(season: dict, rule, err) -> None:
-  """hero.type_rule と、型の要の能力（key_stats）が決まりどおりか。誤りはまとめて知らせる
+  """type_rule（物の怪・大物・主の型の条件）と、型の要の能力（key_stats）が決まりどおりか。誤りはまとめて知らせる
   （top が要る検査だけは、top が正しいときに行う）。"""
   types = season.get("types") if isinstance(season.get("types"), dict) else {}
   rule = rule if isinstance(rule, dict) else {}
   top = rule.get("top")
   top_ok = type(top) is int and 2 <= top < len(HERO_STATS)
   if not top_ok:
-    err(
-      f"season.json: hero の type_rule の top（要の能力が入る上位の数）は 2〜{len(HERO_STATS) - 1} の整数にしてください"
-    )
+    err(f"season.json: type_rule の top（要の能力が入る上位の数）は 2〜{len(HERO_STATS) - 1} の整数にしてください")
   if not (
     isinstance(rule.get("balanced"), list)
     and len(rule["balanced"]) == 2
     and all(type(v) is int and v >= 0 for v in rule["balanced"])
     and rule["balanced"][0] <= rule["balanced"][1]
   ):
-    err("season.json: hero の type_rule の balanced（名将の、能力の下限と上限）は [下限, 上限] の整数にしてください")
+    err("season.json: type_rule の balanced（名将の、能力の下限と上限）は [下限, 上限] の整数にしてください")
   if rule.get("balanced_type") not in types:
-    err("season.json: hero の type_rule の balanced_type（偏りの小さい能力の型）は、types にある型にしてください")
+    err("season.json: type_rule の balanced_type（偏りの小さい能力の型）は、types にある型にしてください")
     return
   bases = {
     tid: t["stats"]
@@ -1243,12 +1240,13 @@ def key_stats(season: dict, tid: str) -> list[str]:
 
 
 def types_of(season: dict, stats: dict) -> list[str]:
-  """能力が当てはまる型の ID（hero.type_rule。並びは season.json の型の順。当てはまらなければ空）。
+  """能力が当てはまる型の ID（season.json の type_rule。並びは型の順。当てはまらなければ空）。物の怪・大物・主の能力を作るときに使う
+  （foe_stats。もののふには型をつけない）。
   1. 要の能力の 2 つが、どちらも能力の上位 top に入る型（すべて。上位 3 つなら、要の能力を 1 つ分け合う 2 つの型まで当てはまる。
      3 つの型が当てはまらないよう season を検査する）。上位 top の境目で同じ値が並ぶ能力は、上位に入れない
   2. 1 に当てはまらず、どの能力も balanced の範囲（下限〜上限）に入れば balanced_type（名将）
   範囲は合計 hero.total に対する値で、合計が違う能力（物の怪など）は合計の比でのばす。"""
-  rule, total = season["hero"]["type_rule"], season["hero"]["total"]
+  rule, total = season["type_rule"], season["hero"]["total"]
   edge = sorted((stats[k] for k in battle.STATS), reverse=True)[rule["top"]]  # 上位 top のすぐ下の値
   found = [
     tid

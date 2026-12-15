@@ -461,16 +461,16 @@ def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date) ->
     rate = f"{d['wins'] / (d['wins'] + d['losses']):.0%}" if d and d["wins"] + d["losses"] else "—"
     rows.append(
       f'<tr><td class="num">{rank}</td><td><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a></td>'
-      f'<td>{escape(view.type_name(world, s)) or "—"}</td><td class="num">{record}</td><td class="num">{rate}</td>'
+      f'<td class="num">{record}</td><td class="num">{rate}</td>'
       f'<td class="num">{s.get("best_rank") or "—"}</td><td>{escape(view.skills_text(world, s))}</td></tr>'
     )
   body.append(
     f'<p class="note">毎日の冒険のあと、もののふ全員がほかの全員と {bouts} 回ずつ一騎打ちをする（HP は満タンから。'
-    "冒険の HP には響かない）。勝ち数の多い順で、同じ勝ち数は同じ順位。型は、もとの能力が当てはまる型（条件は手引き）。</p>"
+    "冒険の HP には響かない）。勝ち数の多い順で、同じ勝ち数は同じ順位。</p>"
     + (
       '<div class="card"><div class="scroll"><table class="wide-table"><colgroup><col style="width:3.5em"><col style="width:12em">'
-      '<col style="width:7em"><col style="width:8em"><col style="width:4.5em"><col style="width:4.5em"><col></colgroup>'
-      '<tr><th class="num">順位</th><th>もののふ</th><th>型</th><th class="num">勝敗</th><th class="num">勝率</th>'
+      '<col style="width:8em"><col style="width:4.5em"><col style="width:4.5em"><col></colgroup>'
+      '<tr><th class="num">順位</th><th>もののふ</th><th class="num">勝敗</th><th class="num">勝率</th>'
       '<th class="num">最高</th><th>スキル</th></tr>' + "".join(rows) + "</table></div></div>"
       if rows
       else '<p class="note">まだもののふがいません。</p>'
@@ -507,7 +507,7 @@ def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> 
     heroes.append(
       (f'<div class="card hcard">{por}<div class="txt">' if por else '<div class="card">')
       + f'<h3><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a> '
-      + (f'<span class="note">{escape(kind)}</span>' if (kind := view.type_name(world, s)) else "")
+      + ('<span class="note">射手</span>' if game.is_ranged(world, s) else "")
       + "</h3>"
       f"<div>{escape(view.location(world, s))}</div>"
       f"<div>HP {hero['hp']}/{st['max_hp']}　{hero['gold']}文　{escape(view.duel_text(s))}</div>"
@@ -969,13 +969,13 @@ def build_guide(world: dict) -> str:
       + table(("能力", "効き目"), [(escape(B.STAT_NAMES[k]), escape(STAT_TEXTS[k].format(**values))) for k in B.STATS]),
     )
   )
-  rule = cfg["hero"]["type_rule"]
+  rule = cfg["type_rule"]
   low, high = rule["balanced"]
 
   def key_text(tid: str) -> str:  # 型の条件の列（要の能力。名将は、どの能力も範囲に入ること）
     if tid == rule["balanced_type"]:
       return f"どれも {low}〜{high}"
-    return "・".join(B.STAT_NAMES[k] for k in game.key_stats(world, tid))
+    return "・".join(B.STAT_NAMES[k] for k in W.key_stats(cfg, tid))
 
   type_rows = [
     (
@@ -990,15 +990,13 @@ def build_guide(world: dict) -> str:
   cards.append(
     (
       "型",
-      f"<p>もののふの能力は、合計 {cfg['hero']['total']} をランダムに配ったもの（1 つの能力は {cfg['hero']['stat_max']} まで。スキルの分は別）。"
-      "型は、もとの能力（スキルの分は入れない）が当てはまる型で、呼び名にすぎない（戦いには使わない）。次の順に決める: "
-      f"(1) 型の要の能力（配分の上位 2 つ）が、どちらも能力の上位 {rule['top']} つに入る型。当てはまる型はすべて付ける（侍大将・剣豪のように 2 つ付くこともある）。"
-      f"(2) (1) に当てはまらず、どの能力も {low}〜{high} なら{escape(types[rule['balanced_type']]['name'])}。"
-      "(3) どれにも当てはまらなければ、型はつかない。"
+      f"<p>能力の配分の例。もののふには型はなく、能力は合計 {cfg['hero']['total']} をランダムに配ったもの（1 つの能力は {cfg['hero']['stat_max']} まで。スキルの分は別）。"
       "射手かどうかは弓術だけで決まる。物の怪・大物・主は、7 つの型のどれか（物の怪には、物の怪の型の名前で出す）。"
-      "表の配分は、調練で試すもののふの組（弓取り＋忍びなど）にも使う。"
-      "能力は、種類ごとに一律の合計"
-      f"（{totals_text(world)}）を、その敵の型が当てはまるまでランダムに配ったもの（同じ型でも敵ごとに違う）。"
+      "表の「型」の名前は、調練で試すもののふの組（弓取り＋忍びなど。その型の配分のもののふ）の呼び名。"
+      "物の怪・大物・主の能力は、種類ごとに一律の合計"
+      f"（{totals_text(world)}）を、その敵の型の条件に合うまでランダムに配ったもの（同じ型でも敵ごとに違う）。"
+      f"型の条件: (1) 型の要の能力（配分の上位 2 つ）が、どちらも能力の上位 {rule['top']} つに入る（2 つの型に当てはまってもよい）。"
+      f"(2) {escape(types[rule['balanced_type']]['name'])}は、(1) のどの型にも当てはまらず、どの能力も {low}〜{high}（合計 {cfg['hero']['total']} のとき。合計の比でのばす）。"
       "合計が同じでも、配分によって手強い型・倒しやすい型が自然に出る。"
       "型どうしの相性と、敵の型ごと・組み合わせごとの手強さは"
       '<a href="training.html">調練</a>。</p>'
@@ -1274,7 +1272,7 @@ def hp_meter(label: str, value: int, top: int, cls: str = "") -> str:
 
 
 def hero_head(world: dict, hero: dict, state: dict) -> str:
-  """見出し: 立ち絵・二つ名と名前・チップ（型・日数・番付）・居場所・HP・お金と丸薬。"""
+  """見出し: 立ち絵・二つ名と名前・チップ（射手・日数・番付）・居場所・HP・お金と丸薬。"""
   h, st = state["hero"], game.stats(world, state)
   por = portrait(hero, "l", depth=1)
   d = state.get("duel")
@@ -1286,7 +1284,7 @@ def hero_head(world: dict, hero: dict, state: dict) -> str:
     + (f'<div class="hp-sub">{escape(hero["title"])}</div>' if hero.get("title") else "")
     + f'<h2 class="hp-name">{escape(hero["name"])}</h2>'
     + '<div class="hp-chips">'
-    + (f'<span class="hp-chip lv">{escape(kind)}</span>' if (kind := view.type_name(world, state)) else "")
+    + ('<span class="hp-chip lv">射手</span>' if game.is_ranged(world, state) else "")
     + f'<span class="hp-chip">{state["day"]}日目</span>'
     + f'<span class="hp-chip">{escape(duel)}</span>'
     + (f'<span class="hp-chip">最高 {state["best_rank"]} 位</span>' if state.get("best_rank") else "")

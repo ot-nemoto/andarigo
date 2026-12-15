@@ -517,11 +517,14 @@ class PagesTest(unittest.TestCase):
     self.assertIn("道場", html)
     self.assertIn(f"{WORLD['season']['skills']['price']:,}文", html)
     self.assertNotIn("鍛冶屋", html)
+    self.assertIn("武器の枠の武力のスキル", html)  # 甲府（坂東は武力、甲府は武器）
+    self.assertIn("御守の枠の機動のスキル", html)  # 宇治山田（東海は機動、宇治山田は御守）
 
   def test_guide_page(self):
     html = website.build_guide(WORLD)
     for t in WORLD["season"]["types"].values():  # もののふの型と、物の怪の型の対応
       self.assertIn(f"<td>{escape(t['name'])}</td><td>{escape(t['monster_name'])}</td>", html)
+    self.assertIn("<td>坂東</td><td>武力</td>", html)  # 道場で学べる能力は地方ごと
     for name in ("弓術", "防御", "武力", "武芸", "体力", "機動", "軍略", "見切"):
       self.assertIn(f"<td>{name}</td>", html)
     self.assertIn("+5% 30%", html.replace("&#x27;", "'"))  # スキルの値の出る割合

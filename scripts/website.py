@@ -693,7 +693,14 @@ def build_towns(world: dict) -> str:
     f'丸薬<span class="note">（{p["price"]}文。戦いのあと HP が最大 HP の {cfg["prep"]["potion_below"]:.0%} を下回っていたら使い、'
     f"最大 HP の {p['heal_rate']:.0%} ぶん回復。持てるのは {p['keep']} 個まで。町では {p['buy']} 個になるまで買う）</span>"
   )
-  dojo = f'スキルを 1 つ学べる<span class="note">（{cfg["skills"]["price"]:,}文。1 日 1 回。何を学ぶかは運しだい。手引きの「スキル」）</span>'
+
+  def dojo(town: str) -> str:
+    slot, stat = game.dojo_of(world, town)
+    return (
+      f"{escape(cfg['skills']['slots'][slot])}の枠の{escape(B.STAT_NAMES[stat])}のスキルを 1 つ学べる"
+      f'<span class="note">（{cfg["skills"]["price"]:,}文。1 日 1 回。種類と値は運しだい。能力は地方ごと、枠は町ごと。手引きの「スキル」）</span>'
+    )
+
   inn = f'{cfg["inn"]["price"]}文<span class="note">（1 行動で HP 全回復）</span>'
 
   def rows_of(town: str) -> list[tuple[str, str]]:
@@ -715,7 +722,7 @@ def build_towns(world: dict) -> str:
     ]
     return [
       ("口入れ屋の規模", size),
-      ("道場", dojo),
+      ("道場", dojo(town)),
       ("店", potion),
       ("旅籠", inn),
       ("道（行き先と行動回数）", "・".join(roads) or "-"),
@@ -1016,7 +1023,7 @@ def build_guide(world: dict) -> str:
     (
       "スキル",
       f"<p>町の道場で、{sk['price']:,}文でスキルを 1 つ学ぶ（1 日 1 回。代金を払っても旅籠 1 泊分のお金が残るときだけ。行動回数は使わない）。"
-      "学ぶスキルは運しだいで、枠・能力・値がランダムに決まる。"
+      "学べるスキルの能力は地方ごとに、枠は町ごとに決まっていて（町の情報）、種類と値は運しだい。"
       "枠は " + "・".join(escape(v) for v in sk["slots"].values()) + " の 4 つで、1 つの枠に 1 つまで。"
       "空いている枠なら付け、埋まっていれば、今のスキルより能力が多く上がるときだけ付け替える（そうでなければ、学んだだけで付けない）。"
       "武具そのものはない。</p>"
@@ -1027,7 +1034,16 @@ def build_guide(world: dict) -> str:
           ("能力 +n%", f"{kinds['rate'] / k_total:.0%}", escape(odds("rate", "%") + "（もとの能力に対する割合）")),
         ],
       )
-      + '<p class="note">能力は 8 つから同じ割合で選ぶ。射手かどうかは、スキルで弓術が上がっても変わらない（もとの弓術で決まる）。</p>',
+      + table(
+        ("地方", "道場で学べる能力"),
+        [
+          (escape(a["name"]), escape(B.STAT_NAMES[stat]))
+          for aid, a in world["areas"].items()
+          if (stat := world["season"]["dojo"]["stats"].get(aid))
+        ],
+      )
+      + '<p class="note">大物・主を討って受け取るスキルは、枠・能力もランダム（8 つの能力から同じ割合で選ぶ）。'
+      "射手かどうかは、スキルで弓術が上がっても変わらない（もとの弓術で決まる）。</p>",
     )
   )
   rules = [

@@ -101,6 +101,12 @@ def coef(world: dict) -> dict:
   return world["season"]["combat"]["coef"]
 
 
+def dojo_of(world: dict, town: str) -> tuple[str, str]:
+  """町の道場で学べるスキルの (枠, 能力)。能力は町の地方ごと、枠は町ごと（season.json の dojo）。"""
+  dojo = world["season"]["dojo"]
+  return dojo["slots"][town], dojo["stats"][world["places"][town]["area"]]
+
+
 def title_pool(world: dict, stats: dict) -> list[str]:
   """もとの能力 stats に合う二つ名の候補（season.json の titles）。次の順で決める。
   1. 突出型: いちばん高い能力が top_min 以上なら、その能力の上位の名（top）
@@ -904,14 +910,18 @@ class Day:
       self.log(f"丸薬を使った（HP {hero['hp']}/{max_hp}）")
 
   # 道場 ----------------------------------------------------------------------------
-  def draw_skill(self, secret: bool = False) -> tuple[str, dict]:
-    """道場で学ぶスキル（枠・能力・種類・値はランダム）。(枠, スキル)。secret なら、値は秘伝の表（skills.secret）から。"""
+  def draw_skill(self, secret: bool = False, town: str | None = None) -> tuple[str, dict]:
+    """学ぶスキル。(枠, スキル)。town の道場なら、能力は町の地方の能力、枠は町の枠（season.json の dojo）。
+    town がなければ（大物・主の褒美）、枠と能力もランダム。種類と値はランダムで、secret なら値は秘伝の表（skills.secret）から。"""
     sk, rng = self.cfg["skills"], self.rng
     slot = rng.choice(list(sk["slots"]))
     kinds = list(sk["kinds"])
     kind = rng.choices(kinds, [sk["kinds"][k] for k in kinds])[0]
     values, weights = zip(*(sk["secret"] if secret else sk)[kind], strict=True)
-    return slot, {"stat": rng.choice(B.STATS), "kind": kind, "value": rng.choices(values, weights)[0]}
+    stat = rng.choice(B.STATS)
+    if town is not None:
+      slot, stat = dojo_of(self.world, town)
+    return slot, {"stat": stat, "kind": kind, "value": rng.choices(values, weights)[0]}
 
   def learn_skill(self, town: str) -> None:
     """町の道場でスキルを学ぶ（1 日 1 回。行動回数は使わない）。代金（skills.price）を払っても旅籠 1 泊分が残るときだけ。
@@ -922,7 +932,7 @@ class Day:
     self.learned = True
     self.hero["gold"] -= price
     self.state["record"]["skills_learned"] += 1
-    slot, skill = self.draw_skill()
+    slot, skill = self.draw_skill(town=town)
     self.attach_skill(
       slot, skill, f"{self.world['places'][town]['name']}の道場で〔{skill_text(skill)}〕を学んだ（-{price}文）"
     )
@@ -979,7 +989,7 @@ class Day:
     self.log(f"依頼達成！{quest_text(self.world, quest)}（+{gold}文）")
 
   def report_party(self, quest: dict) -> None:
-    """大物・主を討って帰った: 1 人ごとにお金と、スキル 1 つ（大物は道場と同じ抽選、主は秘伝の表）を受け取る。
+    """大物・主を討って帰った: 1 人ごとにお金と、スキル 1 つ（枠・能力はランダム。値は、大物は道場と同じ表、主は秘伝の表）を受け取る。
     大物を討つと、その地方の討たれた大物の数が 1 つ増える（組の最初の 1 人が数える。主が目覚める数）。"""
     self.reported = True
     foe = foe_of(self.world, quest)

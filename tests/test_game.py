@@ -347,9 +347,23 @@ class DojoTest(unittest.TestCase):
     self.assertEqual(state["skills"]["head"], flat("wit", 5))
     self.assertIn("のほうが強いので、付けなかった", d.events[-1])
     with mock.patch.object(game, "type_power", return_value=0.5):
-      with mock.patch.object(game.Day, "draw_skill", return_value=("head", flat("wit", 10))):
+      with mock.patch.object(game.Day, "draw_skill", return_value=("head", flat("might", 10))):
         day_of(state).learn_skill(TOWN)  # 勝つ割合が同じなら、上がる量で比べる
-    self.assertEqual(state["skills"]["head"], flat("wit", 10))
+    self.assertEqual(state["skills"]["head"], flat("might", 10))
+
+  def test_same_stat_is_compared_by_gain_without_fights(self):
+    state = self.rich()
+    state["skills"]["head"] = flat("wit", 10)
+    with mock.patch.object(game, "type_power") as power:
+      with mock.patch.object(game.Day, "draw_skill", return_value=("head", rate("wit", 10))):
+        day_of(state).learn_skill(TOWN)  # 50 の 10% = 5 < 10
+      self.assertEqual(state["skills"]["head"], flat("wit", 10))
+      with mock.patch.object(game.Day, "draw_skill", return_value=("head", flat("wit", 20))):
+        d = day_of(state)
+        d.learn_skill(TOWN)
+      self.assertEqual(state["skills"]["head"], flat("wit", 20))
+      power.assert_not_called()  # 同じ能力どうしは戦わせない
+    self.assertNotIn("調練", d.events[-1])
 
   def test_type_power(self):
     state = self.rich()

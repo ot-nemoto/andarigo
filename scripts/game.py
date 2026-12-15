@@ -958,8 +958,9 @@ class Day:
     )
 
   def attach_skill(self, slot: str, skill: dict, head: str) -> None:
-    """学んだスキルを枠に付ける。空いていれば付ける。埋まっていれば、今のスキルの自分と付け替えた自分を、調練の型と
-    戦わせて（type_power）、勝つ割合が高いほうにする。同じなら、能力が多く上がるほう（skill_gain）。head は日誌の書き出し。"""
+    """学んだスキルを枠に付ける。空いていれば付ける。埋まっていて、能力が同じなら、多く上がるほう（skill_gain）。
+    能力が違えば、今のスキルの自分と付け替えた自分を調練の型と戦わせて（type_power）、勝つ割合が高いほう
+    （同じなら、多く上がるほう）。head は日誌の書き出し。"""
     slot_name = slots(self.world)[slot]
     skills = self.state["skills"]
     now = skills.get(slot)
@@ -967,11 +968,19 @@ class Day:
       skills[slot] = skill
       self.log(f"{head}。{slot_name}の枠に付けた")
       return
+    more = skill_gain(self.state, skill) > skill_gain(self.state, now)
+    if skill["stat"] == now["stat"]:  # 同じ能力なら、多く上がるほうが強い（戦わせなくてよい）
+      if more:
+        skills[slot] = skill
+        self.log(f"{head}。{slot_name}の枠の〔{skill_text(now)}〕と付け替えた")
+      else:
+        self.log(f"{head}が、{slot_name}の枠の〔{skill_text(now)}〕のほうが上がるので、付けなかった")
+      return
     seed = f"swap-{self.state['id']}-{self.today.isoformat()}-{slot}"
     before = type_power(self.world, self.state, skills, seed)
     after = type_power(self.world, self.state, {**skills, slot: skill}, seed)
     odds = f"（調練の型に勝つ割合 {before:.0%} → {after:.0%}）"
-    if after > before or (after == before and skill_gain(self.state, skill) > skill_gain(self.state, now)):
+    if after > before or (after == before and more):
       skills[slot] = skill
       self.log(f"{head}。{slot_name}の枠の〔{skill_text(now)}〕と付け替えた{odds}")
     else:

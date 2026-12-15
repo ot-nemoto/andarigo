@@ -624,7 +624,7 @@ class BattleDataTest(unittest.TestCase):
     )
 
   def test_elites_and_bosses_are_built(self):
-    """大物・主は、開いた町の分だけ入り、能力は種類ごとに一律の合計（大物 650・主 800）。"""
+    """大物・主は、開いた町の分だけ入り、能力は種類ごとに一律の合計（大物 730・主 920）。"""
     total = WORLD["season"]["combat"]["standards"]
     self.assertEqual(
       {m["town"] for m in WORLD["elites"].values()}, set(WORLD["towns"]) & {m["town"] for m in RAW["elites"]}

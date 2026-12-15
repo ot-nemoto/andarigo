@@ -752,7 +752,7 @@ MONSTER_NOTE = (
 FOE_KINDS = {"elite": "大物", "boss": "主"}  # 物の怪の表の、道では出会わない敵（生息地の札・絞り込みの値）
 FOE_NOTE = (
   "大物・主は道では出会わず、口入れ屋の高札に出る、何人かで受ける依頼で戦う（大物は {elite} 人、主は {boss} 人）。"
-  "生息地の町は、依頼の出る町。大物・主の文は、討ったときに 1 人がもらえる報酬。"
+  "生息地は、大物は依頼の出る町、主は霊場（主の依頼は、霊場の近くの町に出る）。大物・主の文は、討ったときに 1 人がもらえる報酬。"
 )
 
 
@@ -802,7 +802,7 @@ def pie_svg(shares: list[tuple[str, float]]) -> str:
 def build_monsters(world: dict) -> str:
   """物の怪の一覧（地方・海域ごとのタブ。生息地は地方 × 地形で、生息地ごとに型の 7 体）。地形で絞り込める。
   地方のタブには、その地方の町につながる開放した街道（地形の割合）と、その地方の物の怪（地形の順、同じ地形なら型の順）を出す。
-  物の怪のあとに、その地方の大物（開放した町の口入れ屋に出る）と主（霊場の地方）を出す（生息地は「大物」「主」の札と町）。"""
+  物の怪のあとに、その地方の大物（開放した町の口入れ屋に出る）と主（霊場の地方）を出す（生息地は「大物」「主」の札と、町か霊場）。"""
   places, monsters = world["places"], world["monsters"]
   types = world["season"]["types"]
   coef = world["season"]["combat"]["coef"]
@@ -831,11 +831,14 @@ def build_monsters(world: dict) -> str:
       + f'<td class="num">{m["gold"]}</td></tr>'
     )
 
-  def foe_row(foe: dict) -> str:  # 大物・主の 1 行（生息地は種類の札と、依頼の出る町。文は討ったときの 1 人分の報酬）
+  def foe_row(
+    foe: dict,
+  ) -> str:  # 大物・主の 1 行（生息地は種類の札と、大物は依頼の出る町・主は霊場。文は 1 人分の報酬）
     kind = foe["kind"]
     s = foe["stats"]
     shown.add(kind)
-    where = f'<span class="habitat">{FOE_KINDS[kind]}</span> {escape(places[foe["town"]]["name"])}'
+    home = foe.get("dungeon") or foe["town"]
+    where = f'<span class="habitat">{FOE_KINDS[kind]}</span> {escape(places[home]["name"])}'
     return (
       f'<tr data-f="{kind}"><td>{escape(foe["name"])}</td><td>{where}</td>'
       f"<td>{escape(types[foe['type']]['monster_name'])}</td>"

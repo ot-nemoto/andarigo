@@ -487,12 +487,13 @@ class PagesTest(unittest.TestCase):
         hp = website.B.max_hp(f["stats"], WORLD["season"]["combat"]["coef"])
         row = (
           f'<tr data-f="{kind}"><td>{escape(f["name"])}</td><td><span class="habitat">{website.FOE_KINDS[kind]}</span> '
-          f'{WORLD["places"][f["town"]]["name"]}</td><td>{types[f["type"]]["monster_name"]}</td><td class="num">{hp}</td>'
+          f'{WORLD["places"][f.get("dungeon") or f["town"]]["name"]}</td><td>{types[f["type"]]["monster_name"]}</td><td class="num">{hp}</td>'
         )
         self.assertIn(row, html)
         self.assertIn(f'<td class="num">{reward}</td></tr>', html.split(row)[1].split("</tr>")[0] + "</tr>")
       self.assertIn(f'class="chip" data-f="{kind}"', html)  # 絞り込みのボタン
     self.assertIn("大物は 2 人、主は 3 人", html)
+    self.assertIn('<span class="habitat">主</span> 富士山', html)  # 主の生息地は霊場
     for t in WORLD["season"]["types"].values():
       self.assertNotIn(f"<td>{t['name']}", html)  # もののふの型の名前は出さない
     chips = set(re.findall(r'class="chip" data-f="(\w+)"', html))

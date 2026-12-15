@@ -121,7 +121,8 @@ def title_pool(world: dict, stats: dict) -> list[str]:
 def hero_titles(world: dict, rows: list[dict]) -> dict[str, str]:
   """名簿の行（名簿の順）ごとの二つ名 {ID: 二つ名}。行に title があればそれ（手で付けた名。空なら二つ名なし）。
   なければ、もとの能力に合う候補（title_pool）のうち、名簿の順でまだ使われていない最初の名（使い切ったら候補を繰り返す）。
-  もとの能力は変わらないので、二つ名も変わらない。名簿の後ろに足しても、前のもののふの二つ名は変わらない。"""
+  もとの能力は変わらないので、二つ名も変わらない。名簿の後ろに行を足しても、前のもののふの二つ名は変わらない
+  （ただし、手で付けた title が、前のもののふの二つ名と同じなら、前のもののふの二つ名が次の候補に移る）。"""
   used = {row["title"] for row in rows if isinstance(row.get("title"), str) and row["title"]}
   counts: dict[tuple, int] = {}
   out = {}

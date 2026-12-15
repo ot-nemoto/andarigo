@@ -7,7 +7,8 @@ docs/BALANCE.md の「強さの作り方」）。
 - --enemy monster|elite|boss: 型のもののふ（の組み合わせ）が、各型の敵（能力の合計は種類ごとに一律）に挑んだときの値
   （残り HP か勝つ割合）。型ごとの手強さと、組み合わせごとの相性が分かる
 - --calibrate monster|elite|boss: 目安になる、一律の能力の合計（standards の total）を探す（物の怪は全部の型・全部の
-  組み合わせの平均が target、大物・主は型ごとのいちばん勝てる組の値の平均が best）
+  組み合わせの平均が target、大物・主は型ごとのいちばん勝てる組の値の平均が best）。大物・主の合計は変えない（730・920）
+  ので、大物・主の結果は参考。大物・主は --deal で 1 体ごとに合わせる
 - --deal elite|boss: 大物・主ごとに、いちばん勝てる組の勝つ割合が目安（standards の best）±5% になる、能力を配る乱数の種
   （monsters.json の deal）を 0 から順に探す。見つけた値は monsters.json に書く
 - --stats: 能力を直に書いたもののふ（「弓術,守り,武力,武芸,体力,機動,軍略,見切り」の 8 つの数）と、型ごとの勝率
@@ -60,10 +61,14 @@ def parse_stats(text: str) -> dict[str, int]:
   return dict(zip(B.STATS, values, strict=True))
 
 
+def aim_label(world: dict, kind: str) -> str:
+  """目安と比べる値の呼び名（全体の平均・いちばん勝てる組の、型の平均）。"""
+  return "いちばん勝てる組の、型の平均" if "best" in training.standard(world, kind) else "全体の平均"
+
+
 def aim_text(world: dict, kind: str) -> str:
   """目安の言葉（例: 全体の平均 80%・いちばん勝てる組の、型の平均 50%）。"""
-  what = "いちばん勝てる組の、型の平均" if "best" in training.standard(world, kind) else "全体の平均"
-  return f"{what} {training.goal(world, kind):.0%}"
+  return f"{aim_label(world, kind)} {training.goal(world, kind):.0%}"
 
 
 def heading(world: dict, kind: str, n: int) -> str:
@@ -112,9 +117,7 @@ def run_calibrate(world: dict, kind: str, n: int, jobs: int) -> None:
   print("目安になる、一律の能力の合計を探す。" + heading(world, kind, n))
   with pool(jobs) as mapper:
     result = training.calibrate(world, kind, n, mapper=mapper)
-  print(
-    f"合計 {result['total']}（今 {std['total']:g}）  {aim_text(world, kind).rsplit(' ', 1)[0]} {result['score']:.1%}"
-  )
+  print(f"合計 {result['total']}（今 {std['total']:g}）  {aim_label(world, kind)} {result['score']:.1%}")
   print_rows(world, result["table"])
 
 
@@ -151,7 +154,11 @@ def main() -> int:
   ap = argparse.ArgumentParser(description="戦いを何度も試して、強さを測る")
   mode = ap.add_mutually_exclusive_group()
   mode.add_argument("--enemy", choices=W.ENEMY_KINDS, help="型ごとの敵（物の怪・大物・主）に挑んだときの値")
-  mode.add_argument("--calibrate", choices=W.ENEMY_KINDS, help="敵の一律の能力の合計（standards の total）を探す")
+  mode.add_argument(
+    "--calibrate",
+    choices=W.ENEMY_KINDS,
+    help="敵の一律の能力の合計（standards の total）を探す（大物・主は参考。合計は変えず --deal で合わせる）",
+  )
   mode.add_argument("--stats", help="能力を直に書いたもののふと、型ごとの勝率")
   mode.add_argument(
     "--deal",

@@ -1188,7 +1188,8 @@ def build_training(world: dict, report: dict | None) -> str:
     table = {ft: row for ft, row in std["table"].items() if ft in types}
     if not table:
       return ""
-    who, target, by_best = escape(std["name"]), training.goal(world, kind), "best" in std
+    who, by_best = escape(std["name"]), "best" in std
+    target = std["best"] if by_best else std["target"]
     what = {"hp": "もののふに残る HP", "win": "勝つ割合"}[std["measure"]]
     band = min(target, 1 - target) * 2 / 3  # これより目安から離れた組み合わせに色を付ける
 

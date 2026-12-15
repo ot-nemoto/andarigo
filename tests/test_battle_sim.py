@@ -99,6 +99,8 @@ class TrainingTest(unittest.TestCase):
       table = training.enemy_table(WORLD, kind, n)
       if kind == "monster":
         self.assertAlmostEqual(training.score(WORLD, kind, table), training.goal(WORLD, kind), delta=0.05)
+      else:  # 見本の値は参考。大きくずれていないことだけ確かめる
+        self.assertTrue(0.3 <= training.score(WORLD, kind, table) <= 0.7, kind)
       self.assertEqual({row["total"] for row in table.values()}, {training.standard(WORLD, kind)["total"]})
 
   def test_every_party_foe_is_near_its_best(self):

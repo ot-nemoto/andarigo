@@ -221,7 +221,7 @@ h2.hp-name{font-size:30px;line-height:1.2;margin:0 0 8px;border:0;padding:0;font
 .hp-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px 24px}
 .hp-meter.stat{grid-template-columns:4em minmax(0,1fr) 4.5em;margin:0}
 .hp-meter.stat .bar{display:flex}
-.hp-meter.stat .bar i{border-radius:0;background:linear-gradient(90deg,#8a6a45,#b8915f)}
+.hp-meter.stat .bar i{border-radius:0;background:var(--accent)}
 .hp-meter.stat .bar i.up{background:var(--plus)}
 .hp-meter.stat b{text-align:right}
 .hp-meter.stat b small{font-weight:normal;color:var(--plus);margin-left:3px;font-size:11px}
@@ -507,7 +507,7 @@ def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> 
     heroes.append(
       (f'<div class="card hcard">{por}<div class="txt">' if por else '<div class="card">')
       + f'<h3><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a> '
-      + (' <span class="note">射手</span>' if game.is_ranged(world, s) else "")
+      + ('<span class="note">射手</span>' if game.is_ranged(world, s) else "")
       + "</h3>"
       f"<div>{escape(view.location(world, s))}</div>"
       f"<div>HP {hero['hp']}/{st['max_hp']}　{hero['gold']}文　{escape(view.duel_text(s))}</div>"
@@ -951,6 +951,7 @@ def build_guide(world: dict) -> str:
       "型",
       "<p>能力の配分の例。もののふには型はなく、能力は合計 400 をランダムに配ったもの。"
       "射手かどうかは弓術だけで決まる。物の怪・大物・主は、7 つの型のどれか（物の怪には、物の怪の型の名前で出す）。"
+      "表の「型」の名前は、調練で試すもののふの組（弓取り＋忍びなど。その型の配分のもののふ）の呼び名。"
       "能力は型の配分を、種類ごとに一律の合計"
       f"（{totals_text(world)}）にのばしたもの。合計が同じでも、配分によって手強い型・倒しやすい型が自然に出る。"
       "型どうしの相性と、敵の型ごと・組み合わせごとの手強さは"

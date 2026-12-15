@@ -40,19 +40,31 @@ RECORD_KEYS = (
 # ---- 能力とスキル ------------------------------------------------------------------------
 def random_stats(world: dict, hero_id: str) -> dict[str, int]:
   """もののふの 8 つの能力。合計 hero.total（400）を、もののふの ID で決まる乱数で配る（整数。合計はちょうど total）。
-  能力ごとの重みはガンマ分布（形 2）で、平均は total / 8。0 の能力も、100 を超える能力も出る。"""
-  total = world["season"]["hero"]["total"]
+  能力ごとの重みはガンマ分布（形 2）で、平均は total / 8。0 の能力も、100 を超える能力も出る。
+  1 つの能力は hero.stat_max（200）まで。超えた分は、上限に届いていない能力に、重みの割合で配り直す。"""
+  total, cap = world["season"]["hero"]["total"], world["season"]["hero"]["stat_max"]
   rng = random.Random(f"stats-{hero_id}")
   weights = [rng.gammavariate(2.0, 1.0) for _ in B.STATS]
-  shares = [total * w / sum(weights) for w in weights]
+  shares = [0.0] * len(weights)
+  free = set(range(len(weights)))  # まだ上限に届いていない能力
+  left = float(total)
+  while free and left > 1e-9:
+    w = sum(weights[i] for i in free)
+    for i in free:
+      shares[i] += left * weights[i] / w
+    left = sum(max(0.0, x - cap) for x in shares)
+    for i in [i for i in free if shares[i] >= cap]:
+      shares[i] = float(cap)
+      free.discard(i)
   out = [math.floor(x) for x in shares]
-  for i in sorted(range(len(out)), key=lambda i: (out[i] - shares[i], i))[: total - sum(out)]:
-    out[i] += 1  # 端数の大きい順に 1 ずつ足して、合計を total にする
+  short = [i for i in sorted(range(len(out)), key=lambda i: (out[i] - shares[i], i)) if out[i] < cap]
+  for i in short[: total - sum(out)]:
+    out[i] += 1  # 端数の大きい順に 1 ずつ足して、合計を total にする（上限の能力には足さない）
   return dict(zip(B.STATS, out, strict=True))
 
 
 def stats_ok(world: dict, value) -> bool:
-  """状態の能力が、8 つの能力の 0 以上の整数で、合計が hero.total か。"""
+  """状態の能力が、8 つの能力の 0 以上の整数で、合計が hero.total か（上限 hero.stat_max は見ない。超えたときは load_state が配り直す）。"""
   return (
     isinstance(value, dict)
     and set(value) == set(B.STATS)
@@ -163,6 +175,10 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
     return new_state(world, hero_id, name)
   if not stats_ok(world, loaded.get("stats")):  # 前の形式（レベル制）
     return migrate(world, loaded, hero_id, name)
+  if max(loaded["stats"].values()) > world["season"]["hero"]["stat_max"]:  # 上限を入れる前に配った能力
+    loaded["stats"] = random_stats(world, loaded.get("id", hero_id))
+    inbox = loaded.get("inbox") if isinstance(loaded.get("inbox"), list) else []
+    loaded["inbox"] = [*inbox, f"能力の上限が {world['season']['hero']['stat_max']} になり、生まれ持った力を配り直した"]
   state = {**new_state(world, hero_id, name), **loaded}
   state["hero"] = {**new_state(world, hero_id, name)["hero"], **state["hero"]}
   skills = state.get("skills") if isinstance(state.get("skills"), dict) else {}

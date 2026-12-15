@@ -71,6 +71,7 @@ SEASON_KEYS = {
 }
 HERO_KEYS = {
   "total": (int, 8, BIG),  # 8 つの能力の合計（ランダムに配る）
+  "stat_max": (int, 1, BIG),  # もとの能力 1 つの上限（スキルの分は別）
   "gold": (int, 0, BIG),
   "potions": (int, 0, BIG),
 }
@@ -301,6 +302,10 @@ def _check_season(c: _Check):
       if not ok or isinstance(value, bool) or not low <= value <= high:
         name = "整数" if kind is int else "数"
         err(f"{where}: {key} は {low}〜{high} の{name}にしてください")
+  hero = season.get("hero")
+  if isinstance(hero, dict) and type(hero.get("total")) is int and type(hero.get("stat_max")) is int:
+    if hero["stat_max"] * len(HERO_STATS) < hero["total"]:
+      err(f"season.json: hero の stat_max（もとの能力の上限）× {len(HERO_STATS)} が total に届かず、配りきれません")
   potion = season.get("potion")
   if isinstance(potion, dict) and type(potion.get("buy")) is int and type(potion.get("keep")) is int:
     if potion["buy"] > potion["keep"]:

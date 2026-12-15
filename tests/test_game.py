@@ -61,6 +61,22 @@ class StatsTest(unittest.TestCase):
     self.assertAlmostEqual(sum(values) / len(values), 50)
     self.assertTrue(max(values) > 100 and min(values) < 10)
 
+  def test_random_stats_keep_the_cap(self):
+    """1 つの能力は hero.stat_max まで。超えた分はほかの能力に配り直し、合計は total のまま。"""
+    cap = WORLD["season"]["hero"]["stat_max"]
+    for i in range(3000):
+      s = game.random_stats(WORLD, f"x{i}")
+      self.assertLessEqual(max(s.values()), cap)
+      self.assertEqual(sum(s.values()), WORLD["season"]["hero"]["total"])
+    world = copy.deepcopy(WORLD)
+    world["season"]["hero"]["stat_max"] = 60  # 小さい上限でも配りきれる
+    for i in range(300):
+      s = game.random_stats(world, f"x{i}")
+      self.assertLessEqual(max(s.values()), 60)
+      self.assertEqual(sum(s.values()), 400)
+    world["season"]["hero"]["stat_max"] = 50  # 8 × 50 = 400: 全部 50
+    self.assertEqual(set(game.random_stats(world, "h1").values()), {50})
+
   def test_stats_ok(self):
     s = game.random_stats(WORLD, "h1")
     self.assertFalse(game.stats_ok(WORLD, {**s, "bow": s["bow"] + 1}))  # 合計が違う
@@ -118,6 +134,20 @@ class StateTest(unittest.TestCase):
       path.write_text("{", encoding="utf-8")
       with self.assertRaises(SystemExit):
         game.load_state(WORLD, path)
+
+  def test_load_redeals_stats_over_the_cap(self):
+    """上限を入れる前に配った能力が上限を超えていたら、読み込むときに配り直す（お金などは引き継ぐ）。"""
+    state = hero()
+    state["hero"]["gold"] = 321
+    state["stats"] = {k: 0 for k in B.STATS} | {"wit": 250, "bow": 150}
+    with tempfile.TemporaryDirectory() as tmp:
+      path = Path(tmp) / "h1.json"
+      game.save_state(state, path)
+      got = game.load_state(WORLD, path, "h1")
+    self.assertEqual(got["stats"], game.random_stats(WORLD, state["id"]))
+    self.assertEqual(got["hero"]["gold"], 321)
+    self.assertIn("能力の上限が 200 になり", got["inbox"][-1])
+    self.assertLessEqual(got["hero"]["hp"], game.stats(WORLD, got)["max_hp"])
 
   def test_load_repairs_broken_parts(self):
     state = hero()

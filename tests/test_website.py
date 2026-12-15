@@ -474,7 +474,8 @@ class PagesTest(unittest.TestCase):
     archer = next(m for m in WORLD["monsters"].values() if m["type"] == "archer")
     hp = website.B.max_hp(archer["stats"], WORLD["season"]["combat"]["coef"])
     self.assertIn(f'<td class="num">{hp}</td>', html)
-    self.assertIn("<td>飛礫・射手</td>", html)  # 物の怪には、物の怪の型の名前で出す
+    self.assertIn("<td>飛礫</td>", html)  # 物の怪には、物の怪の型の名前で出す（射手は型で決まるので添えない）
+    self.assertNotIn("・射手", html)
     self.assertIn("<td>古老</td>", html)
     self.assertIn("飛礫の物の怪は射手", html)  # 説明の文も、射手の型の名前を season.json から出す
     for t in WORLD["season"]["types"].values():

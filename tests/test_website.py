@@ -520,14 +520,17 @@ class PagesTest(unittest.TestCase):
     self.assertIn("道場", html)
     self.assertIn(f"{WORLD['season']['skills']['price']:,}文", html)
     self.assertNotIn("鍛冶屋", html)
-    rows = re.findall(r"<th>道場</th><td>(.*?)</td>", html)
-    edo = next(r for r in rows if 'aria-label="頭"' in r)  # 江戸（坂東は武力、江戸は頭）
+    card = html.split('id="edo"')[1].split('<div class="card')[0]  # 江戸（坂東は武力、江戸は頭）
+    edo = re.search(r"<th>道場</th><td>(.*?)</td>", card).group(1)
     badges = re.findall(r'<span class="sk"><b>(\w+)</b><s> </s><i>([^<]+)</i></span>', edo)
     self.assertEqual(badges, [("武力", v) for v in ("+5", "+10", "+20", "+5%", "+10%", "+20%")])
     self.assertIn('<svg class="slot-icon"', edo)
     self.assertIn("<title>頭</title>", edo)
     for slot in WORLD["season"]["skills"]["slots"].values():  # どの枠のアイコンも出る
       self.assertIn(f'aria-label="{slot}"', html)
+    world = copy.deepcopy(WORLD)  # アイコンのない枠は、枠の名前を出す
+    world["season"]["skills"]["slots"]["feet"] = "足"
+    self.assertEqual(website.slot_icon(world, "feet"), '<span class="slot-icon">足</span>')
 
   def test_guide_page(self):
     html = website.build_guide(WORLD)

@@ -167,7 +167,7 @@ font-size:13px;line-height:1.6;white-space:nowrap;vertical-align:middle;backgrou
 .sk i{font-style:normal;font-weight:bold;padding:0 8px;color:var(--ink)}
 .dojo{display:inline-flex;flex-wrap:wrap;gap:4px 6px;align-items:center;vertical-align:middle;margin-right:6px}
 .nowrap{white-space:nowrap}
-.slot-icon{width:24px;height:24px;flex:none;color:var(--accent)}
+.slot-icon{min-width:24px;height:24px;flex:none;color:var(--accent);font-weight:bold}
 .sks{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
 .sks .slot{font-size:12px;color:var(--sub);margin-right:4px}
 .tag{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid #e8833a;border-radius:4px;color:#c2621c;font-size:11px;white-space:nowrap}
@@ -1414,8 +1414,10 @@ SLOT_ICONS = {  # スキルの枠のアイコン（24×24 の線画。色は文�
 
 
 def slot_icon(world: dict, slot: str) -> str:
-  """スキルの枠のアイコン（SVG）。枠の名前は title と読み上げ用に付ける。"""
+  """スキルの枠のアイコン（SVG）。枠の名前は title と読み上げ用に付ける。アイコンのない枠は、枠の名前を出す。"""
   name = escape(world["season"]["skills"]["slots"][slot])
+  if slot not in SLOT_ICONS:
+    return f'<span class="slot-icon">{name}</span>'
   return (
     f'<svg class="slot-icon" viewBox="0 0 24 24" role="img" aria-label="{name}"><title>{name}</title>'
     f'<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'

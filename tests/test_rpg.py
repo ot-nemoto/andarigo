@@ -1,3 +1,4 @@
+import copy
 import json
 import sys
 import tempfile
@@ -460,6 +461,10 @@ class RosterTest(unittest.TestCase):
     stats = [game.random_stats(WORLD, r["id"]) for r in rows]
     self.assertEqual(len({tuple(s.values()) for s in stats}), len(rows))
     self.assertGreater(len({max(s, key=s.get) for s in stats}), 3)
+    # 上限（200）に届く能力はなく、上限を入れる前と同じ配分（上限なしで配ったものと同じ）
+    free = copy.deepcopy(WORLD)
+    free["season"]["hero"]["stat_max"] = free["season"]["hero"]["total"]
+    self.assertEqual(stats, [game.random_stats(free, r["id"]) for r in rows])
 
   def test_errors(self):
     def errors(*rows):

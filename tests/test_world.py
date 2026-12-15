@@ -543,6 +543,11 @@ class BattleDataTest(unittest.TestCase):
     names = [t["monster_name"] for t in WORLD["season"]["types"].values()]
     self.assertEqual(names, ["飛礫", "剛力", "爪牙", "古老", "荒魂", "隠形", "呪詛"])
 
+  def test_stat_max_is_checked(self):
+    self.assertError(lambda r: r["season"]["hero"].pop("stat_max"), ["hero", "stat_max"])
+    self.assertError(lambda r: r["season"]["hero"].update(stat_max=49), ["stat_max", "配りきれません"])
+    self.assertEqual(errors_after(lambda r: r["season"]["hero"].update(stat_max=50)), [])
+
   def test_types_are_checked(self):
     self.assertError(lambda r: r["season"]["types"].pop("ninja"), ["types", "7 つ"])
     self.assertError(lambda r: r["season"]["types"]["ninja"]["stats"].pop("bow"), ["ninja", "stats"])

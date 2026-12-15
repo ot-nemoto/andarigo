@@ -357,13 +357,16 @@ def _weights_dict_ok(table, keys) -> bool:
 
 
 def _check_type_rule(season: dict, rule, err) -> None:
-  """hero.type_rule と、型の要の能力（key_stats）が決まりどおりか。"""
+  """hero.type_rule と、型の要の能力（key_stats）が決まりどおりか。誤りはまとめて知らせる
+  （top が要る検査だけは、top が正しいときに行う）。"""
   types = season.get("types") if isinstance(season.get("types"), dict) else {}
-  if not isinstance(rule, dict) or not isinstance(rule.get("top"), int) or not 2 <= rule["top"] < len(HERO_STATS):
+  rule = rule if isinstance(rule, dict) else {}
+  top = rule.get("top")
+  top_ok = type(top) is int and 2 <= top < len(HERO_STATS)
+  if not top_ok:
     err(
       f"season.json: hero の type_rule の top（要の能力が入る上位の数）は 2〜{len(HERO_STATS) - 1} の整数にしてください"
     )
-    return
   if not (
     isinstance(rule.get("balanced"), list)
     and len(rule["balanced"]) == 2
@@ -386,12 +389,15 @@ def _check_type_rule(season: dict, rule, err) -> None:
     values = sorted((base[k] for k in battle.STATS), reverse=True)
     if values[1] == values[2]:
       err(f"season.json: types の {tid} は、配分の 2 番目と 3 番目が同じ値で、要の能力が決まりません")
+  if not top_ok:
+    return
   keys = {tid: set(key_stats(season, tid)) for tid in bases}
-  for top in itertools.combinations(battle.STATS, rule["top"]):  # 上位 top の能力の組ごとに、当てはまる型の数
-    hit = [tid for tid, k in keys.items() if k <= set(top)]
+  for stats in itertools.combinations(battle.STATS, top):  # 上位 top の能力の組ごとに、当てはまる型の数
+    hit = [tid for tid, k in keys.items() if k <= set(stats)]
     if len(hit) > 2:
       err(
-        f"season.json: types の {'・'.join(hit)} は、要の能力が上位 {rule['top']} つに同時に入り、型が 3 つ以上つきます"
+        f"season.json: types の {'・'.join(hit)} は、要の能力が上位 {top} つに同時に入り、型が 3 つ以上つきます"
+        "（型は 2 つまで。type_rule の top を小さくするか、型の配分を変えてください）"
       )
 
 

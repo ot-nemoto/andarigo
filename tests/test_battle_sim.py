@@ -80,6 +80,8 @@ class TrainingTest(unittest.TestCase):
     strong = {k: 400 for k in training.B.STATS}
     hero = [WORLD["season"]["types"]["commander"]["stats"]]
     self.assertEqual(training.trial(WORLD, "elite", hero * 2, [weak, strong], False, 3, "s"), 0.5)
+    # 敵の数より少なければ、間をあけて選ぶ（先頭の 2 体に寄らない）
+    self.assertEqual(training.trial(WORLD, "elite", hero * 2, [weak, weak, strong, strong], False, 2, "s"), 0.5)
 
   def test_foes_fall_back_to_samples(self):
     """物の怪は、その型の実際の物の怪。1 体もいなければ、大物・主と同じく見本 SAMPLES 体。"""

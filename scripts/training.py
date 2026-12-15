@@ -88,15 +88,16 @@ def foes(world: dict, kind: str, ft: str, total: float) -> list[dict]:
 def trial(world: dict, kind: str, party: list[dict], foe: list[dict], ranged: bool, n: int, seed: str) -> float:
   """能力の一覧 party（射手かは弓術で決まる）が、敵（能力の一覧 foe）と合わせて n 回戦ったときの値の平均。
   値は measure で決まる: hp は、もののふに残る HP の割合（何人かなら全員の平均。負けて倒れた人は 0）、win は勝ったら 1。
-  i 回目の敵は foe[i % len(foe)]。値は敵ごとに平均してから、戦った敵どうし同じ重みでならす（n が敵の数で割り切れなくても、
-  多く戦った敵に寄らない）。何人かで戦うときは、敵を一巡するごとに並びを 1 人ずらす（同じ 0.1 秒の中で先に動く人を入れ替える）。"""
+  i 回目の敵は foe[i % len(foe)]（n が敵の数より少なければ、一覧から間をあけて n 体）。値は敵ごとに平均してから、
+  戦った敵どうし同じ重みでならす（n が敵の数で割り切れなくても、多く戦った敵に寄らない）。
+  何人かで戦うときは、その敵と戦うたびに並びを 1 人ずらす（同じ 0.1 秒の中で先に動く人を入れ替える）。"""
   c = world["season"]["combat"]["coef"]
   measure = standard(world, kind)["measure"]
   rng = random.Random(seed)
   sums, counts = [0.0] * len(foe), [0] * len(foe)
   for i in range(n):
-    j = i % len(foe)
-    k = (i // len(foe)) % len(party)
+    j = i % len(foe) if n >= len(foe) else i * len(foe) // n
+    k = counts[j] % len(party)
     me = [B.fighter(s, None, None, c) for s in party[k:] + party[:k]]
     enemy = B.fighter(foe[j], ranged, None, c)
     if len(me) == 1:

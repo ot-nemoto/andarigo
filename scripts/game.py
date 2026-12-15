@@ -46,16 +46,6 @@ def random_stats(world: dict, hero_id: str) -> dict[str, int]:
   return W.whole_stats(W.deal_shares(total, cap, random.Random(f"stats-{hero_id}")), total, cap)
 
 
-def key_stats(world: dict, tid: str) -> list[str]:
-  """型の要の能力（world.key_stats）。"""
-  return W.key_stats(world["season"], tid)
-
-
-def types_of(world: dict, stats: dict) -> list[str]:
-  """能力（もとの値）が当てはまる型の ID（world.types_of。当てはまらなければ空）。表示用で、戦いには使わない。"""
-  return W.types_of(world["season"], stats)
-
-
 def stats_ok(world: dict, value) -> bool:
   """状態の能力が、8 つの能力の 0 以上の整数で、合計が hero.total か（上限 hero.stat_max は見ない。超えたときは load_state が配り直す）。"""
   return (

@@ -208,10 +208,17 @@ def cache_key(world: dict) -> str:
     t: {"stats": x["stats"], "ranged": bool(x.get("ranged"))} for t, x in season["types"].items()
   }  # 型の名前は戦いに効かない
   monsters = sorted((m["id"], m["type"]) for m in world["monsters"].values())  # 物の怪の能力は ID と型で決まる
-  hero = {k: season["hero"][k] for k in ("total", "stat_max", "type_rule")}  # 敵の能力の上限と、型の条件
+  hero = {k: season["hero"][k] for k in ("total", "stat_max")}  # 敵の能力の上限
   key.update(
     json.dumps(
-      {"types": types, "combat": season["combat"], "hero": hero, "monsters": monsters}, sort_keys=True
+      {
+        "types": types,
+        "combat": season["combat"],
+        "hero": hero,
+        "type_rule": season["type_rule"],
+        "monsters": monsters,
+      },
+      sort_keys=True,
     ).encode()
   )
   return f"cryepis-training-{key.hexdigest()}"

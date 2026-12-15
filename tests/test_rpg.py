@@ -54,8 +54,7 @@ class DisplayTest(unittest.TestCase):
   def test_card_before_the_journey(self):
     state = game.new_state(WORLD, "h1", "アリス")
     lines = view.build_text(WORLD, state).splitlines()
-    kind = view.type_name(WORLD, state)
-    self.assertEqual(lines[0], f"⚔️ アリス{f'（{kind}）' if kind else ''}  0日目  番付 —")
+    self.assertEqual(lines[0], f"⚔️ アリス{'（射手）' if game.is_ranged(WORLD, state) else ''}  0日目  番付 —")
     self.assertIn("旅立とうとしている", lines[4])
 
   def test_ranked_shares_rank_on_ties(self):
@@ -151,8 +150,7 @@ class HeroesTest(unittest.TestCase):
     state = game.new_state(world, "h1", name)
     game.advance(world, state, DAY)
     head = view.build_text(world, state).splitlines()[0]
-    kind = view.type_name(world, state)
-    self.assertEqual(head, f"⚔️ {name}{f'（{kind}）' if kind else ''}  1日目  番付 —")
+    self.assertEqual(head, f"⚔️ {name}{'（射手）' if game.is_ranged(world, state) else ''}  1日目  番付 —")
 
   def test_daily_advances_the_roster(self):
     self.new_game("アリス", title="鉄壁の")

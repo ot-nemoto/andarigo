@@ -96,6 +96,26 @@ def stats(world: dict, state: dict) -> dict:
   return out
 
 
+SWAP_TRIALS = 100  # スキルを付け替えるか決めるとき、調練の型 1 つと戦う回数
+
+
+def type_power(world: dict, state: dict, skills: dict, seed: str, n: int = SWAP_TRIALS) -> float:
+  """スキル skills を付けたもののふが、調練の型（season.json の types。型どおりの配分）と n 回ずつ一騎打ちをして、
+  勝つ割合を型どうし平均したもの。HP 満タンから、先に動く側は交互。乱数は seed と型で決まる（比べる 2 つを同じ乱数で戦わせる）。"""
+  c, types = coef(world), world["season"]["types"]
+  me, ranged = stats(world, {**state, "skills": skills}), is_ranged(world, state)
+  wins = 0
+  for tid, t in types.items():
+    rng = random.Random(f"{seed}-{tid}")
+    for i in range(n):
+      fa, fb = B.fighter(me, ranged, None, c), B.fighter(t["stats"], None, None, c)
+      if i % 2 == 0:
+        wins += B.fight(fa, fb, rng, c)["winner"] == 0
+      else:
+        wins += B.fight(fb, fa, rng, c)["winner"] == 1
+  return wins / (n * len(types))
+
+
 def coef(world: dict) -> dict:
   """戦いの係数（season.json の combat.coef）。"""
   return world["season"]["combat"]["coef"]
@@ -938,17 +958,24 @@ class Day:
     )
 
   def attach_skill(self, slot: str, skill: dict, head: str) -> None:
-    """学んだスキルを枠に付ける。空いていれば付け、埋まっていれば、能力が多く上がるときだけ付け替える。head は日誌の書き出し。"""
+    """学んだスキルを枠に付ける。空いていれば付ける。埋まっていれば、今のスキルの自分と付け替えた自分を、調練の型と
+    戦わせて（type_power）、勝つ割合が高いほうにする。同じなら、能力が多く上がるほう（skill_gain）。head は日誌の書き出し。"""
     slot_name = slots(self.world)[slot]
-    now = self.state["skills"].get(slot)
+    skills = self.state["skills"]
+    now = skills.get(slot)
     if now is None:
-      self.state["skills"][slot] = skill
+      skills[slot] = skill
       self.log(f"{head}。{slot_name}の枠に付けた")
-    elif skill_gain(self.state, skill) > skill_gain(self.state, now):
-      self.state["skills"][slot] = skill
-      self.log(f"{head}。{slot_name}の枠の〔{skill_text(now)}〕と付け替えた")
+      return
+    seed = f"swap-{self.state['id']}-{self.today.isoformat()}-{slot}"
+    before = type_power(self.world, self.state, skills, seed)
+    after = type_power(self.world, self.state, {**skills, slot: skill}, seed)
+    odds = f"（調練の型に勝つ割合 {before:.0%} → {after:.0%}）"
+    if after > before or (after == before and skill_gain(self.state, skill) > skill_gain(self.state, now)):
+      skills[slot] = skill
+      self.log(f"{head}。{slot_name}の枠の〔{skill_text(now)}〕と付け替えた{odds}")
     else:
-      self.log(f"{head}が、{slot_name}の枠の〔{skill_text(now)}〕のほうがよいので、付けなかった")
+      self.log(f"{head}が、{slot_name}の枠の〔{skill_text(now)}〕のほうが強いので、付けなかった{odds}")
 
   # 町 --------------------------------------------------------------------------------
   def visit_town(self, town: str) -> None:

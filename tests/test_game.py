@@ -329,6 +329,36 @@ class DojoTest(unittest.TestCase):
     self.assertEqual(state["skills"]["head"], rate("sight", 30))
     self.assertIn("付け替えた", d.events[-1])
 
+  def test_swap_goes_to_the_stronger_self(self):
+    state = self.rich()
+    state["skills"]["head"] = flat("wit", 20)
+    powers = iter([0.40, 0.45])  # 今のスキル、付け替えた自分
+    with mock.patch.object(game, "type_power", side_effect=lambda *a: next(powers)):
+      with mock.patch.object(game.Day, "draw_skill", return_value=("head", flat("might", 5))):
+        d = day_of(state)
+        d.learn_skill(TOWN)  # 上がる量は少ないが、調練の型に勝ちやすくなる
+    self.assertEqual(state["skills"]["head"], flat("might", 5))
+    self.assertIn("調練の型に勝つ割合 40% → 45%", d.events[-1])
+    state["skills"]["head"] = flat("wit", 5)
+    with mock.patch.object(game, "type_power", side_effect=[0.5, 0.45]):
+      with mock.patch.object(game.Day, "draw_skill", return_value=("head", flat("might", 20))):
+        d = day_of(state)
+        d.learn_skill(TOWN)  # 上がる量は多いが、弱くなる
+    self.assertEqual(state["skills"]["head"], flat("wit", 5))
+    self.assertIn("のほうが強いので、付けなかった", d.events[-1])
+    with mock.patch.object(game, "type_power", return_value=0.5):
+      with mock.patch.object(game.Day, "draw_skill", return_value=("head", flat("wit", 10))):
+        day_of(state).learn_skill(TOWN)  # 勝つ割合が同じなら、上がる量で比べる
+    self.assertEqual(state["skills"]["head"], flat("wit", 10))
+
+  def test_type_power(self):
+    state = self.rich()
+    base = game.type_power(WORLD, state, state["skills"], "s")
+    self.assertEqual(base, game.type_power(WORLD, state, state["skills"], "s"))  # 同じ種なら同じ
+    strong = game.type_power(WORLD, state, {**state["skills"], "weapon": flat("might", 60)}, "s")
+    self.assertGreater(strong, base)
+    self.assertTrue(0 <= base <= 1)
+
   def test_keep_money_for_the_inn(self):
     price, inn = WORLD["season"]["skills"]["price"], WORLD["season"]["inn"]["price"]
     state = self.rich(price + inn - 1)

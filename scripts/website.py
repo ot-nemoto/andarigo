@@ -816,7 +816,7 @@ def build_monsters(world: dict) -> str:
     m = monsters[mid]
     s = m["stats"]
     shown.add(m["terrain"])
-    kind = types[m["type"]]["monster_name"] + ("・射手" if m["ranged"] else "")
+    kind = types[m["type"]]["monster_name"]  # 射手かどうかは型で決まる（表の下の説明に書く）
     return (
       f'<tr data-f="{escape(m["terrain"])}"><td>{escape(m["name"])}</td><td>{terrain_label(m["terrain"])}</td>'
       f"<td>{escape(kind)}</td>"

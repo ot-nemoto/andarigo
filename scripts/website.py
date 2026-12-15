@@ -165,6 +165,9 @@ font-size:13px;line-height:1.6;white-space:nowrap;vertical-align:middle;backgrou
 .sk b{background:#e8833a;color:#fff;padding:0 8px}
 .sk s{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .sk i{font-style:normal;font-weight:bold;padding:0 8px;color:var(--ink)}
+.dojo{display:inline-flex;flex-wrap:wrap;gap:4px 6px;align-items:center;vertical-align:middle;margin-right:6px}
+.nowrap{white-space:nowrap}
+.slot-icon{width:24px;height:24px;flex:none;color:var(--accent)}
 .sks{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
 .sks .slot{font-size:12px;color:var(--sub);margin-right:4px}
 .tag{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid #e8833a;border-radius:4px;color:#c2621c;font-size:11px;white-space:nowrap}
@@ -701,10 +704,14 @@ def build_towns(world: dict) -> str:
   )
 
   def dojo(town: str) -> str:
+    """道場の行: 枠のアイコンと、学べるスキルのバッジ（能力は地方ごと、枠は町ごと。種類と値は表のどれか）。"""
     slot, stat = game.dojo_of(world, town)
+    badges = "".join(
+      skill_badge({"stat": stat, "kind": kind, "value": v}) for kind in ("flat", "rate") for v, _ in cfg["skills"][kind]
+    )
     return (
-      f"{escape(cfg['skills']['slots'][slot])}の枠の{stat_badge(stat)}のスキルを 1 つ学べる"
-      f'<span class="note">（{cfg["skills"]["price"]:,}文。1 日 1 回。種類と値は運しだい。能力は地方ごと、枠は町ごと。手引きの「スキル」）</span>'
+      f'<span class="dojo">{slot_icon(world, slot)}{badges}</span>'
+      f'<span class="note nowrap">（{cfg["skills"]["price"]:,}文で 1 つ。1 日 1 回）</span>'
     )
 
   inn = f'{cfg["inn"]["price"]}文<span class="note">（1 行動で HP 全回復）</span>'
@@ -1395,9 +1402,25 @@ def hero_stats(world: dict, state: dict) -> str:
   return '<section class="hp-sec"><h3>能力</h3><div class="hp-stats">' + "".join(rows) + "</div></section>"
 
 
-def stat_badge(stat: str) -> str:
-  """能力だけのバッジ（道場で学べる能力）。"""
-  return f'<span class="sk"><b>{escape(B.STAT_NAMES[stat])}</b></span>'
+SLOT_ICONS = {  # スキルの枠のアイコン（24×24 の線画。色は文字の色）
+  "weapon": '<path d="M5 19 C9 14 14 9 20 4"/><path d="M4 16 L8 20"/><path d="M3 21 L6 18"/>',  # 刀
+  "head": '<path d="M5 15 a7 7 0 0 1 14 0"/><path d="M3 15 h18"/><path d="M6 15 v4 M18 15 v4"/>'
+  '<path d="M9 9 L6 3 M15 9 L18 3"/>',  # 兜（鉢・しころ・鍬形）
+  "body": '<path d="M4 6 L8 3 Q12 7 16 3 L20 6 L18 11 L19 21 H5 L6 11 Z"/>'
+  '<path d="M6 14 H18 M5.5 17.5 H18.5"/>',  # 胴丸（肩の切れ込みと、横に重ねた板）
+  "charm": '<path d="M7 8 h10 v11 a2 2 0 0 1 -2 2 h-6 a2 2 0 0 1 -2 -2 z"/><path d="M7 8 l2 -3 h6 l2 3"/>'
+  '<path d="M10 3 a2 2 0 0 0 4 0"/><path d="M10 12 h4 M12 12 v5"/>',  # お守り袋
+}
+
+
+def slot_icon(world: dict, slot: str) -> str:
+  """スキルの枠のアイコン（SVG）。枠の名前は title と読み上げ用に付ける。"""
+  name = escape(world["season"]["skills"]["slots"][slot])
+  return (
+    f'<svg class="slot-icon" viewBox="0 0 24 24" role="img" aria-label="{name}"><title>{name}</title>'
+    f'<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+    f"{SLOT_ICONS[slot]}</g></svg>"
+  )
 
 
 def skill_badge(skill: dict) -> str:

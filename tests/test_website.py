@@ -531,6 +531,7 @@ class PagesTest(unittest.TestCase):
     for name in ("弓術", "防御", "武力", "武芸", "体力", "機動", "軍略", "見切"):
       self.assertIn(f"<td>{name}</td>", html)
     self.assertIn("+5% 60%", html.replace("&#x27;", "'"))  # スキルの値の出る割合
+    self.assertIn(f"7 つの型と {game.SWAP_TRIALS} 回ずつ戦わせ", html)  # 付け替えの決め方
     for word in ("Lv", "経験値", "属性", "特性"):
       self.assertNotIn(word, html)
 

@@ -587,6 +587,13 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: r["season"]["combat"]["standards"]["boss"].update(total=0), ["combat.standards.boss"])
     self.assertError(lambda r: r["season"]["combat"]["standards"]["boss"].pop("total"), ["combat.standards.boss"])
     self.assertError(
+      lambda r: r["season"]["combat"]["standards"]["boss"].pop("best"), ["combat.standards.boss", "best"]
+    )
+    self.assertError(lambda r: r["season"]["combat"]["standards"]["elite"].update(best=1), ["combat.standards.elite"])
+    self.assertError(
+      lambda r: r["season"]["combat"]["standards"]["monster"].update(best=0.5), ["combat.standards.monster"]
+    )
+    self.assertError(
       lambda r: r["season"]["combat"]["standards"]["elite"].update(measure="hp%"), ["combat.standards.elite"]
     )
     self.assertError(lambda r: r["season"]["combat"].update(standard_fights=10), ["standard_fights"])
@@ -616,6 +623,9 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: r["elites"][0].update(town="fuji"), ["elites", "town"])
     self.assertError(lambda r: r["elites"][1].update(town=r["elites"][0]["town"]), ["elites", "1 つの町に 1 体"])
     self.assertError(lambda r: r["elites"][0].update(level=3), ["elites", "level", "書けません"])
+    self.assertError(lambda r: r["elites"][0].update(deal=-1), ["elites", "deal"])
+    self.assertError(lambda r: r["bosses"][0].update(deal="2"), ["bosses", "deal"])
+    self.assertError(lambda r: r["elites"][0].update(deal=W.DEAL_MAX + 1), ["elites", "deal"])
     self.assertError(lambda r: r["bosses"][0].update(dungeon="edo"), ["bosses", "dungeon"])
     self.assertError(lambda r: r["bosses"][0].update(town="hamamatsu"), ["bosses", "同じ地方"])
     self.assertError(
@@ -664,6 +674,18 @@ class BattleDataTest(unittest.TestCase):
       self.assertEqual(m["gold"], season["monster_reward"]["gold"])
     archers = [m["stats"] for m in WORLD["monsters"].values() if m["type"] == "archer"]
     self.assertEqual(len({tuple(s.values()) for s in archers}), len(archers))  # 同じ型でも能力は違う
+
+  def test_party_foe_deal_picks_the_seed(self):
+    """大物・主の能力は deal（乱数の種の番号）で選べる。0 か省けば ID だけで決まる。型と合計は変わらない。"""
+    season = WORLD["season"]
+    foe = {"id": "x", "type": "ninja"}
+    plain = W.monster_stats(season, foe, "elite")
+    self.assertEqual(W.monster_stats(season, foe | {"deal": 0}, "elite"), plain)
+    other = W.monster_stats(season, foe | {"deal": 3}, "elite")
+    self.assertNotEqual(other, plain)
+    self.assertEqual(other, W.foe_stats(season, "ninja", 730, "elite-x-deal3"))
+    self.assertIn("ninja", W.types_of(season, other))
+    self.assertEqual(sum(other.values()), 730)
 
   def test_foe_stats_falls_back_to_the_type_base(self):
     """型の条件に合うまで DEAL_TRIES 回配り直し、合わなければ型の基準値を合計にのばしたもの。"""

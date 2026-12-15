@@ -931,7 +931,7 @@ def _check_combat(c: _Check):
     for kind, v in standards.items():
       ok = (
         isinstance(v, dict)
-        and set(v) == {"name", "size", "total", "measure", "target"}
+        and set(v) == {"name", "size", "total", "measure", "target"} | (set() if kind == "monster" else {"best"})
         and _num_ok(v["total"])
         and isinstance(v["name"], str)
         and v["name"]
@@ -940,12 +940,14 @@ def _check_combat(c: _Check):
         and v["measure"] in MEASURES
         and _num_ok(v["target"])
         and v["target"] < 1
+        and (kind == "monster" or (v["measure"] == "win" and _num_ok(v["best"]) and v["best"] < 1))
       )
       if not ok:
         size = "1" if kind == "monster" else "2〜5 の整数"
+        best = "" if kind == "monster" else "、best（いちばん勝てる組の勝つ割合の目安。0〜1。measure は win）"
         err(
           f"season.json: combat.standards.{kind} は {{name（呼び名）, size（挑む人数。{size}）, total（能力の合計。正の数）, "
-          f"measure（{' か '.join(MEASURES)}）, target（0〜1 の目安）}} にしてください"
+          f"measure（{' か '.join(MEASURES)}）, target（0〜1 の目安）{best}}} にしてください"
         )
   fights = combat.get("standard_fights")
   if type(fights) is not int or not 100 <= fights <= 1_000_000:
@@ -1029,7 +1031,9 @@ def _check_party_foes(c: _Check):
       town = m.get("town")
       if places.get(town, {}).get("type") != "town":
         err(f"{where}: town（依頼を出す町）は町の ID にしてください")
-      allowed = {"id", "name", "quest", "text", "type", "town"}
+      allowed = {"id", "name", "quest", "text", "type", "town", "deal"}
+      if "deal" in m and (type(m["deal"]) is not int or not 0 <= m["deal"] <= DEAL_MAX):
+        err(f"{where}: deal（能力を配る乱数の種の番号）は 0〜{DEAL_MAX} の整数にしてください")
       if key == "elites":
         if town in towns:
           err(f"{where}: 大物は 1 つの町に 1 体までです（{town}）")
@@ -1192,6 +1196,7 @@ def half_up(x: float) -> int:
   return math.floor(x + 0.5)
 
 
+DEAL_MAX = 100_000  # 大物・主の deal（能力を配る乱数の種の番号）の上限
 DEAL_TRIES = 1000  # 敵の能力を、型の条件に合うまで配り直す回数の上限（合わなければ、型の基準値をのばしたもの）
 
 
@@ -1271,11 +1276,17 @@ def foe_stats(season: dict, tid: str, total: float, seed: str) -> dict:
   return battle.scaled(base, total / sum(base.values()))
 
 
+def deal_seed(kind: str, mid: str, deal: int = 0) -> str:
+  """敵の能力を配る乱数の種。大物・主は monsters.json の deal で種を選べる（0 なら ID だけで決まる）。"""
+  return f"{kind}-{mid}" if not deal else f"{kind}-{mid}-deal{deal}"
+
+
 def monster_stats(season: dict, monster: dict, kind: str = "monster") -> dict:
-  """敵の 8 つの能力: 敵の種類 kind（物の怪・大物・主）の一律の合計 total（combat.standards）を、敵の ID で決まる乱数で配り、
-  その敵の型が当てはまるまで配り直したもの（foe_stats）。同じ型でも、敵ごとに能力は違う。"""
+  """敵の 8 つの能力: 敵の種類 kind（物の怪・大物・主）の一律の合計 total（combat.standards）を、敵の ID（と、大物・主は
+  deal）で決まる乱数で配り、その敵の型が当てはまるまで配り直したもの（foe_stats）。同じ型でも、敵ごとに能力は違う。
+  大物・主の deal は、いちばん勝てる組の勝つ割合が目安（standards の best）に近くなる種を、tools/battle_sim.py --deal で選ぶ。"""
   total = season["combat"]["standards"][kind]["total"]
-  return foe_stats(season, monster["type"], total, f"{kind}-{monster['id']}")
+  return foe_stats(season, monster["type"], total, deal_seed(kind, monster["id"], monster.get("deal", 0)))
 
 
 def party_foe(season: dict, places: dict, m: dict, kind: str) -> dict:

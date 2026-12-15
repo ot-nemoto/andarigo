@@ -989,7 +989,7 @@ class Day:
     self.log(f"依頼達成！{quest_text(self.world, quest)}（+{gold}文）")
 
   def report_party(self, quest: dict) -> None:
-    """大物・主を討って帰った: 1 人ごとにお金と、スキル 1 つ（大物は道場と同じ抽選、主は秘伝の表）を受け取る。
+    """大物・主を討って帰った: 1 人ごとにお金と、スキル 1 つ（枠・能力はランダム。値は、大物は道場と同じ表、主は秘伝の表）を受け取る。
     大物を討つと、その地方の討たれた大物の数が 1 つ増える（組の最初の 1 人が数える。主が目覚める数）。"""
     self.reported = True
     foe = foe_of(self.world, quest)

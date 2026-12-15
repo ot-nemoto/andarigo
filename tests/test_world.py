@@ -613,6 +613,17 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: dojo(r)["slots"].update(edo="foot"), ["dojo", "slots", "edo"])
     self.assertError(lambda r: dojo(r)["slots"].update(edo="weapon"), ["dojo", "slots", "kofu", "重なって"])
     self.assertError(lambda r: dojo(r)["slots"].update(fuji="head"), ["dojo", "slots", "fuji"])
+    self.assertError(lambda r: dojo(r)["slots"].update(edo=["head"]), ["dojo", "slots", "edo"])
+
+  def test_dojo_needs_the_area_of_open_towns(self):
+    def no_areas(r):
+      r["map"].pop("areas")
+      for p in r["map"]["places"]:
+        p.pop("area", None)
+      for m in r["monsters"]:
+        m.pop("area", None)
+
+    self.assertError(no_areas, ["dojo", "stats", "edo"])
 
   def test_secret_skills_are_checked(self):
     self.assertError(lambda r: r["season"]["skills"].pop("secret"), ["skills", "secret"])

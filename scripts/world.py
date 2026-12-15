@@ -502,7 +502,7 @@ def _check_dojo(c: _Check, area_ids: set | None) -> None:
     err("season.json: dojo（道場で学べるスキル）は {stats: {地方: 能力}, slots: {町: 枠}} にしてください")
     return
   stats, slots = dojo["stats"], dojo["slots"]
-  if not isinstance(stats, dict) or not all(v in HERO_STATS for v in stats.values()):
+  if not isinstance(stats, dict) or not all(isinstance(v, str) and v in HERO_STATS for v in stats.values()):
     err(f"season.json: dojo の stats は {{地方: 能力（{'・'.join(HERO_STATS)}）}} にしてください")
   elif area_ids is not None and set(stats) != area_ids:
     err(f"season.json: dojo の stats には、すべての地方（{'・'.join(sorted(area_ids))}）の能力を書いてください")
@@ -513,7 +513,7 @@ def _check_dojo(c: _Check, area_ids: set | None) -> None:
   for town, slot in slots.items():
     if places.get(town, {}).get("type") != "town":
       err(f"season.json: dojo の slots の {town!r} は町の ID にしてください")
-    elif slot not in slot_ids:
+    elif not isinstance(slot, str) or slot not in slot_ids:
       err(
         f"season.json: dojo の slots の {town} は skills の slots の枠（{'・'.join(sorted(slot_ids))}）にしてください"
       )
@@ -524,6 +524,9 @@ def _check_dojo(c: _Check, area_ids: set | None) -> None:
   for town in sorted(getattr(c, "opened", None) or []):
     if town not in slots:
       err(f"season.json: dojo の slots に、開放した町 {town} の枠を書いてください")
+    area = places.get(town, {}).get("area")
+    if isinstance(stats, dict) and (not isinstance(area, str) or area not in stats):
+      err(f"season.json: dojo の stats に、開放した町 {town} の地方（{area}）の能力を書いてください")
 
 
 def _check_areas(c: _Check) -> set | None:
@@ -1032,7 +1035,10 @@ def _check_combat(c: _Check):
     err("season.json: combat.duel_bouts（番付の総当たりで、1 組が戦う回数）は 1〜20 の整数にしてください")
 
 
-PARTY_REWARD_SKILLS = ("dojo", "secret")  # 大物・主を討ったときのスキル（道場と同じ抽選か、秘伝の表）
+PARTY_REWARD_SKILLS = (
+  "dojo",
+  "secret",
+)  # 大物・主を討ったときのスキル（"dojo" は道場と同じ種類・値の表で、枠・能力はランダム。"secret" は秘伝の表）
 
 
 def _check_party(c: _Check, party) -> None:

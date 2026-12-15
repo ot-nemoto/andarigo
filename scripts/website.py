@@ -698,7 +698,7 @@ def build_towns(world: dict) -> str:
     slot, stat = game.dojo_of(world, town)
     return (
       f"{escape(cfg['skills']['slots'][slot])}の枠の{escape(B.STAT_NAMES[stat])}のスキルを 1 つ学べる"
-      f'<span class="note">（{cfg["skills"]["price"]:,}文。1 日 1 回。値は運しだい。能力は地方ごと、枠は町ごと。手引きの「スキル」）</span>'
+      f'<span class="note">（{cfg["skills"]["price"]:,}文。1 日 1 回。種類と値は運しだい。能力は地方ごと、枠は町ごと。手引きの「スキル」）</span>'
     )
 
   inn = f'{cfg["inn"]["price"]}文<span class="note">（1 行動で HP 全回復）</span>'

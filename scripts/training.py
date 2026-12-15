@@ -12,6 +12,8 @@
   3. 型の重なりを許すすべての組み合わせで挑み、組み合わせごとの値（measure: 残り HP か勝つ割合）を同じ重みで平均する
   4. 全部の型・全部の組み合わせをならした平均が、目安（target）に近いことを確かめる（合わせ直すなら calibrate で total を探す）
   5. 戦う回数は、敵の型ごとに、全組み合わせ合わせて combat.standard_fights 戦（組み合わせごとに割る）
+- 大物・主 1 体ごと: 実際の大物・主の能力で、すべての組み合わせで挑み、いちばん勝てる組の勝つ割合（foe_values）。
+  これが目安（standards の best）±BEST_TOLERANCE に入るよう、能力を配る乱数の種を 1 体ごとに選ぶ（pick_deal。monsters.json の deal）
 """
 
 from __future__ import annotations
@@ -32,6 +34,9 @@ import world as W
 TRIALS = 1000  # 型どうし: 組み合わせごとに戦う回数
 CALIBRATE_STEPS = 12  # 合計の二分探索の回数
 SAMPLES = 28  # 大物・主の強さを測るときの、型ごとの見本の数（物の怪の 1 つの型の数にそろえる）
+BEST_TRIALS = 1000  # 大物・主 1 体ごと: 組み合わせごとに戦う回数
+BEST_TOLERANCE = 0.05  # 大物・主 1 体ごと: いちばん勝てる組の勝つ割合と、目安（best）との差の許し
+SCREEN_TRIALS = 200  # pick_deal で、種の候補をふるいにかけるときの、組み合わせごとに戦う回数
 
 
 def win_rate(world: dict, a: dict, b: dict, ra: bool | None, rb: bool | None, n: int, seed: str) -> float:
@@ -126,6 +131,43 @@ def measure(world: dict, kind: str, ft: str, total: float | None = None, n: int 
     )
     for combo in combos(world, kind)
   }
+
+
+def foe_values(world: dict, kind: str, foe: dict, n: int = BEST_TRIALS) -> dict[str, float]:
+  """大物・主 foe（id・stats・ranged）1 体に、型の組み合わせごとに n 回挑んだ値 {組: 値}。"""
+  types = world["season"]["types"]
+  return {
+    combo: trial(
+      world,
+      kind,
+      [types[h]["stats"] for h in combo.split("+")],
+      [foe["stats"]],
+      foe["ranged"],
+      n,
+      f"foe-{foe['id']}-{combo}",
+    )
+    for combo in combos(world, kind)
+  }
+
+
+def pick_deal(world: dict, kind: str, foe: dict, n: int = BEST_TRIALS, start: int = 0) -> dict:
+  """大物・主 foe（monsters.json の 1 体）の deal を start から順に試し、いちばん勝てる組の勝つ割合が
+  目安（standards の best）±BEST_TOLERANCE に入った最初のもの {deal, stats, best, best_combo, mean}。
+  先に SCREEN_TRIALS 回ずつで測り、目安から遠い候補は n 回で測らない。W.DEAL_MAX まで見つからなければ ValueError。"""
+  season = world["season"]
+  target, total = standard(world, kind)["best"], standard(world, kind)["total"]
+  ranged = bool(season["types"][foe["type"]].get("ranged"))
+  for deal in range(start, W.DEAL_MAX + 1):
+    cand = {"id": foe["id"], "ranged": ranged}
+    cand["stats"] = W.foe_stats(season, foe["type"], total, W.deal_seed(kind, foe["id"], deal))
+    if abs(max(foe_values(world, kind, cand, SCREEN_TRIALS).values()) - target) > 3 * BEST_TOLERANCE:
+      continue
+    values = foe_values(world, kind, cand, n)
+    best = max(values, key=values.get)
+    if abs(values[best] - target) <= BEST_TOLERANCE:
+      mean = sum(values.values()) / len(values)
+      return {"deal": deal, "stats": cand["stats"], "best": values[best], "best_combo": best, "mean": mean}
+  raise ValueError(f"{foe['id']}: deal を {W.DEAL_MAX} まで試しても、目安に近い配り方が見つからない")
 
 
 def summary(values: dict[str, float], total: float) -> dict:

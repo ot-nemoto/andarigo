@@ -112,13 +112,13 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 | `world/map.json` | 場所（町・霊場）と道、開放した町（`open`）、最初の町の候補（`starts`）、地図の大きさとベースの地図（`layout`）、地方（`areas`）と海域（`seas`） |
 | `world/map-base.svg` | ベースの地図（地形の絵） |
 | `tools/worldgen/` | 地図づくりのスクリプト。`python tools/worldgen/make.py` で地形・陸路・航路・行動回数を作り直し、`world/map.json` と `world/map-base.svg` を書き出す |
-| `world/monsters.json` | 物の怪（名前・型 `type`・住む地形 `terrain`・地方 `area` か海域 `sea`）。生息地ごとに型を 1 体ずつ 7 体。能力は書かない（型で決まる）。大物（`elites`。町ごとに 1 体）と主（`bosses`。霊場の地方ごとに 1 体）。まだ使っていない大物・主の名前（`drafts`。ゲームには出ない） |
+| `world/monsters.json` | 物の怪（名前・型 `type`・住む地形 `terrain`・地方 `area` か海域 `sea`）。生息地ごとに型を 1 体ずつ 7 体。能力は書かない（型で決まる）。大物（`elites`。町ごとに 1 体）と主（`bosses`。霊場の地方ごとに 1 体）。大物・主の `deal` は能力を配る乱数の種の番号（いちばん勝てる組で勝つ割合が 50% ほどになる値）。まだ使っていない大物・主の名前（`drafts`。ゲームには出ない） |
 | `world/quests.json` | 口入れ屋の依頼。1 行動あたりの報酬（`reward`）、レアリティ（`ranks`: ★〜★★★ の出やすさ・報酬の倍率）、共通の依頼（`templates`）、討伐の言葉（`hunts`）、配達の荷と危なさ（`deliveries`）、町ごとの依頼（`towns`。今はない） |
 
 - 参照はすべて ID。編集したら `python -m unittest discover -s tests` で確かめる（`tests/test_world.py` がデータの誤りを調べる）
 - データに誤りがあると毎日の実行の Test で止まり、その日の冒険は進まない（壊れたデータで進むことはない）
 - 場所を消しても、もののふの状態は壊れない（消えた場所にいるもののふは最初の町に戻り、消えた依頼は取り消す）
-- 型の配分・型の条件や戦いの係数を変えたら、`python tools/battle_sim.py --enemy monster`（`elite`・`boss`）で、物の怪・大物・主の手強さを測り直す（全体の平均が目安から大きくずれたら、`combat.standards` の `total` を直す）
+- 型の配分・型の条件や戦いの係数を変えたら、`python tools/battle_sim.py --enemy monster`（`elite`・`boss`）で、物の怪・大物・主の手強さを測り直す（全体の平均が目安から大きくずれたら、`combat.standards` の `total` を直す。大物・主は `--deal elite`（`boss`）で、1 体ごとの `deal` も探し直す）
 
 | ファイル | 役割 |
 |---|---|
@@ -149,5 +149,6 @@ python scripts/website.py /tmp/site               # サイトを書き出す（�
 python tools/battle_sim.py                        # 型どうしの勝率の表（強さの調整に使う）
 python tools/battle_sim.py --enemy monster      # 型のもののふ（の組み合わせ）が、各型の敵に挑んだときの値（elite・boss も）
 python tools/battle_sim.py --calibrate boss -j 4  # 全体の平均が目安ちょうどになる、敵の一律の能力の合計を探す（monster・elite も）
+python tools/battle_sim.py --deal elite -j 4      # 大物ごとに、いちばん勝てる組で勝つ割合が 50% ほどになる deal を探す（boss も）
 python tools/battle_sim.py --stats 40,60,70,50,60,40,40,40   # 能力を直に書いたもののふと、型ごとの勝率
 ```

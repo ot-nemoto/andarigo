@@ -422,8 +422,11 @@ class PagesTest(unittest.TestCase):
     self.assertEqual(positions, sorted(positions))  # 番付の順に並ぶ
     for title, *_ in view.RANKINGS:
       self.assertIn(f"<h3>{title}</h3>", html)
-    for word in ("Lv", "レベル"):
+    for word in ("Lv", "レベル", "<th>型</th>"):
       self.assertNotIn(word, html)
+    for t in WORLD["season"]["types"].values():  # もののふには型を出さない
+      self.assertNotIn(t["name"], html)
+      self.assertNotIn(t["name"], website.build_heroes(WORLD, entries, today))
 
   def test_heroes_without_a_ranking_come_last(self):
     entries = [({"id": f"h{i}", "name": f"も{i}"}, game.new_state(WORLD, f"h{i}", f"も{i}")) for i in (1, 2, 3)]
@@ -439,10 +442,16 @@ class PagesTest(unittest.TestCase):
     state["hero"]["potions"] = 1
     html = website.build_hero(WORLD, hero, state)
     self.assertIn("武力 +15", html)
-    self.assertIn(f'<div class="d up">もと {state["stats"]["might"]} +15</div>', html)
-    for name in ("武器", "頭", "胴", "御守", "弓術", "見切り", "最大HP"):
+    stats = html.split('<div class="hp-stats">')[1].split("</section>")[0]
+    self.assertEqual(stats.count('<div class="hp-meter stat">'), len(website.B.STATS))  # 能力 8 つの棒
+    self.assertEqual(stats.count('<i class="up"'), 1)  # スキルで上がった分は、武力だけ
+    might = state["stats"]["might"]
+    self.assertIn(f'<b>{might + 15}<small class="up">+15</small></b>', stats)
+    self.assertNotIn("最大HP", stats)  # HP は見出しのバーにある
+    for name in ("武器", "頭", "胴", "御守", "弓術", "見切り"):
       self.assertIn(name, html)
-    self.assertIn(escape(view.type_name(WORLD, state)), html)
+    for t in WORLD["season"]["types"].values():  # もののふには型を出さない
+      self.assertNotIn(t["name"], html.split('<div class="hp-chips">')[1].split("</div>")[0])
     self.assertIn(f"番付 {state['duel']['rank']} 位 / 2 人", html)
     facts = html.split('<div class="hp-facts">')[1].split("</div>")[0]
     keep = WORLD["season"]["potion"]["keep"]

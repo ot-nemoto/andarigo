@@ -213,14 +213,18 @@ h2.hp-name{font-size:30px;line-height:1.2;margin:0 0 8px;border:0;padding:0;font
 .hp-sec h3 small{font-weight:normal;letter-spacing:0;margin-left:6px}
 .hp-sec ul{margin:0;padding-left:1.2em}
 .hp-sec p{margin:8px 0 0}
-.hp-stats,.hp-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.hp-stat,.hp-tile,.hp-slot{padding:8px 6px;border-radius:8px;background:var(--bg);min-width:0}
-.hp-stat,.hp-tile{text-align:center}
-.hp-stat .k,.hp-tile .k,.hp-slot .k{font-size:12px;color:var(--sub)}
-.hp-stat .v,.hp-tile .v{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.3}
-.hp-stat .d{font-size:11px;color:var(--sub)}
-.hp-stat .d.up{color:var(--plus)}
-.hp-stat .d.down{color:var(--minus)}
+.hp-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.hp-tile,.hp-slot{padding:8px 6px;border-radius:8px;background:var(--bg);min-width:0}
+.hp-tile{text-align:center}
+.hp-tile .k,.hp-slot .k{font-size:12px;color:var(--sub)}
+.hp-tile .v{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.3}
+.hp-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px 24px}
+.hp-meter.stat{grid-template-columns:4em minmax(0,1fr) 4.5em;margin:0}
+.hp-meter.stat .bar{display:flex}
+.hp-meter.stat .bar i{border-radius:0;background:linear-gradient(90deg,#8a6a45,#b8915f)}
+.hp-meter.stat .bar i.up{background:var(--plus)}
+.hp-meter.stat b{text-align:right}
+.hp-meter.stat b small{font-weight:normal;color:var(--plus);margin-left:3px;font-size:11px}
 .hp-about{font-size:13px;color:var(--sub)}
 .hp-gear{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .hp-slot{padding:8px 10px}
@@ -457,16 +461,16 @@ def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date) ->
     rate = f"{d['wins'] / (d['wins'] + d['losses']):.0%}" if d and d["wins"] + d["losses"] else "—"
     rows.append(
       f'<tr><td class="num">{rank}</td><td><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a></td>'
-      f'<td>{escape(view.type_name(world, s))}</td><td class="num">{record}</td><td class="num">{rate}</td>'
+      f'<td class="num">{record}</td><td class="num">{rate}</td>'
       f'<td class="num">{s.get("best_rank") or "—"}</td><td>{escape(view.skills_text(world, s))}</td></tr>'
     )
   body.append(
     f'<p class="note">毎日の冒険のあと、もののふ全員がほかの全員と {bouts} 回ずつ一騎打ちをする（HP は満タンから。'
-    "冒険の HP には響かない）。勝ち数の多い順で、同じ勝ち数は同じ順位。型は、もとの能力の配分がいちばん近い型（手引き）。</p>"
+    "冒険の HP には響かない）。勝ち数の多い順で、同じ勝ち数は同じ順位。</p>"
     + (
       '<div class="card"><div class="scroll"><table class="wide-table"><colgroup><col style="width:3.5em"><col style="width:12em">'
-      '<col style="width:7em"><col style="width:8em"><col style="width:4.5em"><col style="width:4.5em"><col></colgroup>'
-      '<tr><th class="num">順位</th><th>もののふ</th><th>型</th><th class="num">勝敗</th><th class="num">勝率</th>'
+      '<col style="width:8em"><col style="width:4.5em"><col style="width:4.5em"><col></colgroup>'
+      '<tr><th class="num">順位</th><th>もののふ</th><th class="num">勝敗</th><th class="num">勝率</th>'
       '<th class="num">最高</th><th>スキル</th></tr>' + "".join(rows) + "</table></div></div>"
       if rows
       else '<p class="note">まだもののふがいません。</p>'
@@ -503,7 +507,8 @@ def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> 
     heroes.append(
       (f'<div class="card hcard">{por}<div class="txt">' if por else '<div class="card">')
       + f'<h3><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a> '
-      f'<span class="note">{escape(view.type_name(world, s))}</span></h3>'
+      + (' <span class="note">射手</span>' if game.is_ranged(world, s) else "")
+      + "</h3>"
       f"<div>{escape(view.location(world, s))}</div>"
       f"<div>HP {hero['hp']}/{st['max_hp']}　{hero['gold']}文　{escape(view.duel_text(s))}</div>"
       f'<div class="note">{escape(view.stat_line(st))}</div>'
@@ -740,7 +745,7 @@ def build_towns(world: dict) -> str:
 STAT_SHORT_NAMES = tuple(view.STAT_SHORT.values())  # 物の怪の表の能力の列（弓・守・武・芸・体・機・略・見）
 MONSTER_NOTE = (
   "物の怪の能力は型で決まる（型の配分を、どの型も同じ合計にのばしたもの。型のもののふと戦うと、平均で HP が 2 割ほど減る。手引き）。"
-  "同じ型なら、名前や生息地が違っても能力は同じ。型の名前は物の怪の呼び方で、もののふの型との対応は手引き。"
+  "同じ型なら、名前や生息地が違っても能力は同じ。型の配分と、型の名前の対応は手引き。"
   "{ranged}の物の怪は射手（遠間から矢を射る）。"
   "文は倒したときにもらえるお金。"
 )  # {ranged} は、射手として戦う型の名前（season.json の types の ranged）
@@ -944,8 +949,8 @@ def build_guide(world: dict) -> str:
   cards.append(
     (
       "型",
-      "<p>能力の配分の例。もののふの型は、もとの能力の配分がいちばん近い型で、呼び名にすぎない（戦いには使わない）。"
-      "射手かどうかは弓術だけで決まる。物の怪・大物・主も、7 つの型のどれか（物の怪には、物の怪の型の名前で出す）。"
+      "<p>能力の配分の例。もののふには型はなく、能力は合計 400 をランダムに配ったもの。"
+      "射手かどうかは弓術だけで決まる。物の怪・大物・主は、7 つの型のどれか（物の怪には、物の怪の型の名前で出す）。"
       "能力は型の配分を、種類ごとに一律の合計"
       f"（{totals_text(world)}）にのばしたもの。合計が同じでも、配分によって手強い型・倒しやすい型が自然に出る。"
       "型どうしの相性と、敵の型ごと・組み合わせごとの手強さは"
@@ -1221,7 +1226,7 @@ def hp_meter(label: str, value: int, top: int, cls: str = "") -> str:
 
 
 def hero_head(world: dict, hero: dict, state: dict) -> str:
-  """見出し: 立ち絵・二つ名と名前・チップ（型・日数・番付）・居場所・HP・お金と丸薬。"""
+  """見出し: 立ち絵・二つ名と名前・チップ（射手・日数・番付）・居場所・HP・お金と丸薬。"""
   h, st = state["hero"], game.stats(world, state)
   por = portrait(hero, "l", depth=1)
   d = state.get("duel")
@@ -1233,7 +1238,7 @@ def hero_head(world: dict, hero: dict, state: dict) -> str:
     + (f'<div class="hp-sub">{escape(hero["title"])}</div>' if hero.get("title") else "")
     + f'<h2 class="hp-name">{escape(hero["name"])}</h2>'
     + '<div class="hp-chips">'
-    + f'<span class="hp-chip lv">{escape(view.type_name(world, state))}</span>'
+    + ('<span class="hp-chip lv">射手</span>' if game.is_ranged(world, state) else "")
     + f'<span class="hp-chip">{state["day"]}日目</span>'
     + f'<span class="hp-chip">{escape(duel)}</span>'
     + (f'<span class="hp-chip">最高 {state["best_rank"]} 位</span>' if state.get("best_rank") else "")
@@ -1278,22 +1283,30 @@ def hero_quest(world: dict, state: dict) -> str:
 
 
 def hero_stats(world: dict, state: dict) -> str:
-  """能力（スキル込みの値と、もとの値）。"""
+  """能力の棒グラフ（もとの値と、スキルで上がった分を色で分ける。目盛りは 100 か、いちばん高い能力を 50 刻みで切り上げたもの）。"""
   st = game.stats(world, state)
-  tiles = [
-    f'<div class="hp-stat"><div class="k">最大HP</div><div class="v">{st["max_hp"]}</div>'
-    f'<div class="d">{"射手" if game.is_ranged(world, state) else "近間で戦う"}</div></div>'
-  ]
+  now = {k: W.half_up(st[k]) for k in B.STATS}
+  top = max(100, -(-max(now.values()) // 50) * 50)
+
+  def pct(v: int) -> str:
+    return f"{v * 100 / top:.1f}"
+
+  rows = []
   for key in B.STATS:
-    base, now = state["stats"][key], W.half_up(st[key])
-    note = (
-      f'<div class="d up">もと {base} {now - base:+d}</div>' if now != base else f'<div class="d">もと {base}</div>'
+    base = state["stats"][key]
+    up = max(0, now[key] - base)
+    rows.append(
+      f'<div class="hp-meter stat"><span>{B.STAT_NAMES[key]}</span>'
+      f'<div class="bar"><i style="width:{pct(min(base, now[key]))}%"></i>'
+      + (f'<i class="up" style="width:{pct(up)}%"></i>' if up else "")
+      + f"</div><b>{now[key]}"
+      + (f'<small class="up">+{up}</small>' if up else "")
+      + "</b></div>"
     )
-    tiles.append(f'<div class="hp-stat"><div class="k">{B.STAT_NAMES[key]}</div><div class="v">{now}</div>{note}</div>')
   return (
     '<section class="hp-sec"><h3>能力<small class="note">もとの合計 '
-    f"{sum(state['stats'].values())}</small></h3>"
-    '<div class="hp-stats">' + "".join(tiles) + "</div></section>"
+    f"{sum(state['stats'].values())}。緑はスキルで上がった分</small></h3>"
+    '<div class="hp-stats">' + "".join(rows) + "</div></section>"
   )
 
 

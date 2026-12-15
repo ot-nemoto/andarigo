@@ -69,12 +69,6 @@ def stat_line(s: dict) -> str:
   return " ".join(f"{name}{W.half_up(s[k])}" for k, name in STAT_SHORT.items())
 
 
-def type_name(world: dict, state: dict) -> str:
-  """もとの能力の配分がいちばん近い型の名前（射手なら「射手」と添える）。"""
-  name = world["season"]["types"][game.nearest_type(world, state["stats"])]["name"]
-  return name + ("・射手" if game.is_ranged(world, state) else "")
-
-
 def skills_text(world: dict, state: dict) -> str:
   """スキルの枠を「/」でつなぐ（空の枠は出さない）。"""
   return (
@@ -133,11 +127,11 @@ def today_text(state: dict) -> str:
 
 def build_text(world: dict, state: dict) -> str:
   """もののふの詳細の文章（毎日の実行のログに出す。幅には詰めない）。
-  最初の 5 行は概要（名前と型・居場所・HP と能力・スキル・今日の出来事）。"""
+  最初の 5 行は概要（名前と射手か・居場所・HP と能力・スキル・今日の出来事）。"""
   hero, s = state["hero"], game.stats(world, state)
   hp_bar = common.bar(hero["hp"], s["max_hp"], 10).replace(" ", "░")
   lines = [
-    f"⚔️ {state['name']}（{type_name(world, state)}）  {state['day']}日目  {duel_text(state)}",
+    f"⚔️ {state['name']}{'（射手）' if game.is_ranged(world, state) else ''}  {state['day']}日目  {duel_text(state)}",
     location(world, state),
     f"HP {hp_bar} {hero['hp']}/{s['max_hp']}  {stat_line(s)}  {hero['gold']}文",
     f"スキル: {skills_text(world, state)}",

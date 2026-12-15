@@ -1,5 +1,5 @@
 {
- "hero": {"total": 400, "stat_max": 200, "gold": 60, "potions": 1},
+ "hero": {"total": 400, "stat_max": 200, "gold": 60, "potions": 1, "type_rule": {"top": 3, "balanced": [20, 90], "balanced_type": "commander"}},
  "combat": {
   "coef": {"hp0": 400, "hp": 6.24, "bow_cd": 1.5, "bow": 1.43, "arrow_ev": 0.006, "arrow_ev_cap": 0.75, "arrow_guard": 0.0039, "ranged_line": 80, "close_base": 0.343, "close_k": 0.004, "esc_base": 0.227, "esc_k": 0.007, "esc_mk": 0.002, "approach": 4.0, "mel_cd0": 1.8, "mel_cd": 0.0049, "mel_cd_mob": 0.0041, "mel_cd_min": 0.6, "first_k": 0.0045, "dmg0": 30, "dmg": 2.48, "crit": 0.0052, "crit_mul": 2.5, "ev_max": 0.75, "ev_tau": 103, "ev_mob_w": 0.25, "ev_pt": 150, "counter": 0.79, "gd_max": 0.9, "gd_tau": 39.5, "gd_pt": 60, "gd_through": 0.18, "read_mul": 1.6, "time_limit": 90, "party_time_limit": 180, "dt": 0.1},
   "duel_bouts": 2,

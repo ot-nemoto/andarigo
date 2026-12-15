@@ -422,11 +422,15 @@ class PagesTest(unittest.TestCase):
     self.assertEqual(positions, sorted(positions))  # 番付の順に並ぶ
     for title, *_ in view.RANKINGS:
       self.assertIn(f"<h3>{title}</h3>", html)
-    for word in ("Lv", "レベル", "<th>型</th>"):
+    for word in ("Lv", "レベル"):
       self.assertNotIn(word, html)
-    for t in WORLD["season"]["types"].values():  # もののふには型を出さない
-      self.assertNotIn(t["name"], html)
-      self.assertNotIn(t["name"], website.build_heroes(WORLD, entries, today))
+    self.assertIn("<th>型</th>", html)  # もとの能力が当てはまる型（なければ —）
+    heroes = website.build_heroes(WORLD, entries, today)
+    for _, s in entries:
+      kind = view.type_name(WORLD, s)
+      self.assertIn(f"<td>{escape(kind) or '—'}</td>", html)
+      if kind:
+        self.assertIn(f'<span class="note">{escape(kind)}</span>', heroes)
 
   def test_heroes_without_a_ranking_come_last(self):
     entries = [({"id": f"h{i}", "name": f"も{i}"}, game.new_state(WORLD, f"h{i}", f"も{i}")) for i in (1, 2, 3)]
@@ -450,8 +454,9 @@ class PagesTest(unittest.TestCase):
     self.assertNotIn("最大HP", stats)  # HP は見出しのバーにある
     for name in ("武器", "頭", "胴", "御守", "弓術", "見切り"):
       self.assertIn(name, html)
-    for t in WORLD["season"]["types"].values():  # もののふには型を出さない
-      self.assertNotIn(t["name"], html.split('<div class="hp-chips">')[1].split("</div>")[0])
+    chips = html.split('<div class="hp-chips">')[1].split("</div>")[0]
+    kind = view.type_name(WORLD, state)  # 型（と射手）のチップ。どちらもなければ出さない
+    self.assertEqual(f'<span class="hp-chip lv">{escape(kind)}</span>' in chips, bool(kind))
     self.assertIn(f"番付 {state['duel']['rank']} 位 / 2 人", html)
     facts = html.split('<div class="hp-facts">')[1].split("</div>")[0]
     keep = WORLD["season"]["potion"]["keep"]

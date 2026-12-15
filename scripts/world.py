@@ -931,23 +931,26 @@ def _check_combat(c: _Check):
     for kind, v in standards.items():
       ok = (
         isinstance(v, dict)
-        and set(v) == {"name", "size", "total", "measure", "target"} | (set() if kind == "monster" else {"best"})
+        and set(v) == {"name", "size", "total", "measure", "target" if kind == "monster" else "best"}
         and _num_ok(v["total"])
         and isinstance(v["name"], str)
         and v["name"]
         and type(v["size"]) is int
         and (v["size"] == 1 if kind == "monster" else 2 <= v["size"] <= 5)
         and v["measure"] in MEASURES
-        and _num_ok(v["target"])
-        and v["target"] < 1
+        and (kind != "monster" or (_num_ok(v["target"]) and v["target"] < 1))
         and (kind == "monster" or (v["measure"] == "win" and _num_ok(v["best"]) and v["best"] < 1))
       )
       if not ok:
         size = "1" if kind == "monster" else "2〜5 の整数"
-        best = "" if kind == "monster" else "、best（いちばん勝てる組の勝つ割合の目安。0〜1。measure は win）"
+        aim = (
+          "target（全体の平均の目安。0〜1）"
+          if kind == "monster"
+          else "best（いちばん勝てる組の勝つ割合の目安。0〜1。measure は win）"
+        )
         err(
           f"season.json: combat.standards.{kind} は {{name（呼び名）, size（挑む人数。{size}）, total（能力の合計。正の数）, "
-          f"measure（{' か '.join(MEASURES)}）, target（0〜1 の目安）{best}}} にしてください"
+          f"measure（{' か '.join(MEASURES)}）, {aim}}} にしてください"
         )
   fights = combat.get("standard_fights")
   if type(fights) is not int or not 100 <= fights <= 1_000_000:

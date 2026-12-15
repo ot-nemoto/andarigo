@@ -6,8 +6,8 @@
   "duel_bouts": 2,
   "standards": {
    "monster": {"name": "物の怪", "size": 1, "total": 185, "measure": "hp", "target": 0.8},
-   "elite": {"name": "大物", "size": 2, "total": 730, "measure": "win", "target": 0.3, "best": 0.5},
-   "boss": {"name": "主", "size": 3, "total": 920, "measure": "win", "target": 0.3, "best": 0.5}
+   "elite": {"name": "大物", "size": 2, "total": 730, "measure": "win", "best": 0.5},
+   "boss": {"name": "主", "size": 3, "total": 920, "measure": "win", "best": 0.5}
   },
   "standard_fights": 8400,
   "party": {

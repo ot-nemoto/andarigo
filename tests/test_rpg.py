@@ -457,6 +457,13 @@ class RosterTest(unittest.TestCase):
     rows = store.load_roster(WORLD)
     self.assertEqual(len(rows), store.MAX_HEROES)
     self.assertEqual(store.roster_errors(WORLD, {"heroes": rows}), [])
+    # 二つ名は、もとの能力で決まり、重ならない（名簿には書いていない）
+    self.assertEqual(
+      [r["title"] for r in rows], list(game.hero_titles(WORLD, [{"id": r["id"]} for r in rows]).values())
+    )
+    self.assertEqual(len({r["title"] for r in rows}), len(rows))
+    self.assertEqual(rows[9]["title"] + rows[9]["name"], "万能の甚八")  # いちばん高い能力が 66（平らな型）
+    self.assertEqual(rows[26]["title"] + rows[26]["name"], "神算のお竜")  # 軍略 152（突出型）
     # 能力はもののふごとに違い、いちばん高い能力もいろいろ
     stats = [game.random_stats(WORLD, r["id"]) for r in rows]
     self.assertEqual(len({tuple(s.values()) for s in stats}), len(rows))
@@ -471,6 +478,7 @@ class RosterTest(unittest.TestCase):
       return store.roster_errors(WORLD, {"heroes": list(rows)})
 
     self.assertEqual(errors(row(1, "アリス"), row(2, "ボブ")), [])
+    self.assertEqual(errors({"id": "h1", "name": "アリス"}), [])  # 二つ名は書かなくてよい（もとの能力で決まる）
     self.assertTrue(errors(row(1, "アリス"), row(1, "ボブ")))  # ID が重なる
     self.assertTrue(errors(row(1, "アリス"), row(2, "アリス")))  # 名前が重なる
     self.assertTrue(errors({**row(1, "アリス"), "id": "x1"}))

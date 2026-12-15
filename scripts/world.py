@@ -305,6 +305,7 @@ def _check_season(c: _Check):
         name = "整数" if kind is int else "数"
         err(f"{where}: {key} は {low}〜{high} の{name}にしてください")
   _check_type_rule(season, season.get("type_rule"), err)
+  _check_titles(season.get("titles"), err)
   hero = season.get("hero")
   if isinstance(hero, dict) and type(hero.get("total")) is int and type(hero.get("stat_max")) is int:
     if hero["stat_max"] * len(HERO_STATS) < hero["total"]:
@@ -353,6 +354,39 @@ def _weights_dict_ok(table, keys) -> bool:
     and all(k in keys and _num(v) and v >= 0 for k, v in table.items())
     and sum(table.values()) > 0
   )
+
+
+TITLE_WIDTH_MAX = 12  # 二つ名の表示幅（「〜の」まで含める。全角 = 2）
+
+
+def _title_ok(title) -> bool:
+  return (
+    isinstance(title, str) and title.isprintable() and title == title.strip() and common.width(title) <= TITLE_WIDTH_MAX
+  )
+
+
+def _check_titles(titles, err) -> None:
+  """titles（もとの能力で決まる二つ名の候補。game.hero_titles）。"""
+  where = "season.json: titles"
+  if not isinstance(titles, dict) or set(titles) != {"top_min", "flat_max", "top", "stat", "flat"}:
+    err(f"{where} は {{top_min, flat_max, top, stat, flat}} にしてください")
+    return
+  if not (
+    type(titles["top_min"]) is int and type(titles["flat_max"]) is int and 0 < titles["flat_max"] < titles["top_min"]
+  ):
+    err(
+      f"{where} の top_min（突出型の下限）と flat_max（平らな型の上限）は、0 < flat_max < top_min の整数にしてください"
+    )
+  pools = [(f"top.{k}", v) for k, v in titles["top"].items()] if isinstance(titles["top"], dict) else []
+  pools += [(f"stat.{k}", v) for k, v in titles["stat"].items()] if isinstance(titles["stat"], dict) else []
+  for key in ("top", "stat"):
+    if not isinstance(titles[key], dict) or set(titles[key]) != set(HERO_STATS):
+      err(f"{where} の {key} には、8 つの能力（{'・'.join(HERO_STATS)}）ごとに二つ名の候補を書いてください")
+  for name, pool in [*pools, ("flat", titles["flat"])]:
+    if not isinstance(pool, list) or not pool or not all(_title_ok(t) and t for t in pool):
+      err(f"{where} の {name} は、二つ名（表示幅 {TITLE_WIDTH_MAX} まで）の 1 つ以上の一覧にしてください")
+    elif len(set(pool)) != len(pool):
+      err(f"{where} の {name} に、同じ二つ名が重なっています")
 
 
 def _check_type_rule(season: dict, rule, err) -> None:

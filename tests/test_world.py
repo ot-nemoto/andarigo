@@ -676,25 +676,25 @@ class BattleDataTest(unittest.TestCase):
     self.assertAlmostEqual(sum(W.deal_stats(season, 185.5, "x").values()), 185.5)
 
   def test_types_of(self):
-    SEASON = WORLD["season"]  # noqa: N806
     """物の怪・大物・主の型の条件: 要の能力が上位 3 つに入る型（2 つもある） → 偏りが小さければ名将 → どれでもなければ空。"""
-    types = SEASON["types"]
+    season = WORLD["season"]
+    types = season["types"]
     for tid, t in types.items():  # 型の基準値そのものは、その型に当てはまる（合計が違ってものばして比べる）
-      self.assertIn(tid, W.types_of(SEASON, t["stats"]))
-      self.assertIn(tid, W.types_of(SEASON, {k: v * 3 for k, v in t["stats"].items()}))
+      self.assertIn(tid, W.types_of(season, t["stats"]))
+      self.assertIn(tid, W.types_of(season, {k: v * 3 for k, v in t["stats"].items()}))
     # 軍師の基準値は、弓術・見切りも上位 3 つに入るので、弓取りにも当てはまる
-    self.assertEqual(W.types_of(SEASON, types["strategist"]["stats"]), ["archer", "strategist"])
-    self.assertEqual(W.key_stats(SEASON, "general"), ["might", "guard"])
+    self.assertEqual(W.types_of(season, types["strategist"]["stats"]), ["archer", "strategist"])
+    self.assertEqual(W.key_stats(season, "general"), ["might", "guard"])
     base = dict.fromkeys(battle.STATS, 40)
     # 侍大将（武力・守り）と剣豪（武芸・武力）の両方に当てはまる: 両方（型の順）
-    self.assertEqual(W.types_of(SEASON, base | {"guard": 109, "art": 64, "might": 54}), ["general", "swordsman"])
-    self.assertEqual(W.types_of(SEASON, base | {"guard": 109, "art": 39, "might": 54}), ["general"])
+    self.assertEqual(W.types_of(season, base | {"guard": 109, "art": 64, "might": 54}), ["general", "swordsman"])
+    self.assertEqual(W.types_of(season, base | {"guard": 109, "art": 39, "might": 54}), ["general"])
     # 軍略だけが突出（お竜）: 要の能力の組がなく、90 を超えるので名将でもない
     oryu = {"bow": 22, "guard": 29, "might": 42, "art": 21, "vit": 44, "mob": 28, "wit": 152, "sight": 62}
-    self.assertEqual(W.types_of(SEASON, oryu), [])
-    self.assertEqual(W.types_of(SEASON, dict.fromkeys(battle.STATS, 50)), ["commander"])  # 偏りが小さい
+    self.assertEqual(W.types_of(season, oryu), [])
+    self.assertEqual(W.types_of(season, dict.fromkeys(battle.STATS, 50)), ["commander"])  # 偏りが小さい
     self.assertEqual(
-      W.types_of(SEASON, dict.fromkeys(battle.STATS, 50) | {"bow": 19, "guard": 81}), []
+      W.types_of(season, dict.fromkeys(battle.STATS, 50) | {"bow": 19, "guard": 81}), []
     )  # 20 未満がある
 
   def test_type_rule_keys_are_checked(self):

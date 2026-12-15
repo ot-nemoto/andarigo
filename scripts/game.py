@@ -203,7 +203,7 @@ def new_state(world: dict, hero_id: str = "h1", name: str = "もののふ") -> d
     "taken": [],
     "stay": None,  # 今の町に着いた日 {"town": 町, "since": 日付}（同じ町に stay_days_max 日いたら旅に出る）
     "record": new_record(),
-    "slain": {},  # 討った大物・主 {物の怪の ID: 回数}
+    "slain": {},  # 倒した物の怪・討った大物・主 {ID: 回数}（物の怪は #556 から数える）
     "duel": None,  # 最後の総当たりの番付 {"date", "rank", "wins", "losses", "of"}
     "best_rank": None,
     "last": None,
@@ -900,6 +900,7 @@ class Day:
     gold = W.half_up(monster["gold"] * power)
     self.hero["gold"] += gold
     self.state["record"]["kills"] += 1
+    self.state["slain"][monster["id"]] = self.state["slain"].get(monster["id"], 0) + 1
     self.log(f"{name}を倒した（{result['time']:.0f}秒。+{gold}文）")
     self.use_potion()
     return True

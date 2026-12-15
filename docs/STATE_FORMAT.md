@@ -96,7 +96,7 @@
   "stay": {"town": "edo", "since": "2027-04-05"},
   "record": {"kills": 152, "quests_done": 48, "quests_failed": 6, "hunts_done": 28, "delivers_done": 20,
              "deaths": 7, "skills_learned": 10, "elites_won": 3, "bosses_won": 1},
-  "slain": {"rock_golem": 2, "nue": 1, "den_lord": 1},
+  "slain": {"wild_boar": 30, "wild_dog": 12, "rock_golem": 2, "nue": 1, "den_lord": 1},
   "duel": {"date": "2027-04-09", "rank": 3, "wins": 40, "losses": 18, "of": 30},
   "best_rank": 1,
   "last": {"date": "2027-04-09", "actions": 3, "events": ["鎧猪を倒した（8秒。+12文）", "…"]},
@@ -119,7 +119,7 @@
 | `taken` | その日に受けた依頼の ID（1 日 1 回の受注に使う） |
 | `stay` | 今の町に着いた日 `{"town": 町, "since": 日付}`。着いた日から `stay_days_max` 日たったら旅に出る |
 | `record` | これまでの成績（倒した物の怪・依頼の達成と失敗・討伐と配達ごとの達成・力尽きた回数・学んだスキルの回数（道場と、大物・主の褒美）・大物と主を討った数 `elites_won`・`bosses_won`） |
-| `slain` | 討った大物・主（`monsters.json` の `elites`・`bosses` の ID → 回数） |
+| `slain` | 倒した物の怪と、討った大物・主（`monsters.json` の `monsters`・`elites`・`bosses` の ID → 回数）。物の怪は勝った回数（強い物の怪も同じ ID。逃げられたら数えない）で、#556 より前の討伐は数えていないので、合計は `record.kills` より少ないことがある。物の怪と大物・主の ID は重ならない（world のチェック） |
 | `duel` | 最後の総当たりの番付 `{"date", "rank", "wins", "losses", "of"（その日の人数）}`（まだなければ `null`） |
 | `best_rank` | これまでの最高の番付の順位（まだなければ `null`） |
 | `inbox` | 次に進めるときに、その日の出来事の最初に入れて消すお知らせ（決まりが変わった、など） |

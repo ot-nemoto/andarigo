@@ -238,6 +238,7 @@ class BattleTest(unittest.TestCase):
       self.assertTrue(d.battle(monster()))
     self.assertEqual(state["hero"]["gold"], WORLD["season"]["hero"]["gold"] + 12)
     self.assertEqual(state["record"]["kills"], 1)
+    self.assertEqual(state["slain"], {monster()["id"]: 1})  # 種類ごとの討伐数（#556）
     self.assertIn("を倒した（7秒。+12文）", d.events[-1])
 
   def test_strong_monster_pays_more(self):
@@ -249,6 +250,7 @@ class BattleTest(unittest.TestCase):
     self.assertAlmostEqual(foe["s"]["might"], monster()["stats"]["might"] * 1.3)
     self.assertEqual(state["hero"]["gold"], WORLD["season"]["hero"]["gold"] + 16)  # 12 × 1.3 = 15.6
     self.assertTrue(d.events[-1].startswith("手強い"))
+    self.assertEqual(state["slain"], {monster()["id"]: 1})  # 強い物の怪も同じ種類で数える
 
   def test_loss(self):
     state = hero()
@@ -262,6 +264,7 @@ class BattleTest(unittest.TestCase):
       self.assertFalse(d.battle(monster()))
     self.assertEqual(state["hero"]["hp"], 0)
     self.assertEqual(state["record"]["kills"], 0)
+    self.assertEqual(state["slain"], {})
 
   def test_timeout_means_the_monster_flees(self):
     state = hero()
@@ -269,7 +272,7 @@ class BattleTest(unittest.TestCase):
     d = day_of(state)
     with mock.patch.object(B, "fight", return_value={"winner": 0, "time": 90.0, "timeout": True}):
       self.assertTrue(d.battle(monster()))
-    self.assertEqual((state["hero"]["gold"], state["record"]["kills"]), (gold, 0))
+    self.assertEqual((state["hero"]["gold"], state["record"]["kills"], state["slain"]), (gold, 0, {}))
     self.assertIn("逃げられた", d.events[-1])
 
   def test_hp_carries_over_and_potions_are_used(self):

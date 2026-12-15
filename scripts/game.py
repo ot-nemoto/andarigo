@@ -81,7 +81,7 @@ def skill_gain(state: dict, skill: dict | None) -> float:
 
 
 def skill_text(skill: dict) -> str:
-  """スキルの表示（例:「武力 +10」「見切り +15%」）。"""
+  """スキルの表示（例:「武力 +10」「見切 +15%」）。"""
   unit = "%" if skill["kind"] == "rate" else ""
   return f"{B.STAT_NAMES[skill['stat']]} +{skill['value']}{unit}"
 

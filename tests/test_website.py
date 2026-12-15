@@ -448,7 +448,7 @@ class PagesTest(unittest.TestCase):
     might = state["stats"]["might"]
     self.assertIn(f'<b>{might + 15}<small class="up">+15</small></b>', stats)
     self.assertNotIn("最大HP", stats)  # HP は見出しのバーにある
-    for name in ("武器", "頭", "胴", "御守", "弓術", "見切り"):
+    for name in ("武器", "頭", "胴", "御守", "弓術", "見切"):
       self.assertIn(name, html)
     chips = html.split('<div class="hp-chips">')[1].split("</div>")[0]
     for t in WORLD["season"]["types"].values():  # もののふには型を出さない
@@ -512,7 +512,7 @@ class PagesTest(unittest.TestCase):
     html = website.build_guide(WORLD)
     for t in WORLD["season"]["types"].values():  # もののふの型と、物の怪の型の対応
       self.assertIn(f"<td>{escape(t['name'])}</td><td>{escape(t['monster_name'])}</td>", html)
-    for name in ("弓術", "守り", "武力", "武芸", "体力", "機動", "軍略", "見切り"):
+    for name in ("弓術", "防御", "武力", "武芸", "体力", "機動", "軍略", "見切"):
       self.assertIn(f"<td>{name}</td>", html)
     self.assertIn("+5% 30%", html.replace("&#x27;", "'"))  # スキルの値の出る割合
     for word in ("Lv", "経験値", "属性", "特性"):

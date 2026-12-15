@@ -709,11 +709,11 @@ class BattleDataTest(unittest.TestCase):
     for tid, t in types.items():  # 型の基準値そのものは、その型に当てはまる（合計が違ってものばして比べる）
       self.assertIn(tid, W.types_of(season, t["stats"]))
       self.assertIn(tid, W.types_of(season, {k: v * 3 for k, v in t["stats"].items()}))
-    # 軍師の基準値は、弓術・見切りも上位 3 つに入るので、弓取りにも当てはまる
+    # 軍師の基準値は、弓術・見切も上位 3 つに入るので、弓取りにも当てはまる
     self.assertEqual(W.types_of(season, types["strategist"]["stats"]), ["archer", "strategist"])
     self.assertEqual(W.key_stats(season, "general"), ["might", "guard"])
     base = dict.fromkeys(battle.STATS, 40)
-    # 侍大将（武力・守り）と剣豪（武芸・武力）の両方に当てはまる: 両方（型の順）
+    # 侍大将（武力・防御）と剣豪（武芸・武力）の両方に当てはまる: 両方（型の順）
     self.assertEqual(W.types_of(season, base | {"guard": 109, "art": 64, "might": 54}), ["general", "swordsman"])
     self.assertEqual(W.types_of(season, base | {"guard": 109, "art": 39, "might": 54}), ["general"])
     # 軍略だけが突出（お竜）: 要の能力の組がなく、90 を超えるので名将でもない
@@ -730,7 +730,7 @@ class BattleDataTest(unittest.TestCase):
     tie = {"bow": 90, "guard": 80, "might": 80, "art": 10, "vit": 10, "mob": 10, "wit": 10, "sight": 10}
     self.assertError(lambda r: r["season"]["types"]["general"].update(stats=tie), ["general", "2 番目と 3 番目"])
 
-    def triangle(r):  # 軍師（軍略・弓術）・弓取り（弓術・見切り）に、見切り・軍略の型を足す
+    def triangle(r):  # 軍師（軍略・弓術）・弓取り（弓術・見切）に、見切・軍略の型を足す
       r["season"]["types"]["ninja"]["stats"] = {
         "bow": 10,
         "guard": 10,

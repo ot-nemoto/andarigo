@@ -101,7 +101,7 @@ class StatsTest(unittest.TestCase):
     self.assertEqual(game.skill_gain(state, rate("sight", 30)), 24)
     self.assertEqual(game.skill_gain(state, None), 0)
     self.assertEqual(game.skill_text(flat("wit", 15)), "軍略 +15")
-    self.assertEqual(game.skill_text(rate("sight", 5)), "見切り +5%")
+    self.assertEqual(game.skill_text(rate("sight", 5)), "見切 +5%")
 
   def test_ranged_uses_the_stats_before_skills(self):
     state = hero(stats={k: 50 for k in B.STATS} | {"bow": 75, "sight": 25})

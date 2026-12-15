@@ -167,7 +167,8 @@ font-size:13px;line-height:1.6;white-space:nowrap;vertical-align:middle;backgrou
 .sk i{font-style:normal;font-weight:bold;padding:0 8px;color:var(--ink)}
 .dojo{display:inline-flex;flex-wrap:wrap;gap:4px 6px;align-items:center;vertical-align:middle;margin-right:6px}
 .nowrap{white-space:nowrap}
-.slot-icon{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;flex:none;color:var(--accent);font-weight:bold;font-size:20px;line-height:1}
+.slot-icon{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;flex:none;color:var(--accent);font-weight:bold;line-height:1}
+.slot-icon[role=img]{font-size:20px}
 .sks{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
 .sks .slot{font-size:12px;color:var(--sub);margin-right:4px}
 .tag{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid #e8833a;border-radius:4px;color:#c2621c;font-size:11px;white-space:nowrap}

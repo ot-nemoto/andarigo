@@ -236,7 +236,6 @@ h2.hp-name{font-size:30px;line-height:1.2;margin:0 0 8px;border:0;padding:0;font
 .hp-gear{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .hp-slot{padding:8px 10px}
 .hp-slot .n{font-weight:bold;overflow-wrap:anywhere}
-.hp-slot .p{font-size:12px;color:var(--sub)}
 .hp-slot.empty .n{color:var(--sub);font-weight:normal}
 .hp-r1{color:var(--r1)}.hp-r2{color:var(--r2)}.hp-r3{color:var(--r3)}.hp-r4{color:var(--r4)}
 .stars{display:inline-flex;vertical-align:-.12em;margin-right:2px;white-space:nowrap}
@@ -1393,11 +1392,7 @@ def hero_stats(world: dict, state: dict) -> str:
       + (f'<small class="up">+{plus}</small>' if plus else "")
       + "</b></div>"
     )
-  return (
-    '<section class="hp-sec"><h3>能力<small class="note">もとの合計 '
-    f"{sum(state['stats'].values())}。棒の目盛りは {STAT_BAR_MAX}。緑はスキルで上がった分</small></h3>"
-    '<div class="hp-stats">' + "".join(rows) + "</div></section>"
-  )
+  return '<section class="hp-sec"><h3>能力</h3><div class="hp-stats">' + "".join(rows) + "</div></section>"
 
 
 def stat_badge(stat: str) -> str:
@@ -1427,19 +1422,12 @@ def hero_skills(world: dict, state: dict) -> str:
   for slot, name in game.slots(world).items():
     sk = state["skills"].get(slot)
     if sk:
-      gain = game.skill_gain(state, sk)
       boxes.append(
-        f'<div class="hp-slot"><div class="k">{escape(name)}</div><div class="n">{skill_badge(sk)}</div>'
-        f'<div class="p">{escape(B.STAT_NAMES[sk["stat"]])} {gain:+.1f}</div></div>'
+        f'<div class="hp-slot"><div class="k">{escape(name)}</div><div class="n">{skill_badge(sk)}</div></div>'
       )
     else:
       boxes.append(f'<div class="hp-slot empty"><div class="k">{escape(name)}</div><div class="n">なし</div></div>')
-  price = world["season"]["skills"]["price"]
-  return (
-    '<section class="hp-sec"><h3>スキル<small class="note">町の道場で学ぶ</small></h3><div class="hp-gear">'
-    + "".join(boxes)
-    + f'</div><p class="note">スキルは 1 回 {price:,}文。何を学ぶかは運しだい（<a href="../guide.html">手引き</a>）。</p></section>'
-  )
+  return '<section class="hp-sec"><h3>スキル</h3><div class="hp-gear">' + "".join(boxes) + "</div></section>"
 
 
 def hero_results(world: dict, state: dict) -> str:

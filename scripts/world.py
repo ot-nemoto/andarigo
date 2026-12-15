@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import base64
 import heapq
+import itertools
 import json
 import math
+import random
 from pathlib import Path
 
 import battle
@@ -303,20 +305,8 @@ def _check_season(c: _Check):
         name = "整数" if kind is int else "数"
         err(f"{where}: {key} は {low}〜{high} の{name}にしてください")
   hero = season.get("hero")
-  rule = hero.get("type_rule") if isinstance(hero, dict) else None
-  if not isinstance(rule, dict) or not isinstance(rule.get("top"), int) or not 2 <= rule["top"] < len(HERO_STATS):
-    err(
-      f"season.json: hero の type_rule の top（要の能力が入る上位の数）は 2〜{len(HERO_STATS) - 1} の整数にしてください"
-    )
-  if not isinstance(rule, dict) or not (
-    isinstance(rule.get("balanced"), list)
-    and len(rule["balanced"]) == 2
-    and all(type(v) is int and v >= 0 for v in rule["balanced"])
-    and rule["balanced"][0] <= rule["balanced"][1]
-  ):
-    err("season.json: hero の type_rule の balanced（名将の、能力の下限と上限）は [下限, 上限] の整数にしてください")
-  if not isinstance(rule, dict) or rule.get("balanced_type") not in (season.get("types") or {}):
-    err("season.json: hero の type_rule の balanced_type（偏りの小さい能力の型）は、types にある型にしてください")
+  if isinstance(hero, dict):  # hero がなければ、上の検査で知らせてある
+    _check_type_rule(season, hero.get("type_rule"), err)
   if isinstance(hero, dict) and type(hero.get("total")) is int and type(hero.get("stat_max")) is int:
     if hero["stat_max"] * len(HERO_STATS) < hero["total"]:
       err(f"season.json: hero の stat_max（もとの能力の上限）× {len(HERO_STATS)} が total に届かず、配りきれません")
@@ -364,6 +354,45 @@ def _weights_dict_ok(table, keys) -> bool:
     and all(k in keys and _num(v) and v >= 0 for k, v in table.items())
     and sum(table.values()) > 0
   )
+
+
+def _check_type_rule(season: dict, rule, err) -> None:
+  """hero.type_rule と、型の要の能力（key_stats）が決まりどおりか。"""
+  types = season.get("types") if isinstance(season.get("types"), dict) else {}
+  if not isinstance(rule, dict) or not isinstance(rule.get("top"), int) or not 2 <= rule["top"] < len(HERO_STATS):
+    err(
+      f"season.json: hero の type_rule の top（要の能力が入る上位の数）は 2〜{len(HERO_STATS) - 1} の整数にしてください"
+    )
+    return
+  if not (
+    isinstance(rule.get("balanced"), list)
+    and len(rule["balanced"]) == 2
+    and all(type(v) is int and v >= 0 for v in rule["balanced"])
+    and rule["balanced"][0] <= rule["balanced"][1]
+  ):
+    err("season.json: hero の type_rule の balanced（名将の、能力の下限と上限）は [下限, 上限] の整数にしてください")
+  if rule.get("balanced_type") not in types:
+    err("season.json: hero の type_rule の balanced_type（偏りの小さい能力の型）は、types にある型にしてください")
+    return
+  bases = {
+    tid: t["stats"]
+    for tid, t in types.items()
+    if tid != rule["balanced_type"]
+    and isinstance(t, dict)
+    and isinstance(t.get("stats"), dict)
+    and all(isinstance(t["stats"].get(k), (int, float)) for k in battle.STATS)
+  }
+  for tid, base in bases.items():
+    values = sorted((base[k] for k in battle.STATS), reverse=True)
+    if values[1] == values[2]:
+      err(f"season.json: types の {tid} は、配分の 2 番目と 3 番目が同じ値で、要の能力が決まりません")
+  keys = {tid: set(key_stats(season, tid)) for tid in bases}
+  for top in itertools.combinations(battle.STATS, rule["top"]):  # 上位 top の能力の組ごとに、当てはまる型の数
+    hit = [tid for tid, k in keys.items() if k <= set(top)]
+    if len(hit) > 2:
+      err(
+        f"season.json: types の {'・'.join(hit)} は、要の能力が上位 {rule['top']} つに同時に入り、型が 3 つ以上つきます"
+      )
 
 
 def _check_types(c: _Check):
@@ -1160,11 +1189,89 @@ def half_up(x: float) -> int:
   return math.floor(x + 0.5)
 
 
+DEAL_TRIES = 1000  # 敵の能力を、型の条件に合うまで配り直す回数の上限（合わなければ、型の基準値をのばしたもの）
+
+
+def deal_shares(total: float, cap: float, rng: random.Random) -> list[float]:
+  """合計 total を 8 つの能力に、乱数 rng で配った値（小数）。能力ごとの重みはガンマ分布（形 2）で、平均は total / 8。
+  1 つの能力は cap まで。超えた分は、上限に届いていない能力に、重みの割合で配り直す。"""
+  weights = [rng.gammavariate(2.0, 1.0) for _ in battle.STATS]
+  shares = [0.0] * len(weights)
+  free = set(range(len(weights)))  # まだ上限に届いていない能力
+  left = float(total)
+  while free and left > 1e-9:
+    w = sum(weights[i] for i in free)
+    for i in free:
+      shares[i] += left * weights[i] / w
+    left = sum(max(0.0, x - cap) for x in shares)
+    for i in [i for i in free if shares[i] >= cap]:
+      shares[i] = float(cap)
+      free.discard(i)
+  return shares
+
+
+def whole_stats(shares: list[float], total: int, cap: float) -> dict[str, int]:
+  """deal_shares の値を整数にした能力（合計はちょうど total）。端数の大きい順に 1 ずつ足す（上限の能力には足さない）。"""
+  out = [math.floor(x) for x in shares]
+  short = [i for i in sorted(range(len(out)), key=lambda i: (out[i] - shares[i], i)) if out[i] + 1 <= cap]
+  for i in short[: total - sum(out)]:
+    out[i] += 1
+  return dict(zip(battle.STATS, out, strict=True))
+
+
+def deal_stats(season: dict, total: float, seed: str) -> dict:
+  """合計 total の能力を、seed で決まる乱数で配る。1 つの能力の上限は hero.stat_max を合計の比でのばした値。
+  total が整数なら整数の能力（合計はちょうど total）、そうでなければ小数（調練で合計を探すとき）。"""
+  hero = season["hero"]
+  cap = hero["stat_max"] * total / hero["total"]
+  shares = deal_shares(total, cap, random.Random(seed))
+  if float(total).is_integer():
+    return whole_stats(shares, int(total), cap)
+  return dict(zip(battle.STATS, shares, strict=True))
+
+
+def key_stats(season: dict, tid: str) -> list[str]:
+  """型の要の能力（基準値の上位 2 つ。同じ値は能力の並び順。名将のほかは、2 位と 3 位が同じ値にならないよう season を検査する）。"""
+  base = season["types"][tid]["stats"]
+  return sorted(battle.STATS, key=lambda k: (-base[k], battle.STATS.index(k)))[:2]
+
+
+def types_of(season: dict, stats: dict) -> list[str]:
+  """能力が当てはまる型の ID（hero.type_rule。並びは season.json の型の順。当てはまらなければ空）。
+  1. 要の能力の 2 つが、どちらも能力の上位 top に入る型（すべて。上位 3 つなら、要の能力を 1 つ分け合う 2 つの型まで当てはまる。
+     3 つの型が当てはまらないよう season を検査する）。上位 top の境目で同じ値が並ぶ能力は、上位に入れない
+  2. 1 に当てはまらず、どの能力も balanced の範囲（下限〜上限）に入れば balanced_type（名将）
+  範囲は合計 hero.total に対する値で、合計が違う能力（物の怪など）は合計の比でのばす。"""
+  rule, total = season["hero"]["type_rule"], season["hero"]["total"]
+  edge = sorted((stats[k] for k in battle.STATS), reverse=True)[rule["top"]]  # 上位 top のすぐ下の値
+  found = [
+    tid
+    for tid in season["types"]
+    if tid != rule["balanced_type"] and all(stats[k] > edge for k in key_stats(season, tid))
+  ]
+  if found:
+    return found
+  scale = sum(stats[k] for k in battle.STATS) / total
+  low, high = (v * scale for v in rule["balanced"])
+  return [rule["balanced_type"]] if all(low <= stats[k] <= high for k in battle.STATS) else []
+
+
+def foe_stats(season: dict, tid: str, total: float, seed: str) -> dict:
+  """型 tid の敵の能力: 合計 total を seed で決まる乱数で配り、型 tid が当てはまる（types_of に入る）まで配り直したもの。
+  DEAL_TRIES 回で合わなければ、型の基準値を合計 total にのばしたもの。"""
+  for i in range(DEAL_TRIES):
+    stats = deal_stats(season, total, f"{seed}-{i}")
+    if tid in types_of(season, stats):
+      return stats
+  base = season["types"][tid]["stats"]
+  return battle.scaled(base, total / sum(base.values()))
+
+
 def monster_stats(season: dict, monster: dict, kind: str = "monster") -> dict:
-  """敵の 8 つの能力: 型の配分（season.json の types の stats）を、能力の合計が、敵の種類 kind（物の怪・大物・主）の
-  total（combat.standards。型によらず一律）になるようにのばしたもの。型ごとの強さの違いは、配分の違いから自然に出る。"""
-  t = season["types"][monster["type"]]
-  return battle.scaled(t["stats"], season["combat"]["standards"][kind]["total"] / sum(t["stats"].values()))
+  """敵の 8 つの能力: 敵の種類 kind（物の怪・大物・主）の一律の合計 total（combat.standards）を、敵の ID で決まる乱数で配り、
+  その敵の型が当てはまるまで配り直したもの（foe_stats）。同じ型でも、敵ごとに能力は違う。"""
+  total = season["combat"]["standards"][kind]["total"]
+  return foe_stats(season, monster["type"], total, f"{kind}-{monster['id']}")
 
 
 def party_foe(season: dict, places: dict, m: dict, kind: str) -> dict:

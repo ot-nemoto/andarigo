@@ -537,7 +537,7 @@ class PagesTest(unittest.TestCase):
     self.assertIn("型どうしの勝率", html)
     for text in ("物の怪（1 人で挑む。", "大物（2 人で挑む。", "主（3 人で挑む。", "大物は 2 人で勝つ割合 30%"):
       self.assertIn(text, html)
-    self.assertIn("大物（2 人で挑む。能力の合計 650）", html)
+    self.assertIn("大物（2 人で挑む。能力の合計 730）", html)
     # 型どうし n 行 + 敵 3 種の、型ごとのまとめ n 行と全体 1 行、組み合わせごとの行（7 + 28 + 84）
     self.assertEqual(html.count('<th scope="row">'), n + 3 * (n + 1) + 7 + 28 + 84)
     self.assertIn("弓取り＋弓取り＋弓取り", html)  # 挑む組は、もののふの型の名前

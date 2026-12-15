@@ -69,26 +69,26 @@ class TrainingTest(unittest.TestCase):
     weak = {k: 1 for k in training.B.STATS}
     strong = {k: 400 for k in training.B.STATS}
     hero = [WORLD["season"]["types"]["commander"]["stats"]]
-    self.assertEqual(training.trial(WORLD, "elite", hero * 2, weak, False, 4, "s"), 1.0)
-    self.assertEqual(training.trial(WORLD, "elite", hero * 2, strong, False, 4, "s"), 0.0)
-    self.assertGreater(training.trial(WORLD, "monster", hero, weak, False, 4, "s"), 0.9)
-    self.assertEqual(training.trial(WORLD, "monster", hero, strong, False, 4, "s"), 0.0)
+    self.assertEqual(training.trial(WORLD, "elite", hero * 2, [weak], False, 4, "s"), 1.0)
+    self.assertEqual(training.trial(WORLD, "elite", hero * 2, [strong], False, 4, "s"), 0.0)
+    self.assertGreater(training.trial(WORLD, "monster", hero, [weak], False, 4, "s"), 0.9)
+    self.assertEqual(training.trial(WORLD, "monster", hero, [strong], False, 4, "s"), 0.0)
 
   def test_enemies_meet_their_standard(self):
     """物の怪・大物・主の能力の合計は種類ごとに一律で、全部の型・全部の組み合わせの平均が、目安（target）に近い。
     型ごとの手強さは揃えない（配分から自然に出る）。"""
     for kind in W.ENEMY_KINDS:
       target = training.standard(WORLD, kind)["target"]
-      n = {"monster": 60, "elite": 10, "boss": 4}[kind]
+      n = {"monster": 60, "elite": 30, "boss": 12}[kind]
       table = training.enemy_table(WORLD, kind, n)
       self.assertAlmostEqual(training.overall(table), target, delta=0.05, msg=kind)
       self.assertEqual({row["total"] for row in table.values()}, {training.standard(WORLD, kind)["total"]})
 
   def test_types_differ_in_strength(self):
-    """合計が同じでも、大物の型によって手強さが違う（弓取りは手強く、軍師はやさしい）。"""
-    archer = training.measure(WORLD, "elite", "archer", None, 20)
+    """合計が同じでも、大物の型によって手強さが違う（古老（名将）は手強く、呪詛（軍師）はやさしい）。"""
+    commander = training.measure(WORLD, "elite", "commander", None, 20)
     strategist = training.measure(WORLD, "elite", "strategist", None, 20)
-    self.assertLess(sum(archer.values()) + 0.1 * len(archer), sum(strategist.values()))
+    self.assertLess(sum(commander.values()) + 0.1 * len(commander), sum(strategist.values()))
 
   def test_calibrate_finds_one_total_for_every_type(self):
     result = training.calibrate(WORLD, "monster", 10, steps=8)
@@ -119,7 +119,7 @@ class BattleSimTest(unittest.TestCase):
     code, out = run("--enemy", "elite", "-n", "1")
     self.assertEqual(code, 0)
     self.assertIn(
-      "大物に 2 人で挑んだときの勝つ割合（型の組み合わせ 28 通り。各 1 戦。目安は全体の平均 30%）。能力の合計 650（一律）",
+      "大物に 2 人で挑んだときの勝つ割合（型の組み合わせ 28 通り。各 1 戦。目安は全体の平均 30%）。能力の合計 730（一律）",
       out,
     )
     self.assertIn("組み合わせ＼型", out)
@@ -133,7 +133,7 @@ class BattleSimTest(unittest.TestCase):
       code, out = run("--calibrate", "boss", "-n", "1")
     self.assertEqual(code, 0)
     self.assertIn("一律の能力の合計", out)
-    self.assertIn("（今 800）", out)
+    self.assertIn("（今 920）", out)
     self.assertIn("全体\t", out)
 
   def test_parallel_jobs_give_the_same_table(self):

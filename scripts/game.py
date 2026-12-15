@@ -43,50 +43,17 @@ def random_stats(world: dict, hero_id: str) -> dict[str, int]:
   能力ごとの重みはガンマ分布（形 2）で、平均は total / 8。0 の能力も、100 を超える能力も出る。
   1 つの能力は hero.stat_max（200）まで。超えた分は、上限に届いていない能力に、重みの割合で配り直す。"""
   total, cap = world["season"]["hero"]["total"], world["season"]["hero"]["stat_max"]
-  rng = random.Random(f"stats-{hero_id}")
-  weights = [rng.gammavariate(2.0, 1.0) for _ in B.STATS]
-  shares = [0.0] * len(weights)
-  free = set(range(len(weights)))  # まだ上限に届いていない能力
-  left = float(total)
-  while free and left > 1e-9:
-    w = sum(weights[i] for i in free)
-    for i in free:
-      shares[i] += left * weights[i] / w
-    left = sum(max(0.0, x - cap) for x in shares)
-    for i in [i for i in free if shares[i] >= cap]:
-      shares[i] = float(cap)
-      free.discard(i)
-  out = [math.floor(x) for x in shares]
-  short = [i for i in sorted(range(len(out)), key=lambda i: (out[i] - shares[i], i)) if out[i] < cap]
-  for i in short[: total - sum(out)]:
-    out[i] += 1  # 端数の大きい順に 1 ずつ足して、合計を total にする（上限の能力には足さない）
-  return dict(zip(B.STATS, out, strict=True))
+  return W.whole_stats(W.deal_shares(total, cap, random.Random(f"stats-{hero_id}")), total, cap)
 
 
 def key_stats(world: dict, tid: str) -> list[str]:
-  """型の要の能力（基準値の上位 2 つ。同じ値は能力の並び順）。"""
-  base = world["season"]["types"][tid]["stats"]
-  return sorted(B.STATS, key=lambda k: (-base[k], B.STATS.index(k)))[:2]
+  """型の要の能力（world.key_stats）。"""
+  return W.key_stats(world["season"], tid)
 
 
 def types_of(world: dict, stats: dict) -> list[str]:
-  """能力（もとの値）が当てはまる型の ID（hero.type_rule。並びは season.json の型の順。当てはまらなければ空）。表示用で、戦いには使わない。
-  1. 要の能力の 2 つが、どちらも能力の上位 top に入る型（すべて。上位 3 つなら、要の能力を 1 つ分け合う 2 つの型まで当てはまる）。
-     上位 top の境目で同じ値が並ぶ能力は、上位に入れない（どの能力も同じなら、どの型にも当てはまらない）
-  2. 1 に当てはまらず、どの能力も balanced の範囲（下限〜上限）に入れば balanced_type（名将）
-  範囲は合計 hero.total に対する値で、合計が違う能力（物の怪など）は合計の比でのばす。"""
-  rule, total = world["season"]["hero"]["type_rule"], world["season"]["hero"]["total"]
-  edge = sorted((stats[k] for k in B.STATS), reverse=True)[rule["top"]]  # 上位 top のすぐ下の値
-  found = [
-    tid
-    for tid in world["season"]["types"]
-    if tid != rule["balanced_type"] and all(stats[k] > edge for k in key_stats(world, tid))
-  ]
-  if found:
-    return found
-  scale = sum(stats[k] for k in B.STATS) / total
-  low, high = (v * scale for v in rule["balanced"])
-  return [rule["balanced_type"]] if all(low <= stats[k] <= high for k in B.STATS) else []
+  """能力（もとの値）が当てはまる型の ID（world.types_of。当てはまらなければ空）。表示用で、戦いには使わない。"""
+  return W.types_of(world["season"], stats)
 
 
 def stats_ok(world: dict, value) -> bool:

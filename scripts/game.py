@@ -64,7 +64,7 @@ def random_stats(world: dict, hero_id: str) -> dict[str, int]:
 
 
 def stats_ok(world: dict, value) -> bool:
-  """状態の能力が、8 つの能力の 0 以上の整数で、合計が hero.total か。"""
+  """状態の能力が、8 つの能力の 0 以上の整数で、合計が hero.total か（上限 hero.stat_max は見ない。超えたときは load_state が配り直す）。"""
   return (
     isinstance(value, dict)
     and set(value) == set(B.STATS)

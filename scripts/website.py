@@ -742,7 +742,7 @@ def build_towns(world: dict) -> str:
 
 
 # ---- 物の怪 ---------------------------------------------------------------------------
-STAT_SHORT_NAMES = tuple(view.STAT_SHORT.values())  # 物の怪の表の能力の列（弓・守・武・芸・体・機・略・見）
+STAT_SHORT_NAMES = tuple(view.STAT_SHORT.values())  # 物の怪の表の能力の列（弓・防・武・芸・体・機・略・見）
 MONSTER_NOTE = (
   "物の怪の能力は、どの物の怪も同じ合計を、型の条件に合うようにランダムに配ったもの（型のもののふと戦うと、平均で HP が 2 割ほど減る。手引き）。"
   "同じ型でも、物の怪ごとに能力は違う。型の条件と、型の名前の対応は手引き。"
@@ -940,7 +940,7 @@ STAT_TEXTS = {  # 能力の説明（戦いの計算は scripts/battle.py と doc
   "vit": "最大 HP（{hp0:g}＋{hp:g}×体力）",
   "mob": "間合いの取り合い（詰める・離れる）に勝ちやすくなる。攻撃の間隔も少し短くなり、近間に入ったとき先に動きやすい。少しかわしやすくなる",
   "wit": "会心の一撃（{crit_pct:.2f}%×軍略で {crit_mul:g} 倍）。相手のガードを読んで、受け止められるはずの攻撃を {read_mul:g} 倍の読み打ちにする",
-  "sight": "近間の攻撃をかわし、反撃する（相手の武力の {counter:.0%}）。矢もかわす（{arrow_pct:.1f}%×見切り、{arrow_ev_cap:.0%} まで）。射手なら離れやすくなる",
+  "sight": "近間の攻撃をかわし、反撃する（相手の武力の {counter:.0%}）。矢もかわす（{arrow_pct:.1f}%×見切、{arrow_ev_cap:.0%} まで）。射手なら離れやすくなる",
 }
 
 
@@ -1344,30 +1344,33 @@ def hero_quest(world: dict, state: dict) -> str:
   )
 
 
+STAT_BAR_MAX = 300  # 能力の棒グラフの目盛り（もののふどうしで見比べられるよう固定）
+
+
 def hero_stats(world: dict, state: dict) -> str:
-  """能力の棒グラフ（もとの値と、スキルで上がった分を色で分ける。目盛りは 100 か、いちばん高い能力を 50 刻みで切り上げたもの）。"""
+  """能力の棒グラフ（もとの値と、スキルで上がった分を色で分ける。目盛りは STAT_BAR_MAX。超えた分は棒を満杯で止める）。"""
   st = game.stats(world, state)
   now = {k: W.half_up(st[k]) for k in B.STATS}
-  top = max(100, -(-max(now.values()) // 50) * 50)
 
   def pct(v: int) -> str:
-    return f"{v * 100 / top:.1f}"
+    return f"{v * 100 / STAT_BAR_MAX:.1f}"
 
   rows = []
   for key in B.STATS:
-    base = state["stats"][key]
-    up = max(0, now[key] - base)
+    base = min(state["stats"][key], now[key], STAT_BAR_MAX)  # 棒のもとの分
+    up = min(max(0, now[key] - state["stats"][key]), STAT_BAR_MAX - base)  # 棒のスキルの分（満杯まで）
+    plus = max(0, now[key] - state["stats"][key])
     rows.append(
       f'<div class="hp-meter stat"><span>{B.STAT_NAMES[key]}</span>'
-      f'<div class="bar"><i style="width:{pct(min(base, now[key]))}%"></i>'
+      f'<div class="bar"><i style="width:{pct(base)}%"></i>'
       + (f'<i class="up" style="width:{pct(up)}%"></i>' if up else "")
       + f"</div><b>{now[key]}"
-      + (f'<small class="up">+{up}</small>' if up else "")
+      + (f'<small class="up">+{plus}</small>' if plus else "")
       + "</b></div>"
     )
   return (
     '<section class="hp-sec"><h3>能力<small class="note">もとの合計 '
-    f"{sum(state['stats'].values())}。緑はスキルで上がった分</small></h3>"
+    f"{sum(state['stats'].values())}。棒の目盛りは {STAT_BAR_MAX}。緑はスキルで上がった分</small></h3>"
     '<div class="hp-stats">' + "".join(rows) + "</div></section>"
   )
 

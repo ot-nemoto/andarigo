@@ -28,7 +28,7 @@ TEASERS = ("新しい依頼を探している…", "次の町を目指してい�
 RANKING_TOP = 10  # 記録の番付に出す人数（同じ順位でも 10 人で切る。並びは登録の早い順）
 STAT_SHORT = {
   "bow": "弓",
-  "guard": "守",
+  "guard": "防",
   "might": "武",
   "art": "芸",
   "vit": "体",
@@ -65,7 +65,7 @@ def highlights(events: list[str], n: int = 2) -> list[str]:
 
 
 def stat_line(s: dict) -> str:
-  """8 つの能力を短い名前で並べる（弓52 守40 …）。小数は四捨五入。"""
+  """8 つの能力を短い名前で並べる（弓52 防40 …）。小数は四捨五入。"""
   return " ".join(f"{name}{W.half_up(s[k])}" for k, name in STAT_SHORT.items())
 
 

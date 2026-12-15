@@ -107,7 +107,7 @@
 | 項目 | 中身 |
 |---|---|
 | `id` / `name` | もののふの ID と名前（名前は名簿 `world/roster.json` のもの。読むたびに名簿に合わせる） |
-| `stats` | もとの 8 つの能力（弓術 `bow`・守り `guard`・武力 `might`・武芸 `art`・体力 `vit`・機動 `mob`・軍略 `wit`・見切り `sight`）。整数で、合計は `world/season.json` の `hero.total`（400）。もののふの ID で決まり（`game.random_stats`）、変わらない。射手かどうかは、この弓術で決まる |
+| `stats` | もとの 8 つの能力（弓術 `bow`・防御 `guard`・武力 `might`・武芸 `art`・体力 `vit`・機動 `mob`・軍略 `wit`・見切 `sight`）。整数で、合計は `world/season.json` の `hero.total`（400）。もののふの ID で決まり（`game.random_stats`）、変わらない。射手かどうかは、この弓術で決まる |
 | `skills` | スキルの枠（武器 `weapon`・頭 `head`・胴 `body`・御守 `charm`）ごとのスキル（なければ `null`）。スキルは `{"stat": 能力, "kind": "flat"（+n）か "rate"（もとの能力の +n%）, "value": n}` |
 | `day` | 進めた日数 |
 | `last_date` | 最後に進めた日（JST）。この日以前の日付では進めない（同じ日に再実行しても進まない） |

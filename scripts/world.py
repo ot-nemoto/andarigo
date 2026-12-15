@@ -40,7 +40,7 @@ TERRAIN_NAMES = {
   "volcano": "火山",
   "sea": "海",
 }
-HERO_STATS = battle.STATS  # もののふと物の怪の 8 つの能力（弓術・守り・武力・武芸・体力・機動・軍略・見切り）
+HERO_STATS = battle.STATS  # もののふと物の怪の 8 つの能力（弓術・防御・武力・武芸・体力・機動・軍略・見切）
 TYPE_COUNT = 7  # 生息地ごとの物の怪の種類（型の数）
 ENEMY_KINDS = (
   "monster",

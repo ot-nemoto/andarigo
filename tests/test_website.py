@@ -447,8 +447,18 @@ class PagesTest(unittest.TestCase):
     self.assertEqual(stats.count('<i class="up"'), 1)  # スキルで上がった分は、武力だけ
     might = state["stats"]["might"]
     self.assertIn(f'<b>{might + 15}<small class="up">+15</small></b>', stats)
+    self.assertIn(
+      f'<i style="width:{might * 100 / 300:.1f}%"></i><i class="up" style="width:{15 * 100 / 300:.1f}%">', stats
+    )
+    state["stats"]["might"] = 200  # 目盛りは 300 で固定。スキルで 300 を超えたら、棒は満杯で止め、数値はそのまま
+    state["skills"]["head"] = {"stat": "might", "kind": "rate", "value": 50}
+    stats = website.hero_stats(WORLD, state)
+    total = website.W.half_up(game.stats(WORLD, state)["might"])
+    self.assertGreater(total, 300)
+    self.assertIn(f'<i style="width:66.7%"></i><i class="up" style="width:33.3%"></i></div><b>{total}', stats)
     self.assertNotIn("最大HP", stats)  # HP は見出しのバーにある
-    for name in ("武器", "頭", "胴", "御守", "弓術", "見切り"):
+    self.assertIn("棒の目盛りは 300。", html)
+    for name in ("武器", "頭", "胴", "御守", "弓術", "見切"):
       self.assertIn(name, html)
     chips = html.split('<div class="hp-chips">')[1].split("</div>")[0]
     for t in WORLD["season"]["types"].values():  # もののふには型を出さない
@@ -512,7 +522,7 @@ class PagesTest(unittest.TestCase):
     html = website.build_guide(WORLD)
     for t in WORLD["season"]["types"].values():  # もののふの型と、物の怪の型の対応
       self.assertIn(f"<td>{escape(t['name'])}</td><td>{escape(t['monster_name'])}</td>", html)
-    for name in ("弓術", "守り", "武力", "武芸", "体力", "機動", "軍略", "見切り"):
+    for name in ("弓術", "防御", "武力", "武芸", "体力", "機動", "軍略", "見切"):
       self.assertIn(f"<td>{name}</td>", html)
     self.assertIn("+5% 30%", html.replace("&#x27;", "'"))  # スキルの値の出る割合
     for word in ("Lv", "経験値", "属性", "特性"):

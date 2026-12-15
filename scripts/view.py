@@ -70,9 +70,8 @@ def stat_line(s: dict) -> str:
 
 
 def type_name(world: dict, state: dict) -> str:
-  """もとの能力が当てはまる型の名前（game.type_of）。射手なら「射手」を添える。型も射手もなければ空。"""
-  tid = game.type_of(world, state["stats"])
-  words = [world["season"]["types"][tid]["name"]] if tid else []
+  """もとの能力が当てはまる型の名前（game.types_of。2 つなら「侍大将・剣豪」）。射手なら「射手」を添える。型も射手もなければ空。"""
+  words = [world["season"]["types"][tid]["name"] for tid in game.types_of(world, state["stats"])]
   return "・".join(words + (["射手"] if game.is_ranged(world, state) else []))
 
 

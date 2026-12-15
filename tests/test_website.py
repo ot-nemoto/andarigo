@@ -472,6 +472,14 @@ class PagesTest(unittest.TestCase):
     for word in ("Lv", "経験値", "装備", "特性", "性格", "流派"):
       self.assertNotIn(word, html)
 
+  def test_slain_text_shows_only_elites_and_bosses(self):
+    elite, boss = next(iter(WORLD["elites"])), next(iter(WORLD["bosses"]))
+    mon = next(iter(WORLD["monsters"]))
+    state = {"slain": {mon: 5, elite: 2, boss: 1}}  # 物の怪も数えるが、「討った大物・主」には出さない（#556）
+    text = view.slain_text(WORLD, state)
+    self.assertEqual(text, f"{WORLD['bosses'][boss]['name']}、{WORLD['elites'][elite]['name']}×2")
+    self.assertEqual(view.slain_text(WORLD, {"slain": {mon: 3}}), "")
+
   def test_heroes_page(self):
     entries, _, today = party(2, 1)
     entries[0][1]["skills"]["charm"] = {"stat": "wit", "kind": "rate", "value": 20}

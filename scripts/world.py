@@ -491,6 +491,41 @@ def _check_skills(c: _Check):
       err(f"season.json: skills の {where} は [値（正の整数）, 正の重み] の一覧にしてください")
 
 
+def _check_dojo(c: _Check, area_ids: set | None) -> None:
+  """season.json の dojo（町の道場で学べるスキル）。stats は地方 → 能力（すべての地方に書く）、
+  slots は町 → 枠（開放した町すべてに書く。同じ地方の町どうしで枠は重ねない）。"""
+  err, places = c.err, c.places
+  dojo = c.season.get("dojo")
+  slots_cfg = (c.season.get("skills") or {}).get("slots")
+  slot_ids = set(slots_cfg) if isinstance(slots_cfg, dict) else set()
+  if not isinstance(dojo, dict) or set(dojo) != {"stats", "slots"}:
+    err("season.json: dojo（道場で学べるスキル）は {stats: {地方: 能力}, slots: {町: 枠}} にしてください")
+    return
+  stats, slots = dojo["stats"], dojo["slots"]
+  if not isinstance(stats, dict) or not all(v in HERO_STATS for v in stats.values()):
+    err(f"season.json: dojo の stats は {{地方: 能力（{'・'.join(HERO_STATS)}）}} にしてください")
+  elif area_ids is not None and set(stats) != area_ids:
+    err(f"season.json: dojo の stats には、すべての地方（{'・'.join(sorted(area_ids))}）の能力を書いてください")
+  if not isinstance(slots, dict):
+    err("season.json: dojo の slots は {町: 枠} にしてください")
+    return
+  seen: dict[tuple, str] = {}
+  for town, slot in slots.items():
+    if places.get(town, {}).get("type") != "town":
+      err(f"season.json: dojo の slots の {town!r} は町の ID にしてください")
+    elif slot not in slot_ids:
+      err(
+        f"season.json: dojo の slots の {town} は skills の slots の枠（{'・'.join(sorted(slot_ids))}）にしてください"
+      )
+    elif (key := (places[town].get("area"), slot)) in seen:
+      err(f"season.json: dojo の slots の {town} は、同じ地方の {seen[key]} と枠が重なっています")
+    else:
+      seen[key] = town
+  for town in sorted(getattr(c, "opened", None) or []):
+    if town not in slots:
+      err(f"season.json: dojo の slots に、開放した町 {town} の枠を書いてください")
+
+
 def _check_areas(c: _Check) -> set | None:
   """map.json の areas（地方）。地方の ID の集合を返す（areas がなければ None）。"""
   err, mp, places = c.err, c.mp, c.places
@@ -1108,6 +1143,7 @@ def validate(raw: dict) -> list[str]:
   _run(c, _check_layout)
   _run(c, _check_roads)
   _run(c, _check_connectivity, start)
+  _run(c, _check_dojo, area_ids)
   _run(c, _check_monsters, area_ids)
   _run(c, _check_monster_drafts, area_ids)
   _run(c, _check_party_foes)

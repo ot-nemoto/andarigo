@@ -350,6 +350,25 @@ class DojoTest(unittest.TestCase):
     self.assertEqual(seen["flat"], {v for v, _ in sk["flat"]})
     self.assertEqual(seen["rate"], {v for v, _ in sk["rate"]})
 
+  def test_dojo_teaches_its_area_stat_and_town_slot(self):
+    dojo, places = WORLD["season"]["dojo"], WORLD["places"]
+    for town, slot in dojo["slots"].items():
+      d = day_of(self.rich(), 2)
+      for _ in range(20):
+        got_slot, skill = d.draw_skill(town=town)
+        self.assertEqual(got_slot, slot)
+        self.assertEqual(skill["stat"], dojo["stats"][places[town]["area"]])
+        self.assertTrue(game.skill_ok(skill))
+    state = self.rich()
+    day_of(state).learn_skill("kofu")  # 甲府（坂東）は武力・武器
+    self.assertEqual(state["skills"]["weapon"]["stat"], "might")
+
+  def test_rewards_draw_any_slot_and_stat(self):
+    d = day_of(self.rich(), 3)
+    drawn = [d.draw_skill(secret=True) for _ in range(400)]
+    self.assertEqual({slot for slot, _ in drawn}, set(WORLD["season"]["skills"]["slots"]))
+    self.assertEqual({s["stat"] for _, s in drawn}, set(B.STATS))
+
   def test_visit_town_goes_to_the_dojo(self):
     state = self.rich()
     d = day_of(state)

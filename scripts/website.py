@@ -160,6 +160,13 @@ td.icon .tag,.items-table td .tag{margin-left:0}
 .pill:hover{border-color:#e8833a}
 .guide-nav{margin:4px 0 12px}
 svg.tri{display:block;max-width:100%;height:auto;color:var(--ink);margin:6px 0}
+.sk{position:relative;display:inline-flex;align-items:stretch;border:1.5px solid #e8833a;border-radius:999px;overflow:hidden;
+font-size:13px;line-height:1.6;white-space:nowrap;vertical-align:middle;background:var(--card)}
+.sk b{background:#e8833a;color:#fff;padding:0 8px}
+.sk s{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sk i{font-style:normal;font-weight:bold;padding:0 8px;color:var(--ink)}
+.sks{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.sks .slot{font-size:12px;color:var(--sub);margin-right:4px}
 .tag{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid #e8833a;border-radius:4px;color:#c2621c;font-size:11px;white-space:nowrap}
 .chip{font:inherit;font-size:14px;font-weight:bold;color:var(--ink);background:var(--card);border:1.5px solid #f0a868;
 border-radius:999px;padding:4px 14px;cursor:pointer;box-shadow:0 0 0 2px rgba(240,168,104,.15)}
@@ -462,7 +469,7 @@ def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date) ->
     rows.append(
       f'<tr><td class="num">{rank}</td><td><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a></td>'
       f'<td class="num">{record}</td><td class="num">{rate}</td>'
-      f'<td class="num">{s.get("best_rank") or "—"}</td><td>{escape(view.skills_text(world, s))}</td></tr>'
+      f'<td class="num">{s.get("best_rank") or "—"}</td><td>{skill_badges(world, s)}</td></tr>'
     )
   body.append(
     f'<p class="note">毎日の冒険のあと、もののふ全員がほかの全員と {bouts} 回ずつ一騎打ちをする（HP は満タンから。'
@@ -512,7 +519,7 @@ def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> 
       f"<div>{escape(view.location(world, s))}</div>"
       f"<div>HP {hero['hp']}/{st['max_hp']}　{hero['gold']}文　{escape(view.duel_text(s))}</div>"
       f'<div class="note">{escape(view.stat_line(st))}</div>'
-      f"<div>スキル: {escape(view.skills_text(world, s))}</div>"
+      f'<div class="sks"><span class="slot">スキル</span>{skill_badges(world, s)}</div>'
       f'<div class="note">今日: {escape("、".join(events) or "—")}</div></div>' + ("</div>" if por else "")
     )
   body.append('<div class="grid">' + ("".join(heroes) or '<p class="note">まだもののふがいません。</p>') + "</div>")
@@ -697,7 +704,7 @@ def build_towns(world: dict) -> str:
   def dojo(town: str) -> str:
     slot, stat = game.dojo_of(world, town)
     return (
-      f"{escape(cfg['skills']['slots'][slot])}の枠の{escape(B.STAT_NAMES[stat])}のスキルを 1 つ学べる"
+      f"{escape(cfg['skills']['slots'][slot])}の枠の{stat_badge(stat)}のスキルを 1 つ学べる"
       f'<span class="note">（{cfg["skills"]["price"]:,}文。1 日 1 回。種類と値は運しだい。能力は地方ごと、枠は町ごと。手引きの「スキル」）</span>'
     )
 
@@ -1391,6 +1398,27 @@ def hero_stats(world: dict, state: dict) -> str:
   )
 
 
+def stat_badge(stat: str) -> str:
+  """能力だけのバッジ（道場で学べる能力）。"""
+  return f'<span class="sk"><b>{escape(B.STAT_NAMES[stat])}</b></span>'
+
+
+def skill_badge(skill: dict) -> str:
+  """スキルのバッジ（例: 「武力 | +5」）。読み上げやコピーでは「武力 +5」になるよう、区切りに空白を入れる。"""
+  unit = "%" if skill["kind"] == "rate" else ""
+  return f'<span class="sk"><b>{escape(B.STAT_NAMES[skill["stat"]])}</b><s> </s><i>+{skill["value"]}{unit}</i></span>'
+
+
+def skill_badges(world: dict, state: dict) -> str:
+  """スキルの枠ごとのバッジを並べる（空の枠は出さない。ひとつもなければ「なし」）。"""
+  items = [
+    f'<span><span class="slot">{escape(name)}</span>{skill_badge(sk)}</span>'
+    for slot, name in game.slots(world).items()
+    if (sk := state["skills"].get(slot))
+  ]
+  return f'<span class="sks">{"".join(items)}</span>' if items else "なし"
+
+
 def hero_skills(world: dict, state: dict) -> str:
   """スキルの枠（武器・頭・胴・御守）。"""
   boxes = []
@@ -1399,7 +1427,7 @@ def hero_skills(world: dict, state: dict) -> str:
     if sk:
       gain = game.skill_gain(state, sk)
       boxes.append(
-        f'<div class="hp-slot"><div class="k">{escape(name)}</div><div class="n">{escape(game.skill_text(sk))}</div>'
+        f'<div class="hp-slot"><div class="k">{escape(name)}</div><div class="n">{skill_badge(sk)}</div>'
         f'<div class="p">{escape(B.STAT_NAMES[sk["stat"]])} {gain:+.1f}</div></div>'
       )
     else:

@@ -349,6 +349,7 @@ class DojoTest(unittest.TestCase):
       seen[skill["kind"]].add(skill["value"])
     self.assertEqual(seen["flat"], {v for v, _ in sk["flat"]})
     self.assertEqual(seen["rate"], {v for v, _ in sk["rate"]})
+    self.assertEqual(seen, {"flat": {5, 10, 20}, "rate": {5, 10, 20}})  # 値は 3 つずつ
 
   def test_dojo_teaches_its_area_stat_and_town_slot(self):
     dojo, places = WORLD["season"]["dojo"], WORLD["places"]

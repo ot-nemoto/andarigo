@@ -441,7 +441,7 @@ class PagesTest(unittest.TestCase):
     state["skills"]["weapon"] = {"stat": "might", "kind": "flat", "value": 15}
     state["hero"]["potions"] = 1
     html = website.build_hero(WORLD, hero, state)
-    self.assertIn("武力 +15", html)
+    self.assertIn('<span class="sk"><b>武力</b><s> </s><i>+15</i></span>', html)  # スキルはバッジ
     stats = html.split('<div class="hp-stats">')[1].split("</section>")[0]
     self.assertEqual(stats.count('<div class="hp-meter stat">'), len(website.B.STATS))  # 能力 8 つの棒
     self.assertEqual(stats.count('<i class="up"'), 1)  # スキルで上がった分は、武力だけ
@@ -475,7 +475,9 @@ class PagesTest(unittest.TestCase):
     entries, _, today = party(2, 1)
     entries[0][1]["skills"]["charm"] = {"stat": "wit", "kind": "rate", "value": 20}
     html = website.build_heroes(WORLD, entries, today)
-    self.assertIn("御守〔軍略 +20%〕", html)
+    self.assertIn(
+      '<span class="slot">御守</span><span class="sk"><b>軍略</b><s> </s><i>+20%</i></span>', html
+    )  # バッジ
     self.assertIn(escape(view.stat_line(game.stats(WORLD, entries[0][1]))), html)
     self.assertNotIn("Lv", html)
 
@@ -517,8 +519,9 @@ class PagesTest(unittest.TestCase):
     self.assertIn("道場", html)
     self.assertIn(f"{WORLD['season']['skills']['price']:,}文", html)
     self.assertNotIn("鍛冶屋", html)
-    self.assertIn("武器の枠の武力のスキル", html)  # 甲府（坂東は武力、甲府は武器）
-    self.assertIn("御守の枠の機動のスキル", html)  # 宇治山田（東海は機動、宇治山田は御守）
+    self.assertIn('武器の枠の<span class="sk"><b>武力</b></span>のスキル', html)  # 甲府（坂東は武力、甲府は武器）
+    # 宇治山田（東海は機動、宇治山田は御守）
+    self.assertIn('御守の枠の<span class="sk"><b>機動</b></span>のスキル', html)
 
   def test_guide_page(self):
     html = website.build_guide(WORLD)
@@ -527,7 +530,7 @@ class PagesTest(unittest.TestCase):
     self.assertIn("<td>坂東</td><td>武力</td>", html)  # 道場で学べる能力は地方ごと
     for name in ("弓術", "防御", "武力", "武芸", "体力", "機動", "軍略", "見切"):
       self.assertIn(f"<td>{name}</td>", html)
-    self.assertIn("+5% 30%", html.replace("&#x27;", "'"))  # スキルの値の出る割合
+    self.assertIn("+5% 60%", html.replace("&#x27;", "'"))  # スキルの値の出る割合
     for word in ("Lv", "経験値", "属性", "特性"):
       self.assertNotIn(word, html)
 

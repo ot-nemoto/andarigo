@@ -111,20 +111,6 @@ def is_ranged(world: dict, state: dict) -> bool:
   return B.is_ranged(state["stats"], coef(world))
 
 
-def nearest_type(world: dict, values: dict) -> str:
-  """能力の配分がいちばん近い型（season.json の types。割合どうしの差の 2 乗の和が小さいもの）。表示用で、戦いには使わない。"""
-
-  def share(x: dict) -> list[float]:
-    total = sum(x[k] for k in B.STATS) or 1
-    return [x[k] / total for k in B.STATS]
-
-  me = share(values)
-  return min(
-    world["season"]["types"],
-    key=lambda t: sum((a - b) ** 2 for a, b in zip(me, share(world["season"]["types"][t]["stats"]), strict=True)),
-  )
-
-
 # ---- 状態 -----------------------------------------------------------------------------
 def new_record() -> dict:
   """これまでの数（倒した物の怪・依頼の達成と失敗・討伐と配達ごとの達成・力尽きた回数・学んだスキル）。"""

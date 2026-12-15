@@ -94,12 +94,6 @@ class StatsTest(unittest.TestCase):
     state["stats"].update(bow=80, sight=20)
     self.assertTrue(game.is_ranged(WORLD, state))
 
-  def test_nearest_type(self):
-    for tid, t in WORLD["season"]["types"].items():
-      self.assertEqual(game.nearest_type(WORLD, t["stats"]), tid)
-      doubled = {k: v * 2 for k, v in t["stats"].items()}  # 割合で比べる
-      self.assertEqual(game.nearest_type(WORLD, doubled), tid)
-
 
 class StateTest(unittest.TestCase):
   def test_new_state(self):

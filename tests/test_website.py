@@ -425,6 +425,25 @@ class PagesTest(unittest.TestCase):
       self.assertNotIn(t["name"], html)
       self.assertNotIn(t["name"], website.build_heroes(WORLD, entries, today))
 
+  def test_ranking_shows_the_team_battle(self):
+    """団体戦（#560）: その日の組と勝敗の表と、個人の番付の表に通算の成績を出す。"""
+    entries = [({"id": f"h{i}", "name": f"も{i}"}, game.new_state(WORLD, f"h{i}", f"も{i}")) for i in range(1, 22)]
+    table = game.team_battle(WORLD, [s for _, s in entries], DAY)
+    html = website.build_ranking(WORLD, entries, DAY)
+    section = html.split("<h2>団体戦</h2>")[1].split("<h2>")[0]
+    for row in table:
+      self.assertIn(f"<td>{row['name']}</td>", section)
+      self.assertIn(f"{row['wins']} 勝 {row['losses']} 敗", section)
+      self.assertIn(f"{len(row['members'])} 人", section)
+    self.assertEqual(section.count('href="heroes/'), 21)
+    self.assertIn('<th class="num">団体戦（通算）</th>', html)
+    s = entries[0][1]
+    self.assertIn(website.team_record(s), html)
+    self.assertRegex(website.team_record(s), r"^\d+ 勝 \d+ 敗 \d+%$")
+    quiet = website.build_ranking(WORLD, entries, DAY + timedelta(days=1))  # その日の団体戦がない
+    self.assertIn("この日の団体戦はありません", quiet)
+    self.assertEqual(website.team_record(game.new_state(WORLD, "x", "x")), "—")
+
   def test_heroes_without_a_ranking_come_last(self):
     entries = [({"id": f"h{i}", "name": f"も{i}"}, game.new_state(WORLD, f"h{i}", f"も{i}")) for i in (1, 2, 3)]
     entries[2][1]["duel"] = {"date": "2026-12-01", "rank": 1, "wins": 2, "losses": 0, "of": 2}

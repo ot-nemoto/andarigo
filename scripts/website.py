@@ -3,7 +3,7 @@
 
 ページ:
   index.html          諸国絵図（拡大・移動ができる。町や霊場にマウスを乗せると説明が出る）
-  ranking.html        総当たりの番付（毎日、全員がほかの全員と戦った勝ち数の順）と、これまでの記録の番付
+  ranking.html        総当たりの番付（毎日、全員がほかの全員と戦った勝ち数の順。団体戦の通算も並べる）、その日の団体戦、これまでの記録の番付
   heroes.html         旅をしているもののふの一覧（居場所・能力・スキル・番付・今日の出来事）
   towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・店・旅籠・道。開放していない町は「-」）
   monsters.html       物の怪（地方・海域ごとのタブ。街道の地形の割合・生息地・型・能力。地形で絞り込める）
@@ -460,6 +460,51 @@ def build_map(world: dict, today: date) -> str:
 
 
 # ---- 番付 ---------------------------------------------------------------------------
+def team_record(state: dict) -> str:
+  """団体戦の通算の勝敗と勝率（例「12 勝 8 敗 60%」。まだなければ「—」。#560）。"""
+  r = state["record"]
+  wins, losses = r.get("team_wins", 0), r.get("team_losses", 0)
+  return f"{wins} 勝 {losses} 敗 {wins / (wins + losses):.0%}" if wins + losses else "—"
+
+
+def team_order(name: str) -> int:
+  """組の名前の並び（一の組・二の組…の順）。"""
+  return next((i for i in range(100) if game.team_name(i) == name), 100)
+
+
+def build_team_section(world: dict, entries: list[tuple[dict, dict]], today: date) -> str:
+  """その日の団体戦の組と勝敗（もののふの状態の team から組み立てる。#560）。"""
+  size = world["season"]["combat"]["team"]["size"]
+  teams: dict[str, dict] = {}
+  for h, s in entries:
+    t = s.get("team")
+    if t and t["date"] == today.isoformat():
+      row = teams.setdefault(t["name"], {"wins": t["wins"], "losses": t["losses"], "members": []})
+      row["members"].append(f'<a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a>')
+  note = (
+    f'<p class="note">毎日、もののふを {size} 人ほどの組に分け（日ごとにくじで組み直す。人数はなるべくそろえる）、'
+    "組どうしが総当たりで 1 回ずつ、全員同時に戦う（HP は満タンから。冒険の HP には響かない）。"
+    "組の勝ち負けは、組の全員の団体戦の成績になる。</p>"
+  )
+  if not teams:
+    return (
+      f"<h2>団体戦</h2>{note}" + '<p class="note">この日の団体戦はありません（組が 2 つにならないときはしない）。</p>'
+    )
+  rows = "".join(
+    f'<tr><td>{escape(name)}</td><td class="num">{r["wins"]} 勝 {r["losses"]} 敗</td>'
+    f'<td class="num">{len(r["members"])} 人</td><td>{"・".join(r["members"])}</td></tr>'
+    for name, r in sorted(teams.items(), key=lambda kv: (-kv[1]["wins"], team_order(kv[0])))
+  )
+  return (
+    f"<h2>団体戦</h2>{note}"
+    '<div class="card"><div class="scroll"><table class="wide-table"><colgroup><col style="width:5em">'
+    '<col style="width:7em"><col style="width:4em"><col></colgroup>'
+    '<tr><th>組</th><th class="num">勝敗</th><th class="num">人数</th><th>もののふ</th></tr>'
+    + rows
+    + "</table></div></div>"
+  )
+
+
 def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date) -> str:
   """総当たりの番付（毎日、全員がほかの全員と戦った勝ち数の順）と、これまでの記録の番付。"""
   body = [f"<h2>総当たりの番付</h2>{updated(today)}"]
@@ -472,20 +517,24 @@ def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date) ->
     rows.append(
       f'<tr><td class="num">{rank}</td><td><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a></td>'
       f'<td class="num">{record}</td><td class="num">{rate}</td>'
-      f'<td class="num">{s.get("best_rank") or "—"}</td><td>{skill_badges(world, s)}</td></tr>'
+      f'<td class="num">{s.get("best_rank") or "—"}</td>'
+      f'<td class="num">{escape(team_record(s))}</td><td>{skill_badges(world, s)}</td></tr>'
     )
   body.append(
     f'<p class="note">毎日の冒険のあと、もののふ全員がほかの全員と {bouts} 回ずつ一騎打ちをする（HP は満タンから。'
     "冒険の HP には響かない）。勝ち数の多い順で、同じ勝ち数は同じ順位。</p>"
     + (
       '<div class="card"><div class="scroll"><table class="wide-table"><colgroup><col style="width:3.5em"><col style="width:12em">'
-      '<col style="width:8em"><col style="width:4.5em"><col style="width:4.5em"><col></colgroup>'
+      '<col style="width:8em"><col style="width:4.5em"><col style="width:4.5em"><col style="width:9em"><col></colgroup>'
       '<tr><th class="num">順位</th><th>もののふ</th><th class="num">勝敗</th><th class="num">勝率</th>'
-      '<th class="num">最高</th><th>スキル</th></tr>' + "".join(rows) + "</table></div></div>"
+      '<th class="num">最高</th><th class="num">団体戦（通算）</th><th>スキル</th></tr>'
+      + "".join(rows)
+      + "</table></div></div>"
       if rows
       else '<p class="note">まだもののふがいません。</p>'
     )
   )
+  body.append(build_team_section(world, entries, today))
   cards = []
   for title, key, unit in view.RANKINGS:
     lines = "".join(

@@ -117,6 +117,26 @@ def slain_text(world: dict, state: dict) -> str:
   return "、".join(f["name"] + (f"×{n}" if (n := state["slain"][f["id"]]) > 1 else "") for f in foes)
 
 
+def slain_breakdown(world: dict, state: dict) -> tuple[list[tuple[str, int]], list[tuple[str, int]]]:
+  """討伐の内訳（#570）: 物の怪の型ごと（season.json の types の並び。0 も出す）と、地方・海域ごと
+  （map.json の並び。討ったところだけ）の数。大物・主も、その型と地方に数える。今の世界にいないものは数えない。
+  ([(型の ID, 数)], [(地方・海域の ID, 数)])。"""
+  foes = world["monsters"] | world["elites"] | world["bosses"]
+  by_type = dict.fromkeys(world["season"]["types"], 0)
+  by_place: dict[str, int] = {}
+  for mid, n in state["slain"].items():
+    m = foes.get(mid)
+    if m is None:
+      continue
+    if m["type"] in by_type:
+      by_type[m["type"]] += n
+    place = m.get("sea") or m.get("area")
+    if place:
+      by_place[place] = by_place.get(place, 0) + n
+  order = [*world["areas"], *world.get("seas", {})]
+  return list(by_type.items()), [(p, by_place[p]) for p in order if by_place.get(p)]
+
+
 def today_text(state: dict) -> str:
   if state["last"] is None:
     return "新たなもののふが旅立とうとしている…"

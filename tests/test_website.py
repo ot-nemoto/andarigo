@@ -527,6 +527,40 @@ class PagesTest(unittest.TestCase):
     self.assertEqual(text, f"{WORLD['bosses'][boss]['name']}、{WORLD['elites'][elite]['name']}×2")
     self.assertEqual(view.slain_text(WORLD, {"slain": {mon: 3}}), "")
 
+  def test_slain_breakdown_counts_by_type_and_place(self):
+    """討伐の内訳（#570）: 型ごと（7 つ。0 も出す）と、地方・海域ごと（討ったところだけ、map.json の並び）。
+    大物・主もその型と地方に数え、今の世界にいないものは数えない。"""
+    sea = next(m for m in WORLD["monsters"].values() if m.get("sea"))
+    land = next(m for m in WORLD["monsters"].values() if m.get("area") and m["type"] != sea["type"])
+    elite = next(iter(WORLD["elites"].values()))
+    state = {"slain": {sea["id"]: 3, land["id"]: 2, elite["id"]: 1, "gone": 9}}
+    by_type, by_place = view.slain_breakdown(WORLD, state)
+    self.assertEqual([t for t, _ in by_type], list(WORLD["season"]["types"]))
+    want = {t: 0 for t in WORLD["season"]["types"]}
+    for m, n in ((sea, 3), (land, 2), (elite, 1)):
+      want[m["type"]] += n
+    self.assertEqual(dict(by_type), want)
+    places = {sea["sea"]: 3}
+    for m, n in ((land, 2), (elite, 1)):
+      places[m["area"]] = places.get(m["area"], 0) + n
+    order = [*WORLD["areas"], *WORLD["seas"]]
+    self.assertEqual(by_place, sorted(places.items(), key=lambda p: order.index(p[0])))
+
+  def test_hero_page_shows_slain_breakdown(self):
+    entries, _, _ = party(2, 2)
+    hero, state = entries[0]
+    mon = next(m for m in WORLD["monsters"].values() if m.get("area"))
+    state["slain"] = {mon["id"]: 4}
+    html = website.build_hero(WORLD, hero, state)
+    sec = html.split("<h3>討伐の内訳</h3>")[1].split("</section>")[0]
+    self.assertEqual(sec.count('<div class="hp-meter stat">'), len(WORLD["season"]["types"]) + 1)  # 型 7 つと地方 1 つ
+    monster_name = WORLD["season"]["types"][mon["type"]]["monster_name"]
+    self.assertIn(f'<span>{monster_name}</span><div class="bar"><i style="width:100.0%"></i></div><b>4</b>', sec)
+    self.assertIn(f"<span>{WORLD['areas'][mon['area']]['name']}</span>", sec)
+    state["slain"] = {}
+    sec = website.build_hero(WORLD, hero, state).split("<h3>討伐の内訳</h3>")[1].split("</section>")[0]
+    self.assertIn("まだない", sec)  # 地方・海域は、討ったところがなければ「まだない」
+
   def test_heroes_page(self):
     entries, _, today = party(2, 1)
     entries[0][1]["skills"]["charm"] = {"stat": "wit", "kind": "rate", "value": 20}

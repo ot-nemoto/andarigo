@@ -770,6 +770,12 @@ def build_towns(world: dict) -> str:
     return (
       f'<span class="dojo">{badges}</span>'
       f'<span class="note nowrap">（その町の信頼 {cfg["skills"]["price"]:,} で 1 つ。1 日 1 回）</span>'
+      + "".join(
+        f'<br>{tactic_badge(world, tid)}<span class="note">（{escape(foe["name"])}の戦法。'
+        f"{escape(cfg['types'][foe['type']]['monster_name'])}の物の怪を {game.tactic_need(world, tid)} 体倒すと）</span>"
+        for tid in game.tactics(world)
+        if (foe := game.tactic_foe(world, tid))["town"] == town
+      )
     )
 
   inn = (
@@ -1131,26 +1137,29 @@ def build_guide(world: dict) -> str:
   cards.append(
     (
       "戦法",
-      "<p>戦法は、能力を上げず、戦い方を変えるスキル。戦法の枠は、大物・主をはじめて討つたびに 1 つ開く"
+      "<p>戦法は、能力を上げず、戦い方を変えるスキル。大物・主ごとに 1 つ決まっていて、その大物のいる町"
+      "（主なら、その主の依頼を貼る町）の道場で覚える。戦法の枠は、大物・主をはじめて討つたびに 1 つ開く"
       "（同じ相手は何度討っても 1 つ。何人かで討てば、1 人ずつ開く）。"
-      f"ある地方（海の物の怪は海域）で、1 つの型の物の怪を {tac['kills']} 体倒すと、その型と場所で決まった戦法を、"
-      "その地方の町（海域なら、その海に港のある町）の道場で覚えられる。"
-      "枠に空きがあるときだけで、信頼は使わない。1 日 1 つまで。覚えた戦法は忘れない（付け替えない）。"
+      f"その大物・主と同じ型の物の怪（どの地方・海域でもよい。大物・主は数えない）を、大物の戦法なら {tac['kills']['elite']} 体、"
+      f"主の戦法なら {tac['kills']['boss']} 体倒していて、枠に空きがあるときに、その町の道場で覚えられる。"
+      "信頼は使わない。1 日 1 つまで。覚えた戦法は忘れない（付け替えない）。"
       "どの討伐で開いた枠に覚えてもよい。</p>"
       + table(
-        ("戦法", "型", "場所", "効き"),
+        ("戦法", "町", "大物・主", "型", "要る数", "効き"),
         [
           (
             f'<span class="sk art"><b>戦法</b><s> </s><i>{escape(t["name"])}</i></span>',
-            f'<span class="nowrap">{escape(cfg["types"][t["type"]]["monster_name"])}</span>',
-            f'<span class="nowrap">{escape(place_name(world, t["place"]))}</span>',
+            f'<span class="nowrap">{escape(world["places"][foe["town"]]["name"])}</span>',
+            f'<span class="nowrap">{escape(foe["name"])}</span>',
+            f'<span class="nowrap">{escape(cfg["types"][foe["type"]]["monster_name"])}</span>',
+            f"{game.tactic_need(world, tid)} 体",
             escape(t["text"]),
           )
-          for t in tac["list"].values()
+          for tid, t in tac["list"].items()
+          if (foe := game.tactic_foe(world, tid))
         ],
       )
-      + '<p class="note">同じ効き方の戦法を 2 つ以上持つと、効きを足し合わせる（上限あり）。'
-      "鼓舞・采配は、大物・主との戦いや団体戦では組の全員にも効く（組の中で一番大きい効きだけ。重ならない）。"
+      + '<p class="note">鼓舞・采配は、大物・主との戦いや団体戦では組の全員にも効く（組の中で一番大きい効きだけ。重ならない）。'
       f"物の怪の討伐数は {SLAIN_SINCE} から数えている。</p>",
     )
   )
@@ -1556,11 +1565,6 @@ def hero_stats(world: dict, state: dict) -> str:
   return '<section class="hp-sec"><h3>能力</h3><div class="hp-stats">' + "".join(rows) + "</div></section>"
 
 
-def place_name(world: dict, pid: str) -> str:
-  """地方か海域の名前。"""
-  return (world["areas"].get(pid) or world["seas"][pid])["name"]
-
-
 def tactic_badge(world: dict, tid: str) -> str:
   """戦法のバッジ（「戦法 | 鉄壁」。説明を title に。#574）。"""
   t = game.tactics(world)[tid]
@@ -1586,13 +1590,14 @@ def hero_skills(world: dict, state: dict) -> str:
   size = game.skill_size(world)
   boxes = [f'<div class="hp-slot"><div class="n">{skill_badge(world, sk)}</div></div>' for sk in state["skills"]]
   boxes += ['<div class="hp-slot empty"><div class="n">空き</div></div>'] * max(0, size - len(state["skills"]))
-  table, need = game.tactics(world), world["season"]["tactics"]["kills"]
+  table = game.tactics(world)
   held = "".join(
     f'<div class="hp-slot"><div class="k">{escape(table[t]["text"])}</div><div class="n">{tactic_badge(world, t)}</div></div>'
     for t in state["tactics"]
   )
   near = "、".join(
-    f"{table[t]['name']}（{world['season']['types'][table[t]['type']]['monster_name']}・{place_name(world, table[t]['place'])} {n}/{need}）"
+    f"{table[t]['name']}（{world['places'][(foe := game.tactic_foe(world, t))['town']]['name']}・"
+    f"{world['season']['types'][foe['type']]['monster_name']} {n}/{game.tactic_need(world, t)}）"
     for t, n in game.tactic_progress(world, state)[:3]
   )
   return (

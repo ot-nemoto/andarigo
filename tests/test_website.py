@@ -454,10 +454,10 @@ class PagesTest(unittest.TestCase):
   def test_tactic_badges(self):
     """戦法のバッジ（#574）: 一覧の特性のあとに並び、説明を title に出す。"""
     state = game.new_state(WORLD, "h1", "試し")
-    state["tactics"] = ["iron_wall"]
-    t = WORLD["season"]["tactics"]["list"]["iron_wall"]
+    state["tactics"] = ["wall"]
+    t = WORLD["season"]["tactics"]["list"]["wall"]
     badge = f'<span class="sk art" title="{escape(t["text"])}"><b>戦法</b><s> </s><i>鉄壁</i></span>'
-    self.assertEqual(website.tactic_badge(WORLD, "iron_wall"), badge)
+    self.assertEqual(website.tactic_badge(WORLD, "wall"), badge)
     self.assertIn(badge, website.skill_badges(WORLD, state))
     state["tactics"] = []
     self.assertEqual(website.skill_badges(WORLD, state), "なし")
@@ -504,6 +504,11 @@ class PagesTest(unittest.TestCase):
       self.assertNotIn(word, html)
     self.assertIn("<h3>特性（", html)  # 特性と戦法（#574）
     self.assertIn("<h3>戦法（0/0 枠）</h3>", html)
+    state["slain"] = {"earth_drake": 30, "wild_boar": 20}
+    html = website.build_hero(WORLD, hero, state)
+    self.assertIn(
+      "あと少しの戦法: 鉄壁（宇治山田・古老 30/40）、鼓舞（甲府・古老 30/50）、威圧（甲府・剛力 20/40）", html
+    )  # #578
 
   def test_trust_is_shown_by_town(self):
     """町ごとの信頼（#558）: 詳細は表（信頼のない町は薄く）、一覧のカードはいちばん多い町。お金は出さない。"""
@@ -632,6 +637,12 @@ class PagesTest(unittest.TestCase):
     badges = re.findall(r'<span class="sk"><b>(\w+)</b><s> </s><i>([^<]+)</i></span>', edo)
     self.assertEqual(badges, [("武力", v) for v in ("+5", "+10", "+20", "+5%", "+10%", "+20%")])
     self.assertNotIn("slot-icon", html)  # 道場ごとの枠はない（#576）
+    kofu = re.search(r"<th>道場</th><td>(.*?)</td>", html.split('id="kofu"')[1].split('<div class="card')[0]).group(1)
+    self.assertEqual(
+      re.findall(r'class="sk art"[^>]*><b>戦法</b><s> </s><i>([^<]+)</i>', kofu), ["威圧", "鼓舞"]
+    )  # 大物と主の戦法（#578）
+    self.assertIn("酒呑童子の戦法。古老の物の怪を 50 体倒すと", kofu)
+    self.assertEqual(edo.count('class="sk art"'), 1)  # 江戸は海坊主の不屈だけ
 
   def test_guide_page(self):
     html = website.build_guide(WORLD)
@@ -645,7 +656,10 @@ class PagesTest(unittest.TestCase):
     for t in WORLD["season"]["tactics"]["list"].values():  # 戦法の表（#574）
       self.assertIn(f"<i>{escape(t['name'])}</i>", html)
       self.assertIn(escape(t["text"]), html)
-    self.assertIn(f"1 つの型の物の怪を {WORLD['season']['tactics']['kills']} 体倒すと", html)
+    self.assertIn("大物の戦法なら 40 体、主の戦法なら 50 体倒して", html)
+    self.assertIn(
+      '<span class="nowrap">酒呑童子</span></td><td><span class="nowrap">古老</span></td><td>50 体</td>', html
+    )  # 戦法の表: 町・大物・主・型・要る数（#578）
     self.assertIn(f"7 つの型と {game.SWAP_TRIALS} 回ずつ戦わせ", html)  # 付け替えの決め方
     for word in ("Lv", "経験値", "属性", "技〔"):
       self.assertNotIn(word, html)

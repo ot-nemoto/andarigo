@@ -372,18 +372,27 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: r["quest_reward"].update(deliver_share=1.5), ["deliver_share"])
     self.assertError(lambda r: r["quest_reward"].update(action=-1), ["action"])
 
-  def test_arts_are_checked(self):
-    """技（#566）: ID は battle.ARTS、枠は slots、効きは 0 より大きく 1 以下。大物・主の art は技の ID で、重ならない。"""
-    arts = lambda r: r["season"]["skills"]["arts"]  # noqa: E731
-    self.assertError(lambda r: arts(r).update(fly={"name": "飛", "slot": "head", "value": 0.1, "text": "x"}), ["arts"])
-    self.assertError(lambda r: arts(r)["awe"].update(slot="leg"), ["arts.awe.slot"])
-    self.assertError(lambda r: arts(r)["awe"].update(value=2), ["arts.awe.value"])
-    self.assertError(lambda r: arts(r)["undying"].update(value=0), ["arts.undying.value"])
-    self.assertError(lambda r: arts(r)["awe"].update(name="不屈"), ["arts.awe.name"])
-    self.assertError(lambda r: r["elites"][0].update(art="nothing"), ["art"])
-    self.assertError(lambda r: r["elites"][0].update(art=r["elites"][1]["art"]), ["重ならない技"])
-    self.assertError(lambda r: r["season"]["combat"]["party"]["elite"]["reward"].pop("art"), ["reward"])
-    self.assertError(lambda r: r["season"]["combat"]["party"]["boss"]["reward"].update(art=1.5), ["reward"])
+  def test_tactics_are_checked(self):
+    """戦法（#574）: 型は types、場所は地方か海域、効き方は battle.ARTS、効きは 0 より大きく 1 以下。型×場所は 1 つまで。"""
+    tl = lambda r: r["season"]["tactics"]["list"]  # noqa: E731
+    self.assertError(lambda r: r["season"].pop("tactics"), ["tactics"])
+    self.assertError(lambda r: r["season"]["tactics"].update(kills=0), ["tactics.kills"])
+    self.assertError(lambda r: tl(r)["rapid_shot"].update(type="dragon"), ["rapid_shot.type"])
+    self.assertError(lambda r: tl(r)["rapid_shot"].update(place="moon"), ["rapid_shot.place"])
+    self.assertError(lambda r: tl(r)["rapid_shot"].update(place=["bando"]), ["rapid_shot.place"])
+    self.assertError(lambda r: tl(r)["rapid_shot"].update(effect="fly"), ["rapid_shot.effect"])
+    self.assertError(lambda r: tl(r)["rapid_shot"].update(value=0), ["rapid_shot.value"])
+    self.assertError(lambda r: tl(r)["rapid_shot"].update(value=1.5), ["rapid_shot.value"])
+    self.assertError(lambda r: tl(r)["rapid_shot"].update(name="鉄壁"), [".name", "重ならない"])
+    self.assertError(lambda r: tl(r)["rapid_shot"].pop("text"), ["rapid_shot"])
+    self.assertError(lambda r: tl(r)["phantom_lamp"].update(place="bando"), ["phantom_lamp", "1 つまで"])
+
+  def test_old_reward_skills_are_refused(self):
+    """大物・主の褒美は信頼と戦法の枠だけ（#574）。技（arts）・秘伝（secret）・報酬の skill・art は書けない。"""
+    self.assertError(lambda r: r["season"]["skills"].update(secret={}), ["skills", "secret"])
+    self.assertError(lambda r: r["season"]["skills"].update(arts={}), ["skills", "arts"])
+    self.assertError(lambda r: r["season"]["combat"]["party"]["elite"]["reward"].update(art=0.05), ["reward"])
+    self.assertError(lambda r: r["season"]["combat"]["party"]["boss"]["reward"].update(skill="secret"), ["reward"])
 
   def test_stars_are_gone(self):
     """★ をやめたので、依頼に rank は書けない（#558）。共通の依頼が 1 つもなくてもいけない。"""
@@ -651,11 +660,6 @@ class BattleDataTest(unittest.TestCase):
         m.pop("area", None)
 
     self.assertError(no_areas, ["dojo", "stats", "edo"])
-
-  def test_secret_skills_are_checked(self):
-    self.assertError(lambda r: r["season"]["skills"].pop("secret"), ["skills", "secret"])
-    self.assertError(lambda r: r["season"]["skills"]["secret"].pop("rate"), ["skills", "secret"])
-    self.assertError(lambda r: r["season"]["skills"]["secret"].update(flat=[[0, 1]]), ["secret.flat"])
 
   def test_party_rules_are_checked(self):
     party = lambda r: r["season"]["combat"]["party"]  # noqa: E731

@@ -165,7 +165,6 @@ font-size:13px;line-height:1.6;white-space:nowrap;vertical-align:middle;backgrou
 .sk i{font-style:normal;font-weight:bold;padding:0 8px;color:var(--ink)}
 .sk.art{border-color:#8a5cc2}
 .sk.art b{background:#8a5cc2}
-.foe-art{display:block;font-size:12px;color:#8a5cc2;white-space:nowrap}
 .dojo{display:inline-flex;flex-wrap:wrap;gap:4px 6px;align-items:center;vertical-align:middle;margin-right:6px}
 .nowrap{white-space:nowrap}
 .slot-icon{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;flex:none;color:var(--accent);font-weight:bold;line-height:1}
@@ -247,6 +246,7 @@ table.trust tr.off td{color:var(--sub);opacity:.6}
 .hp-slot{padding:8px 10px}
 .hp-slot .n{font-weight:bold;overflow-wrap:anywhere}
 .hp-slot.empty .n{color:var(--sub);font-weight:normal}
+.hp-gear+h3{margin-top:16px}
 .hp-r1{color:var(--r1)}.hp-r2{color:var(--r2)}.hp-r3{color:var(--r3)}.hp-r4{color:var(--r4)}
 .stars{display:inline-flex;vertical-align:-.12em;margin-right:2px;white-space:nowrap}
 .stars svg{width:1em;height:1em;fill:currentColor}
@@ -835,7 +835,7 @@ FOE_KINDS = {"elite": "大物", "boss": "主"}  # 物の怪の表の、道では
 FOE_NOTE = (
   "大物・主は道では出会わず、口入れ屋の高札に出る、何人かで受ける依頼で戦う（大物は {elite} 人、主は {boss} 人）。"
   "生息地は、大物は依頼の出る町、主は霊場（主の依頼は、霊場の近くの町に出る）。信頼は、討ったときに 1 人ずつ、依頼を貼った町からもらえる信頼（ふつうの物の怪を倒しても信頼は入らない）。"
-  "討つと、1 人ずつ褒美のスキルも授かる。{art:.0%} で名前の下の技、ほかは相手の高い能力 2 つのどちらかが上がるスキル（主は秘伝の値）。"
+  "はじめて討った相手なら、1 人ずつ戦法の枠が 1 つ開く（同じ相手は何度討っても 1 つ。戦法は手引き）。"
 )
 
 
@@ -921,10 +921,8 @@ def build_monsters(world: dict) -> str:
     shown.add(kind)
     home = foe.get("dungeon") or foe["town"]
     where = f'<span class="habitat">{FOE_KINDS[kind]}</span> {escape(places[home]["name"])}'
-    art = game.arts(world).get(foe.get("art"))
-    art_html = f'<span class="foe-art" title="{escape(art["text"])}">技〔{escape(art["name"])}〕</span>' if art else ""
     return (
-      f'<tr data-f="{kind}"><td>{escape(foe["name"])}{art_html}</td><td>{where}</td>'
+      f'<tr data-f="{kind}"><td>{escape(foe["name"])}</td><td>{where}</td>'
       f"<td>{escape(types[foe['type']]['monster_name'])}</td>"
       f'<td class="num">{B.max_hp(s, coef)}</td>'
       + "".join(f'<td class="num">{W.half_up(s[k])}</td>' for k in B.STATS)
@@ -939,7 +937,6 @@ def build_monsters(world: dict) -> str:
         FOE_NOTE.format(
           elite=game.party_size(world, "elite"),
           boss=game.party_size(world, "boss"),
-          art=game.party_cfg(world, "elite")["reward"]["art"],
         )
       )
     return (
@@ -1056,7 +1053,7 @@ def build_guide(world: dict) -> str:
     (
       "能力",
       f"<p>もののふの能力は 8 つ。旅立つときに、合計 {cfg['hero']['total']} をランダムに配る（もののふごとに決まり、変わらない）。"
-      "強くなるのは、町の道場でスキルを学んだときだけ。</p>"
+      "強くなるのは、町の道場で特性や戦法を身につけたときだけ。</p>"
       + table(("能力", "効き目"), [(escape(B.STAT_NAMES[k]), escape(STAT_TEXTS[k].format(**values))) for k in B.STATS]),
     )
   )
@@ -1096,8 +1093,8 @@ def build_guide(world: dict) -> str:
   )
   sk = cfg["skills"]
 
-  def odds(key: str, unit: str, secret: bool = False) -> str:
-    pairs = (sk["secret"] if secret else sk)[key]
+  def odds(key: str, unit: str) -> str:
+    pairs = sk[key]
     total = sum(w for _, w in pairs)
     return "・".join(f"+{v}{unit} {w / total:.0%}" for v, w in pairs)
 
@@ -1105,22 +1102,22 @@ def build_guide(world: dict) -> str:
   k_total = sum(kinds.values())
   cards.append(
     (
-      "スキル",
-      f"<p>町の道場で、その町の信頼 {sk['price']:,} でスキルを 1 つ学ぶ（1 日 1 回。払っても旅籠 1 泊分の信頼が残るときだけ。行動回数は使わない）。"
-      "学べるスキルの能力は地方ごとに、枠は町ごとに決まっていて（町の情報）、種類と値は運しだい。"
+      "特性",
+      f"<p>特性は、能力を底上げするスキル。町の道場で、その町の信頼 {sk['price']:,} で 1 つ学ぶ（1 日 1 回。払っても旅籠 1 泊分の信頼が残るときだけ。行動回数は使わない）。"
+      "学べる特性の能力は地方ごとに、枠は町ごとに決まっていて（町の情報）、種類と値は運しだい。"
       "枠は " + "・".join(escape(v) for v in sk["slots"].values()) + " の 4 つで、1 つの枠に 1 つまで。"
-      "空いている枠なら付け、埋まっていれば、同じ能力なら多く上がるほう。能力が違えば、今のスキルの自分と付け替えた自分を、"
+      "空いている枠なら付け、埋まっていれば、同じ能力なら多く上がるほう。能力が違えば、今の特性の自分と付け替えた自分を、"
       f'<a href="training.html">調練</a>の {len(cfg["types"])} つの型と {game.SWAP_TRIALS} 回ずつ戦わせ、'
-      "勝つ割合が高いほうにする（同じなら、能力が多く上がるほう。付けなかったスキルは捨てる）。"
+      "勝つ割合が高いほうにする（同じなら、能力が多く上がるほう。付けなかった特性は捨てる）。"
       "武具そのものはない。</p>"
       + table(
-        ("種類", "出る割合", "道場・大物の値", "主の秘伝の値"),
+        ("種類", "出る割合", "値"),
         [
-          ("能力 +n", f"{kinds['flat'] / k_total:.0%}", escape(odds("flat", "")), escape(odds("flat", "", True))),
-          ("能力 +n%", f"{kinds['rate'] / k_total:.0%}", escape(odds("rate", "%")), escape(odds("rate", "%", True))),
+          ("能力 +n", f"{kinds['flat'] / k_total:.0%}", escape(odds("flat", ""))),
+          ("能力 +n%", f"{kinds['rate'] / k_total:.0%}", escape(odds("rate", "%"))),
         ],
       )
-      + '<p class="note">+n% は、もとの能力に対する割合。主の秘伝は、主を討った褒美で技が出なかったときの値（大物は道場と同じ値）。</p>'
+      + '<p class="note">+n% は、もとの能力に対する割合。</p>'
       + table(
         ("地方", "道場で学べる能力"),
         [
@@ -1129,32 +1126,34 @@ def build_guide(world: dict) -> str:
           if (stat := world["season"]["dojo"]["stats"].get(aid))
         ],
       )
-      + '<p class="note">大物・主を討って受け取るスキルは、枠はランダムで、能力は相手の高い能力 2 つのどちらか。'
-      "射手かどうかは、スキルで弓術が上がっても変わらない（もとの弓術で決まる）。</p>",
+      + '<p class="note">射手かどうかは、特性で弓術が上がっても変わらない（もとの弓術で決まる）。</p>',
     )
   )
-  givers = {f["art"]: f for f in [*world["elites"].values(), *world["bosses"].values()] if f.get("art")}
-  art_rate = {k: game.party_cfg(world, k)["reward"]["art"] for k in game.PARTY_TYPES}
+  tac = cfg["tactics"]
   cards.append(
     (
-      "技",
-      f"<p>大物・主を討つと、1 人ずつ褒美のスキルを授かる。大物は {art_rate['elite']:.0%}、主は {art_rate['boss']:.0%} で、"
-      "その相手の技（相手ごとに 1 つ。決まった枠に付く）。ほかは相手の高い能力 2 つのどちらかが上がるスキル"
-      "（大物は道場と同じ値、主は秘伝の値）。技は能力を上げず、戦い方を変える。同じ技は 2 つ持たない。"
-      "付けるかどうかは、ほかのスキルと同じく調練の型と戦わせて決める。</p>"
+      "戦法",
+      "<p>戦法は、能力を上げず、戦い方を変えるスキル。戦法の枠は、大物・主をはじめて討つたびに 1 つ開く"
+      "（同じ相手は何度討っても 1 つ。何人かで討てば、1 人ずつ開く）。"
+      f"ある地方（海の物の怪は海域）で、1 つの型の物の怪を {tac['kills']} 体倒すと、その型と場所で決まった戦法を、"
+      "その地方の町（海域なら、その海に港のある町）の道場で覚えられる。"
+      "枠に空きがあるときだけで、信頼は使わない。1 日 1 つまで。覚えた戦法は忘れない（付け替えない）。"
+      "どの討伐で開いた枠に覚えてもよい。</p>"
       + table(
-        ("技", "枠", "授ける相手", "効き"),
+        ("戦法", "型", "場所", "効き"),
         [
           (
-            f'<span class="sk art"><b>技</b><s> </s><i>{escape(a["name"])}</i></span>',
-            f'<span class="nowrap">{escape(sk["slots"][a["slot"]])}</span>',
-            f'<span class="nowrap">{escape(givers[aid]["name"])}</span>' if aid in givers else "—",
-            escape(a["text"]),
+            f'<span class="sk art"><b>戦法</b><s> </s><i>{escape(t["name"])}</i></span>',
+            f'<span class="nowrap">{escape(cfg["types"][t["type"]]["monster_name"])}</span>',
+            f'<span class="nowrap">{escape(place_name(world, t["place"]))}</span>',
+            escape(t["text"]),
           )
-          for aid, a in game.arts(world).items()
+          for t in tac["list"].values()
         ],
       )
-      + '<p class="note">鼓舞・采配は、大物・主との戦いや団体戦では組の全員にも効く（組の中で一番大きい効きだけ。重ならない）。</p>',
+      + '<p class="note">同じ効き方の戦法を 2 つ以上持つと、効きを足し合わせる（上限あり）。'
+      "鼓舞・采配は、大物・主との戦いや団体戦では組の全員にも効く（組の中で一番大きい効きだけ。重ならない）。"
+      f"物の怪の討伐数は {SLAIN_SINCE} から数えている。</p>",
     )
   )
   rules = [
@@ -1260,7 +1259,7 @@ def build_guide(world: dict) -> str:
     ),
     (
       "力尽きた",
-      "最後に寄った町で、HP 1 で目を覚ます（信頼・丸薬・スキルは減らない）。受けていた依頼は失敗になり、その日はもう行動しない",
+      "最後に寄った町で、HP 1 で目を覚ます（信頼・丸薬・特性・戦法は減らない）。受けていた依頼は失敗になり、その日はもう行動しない",
     ),
   ]
   cards.append(("旅", table(("場面", "どうなるか"), travel_rows)))
@@ -1570,27 +1569,35 @@ def slot_icon(world: dict, slot: str) -> str:
   return f'<span class="slot-icon" role="img" aria-label="{name}" title="{name}">{SLOT_ICONS[slot]}</span>'
 
 
+def place_name(world: dict, pid: str) -> str:
+  """地方か海域の名前。"""
+  return (world["areas"].get(pid) or world["seas"][pid])["name"]
+
+
+def tactic_badge(world: dict, tid: str) -> str:
+  """戦法のバッジ（「戦法 | 鉄壁」。説明を title に。#574）。"""
+  t = game.tactics(world)[tid]
+  return f'<span class="sk art" title="{escape(t["text"])}"><b>戦法</b><s> </s><i>{escape(t["name"])}</i></span>'
+
+
 def skill_badge(world: dict, skill: dict) -> str:
-  """スキルのバッジ（例: 「武力 | +5」。技は「技 | 不屈」で、説明を title に）。読み上げやコピーでは「武力 +5」になるよう、区切りに空白を入れる。"""
-  if game.is_art(skill):
-    art = game.arts(world)[skill["art"]]
-    return f'<span class="sk art" title="{escape(art["text"])}"><b>技</b><s> </s><i>{escape(art["name"])}</i></span>'
+  """特性のバッジ（例: 「武力 | +5」）。読み上げやコピーでは「武力 +5」になるよう、区切りに空白を入れる。"""
   unit = "%" if skill["kind"] == "rate" else ""
   return f'<span class="sk"><b>{escape(B.STAT_NAMES[skill["stat"]])}</b><s> </s><i>+{skill["value"]}{unit}</i></span>'
 
 
 def skill_badges(world: dict, state: dict) -> str:
-  """スキルの枠ごとのバッジを並べる（空の枠は出さない。ひとつもなければ「なし」）。"""
+  """特性の枠ごとのバッジと、戦法のバッジを並べる（空の枠は出さない。ひとつもなければ「なし」）。"""
   items = [
     f'<span><span class="slot">{escape(name)}</span>{skill_badge(world, sk)}</span>'
     for slot, name in game.slots(world).items()
     if (sk := state["skills"].get(slot))
-  ]
+  ] + [f"<span>{tactic_badge(world, t)}</span>" for t in state["tactics"]]
   return f'<span class="sks">{"".join(items)}</span>' if items else "なし"
 
 
 def hero_skills(world: dict, state: dict) -> str:
-  """スキルの枠（武器・頭・胴・御守）。"""
+  """特性の枠（武器・頭・胴・御守）と、戦法（覚えた戦法・枠の数・覚えるまでの討伐数）。"""
   boxes = []
   for slot, name in game.slots(world).items():
     sk = state["skills"].get(slot)
@@ -1600,7 +1607,23 @@ def hero_skills(world: dict, state: dict) -> str:
       )
     else:
       boxes.append(f'<div class="hp-slot empty"><div class="k">{escape(name)}</div><div class="n">なし</div></div>')
-  return '<section class="hp-sec"><h3>スキル</h3><div class="hp-gear">' + "".join(boxes) + "</div></section>"
+  table, need = game.tactics(world), world["season"]["tactics"]["kills"]
+  held = "".join(
+    f'<div class="hp-slot"><div class="k">{escape(table[t]["text"])}</div><div class="n">{tactic_badge(world, t)}</div></div>'
+    for t in state["tactics"]
+  )
+  near = "、".join(
+    f"{table[t]['name']}（{world['season']['types'][table[t]['type']]['monster_name']}・{place_name(world, table[t]['place'])} {n}/{need}）"
+    for t, n in game.tactic_progress(world, state)[:3]
+  )
+  return (
+    '<section class="hp-sec"><h3>特性</h3><div class="hp-gear">'
+    + "".join(boxes)
+    + f"</div><h3>戦法（{len(state['tactics'])}/{game.tactic_slots(world, state)} 枠）</h3>"
+    + (f'<div class="hp-gear">{held}</div>' if held else '<p class="note">まだ覚えていない</p>')
+    + (f'<p class="note">あと少しの戦法: {escape(near)}</p>' if near else "")
+    + "</section>"
+  )
 
 
 def hero_results(world: dict, state: dict) -> str:
@@ -1619,7 +1642,7 @@ def hero_results(world: dict, state: dict) -> str:
   return (
     '<section class="hp-sec"><h3>これまでの成績</h3><div class="hp-tiles">'
     + "".join(f'<div class="hp-tile"><div class="v">{v}</div><div class="k">{k}</div></div>' for k, v in tiles)
-    + f'</div><p class="note">学んだスキル {rec["skills_learned"]} 回。{escape(duel)}</p>'
+    + f'</div><p class="note">学んだ特性 {rec["skills_learned"]} 回。{escape(duel)}</p>'
     + (f'<p class="note">討った大物・主: {escape(slain)}</p>' if slain else "")
     + "</section>"
   )

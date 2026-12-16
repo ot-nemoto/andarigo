@@ -40,7 +40,8 @@ class DisplayTest(unittest.TestCase):
       self.assertEqual(lines[5], "")  # 概要の 5 行のあとに詳細が続く
       self.assertTrue(lines[0].startswith("⚔️ "))
       self.assertTrue(lines[1].startswith("📍 "))
-      self.assertTrue(lines[3].startswith("スキル: "))
+      self.assertTrue(lines[3].startswith("特性: "))
+      self.assertIn("  戦法: ", lines[3])
       self.assertTrue(lines[4].startswith("今日: "))
 
   def test_detail_shows_the_current_quest(self):
@@ -77,7 +78,11 @@ class DisplayTest(unittest.TestCase):
     self.assertIn(f"武力 {state['stats']['might'] + 10}（もと {state['stats']['might']}）", text)
     self.assertIn("番付 2/5 位（5 勝 3 敗）", text.splitlines()[0])
     self.assertIn("最高の番付 1 位", text)
-    self.assertIn("スキル: 武器〔武力 +10〕", text.splitlines()[3])
+    self.assertIn("特性: 武器〔武力 +10〕  戦法: なし（0/0 枠）", text.splitlines()[3])
+    state["tactics"] = ["iron_wall"]
+    state["slain"]["rock_golem"] = 1
+    text = view.build_text(WORLD, state)
+    self.assertIn("戦法: 鉄壁（1/1 枠）", text.splitlines()[3])
 
   def test_highlights_prefer_important_events(self):
     events = ["小鬼を倒した", "江戸の道場で〔武力 +5〕を学んだ（-500文）。武器の枠に付けた", "依頼達成！x", "景色"]

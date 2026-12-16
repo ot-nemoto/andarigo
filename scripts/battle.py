@@ -9,7 +9,7 @@
 
 大物・主とは、何人かで同時に戦う（fight_party）。間合いはもののふごとに持ち、大物は 1 人を狙って攻める。
 
-技（ARTS。大物・主を討った褒美。#566）は、fighter の arts（{技の ID: 効き}）に持つ。効きの値は season.json の skills.arts。
+戦法の効き方（ARTS。#566 の技を #574 で戦法に）は、fighter の arts（{効き方: 効き}）に持つ。戦法は season.json の tactics。
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ STAT_NAMES = {
   "sight": "見切",
 }
 
-# 技（#566）。効き（value）の意味:
+# 戦法の効き方（#566・#574）。効き（value）の意味:
 #   undying  不屈     戦いに 1 度、倒れる一撃を value の割合で HP 1 で耐える
 #   rapid    連射     矢を射る間隔が value の割合だけ短い
 #   awe      威圧     相手の武力・武芸が value の割合だけ下がる（ダメージ・回避・反撃の計算で）
@@ -42,7 +42,29 @@ STAT_NAMES = {
 #   rally    鼓舞     能力が (1 + value) 倍。大物・主や団体戦では、組の全員にも効く（組の中で一番大きい値。重ならない）
 #   command  采配     攻撃間隔が (1 − value) 倍で、最初の一撃までの待ちが半分。組の全員の攻撃間隔にも効く
 ARTS = ("undying", "rapid", "awe", "swift", "dazzle", "breath", "riposte", "wall", "rally", "command")
-AURA_ARTS = ("rally", "command")  # 組の全員に効く技
+AURA_ARTS = ("rally", "command")  # 組の全員に効く効き方
+# 同じ効き方の戦法を 2 つ以上持つときは足し合わせ、この上限で止める（#574）
+ART_CAPS = {
+  "undying": 1.0,
+  "rapid": 0.6,
+  "awe": 0.4,
+  "swift": 1.0,
+  "dazzle": 0.3,
+  "breath": 0.03,
+  "riposte": 1.0,
+  "wall": 0.4,
+  "rally": 0.3,
+  "command": 0.3,
+}
+
+
+def combine(effects: list[tuple[str, float]]) -> dict:
+  """戦法の効き（[(効き方, 効き)]）を、効き方ごとに足し合わせる（ART_CAPS で止める）。fighter の arts に渡す形。"""
+  out: dict = {}
+  for aid, v in effects:
+    out[aid] = min(ART_CAPS[aid], out.get(aid, 0) + v)
+  return out
+
 
 # 係数（軍師調整版）。season.json の combat.coef も同じキーで書く
 DEFAULT_COEF = {
@@ -97,7 +119,7 @@ def is_ranged(stats: dict, coef: dict | None = None) -> bool:
 
 
 def aura(arts_list: list[dict]) -> dict:
-  """組の全員に効く技（鼓舞・采配）。組の中で一番大きい効き（重ならない）。"""
+  """組の全員に効く戦法（鼓舞・采配）。組の中で一番大きい効き（重ならない）。"""
   out: dict = {}
   for arts in arts_list:
     for aid in AURA_ARTS:
@@ -115,10 +137,10 @@ def fighter(
   team: dict | None = None,
 ) -> dict:
   """戦う者。stats は 8 つの能力（STATS）。ranged を省くと能力で決める。hp を省くと最大 HP から始める。
-  arts は自分の技（{技の ID: 効き}）、team は組の全員に効く技（aura の戻り値）。"""
+  arts は自分の戦法の効き（{効き方: 効き}。combine の戻り値）、team は組の全員に効く戦法（aura の戻り値）。"""
   c = coef or DEFAULT_COEF
   arts, team = dict(arts or {}), team or {}
-  for aid in AURA_ARTS:  # 自分の技と組の技は、大きいほうだけ効く
+  for aid in AURA_ARTS:  # 自分の戦法と組の戦法は、大きいほうだけ効く
     if max(arts.get(aid, 0), team.get(aid, 0)) > 0:
       arts[aid] = max(arts.get(aid, 0), team.get(aid, 0))
   if arts.get("rally"):
@@ -175,7 +197,7 @@ def _escape_p(me: dict, op: dict, c: dict) -> float:
 
 def _strike(me: dict, op: dict, near: bool, rng: random.Random, c: dict) -> None:
   """me が op を攻める（攻撃の時が来ていれば）。遠間は矢、近間は回避 → ガード → 読み打ち → 命中。HP を書き換える。
-  技（#566）: 目くらまし（外れる）・連射・威圧・返し刃・鉄壁・不屈もここで効かせる。"""
+  戦法（#574）: 目くらまし（外れる）・連射・威圧・返し刃・鉄壁・不屈もここで効かせる。"""
   s, o = me["s"], op["s"]
   mine, theirs = me.get("arts", {}), op.get("arts", {})
   if not near:  # 遠間: 弓

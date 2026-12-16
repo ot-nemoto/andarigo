@@ -476,39 +476,57 @@ def _check_skills(c: _Check):
     err("season.json: skills の slots は {枠の ID: 名前} にしてください")
   if not _weights_dict_ok(sk.get("kinds"), SKILL_KINDS):
     err(f"season.json: skills の kinds は {'/'.join(SKILL_KINDS)} の重み（0 以上、合計が正）にしてください")
-  secret = sk.get("secret")
-  if not isinstance(secret, dict) or set(secret) != set(SKILL_KINDS):
-    err(f"season.json: skills の secret（主を討って学ぶ秘伝の値）は {'・'.join(SKILL_KINDS)} の表にしてください")
-    secret = {}
-  for table, where in [(sk.get(k), k) for k in SKILL_KINDS] + [
-    (secret.get(k), f"secret.{k}") for k in SKILL_KINDS if k in secret
-  ]:
+  for k in ("secret", "arts"):
+    if k in sk:
+      err(f"season.json: skills の {k} は書けません（大物・主の褒美は信頼と戦法の枠だけ。#574）")
+  for table, where in [(sk.get(k), k) for k in SKILL_KINDS]:
     if not _weights_ok(table) or not all(type(v) is int and v > 0 for v, _ in table):
       err(f"season.json: skills の {where} は [値（正の整数）, 正の重み] の一覧にしてください")
-  _check_arts(c, sk.get("arts"), slots if isinstance(slots, dict) else {})
 
 
-def _check_arts(c: _Check, arts, slots: dict) -> None:
-  """season.json の skills.arts（大物・主を討って授かる技。#566）。技の ID は battle.ARTS（効き方はコードで決まる）。"""
-  err = c.err
-  if not isinstance(arts, dict) or not set(arts) <= set(battle.ARTS):
-    err(f"season.json: skills の arts は {{技の ID（{'・'.join(battle.ARTS)}）: 技}} にしてください")
+def _check_tactics(c: _Check) -> None:
+  """season.json の tactics（戦法。#574）: 覚えるのに要る討伐の数（kills）と、型×地方（海域）ごとの戦法の一覧（list）。
+  効き方（effect）は battle.ARTS。同じ型・地方の戦法は 1 つまで。"""
+  err, t = c.err, c.season.get("tactics")
+  if not isinstance(t, dict) or set(t) != {"kills", "list"}:
+    err(
+      "season.json: tactics は {kills（覚えるのに要る、同じ地方・同じ型の討伐の数）, list（戦法の一覧）} にしてください"
+    )
     return
-  names = set()
-  for aid, a in arts.items():
-    where = f"season.json: skills.arts.{aid}"
-    if not isinstance(a, dict) or set(a) != {"name", "slot", "value", "text"}:
-      err(f"{where} には name・slot・value・text を書いてください")
+  if type(t["kills"]) is not int or t["kills"] < 1:
+    err("season.json: tactics.kills は 1 以上の整数にしてください")
+  if not isinstance(t["list"], dict) or not t["list"]:
+    err("season.json: tactics.list は {戦法の ID: 戦法} にしてください")
+    return
+  types = c.season.get("types") if isinstance(c.season.get("types"), dict) else {}
+  places = {
+    x.get("id")
+    for x in [*(c.mp.get("areas") or []), *(c.mp.get("seas") or [])]
+    if isinstance(x, dict) and _hashable(x.get("id"))
+  }
+  names: set = set()
+  pairs: set = set()
+  for tid, x in t["list"].items():
+    where = f"season.json: tactics.list.{tid}"
+    if not isinstance(x, dict) or set(x) != {"name", "type", "place", "effect", "value", "text"}:
+      err(f"{where} には name・type・place・effect・value・text を書いてください")
       continue
-    if not isinstance(a["name"], str) or not a["name"] or a["name"] in names:
-      err(f"{where}.name は、ほかの技と重ならない名前にしてください")
-    names.add(a["name"] if isinstance(a["name"], str) else None)
-    if not isinstance(a["text"], str) or not a["text"]:
-      err(f"{where}.text（技の説明）を書いてください")
-    if not _hashable(a["slot"]) or a["slot"] not in slots:
-      err(f"{where}.slot は skills の slots の枠にしてください")
-    v = a["value"]
-    if not (_num(v) and 0 < v <= 1):
+    if not isinstance(x["name"], str) or not x["name"] or x["name"] in names:
+      err(f"{where}.name は、ほかの戦法と重ならない名前にしてください")
+    names.add(x["name"] if isinstance(x["name"], str) else None)
+    if not isinstance(x["text"], str) or not x["text"]:
+      err(f"{where}.text（戦法の説明）を書いてください")
+    if not _hashable(x["type"]) or x["type"] not in types:
+      err(f"{where}.type は season.json の types の型にしてください")
+    if not _hashable(x["place"]) or x["place"] not in places:
+      err(f"{where}.place は map.json の地方か海域の ID にしてください")
+    pair = (x["type"], x["place"]) if _hashable(x["type"]) and _hashable(x["place"]) else None
+    if pair in pairs:
+      err(f"{where}: 型 {x['type']}・{x['place']} の戦法は 1 つまでです")
+    pairs.add(pair)
+    if not _hashable(x["effect"]) or x["effect"] not in battle.ARTS:
+      err(f"{where}.effect（効き方）は {'・'.join(battle.ARTS)} のどれかにしてください")
+    if not (_num(x["value"]) and 0 < x["value"] <= 1):
       err(f"{where}.value（効き）は 0 より大きく 1 以下の数にしてください")
 
 
@@ -1062,12 +1080,6 @@ def _check_combat(c: _Check):
     err("season.json: combat.team は {size（団体戦の 1 組の人数。2〜100 の整数）} にしてください")
 
 
-PARTY_REWARD_SKILLS = (
-  "dojo",
-  "secret",
-)  # 大物・主を討ったときのスキル（"dojo" は道場と同じ種類・値の表で、枠・能力はランダム。"secret" は秘伝の表）
-
-
 def _check_party(c: _Check, party) -> None:
   """season.json の combat.party（大物・主の依頼の出し方と報酬）。"""
   err = c.err
@@ -1100,15 +1112,12 @@ def _check_party(c: _Check, party) -> None:
     reward = v["reward"]
     if (
       not isinstance(reward, dict)
-      or set(reward) != {"trust", "skill", "art"}
+      or set(reward) != {"trust"}
       or type(reward.get("trust")) is not int
       or reward["trust"] < 0
-      or reward.get("skill") not in PARTY_REWARD_SKILLS
-      or not (_num(reward.get("art")) and 0 <= reward["art"] <= 1)
     ):
       err(
-        f"{where}.reward は {{trust（貼った町の信頼。0 以上の整数）, skill（{' か '.join(PARTY_REWARD_SKILLS)}）, "
-        "art（相手の技を授かる割合。0〜1）}} にしてください"
+        f"{where}.reward は {{trust（貼った町の信頼。0 以上の整数）}} にしてください（褒美は信頼と戦法の枠だけ。#574）"
       )
 
 
@@ -1118,9 +1127,6 @@ def _check_party_foes(c: _Check):
   types = c.season.get("types") if isinstance(c.season.get("types"), dict) else {}
   names = {m.get("name") for m in monsters.values()}
   ids: set = set(monsters)
-  arts = (c.season.get("skills") or {}).get("arts")
-  arts = arts if isinstance(arts, dict) else {}
-  given: set = set()
   towns: set = set()
   areas: set = set()
   for key in ("elites", "bosses"):
@@ -1143,13 +1149,7 @@ def _check_party_foes(c: _Check):
       town = m.get("town")
       if places.get(town, {}).get("type") != "town":
         err(f"{where}: town（依頼を出す町）は町の ID にしてください")
-      allowed = {"id", "name", "quest", "text", "type", "town", "deal", "art"}
-      if "art" in m:  # 討って授かる技（#566）。1 つの技は 1 体だけ
-        if not _hashable(m["art"]) or m["art"] not in arts:
-          err(f"{where}: art（討って授かる技）は season.json の skills.arts の ID にしてください")
-        elif m["art"] in given:
-          err(f"{where}: art の {m['art']} は、ほかの大物・主と重ならない技にしてください")
-        given.add(m["art"] if _hashable(m["art"]) else None)
+      allowed = {"id", "name", "quest", "text", "type", "town", "deal"}
       if "deal" in m and (type(m["deal"]) is not int or not 0 <= m["deal"] <= DEAL_MAX):
         err(f"{where}: deal（能力を配る乱数の種の番号）は 0〜{DEAL_MAX} の整数にしてください")
       if key == "elites":
@@ -1182,6 +1182,7 @@ def validate(raw: dict) -> list[str]:
   _run(c, _check_season)
   _run(c, _check_types)
   _run(c, _check_skills)
+  _run(c, _check_tactics)
   area_ids = _run(c, _check_areas)
   _run(c, _check_seas, area_ids)
   start = _run(c, _check_open_and_starts)

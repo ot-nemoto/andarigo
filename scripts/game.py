@@ -1215,7 +1215,10 @@ class Day:
     secret = reward["skill"] == "secret"
     record["skills_learned"] += 1
     art = foe.get("art")
-    if art in arts(self.world) and art not in arts_of(self.world, self.state) and self.rng.random() < reward["art"]:
+    art_rate = reward.get(
+      "art", party_cfg(self.world, quest["type"])["reward"]["art"]
+    )  # 技のなかったころの依頼は今の割合
+    if art in arts(self.world) and art not in arts_of(self.world, self.state) and self.rng.random() < art_rate:
       skill = {"art": art}  # 相手の技（#566。持っている技は授からない）
       slot, what = arts(self.world)[art]["slot"], "技"
     else:  # 相手の高い能力（上から 2 つ）のスキル

@@ -786,6 +786,16 @@ class PartyTest(unittest.TestCase):
       day.state["quest"] = quest
       day.report_party(quest)
     self.assertNotIn("art", attach.call_args.args[1])  # もう持っている技は授からない
+    old = {"type": "elite", "foe": "rock_golem", "town": PARTY_TOWN, "reward": {"trust": 60, "skill": "dojo"}}
+    day = day_of(hero(), guild=game.new_guild())
+    with (
+      mock.patch.object(day, "settle", return_value=False),
+      mock.patch.object(game, "quest_text", return_value="大物"),
+      mock.patch.object(day, "attach_skill") as attach,
+    ):
+      day.state["quest"] = old
+      day.report_party(old)  # 技のなかったころに受けた依頼（reward に art がない）でも落ちない
+    attach.assert_called_once()
 
   def test_boss_takes_two_days(self):
     """主は 3 人で 2 日（1 日目は霊場へ向かい、2 日目に戦って戻る）。1 日目の終わりも依頼を持ち、高札は受注中のまま。"""

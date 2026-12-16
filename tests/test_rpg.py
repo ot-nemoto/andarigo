@@ -79,7 +79,7 @@ class DisplayTest(unittest.TestCase):
     self.assertIn("番付 2/5 位（5 勝 3 敗）", text.splitlines()[0])
     self.assertIn("最高の番付 1 位", text)
     self.assertIn("特性: 武力 +10（1/4）  戦法: なし（0/0 枠）", text.splitlines()[3])
-    state["tactics"] = ["iron_wall"]
+    state["tactics"] = ["wall"]
     state["slain"]["rock_golem"] = 1
     text = view.build_text(WORLD, state)
     self.assertIn("戦法: 鉄壁（1/1 枠）", text.splitlines()[3])

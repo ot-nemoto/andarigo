@@ -487,49 +487,49 @@ def _check_skills(c: _Check):
 
 
 def _check_tactics(c: _Check) -> None:
-  """season.json の tactics（戦法。#574）: 覚えるのに要る討伐の数（kills）と、型×地方（海域）ごとの戦法の一覧（list）。
-  効き方（effect）は battle.ARTS。同じ型・地方の戦法は 1 つまで。"""
+  """season.json の tactics（戦法。#574・#578）: 覚えるのに要る討伐の数（kills。大物の戦法 elite・主の戦法 boss）と、
+  大物・主ごとの戦法の一覧（list）。foe は monsters.json の大物・主の ID で、どの大物・主にも 1 つずつ書く。
+  効き方（effect）は battle.ARTS。"""
   err, t = c.err, c.season.get("tactics")
   if not isinstance(t, dict) or set(t) != {"kills", "list"}:
-    err(
-      "season.json: tactics は {kills（覚えるのに要る、同じ地方・同じ型の討伐の数）, list（戦法の一覧）} にしてください"
-    )
+    err("season.json: tactics は {kills（覚えるのに要る、その型の討伐の数）, list（戦法の一覧）} にしてください")
     return
-  if type(t["kills"]) is not int or t["kills"] < 1:
-    err("season.json: tactics.kills は 1 以上の整数にしてください")
+  kills = t["kills"]
+  if (
+    not isinstance(kills, dict)
+    or set(kills) != {"elite", "boss"}
+    or not all(type(v) is int and v >= 1 for v in kills.values())
+  ):
+    err("season.json: tactics.kills は {elite（大物の戦法）, boss（主の戦法）: 1 以上の整数} にしてください")
   if not isinstance(t["list"], dict) or not t["list"]:
     err("season.json: tactics.list は {戦法の ID: 戦法} にしてください")
     return
-  types = c.season.get("types") if isinstance(c.season.get("types"), dict) else {}
-  places = {
-    x.get("id")
-    for x in [*(c.mp.get("areas") or []), *(c.mp.get("seas") or [])]
-    if isinstance(x, dict) and _hashable(x.get("id"))
-  }
+  foes = _index(c.raw.get("elites")) | _index(c.raw.get("bosses"))
   names: set = set()
-  pairs: set = set()
+  given: dict = {}
   for tid, x in t["list"].items():
     where = f"season.json: tactics.list.{tid}"
-    if not isinstance(x, dict) or set(x) != {"name", "type", "place", "effect", "value", "text"}:
-      err(f"{where} には name・type・place・effect・value・text を書いてください")
+    if not isinstance(x, dict) or set(x) != {"name", "foe", "effect", "value", "text"}:
+      err(f"{where} には name・foe・effect・value・text を書いてください")
       continue
     if not isinstance(x["name"], str) or not x["name"] or x["name"] in names:
       err(f"{where}.name は、ほかの戦法と重ならない名前にしてください")
     names.add(x["name"] if isinstance(x["name"], str) else None)
     if not isinstance(x["text"], str) or not x["text"]:
       err(f"{where}.text（戦法の説明）を書いてください")
-    if not _hashable(x["type"]) or x["type"] not in types:
-      err(f"{where}.type は season.json の types の型にしてください")
-    if not _hashable(x["place"]) or x["place"] not in places:
-      err(f"{where}.place は map.json の地方か海域の ID にしてください")
-    pair = (x["type"], x["place"]) if _hashable(x["type"]) and _hashable(x["place"]) else None
-    if pair in pairs:
-      err(f"{where}: 型 {x['type']}・{x['place']} の戦法は 1 つまでです")
-    pairs.add(pair)
+    if not _hashable(x["foe"]) or x["foe"] not in foes:
+      err(f"{where}.foe は monsters.json の大物・主の ID にしてください")
+    elif x["foe"] in given:
+      err(f"{where}: {x['foe']} の戦法は 1 つまでです（{given[x['foe']]} と重なっています）")
+    else:
+      given[x["foe"]] = tid
     if not _hashable(x["effect"]) or x["effect"] not in battle.ARTS:
       err(f"{where}.effect（効き方）は {'・'.join(battle.ARTS)} のどれかにしてください")
     if not (_num(x["value"]) and 0 < x["value"] <= 1):
       err(f"{where}.value（効き）は 0 より大きく 1 以下の数にしてください")
+  for fid in foes:
+    if fid not in given:
+      err(f"season.json: tactics.list に、大物・主 {fid} の戦法を書いてください")
 
 
 def _check_tempers(c: _Check) -> None:

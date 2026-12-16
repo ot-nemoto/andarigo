@@ -85,7 +85,7 @@
   "temper": "seeker",
   "temper_dealt": true,
   "skills": [{"stat": "wit", "kind": "flat", "value": 5}, {"stat": "sight", "kind": "rate", "value": 20}],
-  "tactics": ["iron_wall"],
+  "tactics": ["wall"],
   "day": 130,
   "last_date": "2027-04-09",
   "hero": {"hp": 520, "potions": 3},
@@ -116,7 +116,7 @@
 | `temper` | 気質（`world/season.json` の `tempers` の ID。地元 `local`・行商 `merchant`・腕試し `bold`・求道 `seeker`）。依頼の選び方と町にいる日数が変わる（#559）。毎日の実行で、名簿のもののふの間で人数がそろうように配り（`game.deal_tempers`。#564）、配ったら変えない。気質のない状態・消えた気質は、読み込むときに仮に ID から付け（`game.temper_of`）、配り直す |
 | `temper_dealt` | 名簿のもののふの間で気質を配ったか（`true` なら、もう変えない。#564） |
 | `skills` | 特性の一覧（`season.json` の `skills.size`（4）まで。同じ特性が重なってもよい。#576）。特性は `{"stat": 能力, "kind": "flat"（+n）か "rate"（もとの能力の +n%）, "value": n}`。#576 より前の枠ごとの形（`{"weapon": …, "head": …, "body": …, "charm": …}`）は、読み込むときに武器・頭・胴・御守の順の一覧にする（空の枠は詰める） |
-| `tactics` | 覚えた戦法の ID（覚えた順。`season.json` の `tactics.list`。#574）。読み込むときに、今の world/ にない戦法と重なりを外す。戦法の枠の数は書かず、`slain` の大物・主の種類の数からその場で数える |
+| `tactics` | 覚えた戦法の ID（覚えた順。`season.json` の `tactics.list`。#574・#578）。読み込むときに、今の world/ にない戦法と重なりを外す。戦法の枠の数は書かず、`slain` の大物・主の種類の数からその場で数える |
 | `day` | 進めた日数 |
 | `last_date` | 最後に進めた日（JST）。この日以前の日付では進めない（同じ日に再実行しても進まない） |
 | `hero` | 今の HP と丸薬。最大 HP や戦いの能力は書かず、`stats` と `skills` からその場で作る（`game.stats`） |

@@ -373,19 +373,25 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: r["quest_reward"].update(action=-1), ["action"])
 
   def test_tactics_are_checked(self):
-    """戦法（#574）: 型は types、場所は地方か海域、効き方は battle.ARTS、効きは 0 より大きく 1 以下。型×場所は 1 つまで。"""
+    """戦法（#574・#578）: 大物・主ごとに 1 つ。効き方は battle.ARTS、効きは 0 より大きく 1 以下。要る数は大物・主ごと。"""
     tl = lambda r: r["season"]["tactics"]["list"]  # noqa: E731
     self.assertError(lambda r: r["season"].pop("tactics"), ["tactics"])
-    self.assertError(lambda r: r["season"]["tactics"].update(kills=0), ["tactics.kills"])
-    self.assertError(lambda r: tl(r)["rapid_shot"].update(type="dragon"), ["rapid_shot.type"])
-    self.assertError(lambda r: tl(r)["rapid_shot"].update(place="moon"), ["rapid_shot.place"])
-    self.assertError(lambda r: tl(r)["rapid_shot"].update(place=["bando"]), ["rapid_shot.place"])
-    self.assertError(lambda r: tl(r)["rapid_shot"].update(effect="fly"), ["rapid_shot.effect"])
-    self.assertError(lambda r: tl(r)["rapid_shot"].update(value=0), ["rapid_shot.value"])
-    self.assertError(lambda r: tl(r)["rapid_shot"].update(value=1.5), ["rapid_shot.value"])
-    self.assertError(lambda r: tl(r)["rapid_shot"].update(name="鉄壁"), [".name", "重ならない"])
-    self.assertError(lambda r: tl(r)["rapid_shot"].pop("text"), ["rapid_shot"])
-    self.assertError(lambda r: tl(r)["phantom_lamp"].update(place="bando"), ["phantom_lamp", "1 つまで"])
+    self.assertError(lambda r: r["season"]["tactics"].update(kills=40), ["tactics.kills"])
+    self.assertError(lambda r: r["season"]["tactics"]["kills"].update(boss=0), ["tactics.kills"])
+    self.assertError(lambda r: r["season"]["tactics"]["kills"].pop("elite"), ["tactics.kills"])
+    self.assertError(lambda r: tl(r)["rapid"].update(foe="dragon"), ["rapid.foe"])
+    self.assertError(lambda r: tl(r)["rapid"].update(foe=["great_eagle"]), ["rapid.foe"])
+    self.assertError(lambda r: tl(r)["rapid"].update(foe="griffon"), ["rapid.foe"])  # ただの物の怪
+    self.assertError(lambda r: tl(r)["rapid"].update(foe="nue"), ["rapid", "1 つまで"])
+    self.assertError(lambda r: tl(r).pop("rapid"), ["great_eagle の戦法"])
+    self.assertError(lambda r: tl(r)["rapid"].update(effect="fly"), ["rapid.effect"])
+    self.assertError(lambda r: tl(r)["rapid"].update(value=0), ["rapid.value"])
+    self.assertError(lambda r: tl(r)["rapid"].update(value=1.5), ["rapid.value"])
+    self.assertError(lambda r: tl(r)["rapid"].update(name="鉄壁"), [".name", "重ならない"])
+    self.assertError(lambda r: tl(r)["rapid"].pop("text"), ["rapid"])
+    self.assertError(
+      lambda r: tl(r)["rapid"].update(type="archer"), ["rapid"]
+    )  # 型・場所は書かない（大物・主で決まる）
 
   def test_old_reward_skills_are_refused(self):
     """大物・主の褒美は信頼と戦法の枠だけ（#574）。技（arts）・秘伝（secret）・報酬の skill・art は書けない。"""

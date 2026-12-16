@@ -115,12 +115,9 @@ class StatsTest(unittest.TestCase):
     self.assertEqual(me["guts"], 0.5)
     self.assertEqual(mate["guts"], 0)
 
-  def test_same_effects_add_up_to_the_cap(self):
-    """同じ効き方の戦法は足し合わせ、battle.ART_CAPS で止める。"""
-    self.assertAlmostEqual(game.tactic_effects(WORLD, hero(tactics=["iron_wall", "reading"]))["wall"], 0.25)
-    self.assertEqual(
-      game.tactic_effects(WORLD, hero(tactics=["iron_wall", "shell", "reading"]))["wall"], B.ART_CAPS["wall"]
-    )
+  def test_effects_are_gathered_by_kind(self):
+    """戦法の効きは、効き方ごとにまとめる（battle.ART_CAPS で止める）。"""
+    self.assertEqual(game.tactic_effects(WORLD, hero(tactics=["wall", "rapid"])), {"wall": 0.15, "rapid": 0.3})
     self.assertEqual(game.tactic_effects(WORLD, hero(tactics=["nothing"])), {})
 
   def test_title_pool_follows_the_stats(self):
@@ -487,62 +484,78 @@ class DojoTest(unittest.TestCase):
 
 
 class TacticTest(unittest.TestCase):
-  """戦法を道場で覚える（#574）。"""
+  """戦法を、その大物・主の町の道場で、同じ型の物の怪の討伐数で覚える（#574・#578）。"""
+
+  ELITE, BOSS = WORLD["season"]["tactics"]["kills"]["elite"], WORLD["season"]["tactics"]["kills"]["boss"]
 
   def trained(self, slain: dict) -> dict:
     state = hero()
     state["slain"] = {"rock_golem": 1, **slain}  # 大物 1 体で枠 1 つ
     return state
 
-  def test_learn_at_a_dojo_of_the_area(self):
-    need = WORLD["season"]["tactics"]["kills"]
-    state = self.trained({"griffon": need - 1})
+  def test_each_elite_and_boss_has_a_tactic_at_its_town(self):
+    foes = {t["foe"] for t in game.tactics(WORLD).values()}
+    self.assertEqual(foes, set(WORLD["elites"]) | set(WORLD["bosses"]))
+    self.assertEqual((self.ELITE, self.BOSS), (40, 50))
+    self.assertEqual(game.tactic_foe(WORLD, "awe")["name"], "だいだらぼっち")
+    self.assertEqual((game.tactic_need(WORLD, "awe"), game.tactic_need(WORLD, "rally")), (40, 50))
+    towns = collections.Counter(game.tactic_foe(WORLD, tid)["town"] for tid in game.tactics(WORLD))
+    self.assertEqual(set(towns), set(WORLD["towns"]))  # どの町でも覚えられる
+    self.assertEqual({t for t, n in towns.items() if n == 2}, {"kofu", "hamamatsu"})  # 主の依頼を貼る町は 2 つ
+
+  def test_learn_by_kills_of_the_type_anywhere(self):
+    state = self.trained({"wild_boar": self.ELITE - 2, "jungle_serpent": 1})  # 剛力（坂東と奥羽）
     day_of(state).learn_tactic("kofu")
     self.assertEqual(state["tactics"], [])  # 1 体足りない
-    state["slain"]["mountain_bandit"] = 1  # 同じ型（弓）・同じ地方の別の物の怪も数える
-    day_of(state).learn_tactic("sumpu")
-    self.assertEqual(state["tactics"], [])  # 東海の道場では覚えない
+    state["slain"]["frost_giant"] = 1  # 同じ型なら、どの地方の物の怪も数える
+    day_of(state).learn_tactic("edo")
+    self.assertEqual(state["tactics"], [])  # だいだらぼっちの町（甲府）でないと覚えない
     d = day_of(state)
     d.learn_tactic("kofu")
-    self.assertEqual(state["tactics"], ["rapid_shot"])
-    self.assertIn("戦法〔連射〕を覚えた", d.events[-1])
+    self.assertEqual(state["tactics"], ["awe"])
+    self.assertIn("だいだらぼっちの戦法〔威圧〕を覚えた", d.events[-1])
+
+  def test_elites_and_bosses_are_not_counted(self):
+    state = self.trained({"wild_boar": self.ELITE - 1, "rock_golem": 5})  # だいだらぼっちも剛力
+    day_of(state).learn_tactic("kofu")
+    self.assertEqual(state["tactics"], [])
+    self.assertEqual(game.type_kills(WORLD, state), {"general": self.ELITE - 1})
+
+  def test_boss_tactic_needs_more(self):
+    state = self.trained({"earth_drake": self.BOSS - 1})  # 酒呑童子は古老
+    day_of(state).learn_tactic("kofu")
+    self.assertEqual(state["tactics"], [])  # 主の戦法は 50 体
+    state["slain"]["iron_beetle"] = 1
+    day_of(state).learn_tactic("kofu")
+    self.assertEqual(state["tactics"], ["rally"])
 
   def test_needs_a_free_slot_and_one_a_day(self):
-    need = WORLD["season"]["tactics"]["kills"]
     state = hero()
-    state["slain"] = {"griffon": need, "wild_boar": need}
-    day_of(state).learn_tactic("edo")
+    state["slain"] = {"wild_boar": self.BOSS, "earth_drake": self.BOSS}
+    day_of(state).learn_tactic("kofu")
     self.assertEqual(state["tactics"], [])  # 枠がない（条件は残る）
     state["slain"] |= {"rock_golem": 3, "sea_monk": 1}  # 枠 2 つ
     d = day_of(state)
-    d.learn_tactic("edo")
-    d.learn_tactic("edo")
-    self.assertEqual(state["tactics"], ["rapid_shot"])  # 1 日 1 つ
-    day_of(state).learn_tactic("edo")
-    self.assertEqual(state["tactics"], ["rapid_shot", "iron_wall"])
-    state["slain"]["great_eagle"] = 1
-    day_of(state).learn_tactic("edo")
-    self.assertEqual(state["tactics"], ["rapid_shot", "iron_wall"])  # 覚えたものは 2 度覚えない
-
-  def test_sea_tactics_at_port_towns(self):
-    need = WORLD["season"]["tactics"]["kills"]
-    self.assertEqual(game.town_places(WORLD, "edo"), ["bando", "pacific"])
-    self.assertEqual(game.town_places(WORLD, "kofu"), ["bando"])
-    state = self.trained({"pacific_02b": need})
+    d.learn_tactic("kofu")
+    d.learn_tactic("kofu")
+    self.assertEqual(state["tactics"], ["awe"])  # 1 日 1 つ。season.json の並びで先のもの
     day_of(state).learn_tactic("kofu")
-    self.assertEqual(state["tactics"], [])  # 港のない町
-    day_of(state).learn_tactic("edo")
-    self.assertEqual(state["tactics"], ["venom_needle"])
+    self.assertEqual(state["tactics"], ["awe", "rally"])  # 甲府では大物と主の 2 つを覚えられる
+    state["slain"]["great_eagle"] = 1
+    day_of(state).learn_tactic("kofu")
+    self.assertEqual(state["tactics"], ["awe", "rally"])  # 覚えたものは 2 度覚えない
 
   def test_visit_town_learns_a_tactic(self):
-    state = self.trained({"griffon": WORLD["season"]["tactics"]["kills"]})
+    state = self.trained({"wild_boar": self.ELITE})
     day_of(state).visit_town("kofu")
-    self.assertEqual(state["tactics"], ["rapid_shot"])
+    self.assertEqual(state["tactics"], ["awe"])
 
   def test_progress(self):
-    state = self.trained({"griffon": 7, "mountain_bandit": 3, "pacific_02b": 4})
-    self.assertEqual(game.tactic_progress(WORLD, state), [("rapid_shot", 10), ("venom_needle", 4)])
-    self.assertEqual(game.kill_counts(WORLD, state), {("archer", "bando"): 10, ("archer", "pacific"): 4})
+    state = self.trained({"wild_boar": 20, "griffon": 20, "earth_drake": 30})
+    state["tactics"] = ["awe"]
+    got = game.tactic_progress(WORLD, state)
+    # 古老（牛鬼・酒呑童子）と飛礫（大天狗・秋葉三尺坊）の戦法を、要る数に近い順に。覚えたものは出さない
+    self.assertEqual(got, [("wall", 30), ("rally", 30), ("rapid", 20), ("command", 20)])
 
 
 class TravelTest(unittest.TestCase):

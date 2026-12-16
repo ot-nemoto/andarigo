@@ -69,28 +69,31 @@ def skill_size(world: dict) -> int:
 
 
 def tactics(world: dict) -> dict:
-  """戦法の一覧（season.json の tactics.list。{戦法の ID: {name, type, place, effect, value, text}}。#574）。"""
+  """戦法の一覧（season.json の tactics.list。{戦法の ID: {name, foe, effect, value, text}}。#574・#578）。"""
   return world["season"]["tactics"]["list"]
 
 
-def foe_place(monster: dict) -> str | None:
-  """物の怪の出る地方か海域（戦法の場所）。"""
-  return monster.get("sea") or monster.get("area")
+def tactic_foe(world: dict, tid: str) -> dict:
+  """戦法の元になった大物・主（#578）。"""
+  return (world["elites"] | world["bosses"])[tactics(world)[tid]["foe"]]
 
 
-def town_places(world: dict, town: str) -> list[str]:
-  """町の道場で戦法を覚えられる場所: 町の地方と、町に港のある航路の海域。"""
-  seas = {info["sea"] for (a, _), info in world["road_info"].items() if a == town and info.get("sea")}
-  return [world["places"][town]["area"], *sorted(seas)]
+def tactic_kind(world: dict, tid: str) -> str:
+  """戦法が大物（elite）のものか主（boss）のものか。"""
+  return "boss" if tactics(world)[tid]["foe"] in world["bosses"] else "elite"
 
 
-def kill_counts(world: dict, state: dict) -> dict[tuple[str, str], int]:
-  """型×場所ごとの討伐数（{(型, 地方か海域): 数}。倒した物の怪 slain から数える。大物・主は数えない）。"""
+def tactic_need(world: dict, tid: str) -> int:
+  """戦法を覚えるのに要る、その型の物の怪の討伐数（tactics.kills。大物 40・主 50）。"""
+  return world["season"]["tactics"]["kills"][tactic_kind(world, tid)]
+
+
+def type_kills(world: dict, state: dict) -> dict[str, int]:
+  """型ごとの物の怪の討伐数（{型: 数}。地方・海域は問わない。倒した物の怪 slain から数える。大物・主は数えない）。"""
   out: dict = {}
   for mid, n in state["slain"].items():
-    m = world["monsters"].get(mid)
-    if m and (place := foe_place(m)):
-      out[(m["type"], place)] = out.get((m["type"], place), 0) + n
+    if m := world["monsters"].get(mid):
+      out[m["type"]] = out.get(m["type"], 0) + n
   return out
 
 
@@ -100,12 +103,10 @@ def tactic_slots(world: dict, state: dict) -> int:
 
 
 def tactic_progress(world: dict, state: dict) -> list[tuple[str, int]]:
-  """まだ覚えていない戦法と、その型×場所の討伐数（[(戦法の ID, 数)]。多い順。数が 0 のものは出さない）。"""
-  kills = kill_counts(world, state)
-  rows = [
-    (tid, kills.get((t["type"], t["place"]), 0)) for tid, t in tactics(world).items() if tid not in state["tactics"]
-  ]
-  return sorted((r for r in rows if r[1] > 0), key=lambda r: -r[1])
+  """まだ覚えていない戦法と、その型の討伐数（[(戦法の ID, 数)]。要る数に近い順。数が 0 のものは出さない）。"""
+  kills = type_kills(world, state)
+  rows = [(tid, kills.get(tactic_foe(world, tid)["type"], 0)) for tid in tactics(world) if tid not in state["tactics"]]
+  return sorted((r for r in rows if r[1] > 0), key=lambda r: -r[1] / tactic_need(world, r[0]))
 
 
 def tactic_effects(world: dict, state: dict) -> dict:
@@ -1188,19 +1189,21 @@ class Day:
       self.log(f"{head}が、どれと替えても強くならないので、付けなかった（調練の型に勝つ割合 {before:.0%}）")
 
   def learn_tactic(self, town: str) -> None:
-    """町の道場で戦法を覚える（1 日 1 回。信頼は使わない。#574）。町の地方か、町に港のある海域の物の怪を、
-    1 つの型で tactics.kills 体倒していて、戦法の枠（討ったことのある大物・主の種類の数）に空きがあるとき、
-    その型と場所の戦法を覚える。覚えられる戦法が 2 つ以上あれば、season.json の並びで先のもの。"""
+    """町の道場で戦法を覚える（1 日 1 回。信頼は使わない。#574・#578）。町で覚えられるのは、その町の大物の戦法と、
+    その町に依頼を貼る主の戦法。その大物・主の型の物の怪を tactics.kills（大物 40・主 50）体倒していて、
+    戦法の枠（討ったことのある大物・主の種類の数）に空きがあるとき覚える。2 つ覚えられれば、season.json の並びで先のもの。"""
     state = self.state
     if self.tactic_learned or len(state["tactics"]) >= tactic_slots(self.world, state):
       return
-    kills, need, places = kill_counts(self.world, state), self.cfg["tactics"]["kills"], town_places(self.world, town)
+    kills = type_kills(self.world, state)
     for tid, t in tactics(self.world).items():
-      if tid not in state["tactics"] and t["place"] in places and kills.get((t["type"], t["place"]), 0) >= need:
-        self.tactic_learned = True
-        state["tactics"].append(tid)
-        self.log(f"{self.town_name(town)}の道場で、戦法〔{t['name']}〕を覚えた（{t['text']}）")
-        return
+      foe = tactic_foe(self.world, tid)
+      if tid in state["tactics"] or foe["town"] != town or kills.get(foe["type"], 0) < tactic_need(self.world, tid):
+        continue
+      self.tactic_learned = True
+      state["tactics"].append(tid)
+      self.log(f"{self.town_name(town)}の道場で、{foe['name']}の戦法〔{t['name']}〕を覚えた（{t['text']}）")
+      return
 
   # 町 --------------------------------------------------------------------------------
   def visit_town(self, town: str) -> None:

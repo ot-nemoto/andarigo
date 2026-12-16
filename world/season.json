@@ -17,8 +17,7 @@
   "flat": ["万能の", "器用の", "天運の", "福招きの", "吉兆の", "招き猫の", "拾い神の", "千貫の"]
  },
  "dojo": {
-  "stats": {"ou": "vit", "bando": "might", "tokai": "mob", "hokuriku": "guard", "kinai": "art", "saigoku": "wit", "kyushu": "bow"},
-  "slots": {"kofu": "weapon", "edo": "head", "odawara": "body", "nagano": "charm", "kiyosu": "weapon", "sumpu": "head", "hamamatsu": "body", "ujiyamada": "charm"}
+  "stats": {"ou": "vit", "bando": "might", "tokai": "mob", "hokuriku": "guard", "kinai": "art", "saigoku": "wit", "kyushu": "bow"}
  },
  "type_rule": {"top": 3, "balanced": [20, 90], "balanced_type": "commander"},
  "combat": {
@@ -48,7 +47,7 @@
  },
  "skills": {
   "price": 200,
-  "slots": {"weapon": "武器", "head": "頭", "body": "胴", "charm": "御守"},
+  "size": 4,
   "kinds": {"flat": 50, "rate": 50},
   "flat": [[5, 60], [10, 30], [20, 10]],
   "rate": [[5, 60], [10, 30], [20, 10]]

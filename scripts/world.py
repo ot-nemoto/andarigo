@@ -52,6 +52,7 @@ QUEST_TYPES = ("hunt", "deliver")
 ROAD_EVENTS = ("battle", "treasure", "nothing")
 STROLL_EVENTS = ("battle", "strong_battle", "treasure", "nothing")
 SKILL_KINDS = ("flat", "rate")  # スキルの種類（能力 +n・能力 +n%）
+SKILL_SIZE_MAX = 8  # 持てる特性の数（skills.size）の上限
 BACKGROUND_TYPES = {
   ".svg": "image/svg+xml",
   ".png": "image/png",
@@ -464,16 +465,17 @@ def _check_types(c: _Check):
 
 
 def _check_skills(c: _Check):
-  """season.json の skills（道場で学ぶスキル。値段・枠・種類の重み・値の重み）。"""
+  """season.json の skills（道場で学ぶ特性。値段・持てる数・種類の重み・値の重み）。"""
   err, sk = c.err, c.season.get("skills")
   if not isinstance(sk, dict):
     err("season.json: skills（道場で学ぶスキル）がありません")
     return
   if type(sk.get("price")) is not int or sk["price"] < 0:
     err("season.json: skills の price（学ぶ代金）は 0 以上の整数にしてください")
-  slots = sk.get("slots")
-  if not isinstance(slots, dict) or not slots or not all(isinstance(v, str) and v for v in slots.values()):
-    err("season.json: skills の slots は {枠の ID: 名前} にしてください")
+  if type(sk.get("size")) is not int or not 1 <= sk["size"] <= SKILL_SIZE_MAX:
+    err(f"season.json: skills の size（持てる特性の数）は 1〜{SKILL_SIZE_MAX} の整数にしてください")
+  if "slots" in sk:
+    err("season.json: skills の slots は書けません（特性の枠に名前はなく、size の数だけ持てる。#576）")
   if not _weights_dict_ok(sk.get("kinds"), SKILL_KINDS):
     err(f"season.json: skills の kinds は {'/'.join(SKILL_KINDS)} の重み（0 以上、合計が正）にしてください")
   for k in ("secret", "arts"):
@@ -558,38 +560,19 @@ def _check_tempers(c: _Check) -> None:
 
 
 def _check_dojo(c: _Check, area_ids: set | None) -> None:
-  """season.json の dojo（町の道場で学べるスキル）。stats は地方 → 能力（すべての地方に書く）、
-  slots は町 → 枠（開放した町すべてに書く。同じ地方の町どうしで枠は重ねない）。"""
+  """season.json の dojo（町の道場で学べる特性）。stats は地方 → 能力（すべての地方に書く）。
+  道場ごとの枠（slots）はやめた（#576）。"""
   err, places = c.err, c.places
   dojo = c.season.get("dojo")
-  slots_cfg = (c.season.get("skills") or {}).get("slots")
-  slot_ids = set(slots_cfg) if isinstance(slots_cfg, dict) else set()
-  if not isinstance(dojo, dict) or set(dojo) != {"stats", "slots"}:
-    err("season.json: dojo（道場で学べるスキル）は {stats: {地方: 能力}, slots: {町: 枠}} にしてください")
+  if not isinstance(dojo, dict) or set(dojo) != {"stats"}:
+    err("season.json: dojo（道場で学べる特性）は {stats: {地方: 能力}} にしてください（slots は書けません。#576）")
     return
-  stats, slots = dojo["stats"], dojo["slots"]
+  stats = dojo["stats"]
   if not isinstance(stats, dict) or not all(isinstance(v, str) and v in HERO_STATS for v in stats.values()):
     err(f"season.json: dojo の stats は {{地方: 能力（{'・'.join(HERO_STATS)}）}} にしてください")
   elif area_ids is not None and set(stats) != area_ids:
     err(f"season.json: dojo の stats には、すべての地方（{'・'.join(sorted(area_ids))}）の能力を書いてください")
-  if not isinstance(slots, dict):
-    err("season.json: dojo の slots は {町: 枠} にしてください")
-    return
-  seen: dict[tuple, str] = {}
-  for town, slot in slots.items():
-    if places.get(town, {}).get("type") != "town":
-      err(f"season.json: dojo の slots の {town!r} は町の ID にしてください")
-    elif not isinstance(slot, str) or slot not in slot_ids:
-      err(
-        f"season.json: dojo の slots の {town} は skills の slots の枠（{'・'.join(sorted(slot_ids))}）にしてください"
-      )
-    elif (key := (places[town].get("area"), slot)) in seen:
-      err(f"season.json: dojo の slots の {town} は、同じ地方の {seen[key]} と枠が重なっています")
-    else:
-      seen[key] = town
   for town in sorted(getattr(c, "opened", None) or []):
-    if town not in slots:
-      err(f"season.json: dojo の slots に、開放した町 {town} の枠を書いてください")
     area = places.get(town, {}).get("area")
     if isinstance(stats, dict) and (not isinstance(area, str) or area not in stats):
       err(f"season.json: dojo の stats に、開放した町 {town} の地方（{area}）の能力を書いてください")

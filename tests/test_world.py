@@ -598,7 +598,10 @@ class BattleDataTest(unittest.TestCase):
 
   def test_skills_are_checked(self):
     self.assertError(lambda r: r["season"]["skills"].update(price=-1), ["skills", "price"])
-    self.assertError(lambda r: r["season"]["skills"].update(slots=[]), ["skills", "slots"])
+    self.assertError(lambda r: r["season"]["skills"].update(slots={"weapon": "武器"}), ["skills", "slots"])
+    self.assertError(lambda r: r["season"]["skills"].update(size=0), ["skills", "size"])
+    self.assertError(lambda r: r["season"]["skills"].update(size=4.0), ["skills", "size"])
+    self.assertError(lambda r: r["season"]["skills"].pop("size"), ["skills", "size"])
     self.assertError(lambda r: r["season"]["skills"]["kinds"].update(flat=-1), ["skills", "kinds"])
     self.assertError(lambda r: r["season"]["skills"].update(rate=[[0, 1]]), ["skills", "rate"])
     self.assertError(lambda r: r["season"]["skills"].update(flat=[[5.5, 1]]), ["skills", "flat"])
@@ -645,11 +648,7 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: r["season"].pop("dojo"), ["dojo"])
     self.assertError(lambda r: dojo(r)["stats"].pop("kyushu"), ["dojo", "stats", "kyushu"])
     self.assertError(lambda r: dojo(r)["stats"].update(bando="luck"), ["dojo", "stats"])
-    self.assertError(lambda r: dojo(r)["slots"].pop("edo"), ["dojo", "slots", "edo"])
-    self.assertError(lambda r: dojo(r)["slots"].update(edo="foot"), ["dojo", "slots", "edo"])
-    self.assertError(lambda r: dojo(r)["slots"].update(edo="weapon"), ["dojo", "slots", "kofu", "重なって"])
-    self.assertError(lambda r: dojo(r)["slots"].update(fuji="head"), ["dojo", "slots", "fuji"])
-    self.assertError(lambda r: dojo(r)["slots"].update(edo=["head"]), ["dojo", "slots", "edo"])
+    self.assertError(lambda r: dojo(r).update(slots={"edo": "head"}), ["dojo", "slots"])  # 道場ごとの枠はない（#576）
 
   def test_dojo_needs_the_area_of_open_towns(self):
     def no_areas(r):

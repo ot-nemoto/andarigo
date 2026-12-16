@@ -87,11 +87,11 @@ class StatsTest(unittest.TestCase):
 
   def test_skills_add_to_the_stats(self):
     state = hero(stats={k: 50 for k in B.STATS})
-    state["skills"].update(weapon=flat("might", 10), charm=rate("might", 20))
+    state["skills"] += [flat("might", 10), rate("might", 20)]  # 同じ能力も重ねて付く（#576）
     s = game.stats(WORLD, state)
     self.assertEqual(s["might"], 50 + 10 + 10)  # +10 と、もとの 50 の 20%
     self.assertEqual(s["max_hp"], B.max_hp({"vit": 50}))
-    state["skills"]["body"] = flat("vit", 20)
+    state["skills"].append(flat("vit", 20))
     self.assertEqual(game.stats(WORLD, state)["max_hp"], B.max_hp({"vit": 70}))
     self.assertEqual(state["stats"]["might"], 50)  # 状態の能力は変えない
 
@@ -155,7 +155,7 @@ class StatsTest(unittest.TestCase):
 
   def test_ranged_uses_the_stats_before_skills(self):
     state = hero(stats={k: 50 for k in B.STATS} | {"bow": 75, "sight": 25})
-    state["skills"]["weapon"] = flat("bow", 20)
+    state["skills"].append(flat("bow", 20))
     self.assertFalse(game.is_ranged(WORLD, state))  # スキルで 95 になっても射手にはならない
     state["stats"].update(bow=80, sight=20)
     self.assertTrue(game.is_ranged(WORLD, state))
@@ -164,8 +164,7 @@ class StatsTest(unittest.TestCase):
 class StateTest(unittest.TestCase):
   def test_new_state(self):
     state = hero()
-    self.assertEqual(set(state["skills"]), set(WORLD["season"]["skills"]["slots"]))
-    self.assertTrue(all(v is None for v in state["skills"].values()))
+    self.assertEqual(state["skills"], [])
     self.assertEqual(state["hero"]["hp"], game.stats(WORLD, state)["max_hp"])
     self.assertNotIn("gold", state["hero"])
     self.assertEqual(state["trust"], {})  # 信頼はどの町も 0 から（#558）
@@ -175,7 +174,7 @@ class StateTest(unittest.TestCase):
 
   def test_save_and_load(self):
     state = hero()
-    state["skills"]["head"] = rate("guard", 10)
+    state["skills"] = [rate("guard", 10), rate("guard", 10)]
     state["trust"] = {"edo": 777}
     with tempfile.TemporaryDirectory() as tmp:
       path = Path(tmp) / "h1.json"
@@ -202,7 +201,7 @@ class StateTest(unittest.TestCase):
 
   def test_load_repairs_broken_parts(self):
     state = hero()
-    state["skills"] = {"weapon": {"stat": "laser", "kind": "flat", "value": 5}, "head": flat("wit", 5), "old": 1}
+    state["skills"] = [{"stat": "laser", "kind": "flat", "value": 5}, flat("wit", 5), 1, *[flat("bow", 5)] * 5]
     state["record"] = {"kills": 3, "deaths": "x"}
     state["place"] = "moon"
     state["hero"]["hp"] = 10**6
@@ -213,13 +212,23 @@ class StateTest(unittest.TestCase):
       path = Path(tmp) / "h1.json"
       path.write_text(json.dumps(state), encoding="utf-8")
       got = game.load_state(WORLD, path, "h1")
-    self.assertEqual(got["skills"], {"weapon": None, "head": flat("wit", 5), "body": None, "charm": None})
+    self.assertEqual(got["skills"], [flat("wit", 5), flat("bow", 5), flat("bow", 5), flat("bow", 5)])  # 4 つまで
     self.assertEqual((got["record"]["kills"], got["record"]["deaths"]), (3, 0))
     self.assertIn(got["place"], WORLD["towns"])
     self.assertEqual(got["hero"]["hp"], game.stats(WORLD, got)["max_hp"])
     self.assertEqual(got["slain"], {"den_lord": 2})
     self.assertEqual(got["trust"], {"edo": 5})  # 開放した町の正の整数だけ
     self.assertEqual(got["tactics"], ["rally", "undying"])  # 今の world/ にある戦法を 1 つずつ
+
+  def test_slot_skills_become_a_list(self):
+    """枠ごとの特性（#576 より前）は、武器・頭・胴・御守の順の一覧になる（空の枠は詰める）。"""
+    state = hero()
+    state["skills"] = {"charm": flat("wit", 5), "weapon": rate("might", 10), "head": None, "body": flat("vit", 20)}
+    with tempfile.TemporaryDirectory() as tmp:
+      path = Path(tmp) / "h1.json"
+      path.write_text(json.dumps(state), encoding="utf-8")
+      got = game.load_state(WORLD, path, "h1")
+    self.assertEqual(got["skills"], [rate("might", 10), flat("vit", 20), flat("wit", 5)])
 
   def test_money_state_drops_gold(self):
     """お金のあったころの状態（#558 より前）は、お金を捨てて信頼 0 から。受けている依頼の報酬は同じ額の信頼にする。"""
@@ -350,76 +359,87 @@ class DojoTest(unittest.TestCase):
     state["trust"] = dict.fromkeys(WORLD["towns"], trust)
     return state
 
-  def test_learn_into_an_empty_slot(self):
+  def test_learn_into_a_free_slot(self):
     state = self.rich()
     d = day_of(state)
-    with mock.patch.object(game.Day, "draw_skill", return_value=("weapon", flat("might", 10))):
+    with mock.patch.object(game.Day, "draw_skill", return_value=flat("might", 10)):
       d.learn_skill(TOWN)
     price = WORLD["season"]["skills"]["price"]
-    self.assertEqual(state["skills"]["weapon"], flat("might", 10))
+    self.assertEqual(state["skills"], [flat("might", 10)])
     self.assertEqual(state["trust"][TOWN], 2000 - price)  # その町の信頼で払う（#558）
     self.assertEqual(state["trust"][WORLD["towns"][-1]], 2000)  # ほかの町の信頼は減らない
     self.assertEqual(state["record"]["skills_learned"], 1)
     self.assertIn("武力 +10", d.events[-1])
-    self.assertIn("武器の枠に付けた", d.events[-1])
+    self.assertIn("特性に付けた（1/4）", d.events[-1])
     self.assertIn(f"信頼 -{price}", d.events[-1])
     d.learn_skill(TOWN)  # 1 日 1 回
     self.assertEqual(state["trust"][TOWN], 2000 - price)
 
-  def test_replace_only_with_a_better_skill(self):
+  def test_same_skill_can_stack_up_to_the_size(self):
+    """同じ特性も重ねて付く。skills.size（4）までは戦わせずに付ける（#576）。"""
     state = self.rich()
-    state["skills"]["head"] = flat("wit", 10)
-    with mock.patch.object(game.Day, "draw_skill", return_value=("head", rate("wit", 10))):
-      day_of(state).learn_skill(TOWN)  # 50 の 10% = 5 < 10
-    self.assertEqual(state["skills"]["head"], flat("wit", 10))
-    self.assertEqual(state["record"]["skills_learned"], 1)  # 学んだが付けなかった
-    with mock.patch.object(game.Day, "draw_skill", return_value=("head", rate("wit", 30))):
-      d = day_of(state)
-      d.learn_skill(TOWN)  # 50 の 30% = 15 > 10
-    self.assertEqual(state["skills"]["head"], rate("wit", 30))
-    self.assertIn("付け替えた", d.events[-1])
-
-  def test_swap_goes_to_the_stronger_self(self):
-    state = self.rich()
-    state["skills"]["head"] = flat("wit", 20)
-    powers = iter([0.40, 0.45])  # 今のスキル、付け替えた自分
-    with mock.patch.object(game, "type_power", side_effect=lambda *a: next(powers)):
-      with mock.patch.object(game.Day, "draw_skill", return_value=("head", flat("might", 5))):
-        d = day_of(state)
-        d.learn_skill(TOWN)  # 上がる量は少ないが、調練の型に勝ちやすくなる
-    self.assertEqual(state["skills"]["head"], flat("might", 5))
-    self.assertIn("調練の型に勝つ割合 40% → 45%", d.events[-1])
-    state["skills"]["head"] = flat("wit", 5)
-    with mock.patch.object(game, "type_power", side_effect=[0.5, 0.45]):
-      with mock.patch.object(game.Day, "draw_skill", return_value=("head", flat("might", 20))):
-        d = day_of(state)
-        d.learn_skill(TOWN)  # 上がる量は多いが、弱くなる
-    self.assertEqual(state["skills"]["head"], flat("wit", 5))
-    self.assertIn("のほうが強いので、付けなかった", d.events[-1])
-    with mock.patch.object(game, "type_power", return_value=0.5):
-      with mock.patch.object(game.Day, "draw_skill", return_value=("head", flat("might", 10))):
-        day_of(state).learn_skill(TOWN)  # 勝つ割合が同じなら、上がる量で比べる
-    self.assertEqual(state["skills"]["head"], flat("might", 10))
-
-  def test_same_stat_is_compared_by_gain_without_fights(self):
-    state = self.rich()
-    state["skills"]["head"] = flat("wit", 10)
     with mock.patch.object(game, "type_power") as power:
-      with mock.patch.object(game.Day, "draw_skill", return_value=("head", rate("wit", 10))):
-        day_of(state).learn_skill(TOWN)  # 50 の 10% = 5 < 10
-      self.assertEqual(state["skills"]["head"], flat("wit", 10))
-      with mock.patch.object(game.Day, "draw_skill", return_value=("head", flat("wit", 20))):
+      for i in range(4):
+        with mock.patch.object(game.Day, "draw_skill", return_value=flat("might", 5)):
+          day_of(state, i).learn_skill(TOWN)
+      power.assert_not_called()
+    self.assertEqual(state["skills"], [flat("might", 5)] * 4)
+
+  def test_full_swaps_the_one_that_helps_most(self):
+    """埋まっていれば、1 つずつ入れ替えて戦わせ、いちばん勝つ割合が上がる 1 つと入れ替える。"""
+    state = self.rich()
+    state["skills"] = [flat("wit", 20), flat("bow", 5), flat("vit", 10), flat("bow", 5)]
+    powers = iter(
+      [0.40, 0.41, 0.45, 0.43]
+    )  # 今の自分、0 番・1 番・2 番と入れ替えた自分（3 番は 1 番と同じ特性なので戦わせない）
+    with mock.patch.object(game, "type_power", side_effect=lambda *a: next(powers)) as power:
+      with mock.patch.object(game.Day, "draw_skill", return_value=flat("might", 5)):
         d = day_of(state)
         d.learn_skill(TOWN)
-      self.assertEqual(state["skills"]["head"], flat("wit", 20))
-      power.assert_not_called()  # 同じ能力どうしは戦わせない
-    self.assertNotIn("調練", d.events[-1])
+    self.assertEqual(power.call_count, 4)
+    self.assertEqual(state["skills"], [flat("wit", 20), flat("might", 5), flat("vit", 10), flat("bow", 5)])
+    self.assertIn("〔弓術 +5〕と付け替えた（調練の型に勝つ割合 40% → 45%）", d.events[-1])
+
+  def test_full_keeps_skills_when_nothing_helps(self):
+    state = self.rich()
+    state["skills"] = [flat("wit", 20)] * 4
+    with mock.patch.object(game, "type_power", side_effect=[0.5, 0.45]):
+      with mock.patch.object(game.Day, "draw_skill", return_value=flat("might", 20)):
+        d = day_of(state)
+        d.learn_skill(TOWN)
+    self.assertEqual(state["skills"], [flat("wit", 20)] * 4)
+    self.assertIn("どれと替えても強くならないので、付けなかった（調練の型に勝つ割合 50%）", d.events[-1])
+    self.assertEqual(state["record"]["skills_learned"], 1)  # 学んだが付けなかった
+
+  def test_same_stat_with_more_gain_is_taken_without_a_gain_in_fights(self):
+    """戦わせて上がらなくても、同じ能力で上がる量の少ない特性があれば、そのうち一番少ないものと入れ替える。"""
+    state = self.rich()
+    state["skills"] = [flat("wit", 10), flat("might", 5), flat("wit", 5), flat("might", 5)]
+    with mock.patch.object(game, "type_power", return_value=0.5):
+      with mock.patch.object(game.Day, "draw_skill", return_value=flat("wit", 20)):
+        d = day_of(state)
+        d.learn_skill(TOWN)
+    self.assertEqual(state["skills"], [flat("wit", 10), flat("might", 5), flat("wit", 20), flat("might", 5)])
+    self.assertIn("同じ能力で上がる量の少ない〔軍略 +5〕と付け替えた", d.events[-1])
+    with mock.patch.object(game, "type_power", return_value=0.5):
+      with mock.patch.object(game.Day, "draw_skill", return_value=rate("wit", 10)):  # 50 の 10% = 5。どれより少ない
+        day_of(state).learn_skill(TOWN)
+    self.assertEqual(state["skills"], [flat("wit", 10), flat("might", 5), flat("wit", 20), flat("might", 5)])
+
+  def test_ties_swap_the_smallest_gain(self):
+    """勝つ割合が同じなら、上がる量の少ない特性と入れ替える。"""
+    state = self.rich()
+    state["skills"] = [flat("wit", 20), flat("might", 5), rate("vit", 20), flat("bow", 10)]  # 上がる量 20・5・10・10
+    with mock.patch.object(game, "type_power", side_effect=[0.4, 0.5, 0.5, 0.5, 0.5]):
+      with mock.patch.object(game.Day, "draw_skill", return_value=flat("sight", 10)):
+        day_of(state).learn_skill(TOWN)
+    self.assertEqual(state["skills"][1], flat("sight", 10))
 
   def test_type_power(self):
     state = self.rich()
     base = game.type_power(WORLD, state, state["skills"], "s")
     self.assertEqual(base, game.type_power(WORLD, state, state["skills"], "s"))  # 同じ種なら同じ
-    strong = game.type_power(WORLD, state, {**state["skills"], "weapon": flat("might", 60)}, "s")
+    strong = game.type_power(WORLD, state, [*state["skills"], flat("might", 60)], "s")
     self.assertGreater(strong, base)
     self.assertTrue(0 <= base <= 1)
 
@@ -440,26 +460,24 @@ class DojoTest(unittest.TestCase):
     d = day_of(self.rich(), 1)
     seen = {"flat": set(), "rate": set()}
     for _ in range(400):
-      slot, skill = d.draw_skill(TOWN)
-      self.assertEqual(slot, WORLD["season"]["dojo"]["slots"][TOWN])
+      skill = d.draw_skill(TOWN)
       self.assertTrue(game.skill_ok(skill))
       seen[skill["kind"]].add(skill["value"])
     self.assertEqual(seen["flat"], {v for v, _ in sk["flat"]})
     self.assertEqual(seen["rate"], {v for v, _ in sk["rate"]})
     self.assertEqual(seen, {"flat": {5, 10, 20}, "rate": {5, 10, 20}})  # 値は 3 つずつ
 
-  def test_dojo_teaches_its_area_stat_and_town_slot(self):
+  def test_dojo_teaches_its_area_stat(self):
     dojo, places = WORLD["season"]["dojo"], WORLD["places"]
-    for town, slot in dojo["slots"].items():
+    for town in WORLD["towns"]:
       d = day_of(self.rich(), 2)
       for _ in range(20):
-        got_slot, skill = d.draw_skill(town=town)
-        self.assertEqual(got_slot, slot)
+        skill = d.draw_skill(town)
         self.assertEqual(skill["stat"], dojo["stats"][places[town]["area"]])
         self.assertTrue(game.skill_ok(skill))
     state = self.rich()
-    day_of(state).learn_skill("kofu")  # 甲府（坂東）は武力・武器
-    self.assertEqual(state["skills"]["weapon"]["stat"], "might")
+    day_of(state).learn_skill("kofu")  # 甲府（坂東）は武力
+    self.assertEqual(state["skills"][0]["stat"], "might")
 
   def test_visit_town_goes_to_the_dojo(self):
     state = self.rich()
@@ -837,7 +855,7 @@ class PartyTest(unittest.TestCase):
         day.report_party(dict(old))
     self.assertEqual(sum("戦法の枠" in e for e in day.events), 1)
     self.assertEqual(game.tactic_slots(WORLD, day.state), 1)
-    self.assertEqual(day.state["skills"], dict.fromkeys(WORLD["season"]["skills"]["slots"]))  # 特性は授からない
+    self.assertEqual(day.state["skills"], [])  # 特性は授からない
 
   def test_boss_takes_two_days(self):
     """主は 3 人で 2 日（1 日目は霊場へ向かい、2 日目に戦って戻る）。1 日目の終わりも依頼を持ち、高札は受注中のまま。"""
@@ -1046,8 +1064,8 @@ class TemperTest(unittest.TestCase):
     goals = game.goal_towns(WORLD, seeker)
     stat = game.seek_stat(WORLD, seeker)
     self.assertTrue(goals)
-    self.assertTrue(all(game.dojo_of(WORLD, t)[1] == stat for t in goals))
-    learnable = {game.dojo_of(WORLD, t)[1] for t in WORLD["towns"]}
+    self.assertTrue(all(game.dojo_stat(WORLD, t) == stat for t in goals))
+    learnable = {game.dojo_stat(WORLD, t) for t in WORLD["towns"]}
     self.assertEqual(stat, max(learnable, key=lambda st: seeker["stats"][st]))
     self.assertEqual(game.goal_towns(WORLD, hero(hid_of("bold"))), [])
 
@@ -1182,8 +1200,7 @@ class DuelTest(unittest.TestCase):
 
   def test_stronger_hero_wins(self):
     strong = hero("h1", stats={k: 50 for k in B.STATS})
-    for slot, stat in zip(("weapon", "head", "body", "charm"), ("might", "vit", "guard", "sight"), strict=True):
-      strong["skills"][slot] = rate(stat, 1000)
+    strong["skills"] = [rate(stat, 1000) for stat in ("might", "vit", "guard", "sight")]
     weak = hero("h2", stats={k: 50 for k in B.STATS})
     self.assertEqual(game.duel(WORLD, strong, weak, random.Random(0)), (2, 0))
 

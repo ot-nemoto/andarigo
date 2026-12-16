@@ -465,10 +465,14 @@ class PagesTest(unittest.TestCase):
   def test_hero_page_shows_stats_and_skills(self):
     entries, _, _ = party(2, 2)
     hero, state = entries[0]
-    state["skills"]["weapon"] = {"stat": "might", "kind": "flat", "value": 15}
+    state["skills"] = [{"stat": "might", "kind": "flat", "value": 15}]
     state["hero"]["potions"] = 1
     html = website.build_hero(WORLD, hero, state)
     self.assertIn('<span class="sk"><b>武力</b><s> </s><i>+15</i></span>', html)  # スキルはバッジ
+    self.assertIn("<h3>特性（1/4）</h3>", html)  # 特性は 4 つまで。枠の名前はない（#576）
+    self.assertEqual(html.count('<div class="hp-slot empty"><div class="n">空き</div></div>'), 3)
+    for word in ("武器", "御守", "🗡️", "📿"):
+      self.assertNotIn(word, html)
     stats = html.split('<div class="hp-stats">')[1].split("</section>")[0]
     self.assertEqual(stats.count('<div class="hp-meter stat">'), len(website.B.STATS))  # 能力 8 つの棒
     self.assertEqual(stats.count('<i class="up"'), 1)  # スキルで上がった分は、武力だけ
@@ -478,7 +482,7 @@ class PagesTest(unittest.TestCase):
       f'<i style="width:{might * 100 / 300:.1f}%"></i><i class="up" style="width:{15 * 100 / 300:.1f}%">', stats
     )
     state["stats"]["might"] = 200  # 目盛りは 300 で固定。スキルで 300 を超えたら、棒は満杯で止め、数値はそのまま
-    state["skills"]["head"] = {"stat": "might", "kind": "rate", "value": 50}
+    state["skills"].append({"stat": "might", "kind": "rate", "value": 50})
     stats = website.hero_stats(WORLD, state)
     total = website.W.half_up(game.stats(WORLD, state)["might"])
     self.assertGreater(total, 300)
@@ -486,7 +490,7 @@ class PagesTest(unittest.TestCase):
     self.assertNotIn("最大HP", stats)  # HP は見出しのバーにある
     for gone in ("棒の目盛り", "町の道場で学ぶ", "何を学ぶかは運しだい", '<div class="p">'):  # 説明は出さない
       self.assertNotIn(gone, html)
-    for name in ("武器", "頭", "胴", "御守", "弓術", "見切"):
+    for name in ("弓術", "見切"):
       self.assertIn(name, html)
     chips = html.split('<div class="hp-chips">')[1].split("</div>")[0]
     for t in WORLD["season"]["types"].values():  # もののふには型を出さない
@@ -498,7 +502,7 @@ class PagesTest(unittest.TestCase):
     self.assertEqual((facts.count("<i>💊</i>"), facts.count('<i class="off">💊</i>')), (1, keep - 1))
     for word in ("Lv", "経験値", "装備", "性格", "流派"):
       self.assertNotIn(word, html)
-    self.assertIn("<h3>特性</h3>", html)  # 特性と戦法（#574）
+    self.assertIn("<h3>特性（", html)  # 特性と戦法（#574）
     self.assertIn("<h3>戦法（0/0 枠）</h3>", html)
 
   def test_trust_is_shown_by_town(self):
@@ -576,11 +580,9 @@ class PagesTest(unittest.TestCase):
 
   def test_heroes_page(self):
     entries, _, today = party(2, 1)
-    entries[0][1]["skills"]["charm"] = {"stat": "wit", "kind": "rate", "value": 20}
+    entries[0][1]["skills"] = [{"stat": "wit", "kind": "rate", "value": 20}]
     html = website.build_heroes(WORLD, entries, today)
-    self.assertIn(
-      '<span class="slot">御守</span><span class="sk"><b>軍略</b><s> </s><i>+20%</i></span>', html
-    )  # バッジ
+    self.assertIn('<span><span class="sk"><b>軍略</b><s> </s><i>+20%</i></span></span>', html)  # バッジ
     self.assertIn(escape(view.stat_line(game.stats(WORLD, entries[0][1]))), html)
     self.assertNotIn("Lv", html)
 
@@ -625,16 +627,11 @@ class PagesTest(unittest.TestCase):
     self.assertIn(f"その町の信頼 {WORLD['season']['inn']['price']}", html)  # 旅籠
     self.assertIn("野宿", html)
     self.assertNotIn("鍛冶屋", html)
-    card = html.split('id="edo"')[1].split('<div class="card')[0]  # 江戸（坂東は武力、江戸は頭）
+    card = html.split('id="edo"')[1].split('<div class="card')[0]  # 江戸（坂東は武力）
     edo = re.search(r"<th>道場</th><td>(.*?)</td>", card).group(1)
     badges = re.findall(r'<span class="sk"><b>(\w+)</b><s> </s><i>([^<]+)</i></span>', edo)
     self.assertEqual(badges, [("武力", v) for v in ("+5", "+10", "+20", "+5%", "+10%", "+20%")])
-    self.assertIn('<span class="slot-icon" role="img" aria-label="頭" title="頭">🪖</span>', edo)
-    for slot in WORLD["season"]["skills"]["slots"].values():  # どの枠のアイコンも出る
-      self.assertIn(f'aria-label="{slot}"', html)
-    world = copy.deepcopy(WORLD)  # アイコンのない枠は、枠の名前を出す
-    world["season"]["skills"]["slots"]["feet"] = "足"
-    self.assertEqual(website.slot_icon(world, "feet"), '<span class="slot-icon">足</span>')
+    self.assertNotIn("slot-icon", html)  # 道場ごとの枠はない（#576）
 
   def test_guide_page(self):
     html = website.build_guide(WORLD)

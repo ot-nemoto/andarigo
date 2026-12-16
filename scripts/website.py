@@ -167,8 +167,6 @@ font-size:13px;line-height:1.6;white-space:nowrap;vertical-align:middle;backgrou
 .sk.art b{background:#8a5cc2}
 .dojo{display:inline-flex;flex-wrap:wrap;gap:4px 6px;align-items:center;vertical-align:middle;margin-right:6px}
 .nowrap{white-space:nowrap}
-.slot-icon{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;flex:none;color:var(--accent);font-weight:bold;line-height:1}
-.slot-icon[role=img]{font-size:20px}
 .sks{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
 .sks .slot{font-size:12px;color:var(--sub);margin-right:4px}
 .tag{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid #e8833a;border-radius:4px;color:#c2621c;font-size:11px;white-space:nowrap}
@@ -762,15 +760,15 @@ def build_towns(world: dict) -> str:
   )
 
   def dojo(town: str) -> str:
-    """道場の行: 枠のアイコンと、学べるスキルのバッジ（能力は地方ごと、枠は町ごと。種類と値は表のどれか）。"""
-    slot, stat = game.dojo_of(world, town)
+    """道場の行: 学べる特性のバッジ（能力は地方ごと。種類と値は表のどれか）。"""
+    stat = game.dojo_stat(world, town)
     badges = "".join(
       skill_badge(world, {"stat": stat, "kind": kind, "value": v})
       for kind in ("flat", "rate")
       for v, _ in cfg["skills"][kind]
     )
     return (
-      f'<span class="dojo">{slot_icon(world, slot)}{badges}</span>'
+      f'<span class="dojo">{badges}</span>'
       f'<span class="note nowrap">（その町の信頼 {cfg["skills"]["price"]:,} で 1 つ。1 日 1 回）</span>'
     )
 
@@ -1104,11 +1102,11 @@ def build_guide(world: dict) -> str:
     (
       "特性",
       f"<p>特性は、能力を底上げするスキル。町の道場で、その町の信頼 {sk['price']:,} で 1 つ学ぶ（1 日 1 回。払っても旅籠 1 泊分の信頼が残るときだけ。行動回数は使わない）。"
-      "学べる特性の能力は地方ごとに、枠は町ごとに決まっていて（町の情報）、種類と値は運しだい。"
-      "枠は " + "・".join(escape(v) for v in sk["slots"].values()) + " の 4 つで、1 つの枠に 1 つまで。"
-      "空いている枠なら付け、埋まっていれば、同じ能力なら多く上がるほう。能力が違えば、今の特性の自分と付け替えた自分を、"
+      "学べる特性の能力は地方ごとに決まっていて（町の情報）、種類と値は運しだい。"
+      f"特性は {sk['size']} つまで持てる（同じ能力が重なってもよい）。{sk['size']} つに満たなければ、そのまま付ける。"
+      f"埋まっていれば、今の自分と、今の特性 1 つずつと入れ替えた自分を、"
       f'<a href="training.html">調練</a>の {len(cfg["types"])} つの型と {game.SWAP_TRIALS} 回ずつ戦わせ、'
-      "勝つ割合が高いほうにする（同じなら、能力が多く上がるほう。付けなかった特性は捨てる）。"
+      "勝つ割合がいちばん高くなる 1 つと入れ替える（同じなら、上がる量の少ない特性と。どれと替えても強くならなければ、同じ能力で上がる量の少ない特性と入れ替え、それもなければ付けず、捨てる）。"
       "武具そのものはない。</p>"
       + table(
         ("種類", "出る割合", "値"),
@@ -1558,17 +1556,6 @@ def hero_stats(world: dict, state: dict) -> str:
   return '<section class="hp-sec"><h3>能力</h3><div class="hp-stats">' + "".join(rows) + "</div></section>"
 
 
-SLOT_ICONS = {"weapon": "🗡️", "head": "🪖", "body": "👘", "charm": "📿"}  # スキルの枠のアイコン（絵文字。#554）
-
-
-def slot_icon(world: dict, slot: str) -> str:
-  """スキルの枠のアイコン（絵文字）。枠の名前は title と読み上げ用に付ける。アイコンのない枠は、枠の名前を出す。"""
-  name = escape(world["season"]["skills"]["slots"][slot])
-  if slot not in SLOT_ICONS:
-    return f'<span class="slot-icon">{name}</span>'
-  return f'<span class="slot-icon" role="img" aria-label="{name}" title="{name}">{SLOT_ICONS[slot]}</span>'
-
-
 def place_name(world: dict, pid: str) -> str:
   """地方か海域の名前。"""
   return (world["areas"].get(pid) or world["seas"][pid])["name"]
@@ -1587,26 +1574,18 @@ def skill_badge(world: dict, skill: dict) -> str:
 
 
 def skill_badges(world: dict, state: dict) -> str:
-  """特性の枠ごとのバッジと、戦法のバッジを並べる（空の枠は出さない。ひとつもなければ「なし」）。"""
-  items = [
-    f'<span><span class="slot">{escape(name)}</span>{skill_badge(world, sk)}</span>'
-    for slot, name in game.slots(world).items()
-    if (sk := state["skills"].get(slot))
-  ] + [f"<span>{tactic_badge(world, t)}</span>" for t in state["tactics"]]
+  """特性のバッジと、戦法のバッジを並べる（ひとつもなければ「なし」）。"""
+  items = [f"<span>{skill_badge(world, sk)}</span>" for sk in state["skills"]] + [
+    f"<span>{tactic_badge(world, t)}</span>" for t in state["tactics"]
+  ]
   return f'<span class="sks">{"".join(items)}</span>' if items else "なし"
 
 
 def hero_skills(world: dict, state: dict) -> str:
-  """特性の枠（武器・頭・胴・御守）と、戦法（覚えた戦法・枠の数・覚えるまでの討伐数）。"""
-  boxes = []
-  for slot, name in game.slots(world).items():
-    sk = state["skills"].get(slot)
-    if sk:
-      boxes.append(
-        f'<div class="hp-slot"><div class="k">{escape(name)}</div><div class="n">{skill_badge(world, sk)}</div></div>'
-      )
-    else:
-      boxes.append(f'<div class="hp-slot empty"><div class="k">{escape(name)}</div><div class="n">なし</div></div>')
+  """特性（skills.size の数だけ並べ、空きは「空き」。#576）と、戦法（覚えた戦法・枠の数・覚えるまでの討伐数）。"""
+  size = game.skill_size(world)
+  boxes = [f'<div class="hp-slot"><div class="n">{skill_badge(world, sk)}</div></div>' for sk in state["skills"]]
+  boxes += ['<div class="hp-slot empty"><div class="n">空き</div></div>'] * max(0, size - len(state["skills"]))
   table, need = game.tactics(world), world["season"]["tactics"]["kills"]
   held = "".join(
     f'<div class="hp-slot"><div class="k">{escape(table[t]["text"])}</div><div class="n">{tactic_badge(world, t)}</div></div>'
@@ -1617,7 +1596,7 @@ def hero_skills(world: dict, state: dict) -> str:
     for t, n in game.tactic_progress(world, state)[:3]
   )
   return (
-    '<section class="hp-sec"><h3>特性</h3><div class="hp-gear">'
+    f'<section class="hp-sec"><h3>特性（{len(state["skills"])}/{size}）</h3><div class="hp-gear">'
     + "".join(boxes)
     + f"</div><h3>戦法（{len(state['tactics'])}/{game.tactic_slots(world, state)} 枠）</h3>"
     + (f'<div class="hp-gear">{held}</div>' if held else '<p class="note">まだ覚えていない</p>')

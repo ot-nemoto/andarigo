@@ -70,15 +70,11 @@ def stat_line(s: dict) -> str:
 
 
 def skills_text(world: dict, state: dict) -> str:
-  """特性の枠を「/」でつなぐ（空の枠は出さない）。"""
-  return (
-    "/".join(
-      f"{name}〔{game.skill_text(world, sk)}〕"
-      for slot, name in game.slots(world).items()
-      if (sk := state["skills"].get(slot))
-    )
-    or "なし"
-  )
+  """特性を「/」でつなぐ（例:「武力 +5/見切 +10%（2/4）」。ひとつもなければ「なし」）。"""
+  if not state["skills"]:
+    return "なし"
+  names = "/".join(game.skill_text(world, sk) for sk in state["skills"])
+  return f"{names}（{len(state['skills'])}/{game.skill_size(world)}）"
 
 
 def tactics_text(world: dict, state: dict) -> str:
@@ -194,10 +190,7 @@ def build_text(world: dict, state: dict) -> str:
     ),
     "",
     "── 特性 ──",
-    *(
-      f"{name}: " + (game.skill_text(world, sk) if (sk := state["skills"].get(slot)) else "なし")
-      for slot, name in game.slots(world).items()
-    ),
+    skills_text(world, state),
     "",
     "── 戦法 ──",
     tactics_text(world, state),

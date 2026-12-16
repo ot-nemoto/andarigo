@@ -62,7 +62,12 @@
  "road_events": {"battle": 40, "treasure": 5, "nothing": 55},
  "stroll_events": {"battle": 40, "strong_battle": 5, "treasure": 14, "nothing": 41},
  "inn": {"price": 10},
- "stay_days_max": 7,
+ "tempers": {
+  "local": {"name": "地元", "text": "討伐を好み、生まれた町に長くいる（よそにいれば、生まれた町へ帰る依頼を好む）", "weight": 25, "hunt": 4, "deliver": 1, "bold": 0, "goal": "home", "goal_rate": 4, "stay_days": 14, "away_days": 2},
+  "merchant": {"name": "行商", "text": "配達を好み、町から町へ渡り歩く", "weight": 25, "hunt": 1, "deliver": 4, "bold": 0, "goal": "", "goal_rate": 1, "stay_days": 3, "away_days": 3},
+  "bold": {"name": "腕試し", "text": "倒す数の多い討伐や、危ない配達を好む", "weight": 25, "hunt": 1, "deliver": 1, "bold": 4, "goal": "", "goal_rate": 1, "stay_days": 7, "away_days": 7},
+  "seeker": {"name": "求道", "text": "自分の得手を伸ばせる道場の町を目指し、そこの依頼を好む", "weight": 25, "hunt": 1, "deliver": 1, "bold": 0, "goal": "dojo", "goal_rate": 4, "stay_days": 10, "away_days": 2}
+ },
  "rest": ["焚き火のそばで体を休めた", "旅籠で一日のんびり過ごした", "夢の中で冒険の続きを見た"],
  "scenery": ["風が吹き抜けていく", "道端に小さな花が咲いている", "遠くで鳥が鳴いている"],
  "terrain_scenery": {

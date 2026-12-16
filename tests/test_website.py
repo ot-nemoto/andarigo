@@ -487,6 +487,19 @@ class PagesTest(unittest.TestCase):
     self.assertIn("江戸の信頼 120", card)
     self.assertIn("信頼なし", card)  # もう 1 人はまだ信頼がない
 
+  def test_temper_is_shown(self):
+    """気質（#559）: 詳細の見出しのチップ・一覧のカード・手引きの表・毎日のログに出す。"""
+    entries, _, today = party(2, 1)
+    hero, state = entries[0]
+    t = game.temper(WORLD, state)
+    html = website.build_hero(WORLD, hero, state)
+    self.assertIn(f'<span class="hp-chip" title="{t["text"]}">{t["name"]}</span>', html)
+    self.assertIn(f'<span class="note">{t["name"]}</span>', website.build_heroes(WORLD, entries, today))
+    guide = website.build_guide(WORLD)
+    for x in game.tempers(WORLD).values():
+      self.assertIn(x["name"], guide)
+    self.assertIn(f"気質: {t['name']}", view.build_text(WORLD, state))
+
   def test_slain_text_shows_only_elites_and_bosses(self):
     elite, boss = next(iter(WORLD["elites"])), next(iter(WORLD["bosses"]))
     mon = next(iter(WORLD["monsters"]))

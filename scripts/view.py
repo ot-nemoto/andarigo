@@ -159,6 +159,7 @@ def build_text(world: dict, state: dict) -> str:
     "── 能力（もと ＋ スキル）──",
     f"最大HP {s['max_hp']}  丸薬: {hero['potions']}",
     f"町の信頼: {trust_text(world, state)}",
+    f"気質: {game.temper(world, state)['name']}（{game.temper(world, state)['text']}）",
     "  ".join(
       f"{B.STAT_NAMES[k]} {W.half_up(s[k])}"
       + (f"（もと {state['stats'][k]}）" if W.half_up(s[k]) != state["stats"][k] else "")

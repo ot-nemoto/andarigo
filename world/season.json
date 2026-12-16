@@ -54,7 +54,7 @@
   "rate": [[5, 60], [10, 30], [20, 10]]
  },
  "tactics": {
-  "kills": 40,
+  "kills": 30,
   "list": {
    "rapid_shot": {"name": "連射", "type": "archer", "place": "bando", "effect": "rapid", "value": 0.3, "text": "矢を射る間隔が 30% 短い"},
    "phantom_lamp": {"name": "幻灯", "type": "archer", "place": "tokai", "effect": "dazzle", "value": 0.1, "text": "相手の攻撃の 10% が外れる"},

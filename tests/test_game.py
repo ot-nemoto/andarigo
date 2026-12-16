@@ -1,5 +1,6 @@
 """ゲームの進め方（scripts/game.py）のテスト: 能力とスキル・道場・戦い・依頼と高札・旅・状態の読み書き・総当たりの番付。"""
 
+import collections
 import copy
 import json
 import random
@@ -893,9 +894,30 @@ class TemperTest(unittest.TestCase):
       self.assertEqual(game.new_state(WORLD, hid)["temper"], tid)
       self.assertEqual(game.temper_of(WORLD, hid), tid)
 
+  def test_deal_tempers_evenly(self):
+    """名簿のもののふの間で気質の人数をそろえる（#564）。変わるもののふは少なくし、変わったら日誌で知らせる。"""
+    states = [hero(f"h{i}", day=10) for i in range(1, 31)]
+    before = {s["id"]: s["temper"] for s in states}
+    dealt = game.deal_tempers(WORLD, states)
+    self.assertEqual(sorted(dealt), sorted(before))
+    counts = collections.Counter(s["temper"] for s in states)
+    self.assertEqual(sorted(counts.values()), [7, 7, 8, 8])
+    changed = [s for s in states if s["temper"] != before[s["id"]]]
+    most = max(collections.Counter(before.values()).values())
+    self.assertLessEqual(len(changed), most - 7)  # 多すぎた気質の分だけが変わる
+    for s in changed:
+      self.assertIn(f"気質を見直し、{game.temper(WORLD, s)['name']}になった", s["inbox"][-1])
+    self.assertFalse(any(s.get("inbox") for s in states if s not in changed))
+    self.assertEqual(game.deal_tempers(WORLD, states), [])  # 一度配ったら、もう配らない
+    newcomer = hero("h31")
+    game.deal_tempers(WORLD, [*states, newcomer])
+    self.assertIn(newcomer["temper"], [k for k, n in counts.items() if n == 7])  # 少ない気質に入る
+    self.assertNotIn("inbox", newcomer)  # まだ旅をしていないので、知らせない
+
   def test_old_state_gets_a_temper(self):
     old = hero("h3")
     del old["temper"]
+    del old["temper_dealt"]
     with tempfile.TemporaryDirectory() as d:
       path = Path(d) / "h3.json"
       path.write_text(json.dumps(old), encoding="utf-8")

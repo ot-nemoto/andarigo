@@ -83,6 +83,7 @@
   "name": "アリス",
   "stats": {"bow": 64, "guard": 16, "might": 14, "art": 28, "vit": 28, "mob": 93, "wit": 30, "sight": 127},
   "temper": "seeker",
+  "temper_dealt": true,
   "skills": {"weapon": {"stat": "wit", "kind": "flat", "value": 5}, "head": null,
              "body": {"stat": "sight", "kind": "rate", "value": 20}, "charm": null},
   "day": 130,
@@ -112,7 +113,8 @@
 |---|---|
 | `id` / `name` | もののふの ID と名前（名前は名簿 `world/roster.json` のもの。読むたびに名簿に合わせる） |
 | `stats` | もとの 8 つの能力（弓術 `bow`・防御 `guard`・武力 `might`・武芸 `art`・体力 `vit`・機動 `mob`・軍略 `wit`・見切 `sight`）。整数で、合計は `world/season.json` の `hero.total`（400）。もののふの ID で決まり（`game.random_stats`）、変わらない。射手かどうかは、この弓術で決まる |
-| `temper` | 気質（`world/season.json` の `tempers` の ID。地元 `local`・行商 `merchant`・腕試し `bold`・求道 `seeker`）。もののふの ID で決まり（`game.temper_of`）、変わらない。依頼の選び方と町にいる日数が変わる。気質のない状態・消えた気質は、読み込むときに ID から付け直す（#559） |
+| `temper` | 気質（`world/season.json` の `tempers` の ID。地元 `local`・行商 `merchant`・腕試し `bold`・求道 `seeker`）。依頼の選び方と町にいる日数が変わる（#559）。毎日の実行で、名簿のもののふの間で人数がそろうように配り（`game.deal_tempers`。#564）、配ったら変えない。気質のない状態・消えた気質は、読み込むときに仮に ID から付け（`game.temper_of`）、配り直す |
+| `temper_dealt` | 名簿のもののふの間で気質を配ったか（`true` なら、もう変えない。#564） |
 | `skills` | スキルの枠（武器 `weapon`・頭 `head`・胴 `body`・御守 `charm`）ごとのスキル（なければ `null`）。スキルは `{"stat": 能力, "kind": "flat"（+n）か "rate"（もとの能力の +n%）, "value": n}` |
 | `day` | 進めた日数 |
 | `last_date` | 最後に進めた日（JST）。この日以前の日付では進めない（同じ日に再実行しても進まない） |

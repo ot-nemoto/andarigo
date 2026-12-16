@@ -150,6 +150,8 @@ def advance_all(world: dict, today: date, actions: int | None, dry_run: bool) ->
       loaded[hero["id"]] = (hero, state, pending_days(state, today))
     except (Exception, SystemExit) as e:  # noqa: BLE001
       fail(hero, e)
+  # 気質を、名簿のもののふの間でそろえて配る（まだ配っていないもののふだけ。#564）
+  game.deal_tempers(world, [st for _, st, _ in loaded.values()])
   guild = store.load_guild()
   errors = advance_heroes(world, loaded, today, actions, guild)
   # 読めなかった・進められなかったもののふの依頼は残す（名簿にない ID が持っていた依頼は、翌日の朝に受付中に戻す）

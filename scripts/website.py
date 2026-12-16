@@ -523,7 +523,8 @@ def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> 
     heroes.append(
       (f'<div class="card hcard">{por}<div class="txt">' if por else '<div class="card">')
       + f'<h3><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a> '
-      + ('<span class="note">射手</span>' if game.is_ranged(world, s) else "")
+      + ('<span class="note">射手</span> ' if game.is_ranged(world, s) else "")
+      + f'<span class="note">{escape(game.temper(world, s)["name"])}</span>'
       + "</h3>"
       f"<div>{escape(view.location(world, s))}</div>"
       f"<div>HP {hero['hp']}/{st['max_hp']}　{escape(trust_short(world, s))}　{escape(view.duel_text(s))}</div>"
@@ -1110,10 +1111,23 @@ def build_guide(world: dict) -> str:
     ("依頼の失敗", "報酬はもらえない。高札の依頼は翌朝、受付中に戻る"),
     (
       "長くいた町",
-      f"町に着いてから {cfg['stay_days_max']} 日たったら、その日は依頼を受けず、となりの町へ旅に出る",
+      "町に着いてから、気質ごとの日数がたったら、その日は依頼を受けず、となりの町へ旅に出る",
+    ),
+    (
+      "気質",
+      "もののふごとに決まっていて、変わらない。高札の依頼の選び方と、町にいる日数が変わる（下の表）",
     ),
   ]
   cards.append(("依頼", table(("場面", "どうなるか"), quest_rows)))
+  temper_rows = [
+    (
+      escape(t["name"]),
+      escape(t["text"]),
+      f"{t['stay_days']} 日" + (f"（よそでは {t['away_days']} 日）" if t["away_days"] != t["stay_days"] else ""),
+    )
+    for t in game.tempers(world).values()
+  ]
+  cards.append(("気質", table(("気質", "依頼の選び方", "町にいる日数"), temper_rows)))
 
   def shares(table_: dict, names: dict) -> str:
     total = sum(table_.values())
@@ -1327,8 +1341,8 @@ def hp_meter(label: str, value: int, top: int, cls: str = "") -> str:
 
 
 def hero_head(world: dict, hero: dict, state: dict) -> str:
-  """見出し: 立ち絵・二つ名と名前・チップ（射手・日数・番付）・居場所・HP・お金と丸薬。"""
-  h, st = state["hero"], game.stats(world, state)
+  """見出し: 立ち絵・二つ名と名前・チップ（射手・気質・日数・番付）・居場所・HP・丸薬。"""
+  h, st, tp = state["hero"], game.stats(world, state), game.temper(world, state)
   por = portrait(hero, "l", depth=1)
   d = state.get("duel")
   duel = f"番付 {d['rank']} 位 / {d['of']} 人" if d else "番付 —"
@@ -1340,6 +1354,7 @@ def hero_head(world: dict, hero: dict, state: dict) -> str:
     + f'<h2 class="hp-name">{escape(hero["name"])}</h2>'
     + '<div class="hp-chips">'
     + ('<span class="hp-chip lv">射手</span>' if game.is_ranged(world, state) else "")
+    + f'<span class="hp-chip" title="{escape(tp["text"])}">{escape(tp["name"])}</span>'
     + f'<span class="hp-chip">{state["day"]}日目</span>'
     + f'<span class="hp-chip">{escape(duel)}</span>'
     + (f'<span class="hp-chip">最高 {state["best_rank"]} 位</span>' if state.get("best_rank") else "")

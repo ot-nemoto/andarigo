@@ -347,6 +347,15 @@ class ValidateTest(unittest.TestCase):
       self.assertError(lambda r, key=key: r["season"].update({key: {}}), [key, "書けません"])
     self.assertError(lambda r: r["season"]["hero"].update(gold=60), ["hero の gold", "書けません"])
 
+  def test_tempers_are_checked(self):
+    """気質（#559）。stay_days_max は気質ごとの stay_days に移った。"""
+    self.assertError(lambda r: r["season"].update(stay_days_max=7), ["stay_days_max", "書けません"])
+    self.assertError(lambda r: r["season"].update(tempers={}), ["tempers"])
+    self.assertError(lambda r: r["season"]["tempers"]["local"].pop("hunt"), ["local", "hunt"])
+    self.assertError(lambda r: r["season"]["tempers"]["local"].update(goal="sea"), ["local", "goal"])
+    self.assertError(lambda r: r["season"]["tempers"]["local"].update(stay_days=0), ["local", "stay_days"])
+    self.assertError(lambda r: r["season"]["tempers"]["local"].update(goal_rate=0.5), ["local", "goal_rate"])
+
   def test_bad_hunt_texts(self):
     self.assertError(lambda r: r["hunts"]["places"].update(nowhere=["x"]), ["nowhere"])
     self.assertError(lambda r: r["hunts"].update(texts=[["{monster}を倒して"]]), ["hunts の texts"])

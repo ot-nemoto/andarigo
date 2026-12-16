@@ -67,7 +67,6 @@ SEASON_KEYS = {
   "rest_heal_rate": (float, 0, 1),
   "quest_open_days": (int, 1, 30),
   "deliver_range": (int, 1, BIG),
-  "stay_days_max": (int, 1, BIG),
   "strong_power": (float, 0.01, 100),
 }
 HERO_KEYS = {
@@ -76,6 +75,16 @@ HERO_KEYS = {
   "potions": (int, 0, BIG),
 }
 PREP_KEYS = {"inn_below": (float, 0, 1), "potion_below": (float, 0, 1)}  # 旅籠に泊まる・丸薬を使う HP の割合
+TEMPER_GOALS = {"": "目指さない", "home": "生まれた町（最初の町）", "dojo": "もとの能力がいちばん高い道場の町"}
+TEMPER_KEYS = {  # 気質ごとの決まり（#559）: 名前 → (型, 最小, 最大)
+  "weight": (float, 0, BIG),  # もののふに配る割合
+  "hunt": (float, 0.01, BIG),  # 討伐の選びやすさ
+  "deliver": (float, 0.01, BIG),  # 配達の選びやすさ
+  "bold": (float, 0, BIG),  # 手強い依頼ほど選びやすくする度合い（1 ＋ bold × 手強さ 0〜1）
+  "goal_rate": (float, 1, BIG),  # 目指す町（goal）の依頼の倍率
+  "stay_days": (int, 1, BIG),  # 同じ町にいる日数（過ぎたら旅に出る）
+  "away_days": (int, 1, BIG),  # 目指す町（goal）の外で、同じ町にいる日数（目指さない気質は stay_days と同じにする）
+}
 INN_KEYS = {"price": (int, 0, BIG)}
 POTION_KEYS = {"price": (int, 1, BIG), "heal_rate": (float, 0.01, 1), "keep": (int, 0, BIG), "buy": (int, 0, BIG)}
 
@@ -476,6 +485,33 @@ def _check_skills(c: _Check):
   ]:
     if not _weights_ok(table) or not all(type(v) is int and v > 0 for v, _ in table):
       err(f"season.json: skills の {where} は [値（正の整数）, 正の重み] の一覧にしてください")
+
+
+def _check_tempers(c: _Check) -> None:
+  """season.json の tempers（もののふの気質。#559）。"""
+  err, season = c.err, c.season
+  if "stay_days_max" in season:
+    err("season.json: stay_days_max は書けません（町にいる日数は、気質ごとの tempers の stay_days）")
+  ts = season.get("tempers")
+  if not isinstance(ts, dict) or not ts:
+    err("season.json: tempers（気質の一覧 {ID: {name, text, goal, " + ", ".join(TEMPER_KEYS) + "}}）を書いてください")
+    return
+  for tid, t in ts.items():
+    where = f"season.json の tempers の {tid!r}"
+    if not isinstance(t, dict) or set(t) != {"name", "text", "goal", *TEMPER_KEYS}:
+      err(f"{where}: name・text・goal・{'・'.join(TEMPER_KEYS)} を書いてください")
+      continue
+    if t["goal"] not in TEMPER_GOALS:
+      err(f"{where}: goal（目指す町）は {' か '.join(repr(g) for g in TEMPER_GOALS)} にしてください")
+    if not isinstance(t["name"], str) or not t["name"] or not isinstance(t["text"], str):
+      err(f"{where}: name（表示名）と text（説明）は文字列にしてください")
+    for key, (kind, low, high) in TEMPER_KEYS.items():
+      v = t[key]
+      ok = isinstance(v, int if kind is int else (int, float)) and not isinstance(v, bool) and low <= v <= high
+      if not ok:
+        err(f"{where}: {key} は {low} 以上の{'整数' if kind is int else '数'}にしてください")
+  if not sum(t["weight"] for t in ts.values() if isinstance(t, dict) and _num(t.get("weight"))) > 0:
+    err("season.json: tempers の weight の合計は正にしてください")
 
 
 def _check_dojo(c: _Check, area_ids: set | None) -> None:
@@ -1113,6 +1149,7 @@ def validate(raw: dict) -> list[str]:
   _run(c, _check_roads)
   _run(c, _check_connectivity, start)
   _run(c, _check_dojo, area_ids)
+  _run(c, _check_tempers)
   _run(c, _check_monsters, area_ids)
   _run(c, _check_monster_drafts, area_ids)
   _run(c, _check_party_foes)

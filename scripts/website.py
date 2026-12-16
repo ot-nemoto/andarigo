@@ -1093,8 +1093,8 @@ def build_guide(world: dict) -> str:
   )
   sk = cfg["skills"]
 
-  def odds(key: str, unit: str) -> str:
-    pairs = sk[key]
+  def odds(key: str, unit: str, secret: bool = False) -> str:
+    pairs = (sk["secret"] if secret else sk)[key]
     total = sum(w for _, w in pairs)
     return "・".join(f"+{v}{unit} {w / total:.0%}" for v, w in pairs)
 
@@ -1111,12 +1111,13 @@ def build_guide(world: dict) -> str:
       "勝つ割合が高いほうにする（同じなら、能力が多く上がるほう。付けなかったスキルは捨てる）。"
       "武具そのものはない。</p>"
       + table(
-        ("種類", "出る割合", "値"),
+        ("種類", "出る割合", "道場・大物の値", "主の秘伝の値"),
         [
-          ("能力 +n", f"{kinds['flat'] / k_total:.0%}", escape(odds("flat", ""))),
-          ("能力 +n%", f"{kinds['rate'] / k_total:.0%}", escape(odds("rate", "%") + "（もとの能力に対する割合）")),
+          ("能力 +n", f"{kinds['flat'] / k_total:.0%}", escape(odds("flat", "")), escape(odds("flat", "", True))),
+          ("能力 +n%", f"{kinds['rate'] / k_total:.0%}", escape(odds("rate", "%")), escape(odds("rate", "%", True))),
         ],
       )
+      + '<p class="note">+n% は、もとの能力に対する割合。主の秘伝は、主を討った褒美で技が出なかったときの値（大物は道場と同じ値）。</p>'
       + table(
         ("地方", "道場で学べる能力"),
         [

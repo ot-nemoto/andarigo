@@ -1,3 +1,4 @@
+import collections
 import copy
 import json
 import sys
@@ -170,6 +171,19 @@ class HeroesTest(unittest.TestCase):
     self.assertTrue(all(d["date"] == "2026-12-01" and d["of"] == 3 for d in duels))
     self.assertEqual(sum(d["wins"] for d in duels), 3 * bouts)
     self.assertIn("総当たりの番付", load("h1")["journal"][0]["text"])
+
+  def test_daily_deals_tempers_evenly(self):
+    """気質は、名簿のもののふの間でそろえて配り、一度配ったら変えない（#564）。"""
+    for i in range(8):
+      self.new_game(f"者{i}")
+    self.daily("2026-12-01")
+    tempers = {f"h{i}": load(f"h{i}")["temper"] for i in range(1, 9)}
+    self.assertEqual(sorted(collections.Counter(tempers.values()).values()), [2, 2, 2, 2])
+    self.assertTrue(all(load(f"h{i}")["temper_dealt"] for i in range(1, 9)))
+    self.new_game("新入り")
+    self.daily("2026-12-02")
+    self.assertEqual({f"h{i}": load(f"h{i}")["temper"] for i in range(1, 9)}, tempers)  # 配った気質は変わらない
+    self.assertTrue(load("h9")["temper_dealt"])
 
   def test_heroes_added_to_the_roster_join_on_the_next_daily(self):
     self.new_game("アリス")

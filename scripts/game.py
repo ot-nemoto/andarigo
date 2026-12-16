@@ -142,6 +142,52 @@ def temper_of(world: dict, hero_id: str) -> str:
   return random.Random(f"temper-{hero_id}").choices(list(ts), [t["weight"] for t in ts.values()])[0]
 
 
+def deal_tempers(world: dict, states: list[dict]) -> list[str]:
+  """名簿のもののふの間で、気質の人数をそろえる（#564）。まだ配っていないもののふ（temper_dealt がない）に気質を配る。
+  1. 気質ごとの枠: 全員の人数を weight の割合で分ける（端数の分は、今その気質のもののふが多い気質から）
+  2. 枠に空きがあれば、今の気質のまま残す（配り直しで変わるもののふを少なくする）
+  3. 残りのもののふには、枠に空きのある気質のうち、割合に対していちばん少ない気質を渡す（同じならくじ）
+  配る順は、ID で決まるくじ。一度配った気質は変えない。気質が変わったもののふには、日誌のお知らせを入れる。
+  配ったもののふの ID を返す。"""
+  ts = {k: t for k, t in tempers(world).items() if t["weight"] > 0}
+  total_w = sum(t["weight"] for t in ts.values())
+  counts = dict.fromkeys(ts, 0)
+  for s in states:
+    if s.get("temper_dealt") and s.get("temper") in counts:
+      counts[s["temper"]] += 1
+  todo = sorted((s for s in states if not s.get("temper_dealt")), key=lambda s: s["id"])
+  if not todo:
+    return []
+  random.Random("temper-deal").shuffle(todo)
+  n = len(states)
+  share = {k: n * ts[k]["weight"] / total_w for k in ts}
+  quota = {k: max(counts[k], math.floor(share[k])) for k in ts}
+  holders = {k: sum(1 for s in todo if s.get("temper") == k) for k in ts}
+  for k in sorted(ts, key=lambda k: (-(share[k] - math.floor(share[k])), -holders[k], k)):
+    if sum(quota.values()) >= n:
+      break
+    quota[k] += 1
+  picks = {}
+  for s in todo:  # 枠に空きがあれば、今の気質のまま
+    if s.get("temper") in quota and counts[s["temper"]] < quota[s["temper"]]:
+      picks[s["id"]] = s["temper"]
+      counts[s["temper"]] += 1
+  for s in todo:  # 残りは、空きのある気質のうち、いちばん少ない気質
+    if s["id"] in picks:
+      continue
+    room = [k for k in ts if counts[k] < quota[k]] or list(ts)
+    low = min(counts[k] / ts[k]["weight"] for k in room)
+    pick = random.Random(f"temper-{s['id']}").choice([k for k in room if counts[k] / ts[k]["weight"] == low])
+    picks[s["id"]] = pick
+    counts[pick] += 1
+  for s in todo:
+    pick = picks[s["id"]]
+    if s.get("temper") != pick and s.get("day", 0) > 0:  # 旅をしてきたもののふには、気質が変わったことを知らせる
+      s.setdefault("inbox", []).append(f"気質を見直し、{ts[pick]['name']}になった（{ts[pick]['text']}）")
+    s["temper"], s["temper_dealt"] = pick, True
+  return [s["id"] for s in todo]
+
+
 def temper(world: dict, state: dict) -> dict:
   """もののふの気質の決まり（状態の temper。なければ ID から決める）。"""
   ts = tempers(world)
@@ -232,7 +278,10 @@ def new_state(world: dict, hero_id: str = "h1", name: str = "もののふ") -> d
     "id": hero_id,
     "name": name,
     "stats": random_stats(world, hero_id),
-    "temper": temper_of(world, hero_id),  # 気質（ID で決まり、変わらない。依頼の選び方と町にいる日数が変わる。#559）
+    "temper": temper_of(
+      world, hero_id
+    ),  # 気質（依頼の選び方と町にいる日数が変わる。#559）。名簿では deal_tempers で配り直す
+    "temper_dealt": False,  # 名簿のもののふの間で気質を配ったか（配ったら変えない。#564）
     "skills": dict.fromkeys(slots(world)),  # 枠ごとのスキル（{"stat", "kind", "value"} か None）
     "day": 0,
     "last_date": None,
@@ -283,6 +332,8 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
     state["team"] = None  # 団体戦のなかったころの状態・壊れた記録（#560）
   if state.get("temper") not in tempers(world):  # 気質のなかったころの状態（#559）・world/ から消えた気質
     state["temper"] = temper_of(world, state["id"])
+    state["temper_dealt"] = False  # 名簿で配り直す（#564）
+  state["temper_dealt"] = state.get("temper_dealt") is True
   state["trust"] = {k: v for k, v in trust.items() if k in world["towns"] and type(v) is int and v > 0}
   skills = state.get("skills") if isinstance(state.get("skills"), dict) else {}
   state["skills"] = {slot: (skills.get(slot) if skill_ok(skills.get(slot)) else None) for slot in slots(world)}

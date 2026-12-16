@@ -424,6 +424,31 @@ class HeroesTest(unittest.TestCase):
     store.GUILD_PATH.write_text(json.dumps({"towns": {}, "areas": 3}), encoding="utf-8")
     self.assertEqual(store.load_guild()["areas"], {})
 
+  def test_guild_from_the_gold_days_still_builds_the_site(self):
+    """お金のあったころの高札（reward が gold、★ の rank）を読んでも、信頼に読み替えてサイトが作れる（#572）。"""
+    for name in ("アリス", "ボブ"):
+      self.new_game(name)
+    self.daily("2026-12-01")
+    raw = json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))
+    old = 0
+    for es in raw["towns"].values():
+      for e in es:
+        if isinstance(e.get("reward"), dict) and "trust" in e["reward"]:
+          e["reward"] = {"gold": e["reward"].pop("trust"), **e["reward"]}
+          e["rank"] = 2
+          old += 1
+    self.assertTrue(old)
+    store.GUILD_PATH.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
+    guild = store.load_guild()
+    for es in guild["towns"].values():
+      for e in es:
+        self.assertNotIn("gold", e.get("reward") or {})
+        self.assertNotIn("rank", e)
+    world = rpg.load_world()
+    entries = store.current_entries(world)
+    html = website.build_guild(world, entries, date(2026, 12, 1), guild)  # 朝の貼り直しを待たずに作る
+    self.assertIn("信頼", html)
+
   def test_old_guild_format_is_reposted(self):
     store.GUILD_PATH.write_text(json.dumps({"taken": {"2026-12-01-aurea-0": "h2"}}), encoding="utf-8")
     self.assertEqual(store.load_guild(), game.new_guild())

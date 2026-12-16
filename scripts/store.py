@@ -271,6 +271,11 @@ def load_guild(path: Path | None = None) -> dict:
     **game.new_guild(),
     **{k: v for k, v in data.items() if k not in ("season", "elite_kills", "awake", "levels")},
   }
+  # お金のあったころの依頼（#558 より前）は、読むときに信頼へ読み替える（サイトは朝の貼り直しを待たずに作るため。#572）
+  for entries in guild["towns"].values():
+    for e in entries if isinstance(entries, list) else []:
+      if isinstance(e, dict):
+        game.renew_reward(e)
   # 地方ごとの討たれた大物の数（主が目覚める数）。形が崩れていたら、その地方は 0 から数え直す
   areas = guild.get("areas") if isinstance(guild.get("areas"), dict) else {}
   guild["areas"] = {

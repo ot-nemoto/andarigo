@@ -70,22 +70,22 @@ class DisplayTest(unittest.TestCase):
 
   def test_detail_lists_stats_skills_and_record(self):
     state = play(3)
-    state["skills"]["weapon"] = {"stat": "might", "kind": "flat", "value": 10}
+    state["skills"] = [{"stat": "might", "kind": "flat", "value": 10}]
     state["duel"] = {"date": "2026-12-03", "rank": 2, "wins": 5, "losses": 3, "of": 5}
     state["best_rank"] = 1
     text = view.build_text(WORLD, state)
-    self.assertIn("武器: 武力 +10", text)
+    self.assertIn("── 特性 ──\n武力 +10（1/4）", text)
     self.assertIn(f"武力 {state['stats']['might'] + 10}（もと {state['stats']['might']}）", text)
     self.assertIn("番付 2/5 位（5 勝 3 敗）", text.splitlines()[0])
     self.assertIn("最高の番付 1 位", text)
-    self.assertIn("特性: 武器〔武力 +10〕  戦法: なし（0/0 枠）", text.splitlines()[3])
+    self.assertIn("特性: 武力 +10（1/4）  戦法: なし（0/0 枠）", text.splitlines()[3])
     state["tactics"] = ["iron_wall"]
     state["slain"]["rock_golem"] = 1
     text = view.build_text(WORLD, state)
     self.assertIn("戦法: 鉄壁（1/1 枠）", text.splitlines()[3])
 
   def test_highlights_prefer_important_events(self):
-    events = ["小鬼を倒した", "江戸の道場で〔武力 +5〕を学んだ（-500文）。武器の枠に付けた", "依頼達成！x", "景色"]
+    events = ["小鬼を倒した", "江戸の道場で〔武力 +5〕を学んだ（-500文）。特性に付けた（1/4）", "依頼達成！x", "景色"]
     self.assertEqual(view.highlights(events), [events[1], "依頼達成！x"])
     self.assertEqual(
       view.highlights(["a", "力尽きた…", "総当たりの番付: 1 位（4 勝 0 敗）"]),

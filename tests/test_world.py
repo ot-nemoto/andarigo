@@ -341,8 +341,11 @@ class ValidateTest(unittest.TestCase):
     world = W.build(raw)
     self.assertEqual(set(world["towns"]), {p["id"] for p in RAW["map"]["places"] if p["type"] == "town"})
 
-  def test_treasure_table_rejects_unknown_outcomes(self):
-    self.assertError(lambda r: r["season"]["road_treasure"].update(unknown=1), ["road_treasure"])
+  def test_money_keys_are_rejected(self):
+    """お金をやめたので、お金の項目は書けない（#558）。"""
+    for key in ("road_treasure", "stroll_treasure", "treasure_gold", "monster_reward"):
+      self.assertError(lambda r, key=key: r["season"].update({key: {}}), [key, "書けません"])
+    self.assertError(lambda r: r["season"]["hero"].update(gold=60), ["hero の gold", "書けません"])
 
   def test_bad_hunt_texts(self):
     self.assertError(lambda r: r["hunts"]["places"].update(nowhere=["x"]), ["nowhere"])
@@ -351,14 +354,15 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: r["deliveries"]["dangers"][0].update(texts=["{to}へ{cargo}を{"]), ["texts"])
 
   def test_quest_reward_is_checked(self):
-    self.assertError(lambda r: r["quest_reward"].pop("gold"), ["reward", "gold"])
+    self.assertError(lambda r: r["quest_reward"].pop("kill"), ["reward", "kill"])
+    self.assertError(lambda r: r["quest_reward"].update(gold=8), ["reward"])
+    self.assertError(lambda r: r["quest_reward"].update(deliver_share=1.5), ["deliver_share"])
+    self.assertError(lambda r: r["quest_reward"].update(action=-1), ["action"])
 
-  def test_quest_ranks_are_checked(self):
-    self.assertError(lambda r: r["quest_ranks"][0].update(weight=0), ["ranks[1]", "weight"])
-    self.assertError(lambda r: r["quest_ranks"].clear(), ["ranks"])
-
-    # 共通の依頼の ★ は計算で決まる（rank は書けない）。共通の依頼が 1 つもなくてもいけない
-    self.assertError(lambda r: r["quests"][0].update(rank=2), ["hunt", "rank は書かないでください"])
+  def test_stars_are_gone(self):
+    """★ をやめたので、依頼に rank は書けない（#558）。共通の依頼が 1 つもなくてもいけない。"""
+    self.assertError(lambda r: r["quests"][0].update(rank=2), ["hunt", "rank は書けません"])
+    self.assertError(lambda r: r["deliveries"].update(ranks=[4, 8]), ["deliveries の ranks"])
     self.assertError(lambda r: r["quests"].clear(), ["共通の依頼"])
 
   def test_season_keys_are_checked(self):
@@ -371,9 +375,6 @@ class ValidateTest(unittest.TestCase):
       r["season"]["road_events"] = {"battle": -1}
 
     self.assertError(bad_events, ["road_events"])
-
-    for bad in ([30, 10], [10], "x", [-3, 1]):  # 下 > 上・2 つでない・負
-      self.assertError(lambda r, bad=bad: r["season"].update(treasure_gold=bad), ["treasure_gold"])
 
     def no_battle(r):
       r["season"]["road_events"] = {"battle": 0, "nothing": 10}
@@ -697,7 +698,7 @@ class BattleDataTest(unittest.TestCase):
         self.assertEqual(m["ranged"], bool(season["types"][m["type"]].get("ranged")), m["id"])
         self.assertEqual(m["stats"], W.monster_stats(season, m, kind), m["id"])  # ID で決まる（毎回同じ）
     for m in WORLD["monsters"].values():
-      self.assertEqual(m["gold"], season["monster_reward"]["gold"])
+      self.assertNotIn("gold", m)  # 物の怪を倒してもお金・信頼は入らない（#558）
     archers = [m["stats"] for m in WORLD["monsters"].values() if m["type"] == "archer"]
     self.assertEqual(len({tuple(s.values()) for s in archers}), len(archers))  # 同じ型でも能力は違う
 

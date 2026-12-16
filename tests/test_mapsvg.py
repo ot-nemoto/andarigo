@@ -113,7 +113,7 @@ class RenderTest(unittest.TestCase):
     town = WORLD["starts"][0]
     _, state = hero(1, "アリス", town)
     t = next(x for x in WORLD["quests"] if x["type"] == "hunt")
-    q = game.make_quest(WORLD, t, town, game.random.Random(0), 1)
+    q = game.make_quest(WORLD, t, town, game.random.Random(0))
     state["quest"] = q | {"away": 1}
     info, total = WORLD["road_info"][(town, q["place"])], WORLD["roads"][(town, q["place"])]
     self.assertEqual(mapsvg.hero_spot(WORLD, state), mapsvg.point_along(info["path"], 1 / total))

@@ -180,7 +180,16 @@ class TeamTest(unittest.TestCase):
 
 
 class ArtTest(unittest.TestCase):
-  """技（#566）の効き。"""
+  """戦法の効き方（#566 の技。#574 で戦法に）。"""
+
+  def test_combine_adds_and_caps(self):
+    """同じ効き方は足し合わせ、ART_CAPS で止める（#574）。"""
+    self.assertEqual(B.combine([]), {})
+    got = B.combine([("wall", 0.15), ("wall", 0.1), ("awe", 0.1)])
+    self.assertAlmostEqual(got["wall"], 0.25)
+    self.assertEqual(got["awe"], 0.1)
+    self.assertEqual(B.combine([("dazzle", 0.2)] * 3), {"dazzle": B.ART_CAPS["dazzle"]})
+    self.assertEqual(set(B.ART_CAPS), set(B.ARTS))
 
   def test_no_arts_changes_nothing(self):
     """技がなければ、arts は空で、不屈も残らない。"""

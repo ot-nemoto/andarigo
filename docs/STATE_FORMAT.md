@@ -86,6 +86,7 @@
   "temper_dealt": true,
   "skills": {"weapon": {"stat": "wit", "kind": "flat", "value": 5}, "head": null,
              "body": {"stat": "sight", "kind": "rate", "value": 20}, "charm": null},
+  "tactics": ["iron_wall"],
   "day": 130,
   "last_date": "2027-04-09",
   "hero": {"hp": 520, "potions": 3},
@@ -115,7 +116,8 @@
 | `stats` | もとの 8 つの能力（弓術 `bow`・防御 `guard`・武力 `might`・武芸 `art`・体力 `vit`・機動 `mob`・軍略 `wit`・見切 `sight`）。整数で、合計は `world/season.json` の `hero.total`（400）。もののふの ID で決まり（`game.random_stats`）、変わらない。射手かどうかは、この弓術で決まる |
 | `temper` | 気質（`world/season.json` の `tempers` の ID。地元 `local`・行商 `merchant`・腕試し `bold`・求道 `seeker`）。依頼の選び方と町にいる日数が変わる（#559）。毎日の実行で、名簿のもののふの間で人数がそろうように配り（`game.deal_tempers`。#564）、配ったら変えない。気質のない状態・消えた気質は、読み込むときに仮に ID から付け（`game.temper_of`）、配り直す |
 | `temper_dealt` | 名簿のもののふの間で気質を配ったか（`true` なら、もう変えない。#564） |
-| `skills` | スキルの枠（武器 `weapon`・頭 `head`・胴 `body`・御守 `charm`）ごとのスキル（なければ `null`）。スキルは `{"stat": 能力, "kind": "flat"（+n）か "rate"（もとの能力の +n%）, "value": n}`、技は `{"art": 技の ID}`（`season.json` の `skills.arts`。#566。今の world/ にない技は読み込むときに外す） |
+| `skills` | 特性の枠（武器 `weapon`・頭 `head`・胴 `body`・御守 `charm`）ごとの特性（なければ `null`）。特性は `{"stat": 能力, "kind": "flat"（+n）か "rate"（もとの能力の +n%）, "value": n}` |
+| `tactics` | 覚えた戦法の ID（覚えた順。`season.json` の `tactics.list`。#574）。読み込むときに、今の world/ にない戦法と重なりを外す。戦法の枠の数は書かず、`slain` の大物・主の種類の数からその場で数える |
 | `day` | 進めた日数 |
 | `last_date` | 最後に進めた日（JST）。この日以前の日付では進めない（同じ日に再実行しても進まない） |
 | `hero` | 今の HP と丸薬。最大 HP や戦いの能力は書かず、`stats` と `skills` からその場で作る（`game.stats`） |
@@ -123,10 +125,10 @@
 | `place` | 今いる町の ID（道の途中なら出発した町） |
 | `home_town` | 最後に寄った町（力尽きたらここで、HP 1 で目を覚ます） |
 | `road` | 道を進んでいる途中なら `{"to": 行き先の町, "left": 残りの行動回数}`、町にいれば `null` |
-| `quest` | 受けている依頼（なければ `null`）。`type` は `hunt`（討伐）/ `deliver`（配達）/ `patrol`（となりの町への旅。報酬なし）/ `elite`（大物）/ `boss`（主）。`place` が目的地、`report` が報告する町（旅は `null`）、`progress` / `count` が進み具合、`cost` が必要な行動回数、`reward` が報酬 `{"trust": 値}`（`town`（依頼を出した町）の信頼。配達は届け先の町にも、その `quests.json` の `reward.deliver_share` の割合が入る）。討伐は `steps`（残りの段取り）と `away`（町から何行動離れているか。絵図に描く位置）、配達は `danger`（危なさ。道の物の怪の能力の倍率）と `cargo`（荷）。大物・主は `foe`（相手）、`members`（組の全員の ID）、`allies`（ほかのメンバーの名前）、`battle`（朝に決まった戦いの結果 `{"win", "time", "timeout", "hp": このもののふの戦いのあとの HP}`）、`steps`（`go`・`fight`・`back` の残りの段取り）と `away`。報酬は貼った町の信頼とスキル（`reward` が `{"trust": 値, "skill": "dojo" か "secret", "art": 相手の技を授かる割合}`） |
+| `quest` | 受けている依頼（なければ `null`）。`type` は `hunt`（討伐）/ `deliver`（配達）/ `patrol`（となりの町への旅。報酬なし）/ `elite`（大物）/ `boss`（主）。`place` が目的地、`report` が報告する町（旅は `null`）、`progress` / `count` が進み具合、`cost` が必要な行動回数、`reward` が報酬 `{"trust": 値}`（`town`（依頼を出した町）の信頼。配達は届け先の町にも、その `quests.json` の `reward.deliver_share` の割合が入る）。討伐は `steps`（残りの段取り）と `away`（町から何行動離れているか。絵図に描く位置）、配達は `danger`（危なさ。道の物の怪の能力の倍率）と `cargo`（荷）。大物・主は `foe`（相手）、`members`（組の全員の ID）、`allies`（ほかのメンバーの名前）、`battle`（朝に決まった戦いの結果 `{"win", "time", "timeout", "hp": このもののふの戦いのあとの HP}`）、`steps`（`go`・`fight`・`back` の残りの段取り）と `away`。報酬は貼った町の信頼（`reward` が `{"trust": 値}`。#574 より前に受けた依頼の `skill`・`art` は使わない）。はじめて討った相手なら、戦法の枠が 1 つ開く |
 | `taken` | その日に受けた依頼の ID（1 日 1 回の受注に使う） |
 | `stay` | 今の町に着いた日 `{"town": 町, "since": 日付}`。着いた日から、気質の `stay_days` 日（目指す町の外では `away_days` 日）たったら旅に出る |
-| `record` | これまでの成績（倒した物の怪・依頼の達成と失敗・討伐と配達ごとの達成・力尽きた回数・学んだスキルの回数（道場と、大物・主の褒美）・大物と主を討った数 `elites_won`・`bosses_won`・団体戦で組が勝った・負けた回数 `team_wins`・`team_losses`（#560）） |
+| `record` | これまでの成績（倒した物の怪・依頼の達成と失敗・討伐と配達ごとの達成・力尽きた回数・道場で学んだ特性の回数 `skills_learned`・大物と主を討った数 `elites_won`・`bosses_won`・団体戦で組が勝った・負けた回数 `team_wins`・`team_losses`（#560）） |
 | `slain` | 倒した物の怪と、討った大物・主（`monsters.json` の `monsters`・`elites`・`bosses` の ID → 回数）。物の怪は勝った回数（強い物の怪も同じ ID。逃げられたら数えない）で、#556 より前の討伐は数えていないので、合計は `record.kills` より少ないことがある。物の怪と大物・主の ID は重ならない（world のチェック） |
 | `duel` | 最後の総当たりの番付 `{"date", "rank", "wins", "losses", "of"（その日の人数）}`（まだなければ `null`） |
 | `team` | 最後の団体戦の組と勝敗 `{"date", "name"（組の名前）, "size"（組の人数）, "wins", "losses"（組の勝ち負け）}`（まだなければ `null`。#560） |
@@ -154,5 +156,6 @@ hero = state["hero"]
 print(f"{state['day']}日目 HP {hero['hp']} 番付 {(state['duel'] or {}).get('rank', '-')} 位")
 print("町の信頼:", state.get("trust", {}))
 print("能力:", state["stats"])
-print("スキル:", {slot: sk for slot, sk in state["skills"].items() if sk})
+print("戦法:", state.get("tactics", []))
+print("特性:", {slot: sk for slot, sk in state["skills"].items() if sk})
 ```

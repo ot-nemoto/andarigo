@@ -14,7 +14,7 @@ import world as W
 # 優先して出す出来事（前ほど優先）
 HIGHLIGHTS = (
   "依頼達成",
-  "授かった",
+  "戦法の枠が",
   "道場で",
   "力尽きた",
   "依頼失敗",
@@ -48,7 +48,7 @@ RANKINGS = (  # 記録の番付 (見出し, 並べる値, 単位)。総当たり
   ("依頼達成（配達）", record("delivers_done"), "件"),
   ("大物討伐", record("elites_won"), "体"),
   ("主討伐", record("bosses_won"), "体"),
-  ("学んだスキル", record("skills_learned"), "回"),
+  ("学んだ特性", record("skills_learned"), "回"),
 )
 
 
@@ -70,7 +70,7 @@ def stat_line(s: dict) -> str:
 
 
 def skills_text(world: dict, state: dict) -> str:
-  """スキルの枠を「/」でつなぐ（空の枠は出さない）。"""
+  """特性の枠を「/」でつなぐ（空の枠は出さない）。"""
   return (
     "/".join(
       f"{name}〔{game.skill_text(world, sk)}〕"
@@ -79,6 +79,13 @@ def skills_text(world: dict, state: dict) -> str:
     )
     or "なし"
   )
+
+
+def tactics_text(world: dict, state: dict) -> str:
+  """覚えた戦法を「・」でつなぎ、枠の数を添える（例:「鉄壁・鼓舞（2/3 枠）」）。"""
+  table = game.tactics(world)
+  names = "・".join(table[t]["name"] for t in state["tactics"])
+  return f"{names or 'なし'}（{len(state['tactics'])}/{game.tactic_slots(world, state)} 枠）"
 
 
 def duel_text(state: dict) -> str:
@@ -170,13 +177,13 @@ def build_text(world: dict, state: dict) -> str:
     f"⚔️ {state['name']}{'（射手）' if game.is_ranged(world, state) else ''}  {state['day']}日目  {duel_text(state)}",
     location(world, state),
     f"HP {hp_bar} {hero['hp']}/{s['max_hp']}  {stat_line(s)}",
-    f"スキル: {skills_text(world, state)}",
+    f"特性: {skills_text(world, state)}  戦法: {tactics_text(world, state)}",
     f"今日: {today_text(state)}",
   ]
   rec = state["record"]
   detail = [
     "",
-    "── 能力（もと ＋ スキル）──",
+    "── 能力（もと ＋ 特性）──",
     f"最大HP {s['max_hp']}  丸薬: {hero['potions']}",
     f"町の信頼: {trust_text(world, state)}",
     f"気質: {game.temper(world, state)['name']}（{game.temper(world, state)['text']}）",
@@ -186,11 +193,14 @@ def build_text(world: dict, state: dict) -> str:
       for k in B.STATS
     ),
     "",
-    "── スキル ──",
+    "── 特性 ──",
     *(
       f"{name}: " + (game.skill_text(world, sk) if (sk := state["skills"].get(slot)) else "なし")
       for slot, name in game.slots(world).items()
     ),
+    "",
+    "── 戦法 ──",
+    tactics_text(world, state),
   ]
   quest = state["quest"]
   if quest and quest["type"] != "patrol":
@@ -207,7 +217,7 @@ def build_text(world: dict, state: dict) -> str:
     "── これまでの成績 ──",
     f"依頼達成 {rec['quests_done']}  依頼失敗 {rec['quests_failed']}  倒した物の怪 {rec['kills']}  "
     f"大物討伐 {rec['elites_won']}  主討伐 {rec['bosses_won']}  "
-    f"力尽きた回数 {rec['deaths']}  学んだスキル {rec['skills_learned']}  最高の番付 {best if best else '—'} 位",
+    f"力尽きた回数 {rec['deaths']}  学んだ特性 {rec['skills_learned']}  最高の番付 {best if best else '—'} 位",
   ]
   if slain := slain_text(world, state):
     detail.append(f"討った大物・主: {slain}")

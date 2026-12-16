@@ -347,6 +347,10 @@ class ValidateTest(unittest.TestCase):
       self.assertError(lambda r, key=key: r["season"].update({key: {}}), [key, "書けません"])
     self.assertError(lambda r: r["season"]["hero"].update(gold=60), ["hero の gold", "書けません"])
 
+  def test_team_is_checked(self):
+    self.assertError(lambda r: r["season"]["combat"].pop("team"), ["combat.team"])
+    self.assertError(lambda r: r["season"]["combat"]["team"].update(size=1), ["combat.team"])
+
   def test_tempers_are_checked(self):
     """気質（#559）。stay_days_max は気質ごとの stay_days に移った。"""
     self.assertError(lambda r: r["season"].update(stay_days_max=7), ["stay_days_max", "書けません"])

@@ -1030,6 +1030,11 @@ def _check_combat(c: _Check):
   bouts = combat.get("duel_bouts")
   if type(bouts) is not int or not 1 <= bouts <= 20:
     err("season.json: combat.duel_bouts（番付の総当たりで、1 組が戦う回数）は 1〜20 の整数にしてください")
+  team = combat.get("team")
+  if (
+    not isinstance(team, dict) or set(team) != {"size"} or type(team["size"]) is not int or not 2 <= team["size"] <= 100
+  ):
+    err("season.json: combat.team は {size（団体戦の 1 組の人数。2〜100 の整数）} にしてください")
 
 
 PARTY_REWARD_SKILLS = (

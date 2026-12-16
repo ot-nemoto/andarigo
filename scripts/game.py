@@ -35,7 +35,10 @@ RECORD_KEYS = (
   "skills_learned",
   "elites_won",  # 討った大物（何人かで討っても、1 人 1 体と数える）
   "bosses_won",  # 討った主
+  "team_wins",  # 団体戦で、組が勝った回数（#560）
+  "team_losses",  # 団体戦で、組が負けた回数
 )
+TEAM_NAMES = "一二三四五六七八九十"  # 団体戦の組の名前（「一の組」…。11 組目からは数字）
 
 
 # ---- 能力とスキル ------------------------------------------------------------------------
@@ -244,6 +247,7 @@ def new_state(world: dict, hero_id: str = "h1", name: str = "もののふ") -> d
     "record": new_record(),
     "slain": {},  # 倒した物の怪・討った大物・主 {ID: 回数}（物の怪は #556 から数える）
     "duel": None,  # 最後の総当たりの番付 {"date", "rank", "wins", "losses", "of"}
+    "team": None,  # 最後の団体戦の組と勝敗 {"date", "name", "size", "wins", "losses"}（#560）
     "best_rank": None,
     "last": None,
     "journal": [],
@@ -274,6 +278,9 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
   if state["hero"].pop("gold", None) is not None:  # お金のあったころの状態（#558）: お金は捨てて、信頼は 0 から
     state.setdefault("inbox", []).append("決まりが改まった。銭は使えなくなり、町ごとの信頼で宿や道場を頼む")
   trust = state.get("trust") if isinstance(state.get("trust"), dict) else {}
+  team = state.get("team")
+  if not (isinstance(team, dict) and {"date", "name", "size", "wins", "losses"} <= set(team)):
+    state["team"] = None  # 団体戦のなかったころの状態・壊れた記録（#560）
   if state.get("temper") not in tempers(world):  # 気質のなかったころの状態（#559）・world/ から消えた気質
     state["temper"] = temper_of(world, state["id"])
   state["trust"] = {k: v for k, v in trust.items() if k in world["towns"] and type(v) is int and v > 0}
@@ -1469,6 +1476,66 @@ def duel(world: dict, a: dict, b: dict, rng: random.Random) -> tuple[int, int]:
   return wins[0], wins[1]
 
 
+def team_name(n: int) -> str:
+  """団体戦の n 番目（0 から）の組の名前。"""
+  return f"{TEAM_NAMES[n]}の組" if n < len(TEAM_NAMES) else f"{n + 1}の組"
+
+
+def make_teams(world: dict, states: list[dict], d: date) -> list[list[dict]]:
+  """日付 d の団体戦の組（#560）。日付で決まる乱数で並べ、組の数 = 人数 ÷ combat.team.size（切り上げ）にして順に配る
+  （人数はなるべくそろう。35 人なら 9・9・9・8）。組が 2 つにならないときは空。"""
+  size = world["season"]["combat"]["team"]["size"]
+  ordered = sorted(states, key=lambda s: s["id"])
+  random.Random(f"team-{d.isoformat()}").shuffle(ordered)
+  n = math.ceil(len(ordered) / size)
+  if n < 2:
+    return []
+  return [ordered[i::n] for i in range(n)]
+
+
+def team_battle(world: dict, states: list[dict], d: date) -> list[dict]:
+  """日付 d の団体戦（#560）。その日の組（make_teams）どうしが総当たりで 1 回ずつ同時戦をする（HP は満タンから。
+  冒険の HP には響かない）。もののふの状態の team（その日の組と勝敗）と record の team_wins・team_losses を書き換え、
+  その日の日誌の最後に結果を足す。組ごとの表 [{"name", "members", "wins", "losses"}] を返す（組が 2 つなければ空）。"""
+  teams = make_teams(world, states, d)
+  if not teams:
+    return []
+  c = coef(world)
+  rng = random.Random(f"team-battle-{d.isoformat()}")
+  table = [
+    {"name": team_name(i), "members": [s["id"] for s in team], "wins": 0, "losses": 0} for i, team in enumerate(teams)
+  ]
+  for i in range(len(teams)):
+    for j in range(i + 1, len(teams)):
+      fa = [B.fighter(stats(world, s), is_ranged(world, s), None, c) for s in teams[i]]
+      fb = [B.fighter(stats(world, s), is_ranged(world, s), None, c) for s in teams[j]]
+      win, lose = (i, j) if B.fight_teams(fa, fb, rng, c)["winner"] == 0 else (j, i)
+      table[win]["wins"] += 1
+      table[lose]["losses"] += 1
+  for row, team in zip(table, teams, strict=True):
+    for s in team:
+      s["team"] = {
+        "date": d.isoformat(),
+        "name": row["name"],
+        "size": len(team),
+        "wins": row["wins"],
+        "losses": row["losses"],
+      }
+      s["record"]["team_wins"] += row["wins"]
+      s["record"]["team_losses"] += row["losses"]
+      add_journal_line(s, d, f"団体戦: {row['name']}（{len(team)} 人）で {row['wins']} 勝 {row['losses']} 敗")
+  return table
+
+
+def add_journal_line(state: dict, d: date, text: str) -> None:
+  """日付 d の日誌（last と、journal の先頭）の最後に 1 行足す（その日に進めていなければ足さない）。"""
+  last = state.get("last") or {}
+  if last.get("date") == d.isoformat():
+    last["events"] = [*last.get("events", []), text]
+    if state.get("journal") and state["journal"][0].get("date") == d.isoformat():
+      state["journal"][0]["text"] = " / ".join(last["events"])
+
+
 def duel_ranking(world: dict, states: list[dict], d: date) -> list[dict]:
   """日付 d の総当たりの番付。全員がほかの全員と duel で戦い、勝ち数の多い順に並べる（同じ勝ち数は同じ順位）。
   各もののふの状態の duel・best_rank を書き換え、その日の日誌の最後に順位を足す。番付の表（順位の順）を返す。"""
@@ -1498,10 +1565,5 @@ def duel_ranking(world: dict, states: list[dict], d: date) -> list[dict]:
     }
     if s.get("best_rank") is None or row["rank"] < s["best_rank"]:
       s["best_rank"] = row["rank"]
-    text = f"総当たりの番付: {row['rank']} 位（{row['wins']} 勝 {row['losses']} 敗）"
-    last = s.get("last") or {}
-    if last.get("date") == d.isoformat():
-      last["events"] = [*last.get("events", []), text]
-      if s.get("journal") and s["journal"][0].get("date") == d.isoformat():
-        s["journal"][0]["text"] = " / ".join(last["events"])
+    add_journal_line(s, d, f"総当たりの番付: {row['rank']} 位（{row['wins']} 勝 {row['losses']} 敗）")
   return rows

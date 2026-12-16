@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 import random
+from itertools import zip_longest
 
 STATS = ("bow", "guard", "might", "art", "vit", "mob", "wit", "sight")
 STAT_NAMES = {
@@ -266,6 +267,102 @@ def fight_party(party: list[dict], foe: dict, rng: random.Random, coef: dict | N
       return done(False)
     t += dt
   return done(False, timeout=True)
+
+
+def fight_teams(a: list[dict], b: list[dict], rng: random.Random, coef: dict | None = None) -> dict:
+  """2 つの組（a・b。fighter の一覧）が同時に戦う（団体戦。#560）。HP は書き換える。
+  それぞれが相手の組の生きている 1 人を狙いに抽選し、狙いが倒れたら選び直す。間合いは「狙う人と狙われる人」の組ごとに持ち、
+  決まりは一騎打ちと同じ（近接どうしは approach 秒で近間、射手と近接は 1 秒ごとに詰める・離れるを判定）。
+  同じ 0.1 秒の中では、両方の組を交互に並べて動き、先に動く組は毎回入れ替える。
+  party_time_limit 秒で決着がつかなければ、残り HP の割合（組の合計）が多いほうの勝ち（同じなら抽選）。
+  戻り値: {"winner": 0（a）か 1（b）, "time": 決着の秒, "timeout": 時間切れか, "down": [a の倒れた人数, b の倒れた人数]}。"""
+  c = coef or DEFAULT_COEF
+  dt = c["dt"]
+  teams = (a, b)
+  everyone = [*a, *b]
+  for f in everyone:
+    f["cb"], f["cm"] = 0.3, 0.0
+  near: dict[tuple[int, int], bool] = {}  # 間合い（fighter の id の組。小さいほうが先）
+  approach: dict[tuple[int, int], float] = {}
+  side = {id(f): 0 for f in a} | {id(f): 1 for f in b}
+  target: dict[int, dict] = {}
+
+  def key(x: dict, y: dict) -> tuple[int, int]:
+    return (id(x), id(y)) if id(x) < id(y) else (id(y), id(x))
+
+  def aim(f: dict) -> dict | None:
+    """f の狙い（倒れていれば、相手の組の生きている人から選び直す）。"""
+    t = target.get(id(f))
+    if t is None or t["hp"] <= 0:
+      left = [o for o in teams[1 - side[id(f)]] if o["hp"] > 0]
+      if not left:
+        return None
+      t = target[id(f)] = rng.choice(left)
+      k = key(f, t)
+      if near.get(k):  # すでに近間（相手がこちらを狙っていた）なら、最初の一撃までの時間をとる
+        f["cm"] = _first_wait(f, t, c)
+    return t
+
+  def enter_near(x: dict, y: dict) -> None:
+    near[key(x, y)] = True
+    x["cm"] = _first_wait(x, y, c)
+    if target.get(id(y)) is x:
+      y["cm"] = _first_wait(y, x, c)
+
+  def done(winner: int, timeout: bool = False) -> dict:
+    for f in everyone:
+      for k in ("cb", "cm"):
+        f.pop(k, None)
+      f["hp"] = max(0.0, f["hp"])
+    return {
+      "winner": winner,
+      "time": round(t, 1),
+      "timeout": timeout,
+      "down": [sum(f["hp"] <= 0 for f in team) for team in teams],
+    }
+
+  for f in everyone:
+    aim(f)
+  tick, t, turn = 0.0, 0.0, 0
+  while t < c["party_time_limit"]:
+    tick += dt
+    first, second = (a, b) if turn % 2 == 0 else (b, a)
+    turn += 1
+    order = [f for pair in zip_longest(first, second) for f in pair if f is not None]
+    if tick >= 1.0:  # 1 秒ごとの間合いの判定（狙う人と狙われる人の組ごと）
+      tick = 0.0
+      for f in order:
+        if f["hp"] <= 0 or (o := aim(f)) is None:
+          continue
+        k = key(f, o)
+        if not near.get(k):
+          if not f["ranged"] and o["ranged"] and rng.random() < _close_p(f, o, c):
+            enter_near(f, o)
+        elif f["ranged"] and not o["ranged"] and rng.random() < _escape_p(f, o, c):
+          near[k] = False
+    for f in order:  # 近接どうしは、approach 秒で近間に入る
+      if f["hp"] <= 0 or (o := aim(f)) is None:
+        continue
+      k = key(f, o)
+      if not near.get(k) and not f["ranged"] and not o["ranged"]:
+        approach[k] = approach.get(k, c["approach"]) - dt
+        if approach[k] <= 0:
+          enter_near(f, o)
+    for f in order:
+      if f["hp"] <= 0:
+        continue
+      o = aim(f)
+      if o is None:
+        break
+      f["cb"] -= dt
+      f["cm"] -= dt
+      _strike(f, o, near.get(key(f, o), False), rng, c)
+    alive = [any(f["hp"] > 0 for f in team) for team in teams]
+    if not all(alive):
+      return done(0 if alive[0] else 1) if any(alive) else done(rng.randrange(2))
+    t += dt
+  ra, rb = (sum(max(0.0, f["hp"]) for f in team) / sum(f["hp_max"] for f in team) for team in teams)
+  return done(rng.randrange(2) if ra == rb else (0 if ra > rb else 1), timeout=True)
 
 
 def scaled(stats: dict, k: float) -> dict:

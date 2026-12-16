@@ -227,6 +227,9 @@ table.trust tr.off td{color:var(--sub);opacity:.6}
 .hp-sec h3 small{font-weight:normal;letter-spacing:0;margin-left:6px}
 .hp-sec ul{margin:0;padding-left:1.2em}
 .hp-sec p{margin:8px 0 0}
+.hp-slain{display:grid;gap:6px}
+.hp-sec h4.hp-sub{font-size:12px;color:var(--sub);margin:0;font-weight:normal}
+.hp-sec h4.hp-sub ~ h4.hp-sub{margin-top:8px}
 .hp-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .hp-tile,.hp-slot{padding:8px 6px;border-radius:8px;background:var(--bg);min-width:0}
 .hp-tile{text-align:center}
@@ -1500,6 +1503,35 @@ def hero_trust(world: dict, state: dict) -> str:
   )
 
 
+SLAIN_SINCE = "2026-12-16"  # 物の怪を種類ごとに数え始めた日（#556）
+
+
+def hero_slain(world: dict, state: dict) -> str:
+  """討伐の内訳（#570）: 物の怪の型ごとと、地方・海域ごとの数の棒グラフ（棒の長さは、その中で一番多い数に対する割合）。"""
+  by_type, by_place = view.slain_breakdown(world, state)
+  types, places = world["season"]["types"], world["areas"] | world.get("seas", {})
+
+  def bars(rows: list[tuple[str, int]]) -> str:
+    top = max((n for _, n in rows), default=0) or 1
+    return "".join(
+      f'<div class="hp-meter stat"><span>{escape(label)}</span>'
+      f'<div class="bar"><i style="width:{n * 100 / top:.1f}%"></i></div><b>{n}</b></div>'
+      for label, n in rows
+    )
+
+  body = (
+    '<h4 class="hp-sub">物の怪の型</h4>'
+    + bars([(types[t]["monster_name"], n) for t, n in by_type])
+    + '<h4 class="hp-sub">地方・海域</h4>'
+    + (bars([(places[p]["name"], n) for p, n in by_place]) if by_place else '<p class="note">まだない</p>')
+  )
+  return (
+    f'<section class="hp-sec"><h3>討伐の内訳</h3><div class="hp-slain">{body}</div>'
+    '<p class="note">倒した物の怪と、討った大物・主の数（大物は依頼の町の地方、主は霊場の地方に数える）。'
+    f"物の怪は {SLAIN_SINCE} から数えている（それより前の分は入らない）</p></section>"
+  )
+
+
 STAT_BAR_MAX = 300  # 能力の棒グラフの目盛り（もののふどうしで見比べられるよう固定）
 
 
@@ -1643,7 +1675,7 @@ def build_hero(world: dict, hero: dict, state: dict, prev: dict | None = None, n
     hero_head(world, hero, state)
     + f'<div class="hp-cols">{hero_today(state)}{hero_quest(world, state)}</div>'
     + f'<div class="hp-cols">{hero_stats(world, state)}{hero_skills(world, state)}</div>'
-    + f'<div class="hp-cols">{hero_trust(world, state)}</div>'
+    + f'<div class="hp-cols">{hero_trust(world, state)}{hero_slain(world, state)}</div>'
     + hero_results(world, state)
     + hero_journal(state)
     + '<p><a href="../heroes.html">もののふの一覧へ戻る</a></p>'

@@ -1,11 +1,5 @@
 {
- "ranks": [
-  {"mark": "★", "weight": 40, "reward": 1},
-  {"mark": "★★", "weight": 40, "reward": 2},
-  {"mark": "★★★", "weight": 20, "reward": 4}
- ],
- "reward": {"gold": 8, "deliver_rate": 2},
- "hunt_ranks": [1, 3],
+ "reward": {"action": 16, "kill": 12, "deliver_share": 0.25},
  "templates": [
   {"id": "hunt", "type": "hunt", "name": "討伐", "weight": 3, "count": [1, 5]},
   {"id": "deliver", "type": "deliver", "name": "配達", "weight": 2}
@@ -29,7 +23,6 @@
   ]
  },
  "deliveries": {
-  "ranks": [4, 8],
   "dangers": [
    {"power": 1.0, "texts": ["{to}へ、{cargo}を届けてくれないか。急がなくていいが、日のあるうちに頼む", "{cargo}を{to}まで運んでほしい。待っている人がいるんだ"]},
    {"power": 1.15, "texts": ["大事な{cargo}だ。{to}まで、無事に届けてほしい", "{cargo}を{to}へ。道ばたの竜の骨のそばでは、寝るなよ"]},

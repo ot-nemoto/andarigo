@@ -45,11 +45,14 @@ class DisplayTest(unittest.TestCase):
   def test_detail_shows_the_current_quest(self):
     state = play(1)
     t = next(x for x in WORLD["quests"] if x["type"] == "hunt")
-    q = game.make_quest(WORLD, t, "edo", game.random.Random(0), 1)
+    q = game.make_quest(WORLD, t, "edo", game.random.Random(0))
     state["quest"] = q
     text = view.build_text(WORLD, state)
     self.assertIn("── 受けている依頼 ──", text)
     self.assertIn(q["text"], text)
+    self.assertIn(f"報酬 江戸の信頼 {q['reward']['trust']}", text)
+    state["trust"] = {"edo": 30, "kofu": 5}
+    self.assertIn("町の信頼: 江戸 30・甲府 5", view.build_text(WORLD, state))
 
   def test_card_before_the_journey(self):
     state = game.new_state(WORLD, "h1", "アリス")

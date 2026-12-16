@@ -147,7 +147,8 @@ class StateTest(unittest.TestCase):
     self.assertEqual(set(state["skills"]), set(WORLD["season"]["skills"]["slots"]))
     self.assertTrue(all(v is None for v in state["skills"].values()))
     self.assertEqual(state["hero"]["hp"], game.stats(WORLD, state)["max_hp"])
-    self.assertEqual(state["hero"]["gold"], WORLD["season"]["hero"]["gold"])
+    self.assertNotIn("gold", state["hero"])
+    self.assertEqual(state["trust"], {})  # 信頼はどの町も 0 から（#558）
     self.assertIn(state["place"], WORLD["starts"])
     self.assertEqual(state["record"], dict.fromkeys(game.RECORD_KEYS, 0))
     self.assertIsNone(state["duel"])
@@ -155,7 +156,7 @@ class StateTest(unittest.TestCase):
   def test_save_and_load(self):
     state = hero()
     state["skills"]["head"] = rate("guard", 10)
-    state["hero"]["gold"] = 777
+    state["trust"] = {"edo": 777}
     with tempfile.TemporaryDirectory() as tmp:
       path = Path(tmp) / "h1.json"
       game.save_state(state, path)
@@ -166,16 +167,16 @@ class StateTest(unittest.TestCase):
         game.load_state(WORLD, path)
 
   def test_load_redeals_stats_over_the_cap(self):
-    """上限を入れる前に配った能力が上限を超えていたら、読み込むときに配り直す（お金などは引き継ぐ）。"""
+    """上限を入れる前に配った能力が上限を超えていたら、読み込むときに配り直す（信頼などは引き継ぐ）。"""
     state = hero()
-    state["hero"]["gold"] = 321
+    state["trust"] = {"edo": 321}
     state["stats"] = {k: 0 for k in B.STATS} | {"wit": 250, "bow": 150}
     with tempfile.TemporaryDirectory() as tmp:
       path = Path(tmp) / "h1.json"
       game.save_state(state, path)
       got = game.load_state(WORLD, path, "h1")
     self.assertEqual(got["stats"], game.random_stats(WORLD, state["id"]))
-    self.assertEqual(got["hero"]["gold"], 321)
+    self.assertEqual(got["trust"], {"edo": 321})
     self.assertIn("能力の上限が 200 になり", got["inbox"][-1])
     self.assertLessEqual(got["hero"]["hp"], game.stats(WORLD, got)["max_hp"])
 
@@ -186,6 +187,7 @@ class StateTest(unittest.TestCase):
     state["place"] = "moon"
     state["hero"]["hp"] = 10**6
     state["slain"] = {"den_lord": 2, "nue": "x", "yeti": 0}
+    state["trust"] = {"edo": 5, "moon": 3, "kofu": "x", "nagano": 0}
     with tempfile.TemporaryDirectory() as tmp:
       path = Path(tmp) / "h1.json"
       path.write_text(json.dumps(state), encoding="utf-8")
@@ -195,9 +197,29 @@ class StateTest(unittest.TestCase):
     self.assertIn(got["place"], WORLD["towns"])
     self.assertEqual(got["hero"]["hp"], game.stats(WORLD, got)["max_hp"])
     self.assertEqual(got["slain"], {"den_lord": 2})
+    self.assertEqual(got["trust"], {"edo": 5})  # 開放した町の正の整数だけ
+
+  def test_money_state_drops_gold(self):
+    """お金のあったころの状態（#558 より前）は、お金を捨てて信頼 0 から。受けている依頼の報酬は同じ額の信頼にする。"""
+    state = hero()
+    state["hero"]["gold"] = 999
+    del state["trust"]
+    quest = game.make_quest(WORLD, WORLD["quests"][0], TOWN, random.Random(1))
+    quest["reward"] = {"gold": 48}
+    quest["rank"] = 2
+    state["quest"] = quest
+    with tempfile.TemporaryDirectory() as tmp:
+      path = Path(tmp) / "h1.json"
+      path.write_text(json.dumps(state), encoding="utf-8")
+      got = game.load_state(WORLD, path, "h1")
+    self.assertNotIn("gold", got["hero"])
+    self.assertEqual(got["trust"], {})
+    self.assertEqual(got["quest"]["reward"], {"trust": 48})
+    self.assertNotIn("rank", got["quest"])
+    self.assertIn("銭は使えなくなり", got["inbox"][-1])
 
   def test_old_level_state_is_migrated(self):
-    """レベル制のころの状態は、名前・居場所・お金・丸薬・日にち・日誌だけを引き継ぎ、能力は配り直す。"""
+    """レベル制のころの状態は、名前・居場所・丸薬・日にち・日誌だけを引き継ぎ、能力は配り直す（お金は捨てる）。"""
     old = {
       "id": "h1",
       "name": "古株",
@@ -218,7 +240,8 @@ class StateTest(unittest.TestCase):
       state = game.load_state(WORLD, path, "h1", "古株")
     self.assertEqual(state["stats"], game.random_stats(WORLD, "h1"))
     self.assertEqual((state["name"], state["place"], state["home_town"]), ("古株", "kofu", "kofu"))
-    self.assertEqual(state["hero"]["gold"], 4321)
+    self.assertNotIn("gold", state["hero"])
+    self.assertEqual(state["trust"], {})
     self.assertEqual(state["hero"]["potions"], WORLD["season"]["potion"]["keep"])  # 持てる数まで
     self.assertEqual(state["hero"]["hp"], game.stats(WORLD, state)["max_hp"])
     self.assertEqual((state["day"], state["last_date"]), (120, "2026-12-01"))
@@ -231,24 +254,23 @@ class StateTest(unittest.TestCase):
 
 
 class BattleTest(unittest.TestCase):
-  def test_win_gives_gold(self):
+  def test_win_counts_the_kill(self):
     state = hero(stats={k: 50 for k in B.STATS})
     d = day_of(state)
     with mock.patch.object(B, "fight", return_value={"winner": 0, "time": 7.0, "timeout": False}):
       self.assertTrue(d.battle(monster()))
-    self.assertEqual(state["hero"]["gold"], WORLD["season"]["hero"]["gold"] + 12)
+    self.assertEqual(state["trust"], {})  # 物の怪を倒しても信頼は入らない（#558）
     self.assertEqual(state["record"]["kills"], 1)
     self.assertEqual(state["slain"], {monster()["id"]: 1})  # 種類ごとの討伐数（#556）
-    self.assertIn("を倒した（7秒。+12文）", d.events[-1])
+    self.assertIn("を倒した（7秒）", d.events[-1])
 
-  def test_strong_monster_pays_more(self):
+  def test_strong_monster(self):
     state = hero()
     d = day_of(state)
     with mock.patch.object(B, "fight", return_value={"winner": 0, "time": 3.0, "timeout": False}) as fight:
       d.battle(monster(), 1.3)
     foe = fight.call_args.args[1]
     self.assertAlmostEqual(foe["s"]["might"], monster()["stats"]["might"] * 1.3)
-    self.assertEqual(state["hero"]["gold"], WORLD["season"]["hero"]["gold"] + 16)  # 12 × 1.3 = 15.6
     self.assertTrue(d.events[-1].startswith("手強い"))
     self.assertEqual(state["slain"], {monster()["id"]: 1})  # 強い物の怪も同じ種類で数える
 
@@ -268,11 +290,10 @@ class BattleTest(unittest.TestCase):
 
   def test_timeout_means_the_monster_flees(self):
     state = hero()
-    gold = state["hero"]["gold"]
     d = day_of(state)
     with mock.patch.object(B, "fight", return_value={"winner": 0, "time": 90.0, "timeout": True}):
       self.assertTrue(d.battle(monster()))
-    self.assertEqual((state["hero"]["gold"], state["record"]["kills"], state["slain"]), (gold, 0, {}))
+    self.assertEqual((state["record"]["kills"], state["slain"]), (0, {}))
     self.assertIn("逃げられた", d.events[-1])
 
   def test_hp_carries_over_and_potions_are_used(self):
@@ -301,9 +322,10 @@ class BattleTest(unittest.TestCase):
 
 
 class DojoTest(unittest.TestCase):
-  def rich(self, gold: int = 2000) -> dict:
+  def rich(self, trust: int = 2000) -> dict:
+    """どの町にも信頼 trust を持つもののふ。"""
     state = hero(stats={k: 50 for k in B.STATS})
-    state["hero"]["gold"] = gold
+    state["trust"] = dict.fromkeys(WORLD["towns"], trust)
     return state
 
   def test_learn_into_an_empty_slot(self):
@@ -311,13 +333,16 @@ class DojoTest(unittest.TestCase):
     d = day_of(state)
     with mock.patch.object(game.Day, "draw_skill", return_value=("weapon", flat("might", 10))):
       d.learn_skill(TOWN)
+    price = WORLD["season"]["skills"]["price"]
     self.assertEqual(state["skills"]["weapon"], flat("might", 10))
-    self.assertEqual(state["hero"]["gold"], 1500)
+    self.assertEqual(state["trust"][TOWN], 2000 - price)  # その町の信頼で払う（#558）
+    self.assertEqual(state["trust"][WORLD["towns"][-1]], 2000)  # ほかの町の信頼は減らない
     self.assertEqual(state["record"]["skills_learned"], 1)
     self.assertIn("武力 +10", d.events[-1])
     self.assertIn("武器の枠に付けた", d.events[-1])
+    self.assertIn(f"信頼 -{price}", d.events[-1])
     d.learn_skill(TOWN)  # 1 日 1 回
-    self.assertEqual(state["hero"]["gold"], 1500)
+    self.assertEqual(state["trust"][TOWN], 2000 - price)
 
   def test_replace_only_with_a_better_skill(self):
     state = self.rich()
@@ -376,14 +401,17 @@ class DojoTest(unittest.TestCase):
     self.assertGreater(strong, base)
     self.assertTrue(0 <= base <= 1)
 
-  def test_keep_money_for_the_inn(self):
+  def test_keep_trust_for_the_inn(self):
     price, inn = WORLD["season"]["skills"]["price"], WORLD["season"]["inn"]["price"]
     state = self.rich(price + inn - 1)
     day_of(state).learn_skill(TOWN)
     self.assertEqual(state["record"]["skills_learned"], 0)
-    state["hero"]["gold"] = price + inn
+    state["trust"] = {TOWN: price + inn}
     day_of(state).learn_skill(TOWN)
-    self.assertEqual((state["record"]["skills_learned"], state["hero"]["gold"]), (1, inn))
+    self.assertEqual((state["record"]["skills_learned"], state["trust"][TOWN]), (1, inn))
+    state["trust"] = {WORLD["towns"][-1]: 5000}  # ほかの町の信頼では学べない
+    day_of(state).learn_skill(TOWN)
+    self.assertEqual(state["record"]["skills_learned"], 1)
 
   def test_drawn_skills_follow_the_table(self):
     sk = WORLD["season"]["skills"]
@@ -428,14 +456,27 @@ class TravelTest(unittest.TestCase):
   def test_inn(self):
     state = hero()
     top = game.stats(WORLD, state)["max_hp"]
-    state["hero"].update(hp=top // 3, gold=100)
+    state["hero"]["hp"] = top // 3
+    state["trust"] = {TOWN: 100}
     d = day_of(state)
     self.assertTrue(d.wants_inn())
     d.rest_at_inn(TOWN)
     self.assertEqual(state["hero"]["hp"], top)
-    self.assertEqual(state["hero"]["gold"], 100 - WORLD["season"]["inn"]["price"])
-    state["hero"].update(hp=1, gold=0)
-    self.assertFalse(day_of(state).wants_inn())  # お金がない
+    self.assertEqual(state["trust"][TOWN], 100 - WORLD["season"]["inn"]["price"])  # その町の信頼で払う（#558）
+    self.assertIn("旅籠で休んだ", d.events[-1])
+
+  def test_camp_without_trust(self):
+    """その町の信頼が足りなければ野宿（最大 HP の rest_heal_rate だけ回復。#558）。"""
+    state = hero()
+    top = game.stats(WORLD, state)["max_hp"]
+    state["hero"]["hp"] = 1
+    state["trust"] = {WORLD["towns"][-1]: 999}  # ほかの町の信頼は使えない
+    d = day_of(state)
+    self.assertTrue(d.wants_inn())
+    d.rest_at_inn(TOWN)
+    self.assertEqual(state["hero"]["hp"], 1 + int(top * WORLD["season"]["rest_heal_rate"]))
+    self.assertEqual(state["trust"], {WORLD["towns"][-1]: 999})
+    self.assertIn("野宿した", d.events[-1])
 
   def test_fall(self):
     state = hero()
@@ -444,7 +485,7 @@ class TravelTest(unittest.TestCase):
     d = day_of(state)
     d.fall()
     self.assertEqual((state["place"], state["road"]), (TOWN, None))
-    self.assertEqual(state["hero"]["hp"], game.stats(WORLD, state)["max_hp"])
+    self.assertEqual(state["hero"]["hp"], 1)  # HP 1 で目を覚ます（#558）
     self.assertEqual(state["record"]["deaths"], 1)
 
   def test_danger_power_while_carrying(self):
@@ -479,7 +520,6 @@ class TravelTest(unittest.TestCase):
       "report": TOWN,
       "monster": mid,
       "count": 2,
-      "rank": 1,
       "name": "試しの討伐",
       "template": "hunt",
     }
@@ -496,22 +536,63 @@ class TravelTest(unittest.TestCase):
 
 
 class QuestTest(unittest.TestCase):
-  def test_reward_is_gold_only(self):
+  def test_hunt_reward_is_trust(self):
+    """討伐の報酬 = action × 行動力（3）+ kill × 倒す数（依頼を出した町の信頼。★ はない。#558）。"""
     t = next(x for x in WORLD["quests"] if x["type"] == "hunt")
-    q = game.make_quest(WORLD, t, TOWN, random.Random(0), 2)
-    self.assertEqual(set(q["reward"]), {"gold"})
-    self.assertEqual(q["cost"], 2 * game.HUNT_TRIP + 1)
-    base, mult = WORLD["quest_reward"]["gold"], WORLD["quest_ranks"][q["rank"] - 1]["reward"]
-    self.assertEqual(q["reward"]["gold"], round(base * q["cost"] * mult))
+    base = WORLD["quest_reward"]
+    counts = set()
+    for i in range(40):
+      q = game.make_quest(WORLD, t, TOWN, random.Random(i))
+      self.assertEqual(set(q["reward"]), {"trust"})
+      self.assertNotIn("rank", q)
+      self.assertEqual(q["cost"], 2 * game.HUNT_TRIP + 1)
+      self.assertEqual(q["reward"]["trust"], round(base["action"] * q["cost"] + base["kill"] * q["count"]))
+      counts.add(q["count"])
+    self.assertEqual(counts, set(range(t["count"][0], t["count"][1] + 1)))  # 数は範囲から均等に
 
-  def test_hunt_rank_follows_the_count(self):
-    limits = WORLD["hunt_ranks"]
-    self.assertEqual(game.hunt_rank(WORLD, 1), 1)
-    self.assertEqual(game.hunt_rank(WORLD, limits[-1] + 1), len(limits) + 1)
+  def test_deliver_reward_is_trust(self):
+    """配達の報酬 = action × 距離 × 危なさの倍率。届け先の町には、その deliver_share の割合が入る。"""
+    t = next(x for x in WORLD["quests"] if x["type"] == "deliver")
+    base, dangers = WORLD["quest_reward"], WORLD["deliveries"]["dangers"]
+    seen = set()
+    for i in range(60):
+      q = game.make_quest(WORLD, t, TOWN, random.Random(i))
+      dist = WORLD["dist"][TOWN][q["place"]]
+      self.assertEqual(q["cost"], dist)
+      self.assertEqual(q["reward"]["trust"], W.half_up(base["action"] * dist * dangers[q["danger"]]["power"]))
+      self.assertEqual(game.deliver_share(WORLD, q), W.half_up(q["reward"]["trust"] * base["deliver_share"]))
+      seen.add(q["danger"])
+    self.assertEqual(seen, set(range(len(dangers))))
+
+  def test_report_pays_the_towns(self):
+    t = next(x for x in WORLD["quests"] if x["type"] == "deliver")
+    state = hero()
+    q = game.make_quest(WORLD, t, TOWN, random.Random(0))
+    q.update(progress=1)
+    state["quest"] = q
+    d = day_of(state)
+    d.report(q)
+    share = game.deliver_share(WORLD, q)
+    self.assertEqual(state["trust"], {TOWN: q["reward"]["trust"], q["place"]: share})
+    self.assertIn(f"の信頼 +{q['reward']['trust']}", d.events[-1])
+    self.assertEqual(state["record"]["delivers_done"], 1)
+
+  def test_old_board_rewards_become_trust(self):
+    """お金のあったころの高札: 受付中の依頼は今の式で作り直し、受注中の依頼は同じ額の信頼にする。"""
+    guild = game.new_guild()
+    game.refresh_guild(WORLD, guild, DAY)
+    open_, held = guild["towns"][TOWN][0], guild["towns"][TOWN][1]
+    want = open_["reward"]["trust"]
+    open_["reward"], open_["rank"] = {"gold": 5}, 3
+    held.update(reward={"gold": 77}, rank=2, status="held", holder="h1")
+    game.refresh_guild(WORLD, guild, DAY + timedelta(days=1))
+    self.assertEqual(open_["reward"], {"trust": want})
+    self.assertEqual(held["reward"], {"trust": 77})
+    self.assertFalse({"rank"} & (set(open_) | set(held)))
 
   def test_party_quests_are_dropped(self):
     t = next(x for x in WORLD["quests"] if x["type"] == "hunt")
-    q = game.make_quest(WORLD, t, TOWN, random.Random(0), 1)
+    q = game.make_quest(WORLD, t, TOWN, random.Random(0))
     self.assertTrue(game.quest_ok(WORLD, q))
     self.assertFalse(game.quest_ok(WORLD, {**q, "party": 3}))
 
@@ -530,7 +611,7 @@ class QuestTest(unittest.TestCase):
       for e in usual:
         self.assertTrue(game.quest_ok(WORLD, e, steps=False))
         self.assertEqual(e["status"], "open")
-        self.assertTrue(game.quest_text(WORLD, e).startswith("★"))
+        self.assertNotIn("★", game.quest_text(WORLD, e))
 
   def test_morning_auction_gives_different_quests(self):
     states = {f"h{i}": hero(f"h{i}", place=TOWN, home_town=TOWN) for i in range(3)}
@@ -656,7 +737,8 @@ class PartyTest(unittest.TestCase):
       self.assertIsNone(s["quest"])
       self.assertTrue(any("討ち取った" in e for e in s["last"]["events"]))
       self.assertTrue(any("褒美に、技" in e for e in s["last"]["events"]))
-      self.assertTrue(any(f"+{reward['gold']}文" in e for e in s["last"]["events"]))
+      self.assertEqual(set(s["trust"]), {PARTY_TOWN})  # 貼った町の信頼（#558。町で丸薬を買うと減る）
+      self.assertTrue(any(f"の信頼 +{reward['trust']}" in e for e in s["last"]["events"]))
     self.assertEqual(states["h2"]["hero"]["hp"], 1)  # 倒れていても、勝てば HP 1 で帰る
     self.assertEqual(guild["areas"]["bando"]["elites"], 1)  # 組で 1 体
     self.assertEqual([e["status"] for e in board_of(guild, "elite")], ["done"])
@@ -691,7 +773,8 @@ class PartyTest(unittest.TestCase):
     for s in states.values():
       self.assertIsNone(s["quest"])
       self.assertEqual((s["record"]["bosses_won"], s["slain"]), (1, {"den_lord": 1}))
-      self.assertTrue(any("+300文" in e for e in s["last"]["events"]))
+      boss = WORLD["season"]["combat"]["party"]["boss"]["reward"]["trust"]
+      self.assertTrue(any(f"の信頼 +{boss}" in e for e in s["last"]["events"]))
       sk = next(x for x in s["skills"].values() if x)
       self.assertIn(sk["value"], [v for v, _ in secret[sk["kind"]]])
     self.assertEqual(guild["areas"]["bando"]["elites"], 0)  # 主を討っても、大物の数は増えない
@@ -789,7 +872,7 @@ class AdvanceTest(unittest.TestCase):
     for s in states.values():
       top = game.stats(WORLD, s)["max_hp"]
       self.assertTrue(0 <= s["hero"]["hp"] <= top)
-      self.assertGreaterEqual(s["hero"]["gold"], 0)
+      self.assertTrue(all(v > 0 for v in s["trust"].values()))
       self.assertEqual(s["duel"]["date"], d.isoformat())
     self.assertGreater(sum(s["record"]["kills"] for s in states.values()), 100)
     self.assertGreater(sum(s["record"]["skills_learned"] for s in states.values()), 5)

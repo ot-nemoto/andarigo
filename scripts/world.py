@@ -51,7 +51,6 @@ MEASURES = {"hp": "もののふの残り HP（負けは 0）", "win": "勝つ割
 QUEST_TYPES = ("hunt", "deliver")
 ROAD_EVENTS = ("battle", "treasure", "nothing")
 STROLL_EVENTS = ("battle", "strong_battle", "treasure", "nothing")
-TREASURE_KINDS = ("potion", "gold")  # 宝箱の中身（丸薬・お金）
 SKILL_KINDS = ("flat", "rate")  # スキルの種類（能力 +n・能力 +n%）
 BACKGROUND_TYPES = {
   ".svg": "image/svg+xml",
@@ -74,7 +73,6 @@ SEASON_KEYS = {
 HERO_KEYS = {
   "total": (int, 8, BIG),  # 8 つの能力の合計（ランダムに配る）
   "stat_max": (int, 1, BIG),  # もとの能力 1 つの上限（スキルの分は別）
-  "gold": (int, 0, BIG),
   "potions": (int, 0, BIG),
 }
 PREP_KEYS = {"inn_below": (float, 0, 1), "potion_below": (float, 0, 1)}  # 旅籠に泊まる・丸薬を使う HP の割合
@@ -120,9 +118,7 @@ def load_raw(directory: Path | None = None) -> dict:
     "elites": monsters.get("elites", []),  # 大物（町ごとに 1 体。2 人で挑む依頼になる）
     "bosses": monsters.get("bosses", []),  # 主（霊場ごとに 1 体。地方の大物が討たれると目覚め、3 人で挑む依頼になる）
     "quests": _need(quests, "templates", "quests.json"),
-    "quest_ranks": quests.get("ranks"),
     "quest_reward": quests.get("reward"),
-    "hunt_ranks": quests.get("hunt_ranks", []),
     "deliveries": quests.get("deliveries"),
     "hunts": quests.get("hunts"),
     "town_quests": quests.get("towns", {}),
@@ -318,20 +314,11 @@ def _check_season(c: _Check):
     texts = season.get(key)
     if not isinstance(texts, list) or not texts or not all(isinstance(t, str) and t for t in texts):
       err(f"season.json: {key} は文字列の一覧（1 つ以上）にしてください")
-  for key in ("stroll_treasure", "road_treasure"):
-    if not _weights_dict_ok(season.get(key), TREASURE_KINDS):
-      err(f"season.json: {key} は {'/'.join(TREASURE_KINDS)} の重み（0 以上、合計が正）にしてください")
-  gold = season.get("treasure_gold")
-  if (
-    not isinstance(gold, list)
-    or len(gold) != 2
-    or not all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in gold)
-    or gold[0] > gold[1]
-  ):
-    err("season.json: treasure_gold は宝箱のお金 [下, 上]（0 以上の整数。下 ≦ 上）にしてください")
-  reward = season.get("monster_reward")
-  if not isinstance(reward, dict) or type(reward.get("gold")) is not int or reward["gold"] < 0:
-    err("season.json: monster_reward の gold は、物の怪を倒したときのお金（0 以上の整数）にしてください")
+  for key in ("stroll_treasure", "road_treasure", "treasure_gold", "monster_reward"):  # お金をやめた（#558）
+    if key in season:
+      err(f"season.json: {key} は書けません（お金はなくなった。宝箱は丸薬だけ）")
+  if isinstance(hero, dict) and "gold" in hero:
+    err("season.json: hero の gold は書けません（お金はなくなった。信頼は町ごとに 0 から）")
   for key, kinds in (("road_events", ROAD_EVENTS), ("stroll_events", STROLL_EVENTS)):
     if not _weights_dict_ok(season.get(key), kinds):
       err(f"season.json: {key} は {'/'.join(kinds)} の重み（0 以上、合計が正）にしてください")
@@ -821,45 +808,20 @@ def _check_monsters(c: _Check, area_ids: set | None):
       err(f"monsters.json: 生息地（{home}・{terrain}）の物の怪は、型（types）を 1 種ずつ {len(types)} 種にしてください")
 
 
-def _check_quest_ranks(c: _Check) -> list:
-  """quests.json の ranks（依頼のレアリティ）。ranks を返す。"""
-  err, raw = c.err, c.raw
-  ranks = raw.get("quest_ranks") or []
-  if not isinstance(ranks, list) or not ranks:
-    err("quests.json: ranks（依頼のレアリティの一覧）を 1 つ以上書いてください")
-    ranks = []
-  for n, r in enumerate(ranks, 1):
-    where = f"quests.json の ranks[{n}]"
-    if not isinstance(r, dict) or not r.get("mark"):
-      err(f"{where}: mark（★ の表示）を書いてください")
-      continue
-    for key in ("weight", "reward"):
-      if not _num_ok(r.get(key)):
-        err(f"{where}: {key} は正の数にしてください")
-  return ranks
+QUEST_REWARD_KEYS = ("action", "kill", "deliver_share")  # 依頼の信頼（#558）
 
 
 def _check_quest_reward(c: _Check):
-  """quests.json の reward（1 行動あたりの報酬）。"""
-  base = c.raw.get("quest_reward")  # 1 行動あたりのお金（× 必要な行動力 × レアリティの倍率）
-  if not isinstance(base, dict) or not _num(base.get("gold")) or base["gold"] < 0:
-    c.err("quests.json: reward には、1 行動あたりの gold（0 以上の数）を書いてください")
-  elif "deliver_rate" in base and (not _num(base["deliver_rate"]) or base["deliver_rate"] <= 0):
-    c.err("quests.json: reward の deliver_rate（配達のお金の倍率）は正の数にしてください")
-
-
-def _check_hunt_ranks(c: _Check, ranks: list):
-  """quests.json の hunt_ranks（共通の討伐の ★ の区切り）。"""
+  """quests.json の reward（依頼の信頼。討伐 = action × 3 行動 + kill × 倒す数、配達 = action × 距離 × 危なさの倍率）。"""
   err, raw = c.err, c.raw
-  # 共通の討伐の ★: 倒す数が hunt_ranks[0] 以下なら ★、hunt_ranks[1] 以下なら ★★ …
-  hunt_ranks = raw.get("hunt_ranks")
-  if (
-    not isinstance(hunt_ranks, list)
-    or not all(_num(v) and v > 0 for v in hunt_ranks)
-    or hunt_ranks != sorted(hunt_ranks)
-    or len(hunt_ranks) >= max(len(ranks), 1)
-  ):
-    err(f"quests.json: hunt_ranks は小さい順の正の数の一覧（{max(len(ranks) - 1, 0)} 個まで）にしてください")
+  base = raw.get("quest_reward")
+  if not isinstance(base, dict) or set(base) != set(QUEST_REWARD_KEYS) or not all(_num(base[k]) for k in base):
+    err(
+      "quests.json: reward は {action（1 行動あたりの信頼）, kill（討伐の 1 体あたりの信頼）, "
+      "deliver_share（配達の届け先に入る割合）} にしてください"
+    )
+  elif base["action"] < 0 or base["kill"] < 0 or not 0 <= base["deliver_share"] <= 1:
+    err("quests.json: reward の action・kill は 0 以上、deliver_share は 0〜1 にしてください")
 
 
 def _check_quest_templates(c: _Check):
@@ -869,8 +831,8 @@ def _check_quest_templates(c: _Check):
     where = f"quests.json の {q.get('id')}"
     if q.get("type") not in QUEST_TYPES:
       err(f"{where}: type は {'/'.join(QUEST_TYPES)} のどれかにしてください")
-    if "rank" in q:  # 共通の依頼の ★ は計算で決める（討伐は数、配達は距離と危なさ）
-      err(f"{where}: rank は書かないでください（★ は、討伐は倒す数、配達は距離と危なさで決まる）")
+    if "rank" in q:
+      err(f"{where}: rank は書けません（★ はなくなった）")
     if not _num_ok(q.get("weight")):
       err(f"{where}: weight は正の数にしてください")
     if q.get("type") == "hunt" and not _range_ok(q.get("count")):
@@ -879,18 +841,18 @@ def _check_quest_templates(c: _Check):
     err("quests.json: 共通の依頼（templates）を 1 つ以上書いてください（高札の空いた枠に入る）")
 
 
-def _check_deliveries(c: _Check, ranks: list):
-  """quests.json の deliveries（配達の ★・危なさ・荷物）。"""
+def _check_deliveries(c: _Check):
+  """quests.json の deliveries（配達の危なさ・荷物）。"""
   err, places, raw = c.err, c.places, c.raw
-  # 配達（quests.json の deliveries）: ★ の区切り、危なさごとの物の怪の強さの倍率・説明の文、町ごとの荷物
+  # 配達（quests.json の deliveries）: 危なさごとの物の怪の強さの倍率・説明の文、町ごとの荷物
   if any(q.get("type") == "deliver" for q in raw["quests"]):
-    deliveries_ok(raw.get("deliveries"), len(ranks), places, err)
+    deliveries_ok(raw.get("deliveries"), places, err)
 
 
 def _check_hunt_texts(c: _Check):
   """quests.json の hunts（討伐の説明の文）。"""
   err, places, raw = c.err, c.places, c.raw
-  # 討伐の説明（quests.json の hunts）: 町ごとの困りごとと、★ ごとの頼み方
+  # 討伐の説明（quests.json の hunts）: 町ごとの困りごとと、倒す数の段階ごとの頼み方（少ない順）
   hs = raw.get("hunts")
   if hs is not None:
     hp, ht = (hs.get("places"), hs.get("texts")) if isinstance(hs, dict) else (None, None)
@@ -912,12 +874,12 @@ def _check_hunt_texts(c: _Check):
       for x in ht
     ):
       err(
-        "quests.json: hunts の texts は ★ ごとに、{place} と {monster} を入れた文の一覧にしてください"
+        "quests.json: hunts の texts は倒す数の段階ごと（少ない順）に、{place} と {monster} を入れた文の一覧にしてください"
         "（ほかに使えるのは {count} だけ）"
       )
 
 
-def _check_town_quests(c: _Check, ranks: list):
+def _check_town_quests(c: _Check):
   """quests.json の towns（町の依頼）。"""
   err, places, monsters, opened, raw = c.err, c.places, c.monsters, c.opened, c.raw
   # 町の依頼: 討伐は町から出る道（陸路・航路）と、その道に出る物の怪。配達は別の町へ
@@ -945,9 +907,8 @@ def _check_town_quests(c: _Check, ranks: list):
       seen_ids.append(q.get("id"))
       if not q.get("name"):
         err(f"{where}: name がありません")
-      rank = q.get("rank")
-      if not isinstance(rank, int) or isinstance(rank, bool) or not 1 <= rank <= max(len(ranks), 1):
-        err(f"{where}: rank は 1〜{len(ranks)} の整数にしてください")
+      if "rank" in q:
+        err(f"{where}: rank は書けません（★ はなくなった）")
       to = q.get("to")
       if q.get("type") == "hunt":
         if (tid, to) not in road_foes:
@@ -1073,12 +1034,14 @@ def _check_party(c: _Check, party) -> None:
     reward = v["reward"]
     if (
       not isinstance(reward, dict)
-      or set(reward) != {"gold", "skill"}
-      or type(reward.get("gold")) is not int
-      or reward["gold"] < 0
+      or set(reward) != {"trust", "skill"}
+      or type(reward.get("trust")) is not int
+      or reward["trust"] < 0
       or reward.get("skill") not in PARTY_REWARD_SKILLS
     ):
-      err(f"{where}.reward は {{gold（0 以上の整数）, skill（{' か '.join(PARTY_REWARD_SKILLS)}）}} にしてください")
+      err(
+        f"{where}.reward は {{trust（貼った町の信頼。0 以上の整数）, skill（{' か '.join(PARTY_REWARD_SKILLS)}）}} にしてください"
+      )
 
 
 def _check_party_foes(c: _Check):
@@ -1153,13 +1116,11 @@ def validate(raw: dict) -> list[str]:
   _run(c, _check_monsters, area_ids)
   _run(c, _check_monster_drafts, area_ids)
   _run(c, _check_party_foes)
-  ranks = _run(c, _check_quest_ranks) or []
   _run(c, _check_quest_reward)
-  _run(c, _check_hunt_ranks, ranks)
   _run(c, _check_quest_templates)
-  _run(c, _check_deliveries, ranks)
+  _run(c, _check_deliveries)
   _run(c, _check_hunt_texts)
-  _run(c, _check_town_quests, ranks)
+  _run(c, _check_town_quests)
   _run(c, _check_combat)
   return c.errors
 
@@ -1210,16 +1171,13 @@ def format_ok(text: str, **values) -> bool:
   return True
 
 
-def deliveries_ok(dv, n_ranks: int, places: dict, err) -> None:
+def deliveries_ok(dv, places: dict, err) -> None:
   """quests.json の deliveries を確かめる（誤りは err に渡す）。"""
   if not isinstance(dv, dict):
-    err("quests.json: deliveries（配達の ★・危なさ・荷物）を書いてください")
+    err("quests.json: deliveries（配達の危なさ・荷物）を書いてください")
     return
-  dr = dv.get("ranks")
-  if (
-    not isinstance(dr, list) or not all(_num(v) and v > 0 for v in dr) or dr != sorted(dr) or len(dr) >= max(n_ranks, 1)
-  ):
-    err(f"quests.json: deliveries の ranks は小さい順の正の数の一覧（{max(n_ranks - 1, 0)} 個まで）にしてください")
+  if "ranks" in dv:
+    err("quests.json: deliveries の ranks は書けません（★ はなくなった）")
   dangers = dv.get("dangers")
   if not isinstance(dangers, list) or not dangers:
     err("quests.json: deliveries の dangers（危なさの段階）を 1 つ以上書いてください")
@@ -1422,7 +1380,6 @@ def build(raw: dict) -> dict:
           first[v] = v if u == src else first[u]
           heapq.heappush(heap, (d[v], order[v], v))
     dist[src], nxt[src] = d, first
-  gold = season["monster_reward"]["gold"]
   return {
     "season": season,
     "starts": list(mp["starts"]),
@@ -1444,7 +1401,6 @@ def build(raw: dict) -> dict:
       | {
         "stats": monster_stats(season, m),
         "ranged": bool(season["types"][m["type"]].get("ranged")),
-        "gold": gold,
       }
       for m in raw["monsters"]
     },
@@ -1453,9 +1409,7 @@ def build(raw: dict) -> dict:
     },
     "bosses": {m["id"]: party_foe(season, places, m, "boss") for m in raw.get("bosses") or [] if m["town"] in towns},
     "quests": raw["quests"],
-    "quest_ranks": raw["quest_ranks"],
     "quest_reward": raw["quest_reward"],
-    "hunt_ranks": raw.get("hunt_ranks", []),
     "deliveries": raw.get("deliveries"),
     "hunts": raw.get("hunts"),
     "town_quests": raw.get("town_quests", {}),

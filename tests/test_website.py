@@ -139,20 +139,20 @@ class SiteTest(unittest.TestCase):
     self.assertNotIn("もののふの居場所", html)  # 地図のページにもののふの一覧は出さない（もののふのページで見る）
     self.assertNotIn('href="heroes/h1.html"', html)
 
-  def test_guild_board_is_sorted_by_stars(self):
-    """町ごとの高札は ★ の多い順。同じ ★ なら高札に並んでいる順。高札のデータの順は変えない（#389）。"""
+  def test_guild_board_puts_party_quests_first(self):
+    """町ごとの高札は大物・主が先、あとは高札に並んでいる順。高札のデータの順は変えない（#389）。★ は出さない（#558）。"""
     entries, guild, today = party(4, 3)
     before = copy.deepcopy(guild)
     html = website.build_guild(WORLD, entries, today, guild)
     self.assertEqual(guild, before)
     for town, es in guild["towns"].items():
       card = html.split(f'<div class="card board" id="{town}">')[1].split("</table>")[0]
-      shown = [int(r) for r in re.findall(r'<tr data-f="(\d+)"', card)]
-      usual = [e for e in es if e.get("type") not in game.PARTY_TYPES]  # 大物・主は data-f="party"（いちばん上に出す）
-      self.assertEqual(shown, [e["rank"] for e in sorted(usual, key=lambda e: -e["rank"])], town)
-      if len(usual) < len(es):
-        self.assertTrue(card.split("<tr data-f=")[1].startswith('"party"'), town)
-      self.assertEqual(shown, sorted(shown, reverse=True), town)
+      shown = re.findall(r'<tr data-f="(\w+)"', card)
+      party_first = sorted(es, key=lambda e: e.get("type") not in game.PARTY_TYPES)
+      self.assertEqual(shown, ["party" if e["type"] in game.PARTY_TYPES else e["type"] for e in party_first], town)
+      for e in es:
+        self.assertIn(f"信頼 {e['reward']['trust']}", card)
+    self.assertNotIn("★", html.split("<main")[1].split("</main>")[0].replace('aria-label="★', ""))
 
   def test_failed_boss_on_its_last_day(self):
     """主が受付の最後の日に負けたら、「明日また受付」ではなく、受付が終わると出す。"""
@@ -178,9 +178,7 @@ class SiteTest(unittest.TestCase):
     self.assertEqual(html.count("<tr data-f="), total)
     self.assertNotIn("町ごとに決まった数の依頼", html)  # 説明文は出さない
     self.assertNotIn('data-town="', html)  # 町の絞り込みはない
-    self.assertEqual(
-      html.count('class="chip" data-f='), len(WORLD["quest_ranks"]) + 1
-    )  # レアリティと大物・主で絞り込める
+    self.assertEqual(html.count('class="chip" data-f='), len(website.QUEST_KINDS))  # 討伐・配達・大物・主で絞り込める
     self.assertIn('class="chip" data-f="party"', html)
     self.assertIn('data-tab="bando" aria-selected="true" tabindex="0">坂東</button>', html)  # 地方のタブ
     self.assertIn('id="panel-bando"', html)
@@ -396,7 +394,6 @@ class SiteTest(unittest.TestCase):
       main = re.sub(r'aria-label="★+"', "", main)
       main = re.sub(r"<script.*?</script>", "", main, flags=re.S)
       self.assertNotIn("★", main, path.name)
-    self.assertIn('class="stars hp-r', (self.out / "guild.html").read_text())
 
   def test_redirect_preserves_paths_query_and_fragment(self):
     files = website.write_site(WORLD, [], DAY, {}, self.out)
@@ -472,6 +469,24 @@ class PagesTest(unittest.TestCase):
     for word in ("Lv", "経験値", "装備", "特性", "性格", "流派"):
       self.assertNotIn(word, html)
 
+  def test_trust_is_shown_by_town(self):
+    """町ごとの信頼（#558）: 詳細は表（信頼のない町は薄く）、一覧のカードはいちばん多い町。お金は出さない。"""
+    entries, _, today = party(2, 1)
+    hero, state = entries[0]
+    state["trust"] = {"kofu": 40, "edo": 120}
+    html = website.build_hero(WORLD, hero, state)
+    table = html.split('<table class="trust">')[1].split("</table>")[0]
+    self.assertEqual(table.count("<tr"), len(WORLD["towns"]) + 1)
+    self.assertIn('<tr><td>江戸</td><td class="num">120</td></tr>', table)
+    self.assertIn('<tr><td>甲府</td><td class="num">40</td></tr>', table)
+    self.assertEqual(table.count('<tr class="off">'), len(WORLD["towns"]) - 2)
+    self.assertNotIn("💰", html)
+    self.assertNotIn("文", html.split("<main")[1].split('<section class="hp-sec"><h3>冒険の記録')[0])
+    entries[1][1]["trust"] = {}
+    card = website.build_heroes(WORLD, entries, today)
+    self.assertIn("江戸の信頼 120", card)
+    self.assertIn("信頼なし", card)  # もう 1 人はまだ信頼がない
+
   def test_slain_text_shows_only_elites_and_bosses(self):
     elite, boss = next(iter(WORLD["elites"])), next(iter(WORLD["bosses"]))
     mon = next(iter(WORLD["monsters"]))
@@ -501,11 +516,11 @@ class PagesTest(unittest.TestCase):
     self.assertNotIn("・射手", html)
     self.assertIn("<td>古老</td>", html)
     self.assertIn("飛礫の物の怪は射手", html)  # 説明の文も、射手の型の名前を season.json から出す
-    # 大物・主も、能力つきで出す（生息地は札と依頼の出る町、文は 1 人分の報酬）
+    # 大物・主も、能力つきで出す（生息地は札と依頼の出る町、信頼は 1 人分の報酬。物の怪は「—」）
     types = WORLD["season"]["types"]
     for kind, foes in (("elite", WORLD["elites"]), ("boss", WORLD["bosses"])):
       self.assertTrue(foes)
-      reward = WORLD["season"]["combat"]["party"][kind]["reward"]["gold"]
+      reward = WORLD["season"]["combat"]["party"][kind]["reward"]["trust"]
       for f in foes.values():
         hp = website.B.max_hp(f["stats"], WORLD["season"]["combat"]["coef"])
         row = (
@@ -526,7 +541,10 @@ class PagesTest(unittest.TestCase):
   def test_towns_page_has_the_dojo(self):
     html = website.build_towns(WORLD)
     self.assertIn("道場", html)
-    self.assertIn(f"{WORLD['season']['skills']['price']:,}文", html)
+    self.assertIn(f"その町の信頼 {WORLD['season']['skills']['price']:,} で 1 つ", html)
+    self.assertNotIn("文。", html)
+    self.assertIn(f"その町の信頼 {WORLD['season']['inn']['price']}", html)  # 旅籠
+    self.assertIn("野宿", html)
     self.assertNotIn("鍛冶屋", html)
     card = html.split('id="edo"')[1].split('<div class="card')[0]  # 江戸（坂東は武力、江戸は頭）
     edo = re.search(r"<th>道場</th><td>(.*?)</td>", card).group(1)

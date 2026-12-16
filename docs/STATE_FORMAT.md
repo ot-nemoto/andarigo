@@ -55,6 +55,7 @@
 依頼の ID は「貼られた日付-町の ID-番号」です（大物・主は「貼られた日付-町の ID-`elite`／`boss`」）。
 大物・主の依頼（`type` が `elite`・`boss`）は、町の枠とは別に貼り、`foe`（`monsters.json` の `elites`・`bosses` の ID）を持ちます。主は `woke`（目覚めた日。受付はこの日から `open_days` 日で、失敗して戻っても延びない）も持ちます。受けたもののふがその依頼を持っていない（名簿にいない・状態が戻ったなど）受注中の依頼は、毎日の実行の最後に失敗にします（翌朝、受付中に戻ります）。
 前の形式（`{"taken": {...}}`）や、消した場合は、新しく貼り直します（受注中のもののふは依頼を続けられますが、高札には出なくなります）。
+お金のあったころ（#558 より前）の依頼は、朝に貼り替えるときに、受付中なら報酬を今の式（信頼）で作り直し、受注中なら報酬 `{"gold": n}` を同じ額の `{"trust": n}` にします（`rank`（★）は捨てる）。
 シーズン・大物・主のあったころの項目（`season`・`elite_kills`・`awake`・`levels`）は、読むときに捨てます。何人かで受ける依頼（`party` が 2 以上）は、今の決まりにないので、はがします。
 
 ```json
@@ -85,13 +86,14 @@
              "body": {"stat": "sight", "kind": "rate", "value": 20}, "charm": null},
   "day": 130,
   "last_date": "2027-04-09",
-  "hero": {"hp": 520, "gold": 471, "potions": 3},
+  "hero": {"hp": 520, "potions": 3},
+  "trust": {"edo": 140, "odawara": 32},
   "place": "edo",
   "home_town": "edo",
   "road": null,
   "quest": {"type": "hunt", "name": "鎧猪の討伐", "template": "hunt", "town": "edo", "place": "odawara",
-            "report": "edo", "monster": "armored_boar", "count": 2, "progress": 1, "rank": 2,
-            "steps": [["hunt", 1], ["back", 1]], "away": 1, "cost": 3, "deadline": null, "reward": {"gold": 48}},
+            "report": "edo", "monster": "wild_boar", "count": 2, "progress": 1,
+            "steps": [["hunt", 1], ["back", 1]], "away": 1, "cost": 3, "deadline": null, "reward": {"trust": 72}},
   "taken": ["2027-04-09-edo-1"],
   "stay": {"town": "edo", "since": "2027-04-05"},
   "record": {"kills": 152, "quests_done": 48, "quests_failed": 6, "hunts_done": 28, "delivers_done": 20,
@@ -99,8 +101,8 @@
   "slain": {"wild_boar": 30, "wild_dog": 12, "rock_golem": 2, "nue": 1, "den_lord": 1},
   "duel": {"date": "2027-04-09", "rank": 3, "wins": 40, "losses": 18, "of": 30},
   "best_rank": 1,
-  "last": {"date": "2027-04-09", "actions": 3, "events": ["鎧猪を倒した（8秒。+12文）", "…"]},
-  "journal": [{"date": "2027-04-09", "actions": 3, "text": "鎧猪を倒した（8秒。+12文） / …"}]
+  "last": {"date": "2027-04-09", "actions": 3, "events": ["鎧猪を倒した（8秒）", "…"]},
+  "journal": [{"date": "2027-04-09", "actions": 3, "text": "鎧猪を倒した（8秒） / …"}]
 }
 ```
 
@@ -111,11 +113,12 @@
 | `skills` | スキルの枠（武器 `weapon`・頭 `head`・胴 `body`・御守 `charm`）ごとのスキル（なければ `null`）。スキルは `{"stat": 能力, "kind": "flat"（+n）か "rate"（もとの能力の +n%）, "value": n}` |
 | `day` | 進めた日数 |
 | `last_date` | 最後に進めた日（JST）。この日以前の日付では進めない（同じ日に再実行しても進まない） |
-| `hero` | 今の HP、所持金、丸薬。最大 HP や戦いの能力は書かず、`stats` と `skills` からその場で作る（`game.stats`） |
+| `hero` | 今の HP と丸薬。最大 HP や戦いの能力は書かず、`stats` と `skills` からその場で作る（`game.stats`） |
+| `trust` | 町ごとの信頼 `{町の ID: 値}`（#558）。依頼で貯まり、その町の道場・旅籠・丸薬に使うと減る。0 の町は書かない。読むときに、開放した町の正の整数でない値は捨てる |
 | `place` | 今いる町の ID（道の途中なら出発した町） |
-| `home_town` | 最後に寄った町（力尽きたらここで目を覚ます） |
+| `home_town` | 最後に寄った町（力尽きたらここで、HP 1 で目を覚ます） |
 | `road` | 道を進んでいる途中なら `{"to": 行き先の町, "left": 残りの行動回数}`、町にいれば `null` |
-| `quest` | 受けている依頼（なければ `null`）。`type` は `hunt`（討伐）/ `deliver`（配達）/ `patrol`（となりの町への旅。報酬なし）/ `elite`（大物）/ `boss`（主）。`place` が目的地、`report` が報告する町（旅は `null`）、`progress` / `count` が進み具合、`rank` が ★ の数、`cost` が必要な行動回数、`reward` が報酬（お金だけ）。討伐は `steps`（残りの段取り）と `away`（町から何行動離れているか。絵図に描く位置）、配達は `danger`（危なさ。道の物の怪の能力の倍率）と `cargo`（荷）。大物・主は `foe`（相手）、`members`（組の全員の ID）、`allies`（ほかのメンバーの名前）、`battle`（朝に決まった戦いの結果 `{"win", "time", "timeout", "hp": このもののふの戦いのあとの HP}`）、`steps`（`go`・`fight`・`back` の残りの段取り）と `away`。報酬はお金とスキル（`reward.skill` が `dojo` か `secret`） |
+| `quest` | 受けている依頼（なければ `null`）。`type` は `hunt`（討伐）/ `deliver`（配達）/ `patrol`（となりの町への旅。報酬なし）/ `elite`（大物）/ `boss`（主）。`place` が目的地、`report` が報告する町（旅は `null`）、`progress` / `count` が進み具合、`cost` が必要な行動回数、`reward` が報酬 `{"trust": 値}`（`town`（依頼を出した町）の信頼。配達は届け先の町にも、その `quests.json` の `reward.deliver_share` の割合が入る）。討伐は `steps`（残りの段取り）と `away`（町から何行動離れているか。絵図に描く位置）、配達は `danger`（危なさ。道の物の怪の能力の倍率）と `cargo`（荷）。大物・主は `foe`（相手）、`members`（組の全員の ID）、`allies`（ほかのメンバーの名前）、`battle`（朝に決まった戦いの結果 `{"win", "time", "timeout", "hp": このもののふの戦いのあとの HP}`）、`steps`（`go`・`fight`・`back` の残りの段取り）と `away`。報酬は貼った町の信頼とスキル（`reward` が `{"trust": 値, "skill": "dojo" か "secret"}`） |
 | `taken` | その日に受けた依頼の ID（1 日 1 回の受注に使う） |
 | `stay` | 今の町に着いた日 `{"town": 町, "since": 日付}`。着いた日から `stay_days_max` 日たったら旅に出る |
 | `record` | これまでの成績（倒した物の怪・依頼の達成と失敗・討伐と配達ごとの達成・力尽きた回数・学んだスキルの回数（道場と、大物・主の褒美）・大物と主を討った数 `elites_won`・`bosses_won`） |
@@ -129,7 +132,8 @@
 - workflow が動かなかった日は、次の実行で `last_date` の翌日から 1 日ずつ進めます（最大 7 日分。`CATCH_UP_DAYS`）。
 - 読み込むときに、足りない項目は初期値で補います。壊れたスキル・成績の値は外し、`world/` から消えた場所にいれば最初の町に戻し、
   消えた場所・町・物の怪を参照する依頼は取り消します（日誌に知らせを残す）。
-- `stats` がない・合計が違う状態（レベル制のころの状態）は、読み込むときに新しい形式で作り直します。引き継ぐのは名前・居場所（開放した町なら）・最後に寄った町・お金・丸薬（持てる数まで）・`day`・`last_date`・日誌で、能力は配り直し、HP は満タンにします（レベル・武具・特性・シーズンの記録は捨てる）。次の日の日誌に、決まりが変わったことを書きます。
+- お金のあったころ（#558 より前）の状態は、`hero.gold` を捨てて、信頼 0 から読み込みます（日誌にお知らせを残す）。受けている依頼の報酬 `{"gold": n}` は同じ額の `{"trust": n}` にし、`rank`（★）は捨てます。
+- `stats` がない・合計が違う状態（レベル制のころの状態）は、読み込むときに新しい形式で作り直します。引き継ぐのは名前・居場所（開放した町なら）・最後に寄った町・丸薬（持てる数まで）・`day`・`last_date`・日誌で、能力は配り直し、HP は満タンにします（レベル・武具・特性・シーズンの記録は捨てる）。次の日の日誌に、決まりが変わったことを書きます。
 
 ---
 
@@ -141,7 +145,8 @@ import json
 with open(".state/heroes/h1.json", encoding="utf-8") as f:
   state = json.load(f)
 hero = state["hero"]
-print(f"{state['day']}日目 所持金 {hero['gold']}文 番付 {(state['duel'] or {}).get('rank', '-')} 位")
+print(f"{state['day']}日目 HP {hero['hp']} 番付 {(state['duel'] or {}).get('rank', '-')} 位")
+print("町の信頼:", state.get("trust", {}))
 print("能力:", state["stats"])
 print("スキル:", {slot: sk for slot, sk in state["skills"].items() if sk})
 ```

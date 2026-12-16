@@ -125,6 +125,22 @@ def today_text(state: dict) -> str:
   return random.Random(f"teaser-{state['last_date']}").choice(TEASERS)
 
 
+def trust_list(world: dict, state: dict) -> list[tuple[str, int]]:
+  """町ごとの信頼 [(町の ID, 値)]（開放した町の並び順。0 の町も入れる。#558）。"""
+  return [(t, state.get("trust", {}).get(t, 0)) for t in world["towns"]]
+
+
+def top_trust(world: dict, state: dict) -> tuple[str, int] | None:
+  """信頼がいちばん多い町 (町の ID, 値)。どの町の信頼もなければ None（同じ値なら町の並びで先の町）。"""
+  best = max(trust_list(world, state), key=lambda tv: tv[1], default=None)
+  return best if best and best[1] > 0 else None
+
+
+def trust_text(world: dict, state: dict) -> str:
+  """町ごとの信頼の文（信頼のある町だけ。例「江戸 120・甲府 40」）。どこにもなければ「なし」。"""
+  return "・".join(f"{world['places'][t]['name']} {v}" for t, v in trust_list(world, state) if v) or "なし"
+
+
 def build_text(world: dict, state: dict) -> str:
   """もののふの詳細の文章（毎日の実行のログに出す。幅には詰めない）。
   最初の 5 行は概要（名前と射手か・居場所・HP と能力・スキル・今日の出来事）。"""
@@ -133,7 +149,7 @@ def build_text(world: dict, state: dict) -> str:
   lines = [
     f"⚔️ {state['name']}{'（射手）' if game.is_ranged(world, state) else ''}  {state['day']}日目  {duel_text(state)}",
     location(world, state),
-    f"HP {hp_bar} {hero['hp']}/{s['max_hp']}  {stat_line(s)}  {hero['gold']}文",
+    f"HP {hp_bar} {hero['hp']}/{s['max_hp']}  {stat_line(s)}",
     f"スキル: {skills_text(world, state)}",
     f"今日: {today_text(state)}",
   ]
@@ -142,6 +158,7 @@ def build_text(world: dict, state: dict) -> str:
     "",
     "── 能力（もと ＋ スキル）──",
     f"最大HP {s['max_hp']}  丸薬: {hero['potions']}",
+    f"町の信頼: {trust_text(world, state)}",
     "  ".join(
       f"{B.STAT_NAMES[k]} {W.half_up(s[k])}"
       + (f"（もと {state['stats'][k]}）" if W.half_up(s[k]) != state["stats"][k] else "")
@@ -159,7 +176,10 @@ def build_text(world: dict, state: dict) -> str:
     detail += ["", "── 受けている依頼 ──", game.quest_text(world, quest)]
     if quest.get("text"):
       detail.append(f"「{quest['text']}」（{world['places'][quest['town']]['name']}の口入れ屋）")
-    detail.append(f"進み具合 {quest['progress']}/{quest['count']}  報酬 {quest['reward']['gold']}文")
+    reward = quest["reward"]["trust"]
+    detail.append(
+      f"進み具合 {quest['progress']}/{quest['count']}  報酬 {world['places'][quest['town']]['name']}の信頼 {reward}"
+    )
   best = state.get("best_rank")
   detail += [
     "",

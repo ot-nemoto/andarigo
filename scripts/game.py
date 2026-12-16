@@ -1495,7 +1495,8 @@ def make_teams(world: dict, states: list[dict], d: date) -> list[list[dict]]:
 
 def team_battle(world: dict, states: list[dict], d: date) -> list[dict]:
   """日付 d の団体戦（#560）。その日の組（make_teams）どうしが総当たりで 1 回ずつ同時戦をする（HP は満タンから。
-  冒険の HP には響かない）。もののふの状態の team（その日の組と勝敗）と record の team_wins・team_losses を書き換え、
+  冒険の HP には響かない）。もののふの状態の team（その日の組と勝敗）と record の team_wins・team_losses を書き換え
+  （同じ日をもう一度すると、前の結果を引いてから足すので、通算は変わらない）、
   その日の日誌の最後に結果を足す。組ごとの表 [{"name", "members", "wins", "losses"}] を返す（組が 2 つなければ空）。"""
   teams = make_teams(world, states, d)
   if not teams:
@@ -1514,6 +1515,10 @@ def team_battle(world: dict, states: list[dict], d: date) -> list[dict]:
       table[lose]["losses"] += 1
   for row, team in zip(table, teams, strict=True):
     for s in team:
+      old = s.get("team")
+      if isinstance(old, dict) and old.get("date") == d.isoformat():  # 同じ日をもう一度: 前の結果を通算から引く
+        s["record"]["team_wins"] = max(0, s["record"]["team_wins"] - old.get("wins", 0))
+        s["record"]["team_losses"] = max(0, s["record"]["team_losses"] - old.get("losses", 0))
       s["team"] = {
         "date": d.isoformat(),
         "name": row["name"],

@@ -1033,6 +1033,9 @@ class TeamBattleTest(unittest.TestCase):
       self.assertIn(f"団体戦: {row['name']}（10 人）で", s["journal"][0]["text"])
     again = self.states(30)
     self.assertEqual(table, game.team_battle(WORLD, again, DAY))  # 同じ日なら同じ結果
+    totals = [(s["record"]["team_wins"], s["record"]["team_losses"]) for s in states]
+    game.team_battle(WORLD, states, DAY)  # 同じ日をもう一度しても、通算は二重にならない
+    self.assertEqual(totals, [(s["record"]["team_wins"], s["record"]["team_losses"]) for s in states])
     game.team_battle(WORLD, states, DAY + timedelta(days=1))
     self.assertTrue(all(s["record"]["team_wins"] + s["record"]["team_losses"] == 4 for s in states))  # 通算
 

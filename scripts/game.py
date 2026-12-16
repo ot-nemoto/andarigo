@@ -1153,8 +1153,8 @@ class Day:
   def attach_skill(self, skill: dict, head: str) -> None:
     """学んだ特性を付ける（#576）。skills.size に満たなければ、そのまま付ける（同じ能力が重なってもよい）。
     埋まっていれば、今の自分と、今の特性 1 つずつと入れ替えた自分を調練の型と戦わせて（type_power）、
-    勝つ割合がいちばん高くなる 1 つと入れ替える（同じなら、上がる量の少ない特性と）。今より上がらなければ付けない。
-    head は日誌の書き出し。"""
+    勝つ割合がいちばん高くなる 1 つと入れ替える（同じなら、上がる量の少ない特性と）。今より上がらなければ、
+    同じ能力で上がる量の少ない特性があれば、そのうちいちばん少ないものと入れ替え、なければ付けない。head は日誌の書き出し。"""
     skills, size = self.state["skills"], skill_size(self.world)
     if len(skills) < size:
       skills.append(skill)
@@ -1173,10 +1173,17 @@ class Day:
         best = (rank, i)
     (after, _), i = best
     odds = f"（調練の型に勝つ割合 {before:.0%} → {after:.0%}）"
+    gain = skill_gain(self.state, skill)
+    weaker = [j for j, now in enumerate(skills) if now["stat"] == skill["stat"] and skill_gain(self.state, now) < gain]
     if after > before:
       now_text = skill_text(self.world, skills[i])
       skills[i] = skill
       self.log(f"{head}。〔{now_text}〕と付け替えた{odds}")
+    elif weaker:  # 戦わせて差が出なくても、同じ能力で上がる量が少ない特性より強い
+      j = min(weaker, key=lambda j: skill_gain(self.state, skills[j]))
+      now_text = skill_text(self.world, skills[j])
+      skills[j] = skill
+      self.log(f"{head}。同じ能力で上がる量の少ない〔{now_text}〕と付け替えた")
     else:
       self.log(f"{head}が、どれと替えても強くならないので、付けなかった（調練の型に勝つ割合 {before:.0%}）")
 

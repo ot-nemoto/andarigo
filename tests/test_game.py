@@ -411,6 +411,21 @@ class DojoTest(unittest.TestCase):
     self.assertIn("どれと替えても強くならないので、付けなかった（調練の型に勝つ割合 50%）", d.events[-1])
     self.assertEqual(state["record"]["skills_learned"], 1)  # 学んだが付けなかった
 
+  def test_same_stat_with_more_gain_is_taken_without_a_gain_in_fights(self):
+    """戦わせて上がらなくても、同じ能力で上がる量の少ない特性があれば、そのうち一番少ないものと入れ替える。"""
+    state = self.rich()
+    state["skills"] = [flat("wit", 10), flat("might", 5), flat("wit", 5), flat("might", 5)]
+    with mock.patch.object(game, "type_power", return_value=0.5):
+      with mock.patch.object(game.Day, "draw_skill", return_value=flat("wit", 20)):
+        d = day_of(state)
+        d.learn_skill(TOWN)
+    self.assertEqual(state["skills"], [flat("wit", 10), flat("might", 5), flat("wit", 20), flat("might", 5)])
+    self.assertIn("同じ能力で上がる量の少ない〔軍略 +5〕と付け替えた", d.events[-1])
+    with mock.patch.object(game, "type_power", return_value=0.5):
+      with mock.patch.object(game.Day, "draw_skill", return_value=rate("wit", 10)):  # 50 の 10% = 5。どれより少ない
+        day_of(state).learn_skill(TOWN)
+    self.assertEqual(state["skills"], [flat("wit", 10), flat("might", 5), flat("wit", 20), flat("might", 5)])
+
   def test_ties_swap_the_smallest_gain(self):
     """勝つ割合が同じなら、上がる量の少ない特性と入れ替える。"""
     state = self.rich()

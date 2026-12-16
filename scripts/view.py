@@ -73,7 +73,7 @@ def skills_text(world: dict, state: dict) -> str:
   """スキルの枠を「/」でつなぐ（空の枠は出さない）。"""
   return (
     "/".join(
-      f"{name}〔{game.skill_text(sk)}〕"
+      f"{name}〔{game.skill_text(world, sk)}〕"
       for slot, name in game.slots(world).items()
       if (sk := state["skills"].get(slot))
     )
@@ -168,7 +168,7 @@ def build_text(world: dict, state: dict) -> str:
     "",
     "── スキル ──",
     *(
-      f"{name}: " + (game.skill_text(sk) if (sk := state["skills"].get(slot)) else "なし")
+      f"{name}: " + (game.skill_text(world, sk) if (sk := state["skills"].get(slot)) else "なし")
       for slot, name in game.slots(world).items()
     ),
   ]

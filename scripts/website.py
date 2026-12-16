@@ -163,6 +163,9 @@ font-size:13px;line-height:1.6;white-space:nowrap;vertical-align:middle;backgrou
 .sk b{background:#e8833a;color:#fff;padding:0 8px}
 .sk s{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .sk i{font-style:normal;font-weight:bold;padding:0 8px;color:var(--ink)}
+.sk.art{border-color:#8a5cc2}
+.sk.art b{background:#8a5cc2}
+.foe-art{display:block;font-size:12px;color:#8a5cc2;white-space:nowrap}
 .dojo{display:inline-flex;flex-wrap:wrap;gap:4px 6px;align-items:center;vertical-align:middle;margin-right:6px}
 .nowrap{white-space:nowrap}
 .slot-icon{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;flex:none;color:var(--accent);font-weight:bold;line-height:1}
@@ -759,7 +762,9 @@ def build_towns(world: dict) -> str:
     """道場の行: 枠のアイコンと、学べるスキルのバッジ（能力は地方ごと、枠は町ごと。種類と値は表のどれか）。"""
     slot, stat = game.dojo_of(world, town)
     badges = "".join(
-      skill_badge({"stat": stat, "kind": kind, "value": v}) for kind in ("flat", "rate") for v, _ in cfg["skills"][kind]
+      skill_badge(world, {"stat": stat, "kind": kind, "value": v})
+      for kind in ("flat", "rate")
+      for v, _ in cfg["skills"][kind]
     )
     return (
       f'<span class="dojo">{slot_icon(world, slot)}{badges}</span>'
@@ -827,6 +832,7 @@ FOE_KINDS = {"elite": "大物", "boss": "主"}  # 物の怪の表の、道では
 FOE_NOTE = (
   "大物・主は道では出会わず、口入れ屋の高札に出る、何人かで受ける依頼で戦う（大物は {elite} 人、主は {boss} 人）。"
   "生息地は、大物は依頼の出る町、主は霊場（主の依頼は、霊場の近くの町に出る）。信頼は、討ったときに 1 人ずつ、依頼を貼った町からもらえる信頼（ふつうの物の怪を倒しても信頼は入らない）。"
+  "討つと、1 人ずつ褒美のスキルも授かる。{art:.0%} で名前の下の技、ほかは相手の高い能力 2 つのどちらかが上がるスキル（主は秘伝の値）。"
 )
 
 
@@ -912,8 +918,10 @@ def build_monsters(world: dict) -> str:
     shown.add(kind)
     home = foe.get("dungeon") or foe["town"]
     where = f'<span class="habitat">{FOE_KINDS[kind]}</span> {escape(places[home]["name"])}'
+    art = game.arts(world).get(foe.get("art"))
+    art_html = f'<span class="foe-art" title="{escape(art["text"])}">技〔{escape(art["name"])}〕</span>' if art else ""
     return (
-      f'<tr data-f="{kind}"><td>{escape(foe["name"])}</td><td>{where}</td>'
+      f'<tr data-f="{kind}"><td>{escape(foe["name"])}{art_html}</td><td>{where}</td>'
       f"<td>{escape(types[foe['type']]['monster_name'])}</td>"
       f'<td class="num">{B.max_hp(s, coef)}</td>'
       + "".join(f'<td class="num">{W.half_up(s[k])}</td>' for k in B.STATS)
@@ -924,7 +932,13 @@ def build_monsters(world: dict) -> str:
     foes = foes or []
     note = escape(MONSTER_NOTE.format(ranged=ranged))
     if foes:
-      note += escape(FOE_NOTE.format(elite=game.party_size(world, "elite"), boss=game.party_size(world, "boss")))
+      note += escape(
+        FOE_NOTE.format(
+          elite=game.party_size(world, "elite"),
+          boss=game.party_size(world, "boss"),
+          art=game.party_cfg(world, "elite")["reward"]["art"],
+        )
+      )
     return (
       '<div class="card board"><div class="scroll"><table class="wide-table monsters"><colgroup><col style="width:7em">'
       '<col style="width:7.5em"><col style="width:4em"><col style="width:3.5em">'
@@ -1111,8 +1125,32 @@ def build_guide(world: dict) -> str:
           if (stat := world["season"]["dojo"]["stats"].get(aid))
         ],
       )
-      + '<p class="note">大物・主を討って受け取るスキルは、枠・能力もランダム（8 つの能力から同じ割合で選ぶ）。'
+      + '<p class="note">大物・主を討って受け取るスキルは、枠はランダムで、能力は相手の高い能力 2 つのどちらか。'
       "射手かどうかは、スキルで弓術が上がっても変わらない（もとの弓術で決まる）。</p>",
+    )
+  )
+  givers = {f["art"]: f for f in [*world["elites"].values(), *world["bosses"].values()] if f.get("art")}
+  art_rate = {k: game.party_cfg(world, k)["reward"]["art"] for k in game.PARTY_TYPES}
+  cards.append(
+    (
+      "技",
+      f"<p>大物・主を討つと、1 人ずつ褒美のスキルを授かる。大物は {art_rate['elite']:.0%}、主は {art_rate['boss']:.0%} で、"
+      "その相手の技（相手ごとに 1 つ。決まった枠に付く）。ほかは相手の高い能力 2 つのどちらかが上がるスキル"
+      "（大物は道場と同じ値、主は秘伝の値）。技は能力を上げず、戦い方を変える。同じ技は 2 つ持たない。"
+      "付けるかどうかは、ほかのスキルと同じく調練の型と戦わせて決める。</p>"
+      + table(
+        ("技", "枠", "授ける相手", "効き"),
+        [
+          (
+            f'<span class="sk art"><b>技</b><s> </s><i>{escape(a["name"])}</i></span>',
+            f'<span class="nowrap">{escape(sk["slots"][a["slot"]])}</span>',
+            f'<span class="nowrap">{escape(givers[aid]["name"])}</span>' if aid in givers else "—",
+            escape(a["text"]),
+          )
+          for aid, a in game.arts(world).items()
+        ],
+      )
+      + '<p class="note">鼓舞・采配は、大物・主との戦いや団体戦では組の全員にも効く（組の中で一番大きい効きだけ。重ならない）。</p>',
     )
   )
   rules = [
@@ -1499,8 +1537,11 @@ def slot_icon(world: dict, slot: str) -> str:
   return f'<span class="slot-icon" role="img" aria-label="{name}" title="{name}">{SLOT_ICONS[slot]}</span>'
 
 
-def skill_badge(skill: dict) -> str:
-  """スキルのバッジ（例: 「武力 | +5」）。読み上げやコピーでは「武力 +5」になるよう、区切りに空白を入れる。"""
+def skill_badge(world: dict, skill: dict) -> str:
+  """スキルのバッジ（例: 「武力 | +5」。技は「技 | 不屈」で、説明を title に）。読み上げやコピーでは「武力 +5」になるよう、区切りに空白を入れる。"""
+  if game.is_art(skill):
+    art = game.arts(world)[skill["art"]]
+    return f'<span class="sk art" title="{escape(art["text"])}"><b>技</b><s> </s><i>{escape(art["name"])}</i></span>'
   unit = "%" if skill["kind"] == "rate" else ""
   return f'<span class="sk"><b>{escape(B.STAT_NAMES[skill["stat"]])}</b><s> </s><i>+{skill["value"]}{unit}</i></span>'
 
@@ -1508,7 +1549,7 @@ def skill_badge(skill: dict) -> str:
 def skill_badges(world: dict, state: dict) -> str:
   """スキルの枠ごとのバッジを並べる（空の枠は出さない。ひとつもなければ「なし」）。"""
   items = [
-    f'<span><span class="slot">{escape(name)}</span>{skill_badge(sk)}</span>'
+    f'<span><span class="slot">{escape(name)}</span>{skill_badge(world, sk)}</span>'
     for slot, name in game.slots(world).items()
     if (sk := state["skills"].get(slot))
   ]
@@ -1522,7 +1563,7 @@ def hero_skills(world: dict, state: dict) -> str:
     sk = state["skills"].get(slot)
     if sk:
       boxes.append(
-        f'<div class="hp-slot"><div class="k">{escape(name)}</div><div class="n">{skill_badge(sk)}</div></div>'
+        f'<div class="hp-slot"><div class="k">{escape(name)}</div><div class="n">{skill_badge(world, sk)}</div></div>'
       )
     else:
       boxes.append(f'<div class="hp-slot empty"><div class="k">{escape(name)}</div><div class="n">なし</div></div>')

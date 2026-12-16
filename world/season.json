@@ -32,8 +32,8 @@
   },
   "standard_fights": 8400,
   "party": {
-   "elite": {"post_chance": 0.14, "bid_rate": 0.5, "steps": [["go", 1], ["fight", 1], ["back", 1]], "reward": {"trust": 60, "skill": "dojo"}},
-   "boss": {"wake_after": 3, "open_days": 7, "bid_rate": 0.5, "steps": [["go", 3], ["fight", 1], ["back", 1]], "reward": {"trust": 120, "skill": "secret"}}
+   "elite": {"post_chance": 0.14, "bid_rate": 0.5, "steps": [["go", 1], ["fight", 1], ["back", 1]], "reward": {"trust": 60, "skill": "dojo", "art": 0.05}},
+   "boss": {"wake_after": 3, "open_days": 7, "bid_rate": 0.5, "steps": [["go", 3], ["fight", 1], ["back", 1]], "reward": {"trust": 120, "skill": "secret", "art": 0.05}}
   },
   "timeout_flee": true
  },
@@ -51,7 +51,19 @@
   "slots": {"weapon": "武器", "head": "頭", "body": "胴", "charm": "御守"},
   "kinds": {"flat": 50, "rate": 50},
   "flat": [[5, 60], [10, 30], [20, 10]],
-  "rate": [[5, 60], [10, 30], [20, 10]], "secret": {"flat": [[15, 40], [20, 30], [25, 20], [30, 10]], "rate": [[15, 30], [20, 25], [25, 20], [30, 13], [35, 8], [40, 4]]}
+  "rate": [[5, 60], [10, 30], [20, 10]], "secret": {"flat": [[15, 40], [20, 30], [25, 20], [30, 10]], "rate": [[15, 30], [20, 25], [25, 20], [30, 13], [35, 8], [40, 4]]},
+  "arts": {
+   "undying": {"name": "不屈", "slot": "charm", "value": 0.5, "text": "戦いに 1 度、倒れる一撃を 50% で HP 1 で耐える"},
+   "rapid": {"name": "連射", "slot": "weapon", "value": 0.3, "text": "矢を射る間隔が 30% 短い"},
+   "awe": {"name": "威圧", "slot": "head", "value": 0.15, "text": "相手の武力・武芸が 15% 下がる"},
+   "swift": {"name": "先駆け", "slot": "charm", "value": 1, "text": "近間に入ったら、待たずに最初の一撃を打つ"},
+   "dazzle": {"name": "目くらまし", "slot": "head", "value": 0.1, "text": "相手の攻撃の 10% が外れる"},
+   "breath": {"name": "息吹", "slot": "body", "value": 0.01, "text": "戦いの中で、1 秒ごとに最大 HP の 1% が戻る"},
+   "riposte": {"name": "返し刃", "slot": "weapon", "value": 0.5, "text": "かわされたときの反撃を半分で受け、かわしたときの反撃を 1.5 倍で返す"},
+   "wall": {"name": "鉄壁", "slot": "body", "value": 0.15, "text": "近間で受ける一撃のダメージが 15% 減る（反撃で受ける分は変わらない）"},
+   "rally": {"name": "鼓舞", "slot": "head", "value": 0.1, "text": "能力が 10% 上がる。大物・主や団体戦では、組の全員にも効く"},
+   "command": {"name": "采配", "slot": "charm", "value": 0.1, "text": "攻撃間隔が 10% 短く、最初の一撃までの待ちが半分。大物・主や団体戦では、組の全員の攻撃間隔にも効く"}
+  }
  },
  "strong_power": 1.3,
  "potion": {"price": 10, "heal_rate": 0.5, "keep": 3, "buy": 2},

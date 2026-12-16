@@ -555,8 +555,10 @@ class PagesTest(unittest.TestCase):
       reward = WORLD["season"]["combat"]["party"][kind]["reward"]["trust"]
       for f in foes.values():
         hp = website.B.max_hp(f["stats"], WORLD["season"]["combat"]["coef"])
+        art = WORLD["season"]["skills"]["arts"][f["art"]]  # 討って授かる技（#566）
         row = (
-          f'<tr data-f="{kind}"><td>{escape(f["name"])}</td><td><span class="habitat">{website.FOE_KINDS[kind]}</span> '
+          f'<tr data-f="{kind}"><td>{escape(f["name"])}<span class="foe-art" title="{escape(art["text"])}">'
+          f'技〔{art["name"]}〕</span></td><td><span class="habitat">{website.FOE_KINDS[kind]}</span> '
           f'{WORLD["places"][f.get("dungeon") or f["town"]]["name"]}</td><td>{types[f["type"]]["monster_name"]}</td><td class="num">{hp}</td>'
         )
         self.assertIn(row, html)

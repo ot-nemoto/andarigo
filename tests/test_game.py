@@ -101,8 +101,24 @@ class StatsTest(unittest.TestCase):
     self.assertEqual(game.skill_gain(state, rate("wit", 30)), 6)
     self.assertEqual(game.skill_gain(state, rate("sight", 30)), 24)
     self.assertEqual(game.skill_gain(state, None), 0)
-    self.assertEqual(game.skill_text(flat("wit", 15)), "軍略 +15")
-    self.assertEqual(game.skill_text(rate("sight", 5)), "見切 +5%")
+    self.assertEqual(game.skill_text(WORLD, flat("wit", 15)), "軍略 +15")
+    self.assertEqual(game.skill_text(WORLD, rate("sight", 5)), "見切 +5%")
+    self.assertEqual(game.skill_text(WORLD, {"art": "undying"}), "不屈")
+    self.assertEqual(game.skill_gain(state, {"art": "undying"}), 0)
+
+  def test_arts_do_not_raise_stats_but_reach_the_fighter(self):
+    """技（#566）は能力を上げず、fighter の arts に入る。鼓舞・采配は組の全員に効く。"""
+    state = hero(skills={"head": {"art": "rally"}, "charm": {"art": "undying"}})
+    self.assertEqual(game.stats(WORLD, state)["might"], state["stats"]["might"])
+    self.assertEqual(game.arts_of(WORLD, state), {"rally": 0.1, "undying": 0.5})
+    self.assertTrue(game.skill_ok({"art": "rally"}, WORLD))
+    self.assertFalse(game.skill_ok({"art": "nothing"}, WORLD))
+    self.assertFalse(game.skill_ok({"art": "rally", "value": 3}, WORLD))
+    other = hero("h2")
+    me, mate = game.team_fighters(WORLD, [state, other])
+    self.assertAlmostEqual(mate["s"]["might"], other["stats"]["might"] * 1.1)
+    self.assertEqual(me["guts"], 0.5)
+    self.assertEqual(mate["guts"], 0)
 
   def test_title_pool_follows_the_stats(self):
     """二つ名の候補: 突出型（top_min 以上）→ 射手 → 平らな型（flat_max 以下）→ いちばん高い能力の順。"""
@@ -737,12 +753,39 @@ class PartyTest(unittest.TestCase):
       self.assertEqual(s["slain"], {"rock_golem": 1})
       self.assertIsNone(s["quest"])
       self.assertTrue(any("討ち取った" in e for e in s["last"]["events"]))
-      self.assertTrue(any("褒美に、技" in e for e in s["last"]["events"]))
+      self.assertTrue(any("褒美に、" in e for e in s["last"]["events"]))
       self.assertEqual(set(s["trust"]), {PARTY_TOWN})  # 貼った町の信頼（#558。町で丸薬を買うと減る）
       self.assertTrue(any(f"の信頼 +{reward['trust']}" in e for e in s["last"]["events"]))
     self.assertEqual(states["h2"]["hero"]["hp"], 1)  # 倒れていても、勝てば HP 1 で帰る
     self.assertEqual(guild["areas"]["bando"]["elites"], 1)  # 組で 1 体
     self.assertEqual([e["status"] for e in board_of(guild, "elite")], ["done"])
+
+  def test_reward_is_the_foes_art_or_its_top_stats(self):
+    """褒美（#566）: art の割合で相手の技（決まった枠）。ほかは相手の高い能力 2 つのどちらか。持っている技は授からない。"""
+    battle = {"win": True, "time": 80.0, "timeout": False, "hp": {"h1": 30, "h2": 40}}
+    reward = WORLD["season"]["combat"]["party"]["elite"]["reward"]
+    with mock.patch.dict(reward, art=1):
+      _, states, _ = self.play_party(battle)
+    for s in states.values():
+      self.assertEqual(s["skills"]["head"], {"art": "awe"})  # だいだらぼっちの威圧（頭）
+      self.assertTrue(any("褒美に、技〔威圧〕を授かった" in e for e in s["last"]["events"]))
+    foe = WORLD["elites"]["rock_golem"]
+    top = set(sorted(B.STATS, key=lambda k: -foe["stats"][k])[:2])
+    with mock.patch.dict(reward, art=0):
+      _, states, _ = self.play_party(battle)
+    for s in states.values():
+      (sk,) = [v for v in s["skills"].values() if v]
+      self.assertIn(sk["stat"], top)
+    day = day_of(hero(skills={"head": {"art": "awe"}}), guild=game.new_guild())
+    quest = {"type": "elite", "foe": "rock_golem", "town": PARTY_TOWN, "reward": dict(reward, art=1)}
+    with (
+      mock.patch.object(day, "settle", return_value=False),
+      mock.patch.object(game, "quest_text", return_value="大物"),
+      mock.patch.object(day, "attach_skill") as attach,
+    ):
+      day.state["quest"] = quest
+      day.report_party(quest)
+    self.assertNotIn("art", attach.call_args.args[1])  # もう持っている技は授からない
 
   def test_boss_takes_two_days(self):
     """主は 3 人で 2 日（1 日目は霊場へ向かい、2 日目に戦って戻る）。1 日目の終わりも依頼を持ち、高札は受注中のまま。"""

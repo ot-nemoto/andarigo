@@ -372,6 +372,19 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: r["quest_reward"].update(deliver_share=1.5), ["deliver_share"])
     self.assertError(lambda r: r["quest_reward"].update(action=-1), ["action"])
 
+  def test_arts_are_checked(self):
+    """技（#566）: ID は battle.ARTS、枠は slots、効きは 0 より大きく 1 以下。大物・主の art は技の ID で、重ならない。"""
+    arts = lambda r: r["season"]["skills"]["arts"]  # noqa: E731
+    self.assertError(lambda r: arts(r).update(fly={"name": "飛", "slot": "head", "value": 0.1, "text": "x"}), ["arts"])
+    self.assertError(lambda r: arts(r)["awe"].update(slot="leg"), ["arts.awe.slot"])
+    self.assertError(lambda r: arts(r)["awe"].update(value=2), ["arts.awe.value"])
+    self.assertError(lambda r: arts(r)["undying"].update(value=0), ["arts.undying.value"])
+    self.assertError(lambda r: arts(r)["awe"].update(name="不屈"), ["arts.awe.name"])
+    self.assertError(lambda r: r["elites"][0].update(art="nothing"), ["art"])
+    self.assertError(lambda r: r["elites"][0].update(art=r["elites"][1]["art"]), ["重ならない技"])
+    self.assertError(lambda r: r["season"]["combat"]["party"]["elite"]["reward"].pop("art"), ["reward"])
+    self.assertError(lambda r: r["season"]["combat"]["party"]["boss"]["reward"].update(art=1.5), ["reward"])
+
   def test_stars_are_gone(self):
     """★ をやめたので、依頼に rank は書けない（#558）。共通の依頼が 1 つもなくてもいけない。"""
     self.assertError(lambda r: r["quests"][0].update(rank=2), ["hunt", "rank は書けません"])

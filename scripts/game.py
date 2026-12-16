@@ -65,7 +65,26 @@ def slots(world: dict) -> dict[str, str]:
   return world["season"]["skills"]["slots"]
 
 
-def skill_ok(skill) -> bool:
+def arts(world: dict) -> dict:
+  """技（season.json の skills.arts。{技の ID: {name, slot, value, text}}。大物・主を討った褒美。#566）。"""
+  return world["season"]["skills"].get("arts", {})
+
+
+def is_art(skill: dict | None) -> bool:
+  """技のスキル（{"art": 技の ID}）か。"""
+  return isinstance(skill, dict) and "art" in skill
+
+
+def arts_of(world: dict, state: dict) -> dict:
+  """もののふの技と効き（{技の ID: 効き}。battle.fighter の arts）。"""
+  table = arts(world)
+  return {sk["art"]: table[sk["art"]]["value"] for sk in state["skills"].values() if is_art(sk) and sk["art"] in table}
+
+
+def skill_ok(skill, world: dict | None = None) -> bool:
+  """スキルの形が正しいか。技（{"art": ID}）は、world を渡せばその技が今の world/ にあるかも確かめる。"""
+  if is_art(skill):
+    return set(skill) == {"art"} and skill["art"] in (arts(world) if world else B.ARTS)
   return (
     isinstance(skill, dict)
     and skill.get("stat") in B.STATS
@@ -77,15 +96,17 @@ def skill_ok(skill) -> bool:
 
 def skill_gain(state: dict, skill: dict | None) -> float:
   """スキル 1 つで上がる能力の量（+n はそのまま、+n% はもとの能力 × n%）。スキルどうしを比べるのに使う。"""
-  if not skill:
+  if not skill or is_art(skill):  # 技は能力を上げない
     return 0.0
   if skill["kind"] == "flat":
     return float(skill["value"])
   return state["stats"][skill["stat"]] * skill["value"] / 100
 
 
-def skill_text(skill: dict) -> str:
-  """スキルの表示（例:「武力 +10」「見切 +15%」）。"""
+def skill_text(world: dict, skill: dict) -> str:
+  """スキルの表示（例:「武力 +10」「見切 +15%」。技は名前（例:「不屈」））。"""
+  if is_art(skill):
+    return arts(world)[skill["art"]]["name"]
   unit = "%" if skill["kind"] == "rate" else ""
   return f"{B.STAT_NAMES[skill['stat']]} +{skill['value']}{unit}"
 
@@ -94,7 +115,7 @@ def stats(world: dict, state: dict) -> dict:
   """戦うときの能力: もとの能力 ＋ スキル（小数のまま）と、最大 HP。状態には書かず、その場で作る。"""
   out = {k: float(v) for k, v in state["stats"].items()}
   for skill in state["skills"].values():
-    if skill:
+    if skill and not is_art(skill):
       out[skill["stat"]] += skill_gain(state, skill)
   out["max_hp"] = B.max_hp(out, coef(world))
   return out
@@ -103,16 +124,28 @@ def stats(world: dict, state: dict) -> dict:
 SWAP_TRIALS = 100  # スキルを付け替えるか決めるとき、調練の型 1 つと戦う回数
 
 
+def fighter(world: dict, state: dict, hp: float | None = None, team: dict | None = None) -> dict:
+  """もののふ（状態）の fighter（能力はスキル込み、射手かはもとの弓術、技も持つ）。hp を省くと最大 HP から。
+  team は組の全員に効く技（battle.aura）。"""
+  return B.fighter(stats(world, state), is_ranged(world, state), hp, coef(world), arts_of(world, state), team)
+
+
+def team_fighters(world: dict, states: list[dict]) -> list[dict]:
+  """組（状態の一覧）の fighter。鼓舞・采配は組の全員に効く（#566）。"""
+  team = B.aura([arts_of(world, s) for s in states])
+  return [fighter(world, s, None, team) for s in states]
+
+
 def type_power(world: dict, state: dict, skills: dict, seed: str, n: int = SWAP_TRIALS) -> float:
   """スキル skills を付けたもののふが、調練の型（season.json の types。型どおりの配分）と n 回ずつ一騎打ちをして、
   勝つ割合を型どうし平均したもの。HP 満タンから、先に動く側は交互。乱数は seed と型で決まる（比べる 2 つを同じ乱数で戦わせる）。"""
   c, types = coef(world), world["season"]["types"]
-  me, ranged = stats(world, {**state, "skills": skills}), is_ranged(world, state)
+  me = {**state, "skills": skills}
   wins = 0
   for tid, t in types.items():
     rng = random.Random(f"{seed}-{tid}")
     for i in range(n):
-      fa, fb = B.fighter(me, ranged, None, c), B.fighter(t["stats"], None, None, c)
+      fa, fb = fighter(world, me), B.fighter(t["stats"], None, None, c)
       if i % 2 == 0:
         wins += B.fight(fa, fb, rng, c)["winner"] == 0
       else:
@@ -336,7 +369,7 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
   state["temper_dealt"] = state.get("temper_dealt") is True
   state["trust"] = {k: v for k, v in trust.items() if k in world["towns"] and type(v) is int and v > 0}
   skills = state.get("skills") if isinstance(state.get("skills"), dict) else {}
-  state["skills"] = {slot: (skills.get(slot) if skill_ok(skills.get(slot)) else None) for slot in slots(world)}
+  state["skills"] = {slot: (skills.get(slot) if skill_ok(skills.get(slot), world) else None) for slot in slots(world)}
   record = state.get("record") if isinstance(state.get("record"), dict) else {}
   state["record"] = {k: record.get(k, 0) if type(record.get(k)) is int else 0 for k in RECORD_KEYS}
   slain = state.get("slain") if isinstance(state.get("slain"), dict) else {}
@@ -859,7 +892,7 @@ def party_battle(world: dict, foe: dict, members: list[dict], rng: random.Random
   """大物・主と、組の全員（状態。並びの順に動く）が HP 満タンから同時に戦う（battle.fight_party）。
   {"win", "time", "timeout", "hp": {ID: 戦いのあとの HP（整数。倒れたら 0）}}。"""
   c = coef(world)
-  fighters = [B.fighter(stats(world, m), is_ranged(world, m), None, c) for m in members]
+  fighters = team_fighters(world, members)
   result = B.fight_party(fighters, B.fighter(foe["stats"], foe["ranged"], None, c), rng, c)
   hp = {m["id"]: (math.ceil(f["hp"]) if f["hp"] > 0 else 0) for m, f in zip(members, fighters, strict=True)}
   return {"win": result["win"], "time": result["time"], "timeout": result["timeout"], "hp": hp}
@@ -1017,7 +1050,7 @@ class Day:
     """物の怪と一騎打ちをする（HP は今の HP から）。power は物の怪の能力の倍率（危ない配達・散策の強い物の怪）。
     力尽きたら False。時間切れで決着がつかなければ、物の怪は逃げる（倒した数に入らない）。"""
     s = self.stats
-    me = B.fighter(s, is_ranged(self.world, self.state), self.hero["hp"], coef(self.world))
+    me = fighter(self.world, self.state, self.hero["hp"])
     foe = B.fighter(B.scaled(monster["stats"], power), monster["ranged"], None, coef(self.world))
     result = B.fight(me, foe, self.rng, coef(self.world))
     self.hero["hp"] = min(s["max_hp"], math.ceil(me["hp"])) if me["hp"] > 0 else 0
@@ -1061,15 +1094,18 @@ class Day:
       self.log(f"丸薬を使った（HP {hero['hp']}/{max_hp}）")
 
   # 道場 ----------------------------------------------------------------------------
-  def draw_skill(self, secret: bool = False, town: str | None = None) -> tuple[str, dict]:
+  def draw_skill(
+    self, secret: bool = False, town: str | None = None, choices: list[str] | None = None
+  ) -> tuple[str, dict]:
     """学ぶスキル。(枠, スキル)。town の道場なら、能力は町の地方の能力、枠は町の枠（season.json の dojo）。
-    town がなければ（大物・主の褒美）、枠と能力もランダム。種類と値はランダムで、secret なら値は秘伝の表（skills.secret）から。"""
+    town がなければ（大物・主の褒美）、枠はランダムで、能力は choices（相手の高い能力）から同じ割合で選ぶ（なければ 8 つから）。
+    種類と値はランダムで、secret なら値は秘伝の表（skills.secret）から。"""
     sk, rng = self.cfg["skills"], self.rng
     slot = rng.choice(list(sk["slots"]))
     kinds = list(sk["kinds"])
     kind = rng.choices(kinds, [sk["kinds"][k] for k in kinds])[0]
     values, weights = zip(*(sk["secret"] if secret else sk)[kind], strict=True)
-    stat = rng.choice(B.STATS)
+    stat = rng.choice(choices or B.STATS)
     if town is not None:
       slot, stat = dojo_of(self.world, town)
     return slot, {"stat": stat, "kind": kind, "value": rng.choices(values, weights)[0]}
@@ -1085,11 +1121,13 @@ class Day:
     self.add_trust(town, -price)
     self.state["record"]["skills_learned"] += 1
     slot, skill = self.draw_skill(town=town)
-    self.attach_skill(slot, skill, f"{self.town_name(town)}の道場で〔{skill_text(skill)}〕を学んだ（信頼 -{price}）")
+    self.attach_skill(
+      slot, skill, f"{self.town_name(town)}の道場で〔{skill_text(self.world, skill)}〕を学んだ（信頼 -{price}）"
+    )
 
   def attach_skill(self, slot: str, skill: dict, head: str) -> None:
     """学んだスキルを枠に付ける。空いていれば付ける。埋まっていて、能力が同じなら、多く上がるほう（skill_gain）。
-    能力が違えば、今のスキルの自分と付け替えた自分を調練の型と戦わせて（type_power）、勝つ割合が高いほう
+    能力が違う・どちらかが技なら、今のスキルの自分と付け替えた自分を調練の型と戦わせて（type_power）、勝つ割合が高いほう
     （同じなら、多く上がるほう）。head は日誌の書き出し。"""
     slot_name = slots(self.world)[slot]
     skills = self.state["skills"]
@@ -1098,13 +1136,14 @@ class Day:
       skills[slot] = skill
       self.log(f"{head}。{slot_name}の枠に付けた")
       return
+    now_text = skill_text(self.world, now)
     more = skill_gain(self.state, skill) > skill_gain(self.state, now)
-    if skill["stat"] == now["stat"]:  # 同じ能力なら、多く上がるほうが強い（戦わせなくてよい）
+    if not is_art(skill) and not is_art(now) and skill["stat"] == now["stat"]:  # 同じ能力なら、多く上がるほうが強い
       if more:
         skills[slot] = skill
-        self.log(f"{head}。{slot_name}の枠の〔{skill_text(now)}〕と付け替えた")
+        self.log(f"{head}。{slot_name}の枠の〔{now_text}〕と付け替えた")
       else:
-        self.log(f"{head}が、{slot_name}の枠の〔{skill_text(now)}〕より上がらないので、付けなかった")
+        self.log(f"{head}が、{slot_name}の枠の〔{now_text}〕より上がらないので、付けなかった")
       return
     seed = f"swap-{self.state['id']}-{self.today.isoformat()}-{slot}"
     before = type_power(self.world, self.state, skills, seed)
@@ -1112,9 +1151,9 @@ class Day:
     odds = f"（調練の型に勝つ割合 {before:.0%} → {after:.0%}）"
     if after > before or (after == before and more):
       skills[slot] = skill
-      self.log(f"{head}。{slot_name}の枠の〔{skill_text(now)}〕と付け替えた{odds}")
+      self.log(f"{head}。{slot_name}の枠の〔{now_text}〕と付け替えた{odds}")
     else:
-      self.log(f"{head}が、{slot_name}の枠の〔{skill_text(now)}〕のほうが強いので、付けなかった{odds}")
+      self.log(f"{head}が、{slot_name}の枠の〔{now_text}〕のほうが強いので、付けなかった{odds}")
 
   # 町 --------------------------------------------------------------------------------
   def visit_town(self, town: str) -> None:
@@ -1174,10 +1213,19 @@ class Day:
     self.state["quest"] = None
     self.log(f"依頼達成！{quest_text(self.world, quest)}（{self.town_name(quest['town'])}の信頼 +{reward['trust']}）")
     secret = reward["skill"] == "secret"
-    slot, skill = self.draw_skill(secret)
     record["skills_learned"] += 1
-    what = "秘伝" if secret else "技"
-    self.attach_skill(slot, skill, f"{foe['name']}を討った褒美に、{what}〔{skill_text(skill)}〕を授かった")
+    art = foe.get("art")
+    art_rate = reward.get(
+      "art", party_cfg(self.world, quest["type"])["reward"]["art"]
+    )  # 技のなかったころの依頼は今の割合
+    if art in arts(self.world) and art not in arts_of(self.world, self.state) and self.rng.random() < art_rate:
+      skill = {"art": art}  # 相手の技（#566。持っている技は授からない）
+      slot, what = arts(self.world)[art]["slot"], "技"
+    else:  # 相手の高い能力（上から 2 つ）のスキル
+      top = sorted(B.STATS, key=lambda k: -foe["stats"][k])[:2]
+      slot, skill = self.draw_skill(secret, choices=top)
+      what = "秘伝" if secret else "力"
+    self.attach_skill(slot, skill, f"{foe['name']}を討った褒美に、{what}〔{skill_text(self.world, skill)}〕を授かった")
 
   def buy_potions(self, town: str) -> None:
     """町の店で、丸薬を buy 個になるまでその町の信頼で買う（旅籠 1 泊分の信頼は残す）。"""
@@ -1515,11 +1563,9 @@ def duel(world: dict, a: dict, b: dict, rng: random.Random) -> tuple[int, int]:
   """もののふ a と b（状態）が、combat.duel_bouts 回戦う（どちらも HP は満タンから。先に動く側を交互に入れ替える）。
   (a の勝ち数, b の勝ち数)。もののふの HP は変えない。"""
   c = coef(world)
-  sa, sb = stats(world, a), stats(world, b)
   wins = [0, 0]
   for k in range(world["season"]["combat"]["duel_bouts"]):
-    fa = B.fighter(sa, is_ranged(world, a), None, c)
-    fb = B.fighter(sb, is_ranged(world, b), None, c)
+    fa, fb = fighter(world, a), fighter(world, b)
     if k % 2 == 0:
       wins[B.fight(fa, fb, rng, c)["winner"]] += 1
     else:
@@ -1559,8 +1605,7 @@ def team_battle(world: dict, states: list[dict], d: date) -> list[dict]:
   ]
   for i in range(len(teams)):
     for j in range(i + 1, len(teams)):
-      fa = [B.fighter(stats(world, s), is_ranged(world, s), None, c) for s in teams[i]]
-      fb = [B.fighter(stats(world, s), is_ranged(world, s), None, c) for s in teams[j]]
+      fa, fb = team_fighters(world, teams[i]), team_fighters(world, teams[j])
       win, lose = (i, j) if B.fight_teams(fa, fb, rng, c)["winner"] == 0 else (j, i)
       table[win]["wins"] += 1
       table[lose]["losses"] += 1

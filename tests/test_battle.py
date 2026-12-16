@@ -179,5 +179,68 @@ class TeamTest(unittest.TestCase):
     self.assertTrue(70 <= wins <= 130, wins)
 
 
+class ArtTest(unittest.TestCase):
+  """技（#566）の効き。"""
+
+  def test_no_arts_changes_nothing(self):
+    """技がなければ、arts は空で、不屈も残らない。"""
+    plain = B.fighter(TYPES["剣豪"])
+    self.assertEqual((plain["arts"], plain["guts"]), ({}, 0))
+
+  def wins(self, arts: dict, me: str = "名将", op: str = "名将", n: int = 300) -> int:
+    win = 0
+    for s in range(n):
+      fa, fb = B.fighter(TYPES[me], arts=arts), B.fighter(TYPES[op])
+      if s % 2:
+        win += B.fight(fa, fb, random.Random(s))["winner"] == 0
+      else:
+        win += B.fight(fb, fa, random.Random(s))["winner"] == 1
+    return win
+
+  def test_each_art_helps(self):
+    base = self.wins({})
+    for aid, v in {
+      "undying": 0.5,
+      "awe": 0.15,
+      "dazzle": 0.1,
+      "breath": 0.01,
+      "riposte": 0.5,
+      "wall": 0.15,
+      "rally": 0.1,
+    }.items():
+      self.assertGreater(self.wins({aid: v}), base, aid)
+    self.assertGreater(self.wins({"rapid": 0.3}, "弓取り", "侍大将"), self.wins({}, "弓取り", "侍大将"))
+
+  def test_undying_survives_once(self):
+    f = B.fighter(TYPES["名将"], arts={"undying": 1})
+    B._hurt(f, f["hp"] + 100, random.Random(0))
+    self.assertEqual(f["hp"], 1.0)
+    B._hurt(f, 5, random.Random(0))
+    self.assertLess(f["hp"], 0)
+
+  def test_swift_and_command(self):
+    me, op = B.fighter(TYPES["名将"], arts={"swift": 1}), B.fighter(TYPES["名将"])
+    self.assertEqual(B._first_wait(me, op, B.DEFAULT_COEF), 0.0)
+    cmd = B.fighter(TYPES["名将"], arts={"command": 0.1})
+    self.assertAlmostEqual(cmd["itv"], op["itv"] * 0.9)
+    self.assertAlmostEqual(
+      B._first_wait(cmd, op, B.DEFAULT_COEF) * 2 / cmd["itv"], B._first_wait(op, op, B.DEFAULT_COEF) / op["itv"]
+    )
+
+  def test_aura_takes_the_largest_and_does_not_stack(self):
+    team = B.aura([{"rally": 0.1}, {"rally": 0.2, "undying": 1}, {"command": 0.1}])
+    self.assertEqual(team, {"rally": 0.2, "command": 0.1})
+    f = B.fighter(TYPES["名将"], arts={"rally": 0.1}, team=team)
+    self.assertAlmostEqual(f["s"]["might"], TYPES["名将"]["might"] * 1.2)
+
+  def test_breath_heals_up_to_max(self):
+    f = B.fighter(TYPES["名将"], arts={"breath": 0.005})
+    f["cb"] = f["cm"] = 0.0
+    f["hp"] = f["hp_max"] - 1
+    for _ in range(100):
+      B._tick(f, 0.1)
+    self.assertEqual(f["hp"], f["hp_max"])
+
+
 if __name__ == "__main__":
   unittest.main()

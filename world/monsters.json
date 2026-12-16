@@ -198,18 +198,18 @@
   {"id": "kyushu_07b", "name": "山姫", "type": "strategist", "terrain": "jungle", "area": "kyushu"}
  ],
  "elites": [
-  {"id": "sea_monk", "name": "海坊主", "type": "berserker", "town": "edo", "quest": "入り江の海坊主", "text": "入り江から現れ、舟を大波でひっくり返す", "deal": 2},
-  {"id": "great_eagle", "name": "大天狗", "type": "archer", "town": "odawara", "quest": "箱根の大天狗", "text": "箱根の峠の空から、旅人を射すくめる", "deal": 22},
-  {"id": "rock_golem", "name": "だいだらぼっち", "type": "general", "town": "kofu", "quest": "裾野のだいだらぼっち", "text": "富士の裾野をまたいで歩く大男。硬く、一撃が重い"},
-  {"id": "yeti", "name": "雪女", "type": "ninja", "town": "nagano", "quest": "吹雪の雪女", "text": "吹雪とともに現れ、音もなく急所を突く", "deal": 10},
-  {"id": "nue", "name": "鵺", "type": "strategist", "town": "sumpu", "quest": "安倍の山の鵺", "text": "正体のつかめない声で鳴き、守りの隙を読む", "deal": 1},
-  {"id": "tenryu_serpent", "name": "天竜川の大蛇", "type": "berserker", "town": "hamamatsu", "quest": "天竜川の大蛇", "text": "暴れ川の主。押し流すように突き進み、なかなか倒れない", "deal": 15},
-  {"id": "giant_centipede", "name": "大百足", "type": "swordsman", "town": "kiyosu", "quest": "三河の山の大百足", "text": "無数の脚で、息つく間もなく斬りかかる", "deal": 7},
-  {"id": "ushi_oni", "name": "牛鬼", "type": "commander", "town": "ujiyamada", "quest": "伊勢の浜の牛鬼", "text": "浜に現れる牛の頭の鬼。攻めも守りも隙がない", "deal": 9}
+  {"id": "sea_monk", "name": "海坊主", "type": "berserker", "town": "edo", "quest": "入り江の海坊主", "text": "入り江から現れ、舟を大波でひっくり返す", "deal": 2, "art": "undying"},
+  {"id": "great_eagle", "name": "大天狗", "type": "archer", "town": "odawara", "quest": "箱根の大天狗", "text": "箱根の峠の空から、旅人を射すくめる", "deal": 22, "art": "rapid"},
+  {"id": "rock_golem", "name": "だいだらぼっち", "type": "general", "town": "kofu", "quest": "裾野のだいだらぼっち", "text": "富士の裾野をまたいで歩く大男。硬く、一撃が重い", "art": "awe"},
+  {"id": "yeti", "name": "雪女", "type": "ninja", "town": "nagano", "quest": "吹雪の雪女", "text": "吹雪とともに現れ、音もなく急所を突く", "deal": 10, "art": "swift"},
+  {"id": "nue", "name": "鵺", "type": "strategist", "town": "sumpu", "quest": "安倍の山の鵺", "text": "正体のつかめない声で鳴き、守りの隙を読む", "deal": 1, "art": "dazzle"},
+  {"id": "tenryu_serpent", "name": "天竜川の大蛇", "type": "berserker", "town": "hamamatsu", "quest": "天竜川の大蛇", "text": "暴れ川の主。押し流すように突き進み、なかなか倒れない", "deal": 15, "art": "breath"},
+  {"id": "giant_centipede", "name": "大百足", "type": "swordsman", "town": "kiyosu", "quest": "三河の山の大百足", "text": "無数の脚で、息つく間もなく斬りかかる", "deal": 7, "art": "riposte"},
+  {"id": "ushi_oni", "name": "牛鬼", "type": "commander", "town": "ujiyamada", "quest": "伊勢の浜の牛鬼", "text": "浜に現れる牛の頭の鬼。攻めも守りも隙がない", "deal": 9, "art": "wall"}
  ],
  "bosses": [
-  {"id": "den_lord", "name": "酒呑童子", "type": "commander", "dungeon": "fuji", "town": "kofu", "quest": "富士山の酒呑童子", "text": "鬼の頭領。坂東の大物が討たれると、山の奥で目を覚ます", "deal": 8},
-  {"id": "akiba_sanjakubo", "name": "秋葉三尺坊", "type": "archer", "dungeon": "akiba", "town": "hamamatsu", "quest": "秋葉山の秋葉三尺坊", "text": "火をまとう大天狗。東海の大物が討たれると、山の上から火の矢を降らせる"}
+  {"id": "den_lord", "name": "酒呑童子", "type": "commander", "dungeon": "fuji", "town": "kofu", "quest": "富士山の酒呑童子", "text": "鬼の頭領。坂東の大物が討たれると、山の奥で目を覚ます", "deal": 8, "art": "rally"},
+  {"id": "akiba_sanjakubo", "name": "秋葉三尺坊", "type": "archer", "dungeon": "akiba", "town": "hamamatsu", "quest": "秋葉山の秋葉三尺坊", "text": "火をまとう大天狗。東海の大物が討たれると、山の上から火の矢を降らせる", "art": "command"}
  ],
  "drafts": [
   {"id": "ryomen_sukuna", "name": "両面宿儺", "kind": "boss", "home": "hokuriku", "terrain": "mountain"},

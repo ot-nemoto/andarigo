@@ -485,6 +485,31 @@ def _check_skills(c: _Check):
   ]:
     if not _weights_ok(table) or not all(type(v) is int and v > 0 for v, _ in table):
       err(f"season.json: skills の {where} は [値（正の整数）, 正の重み] の一覧にしてください")
+  _check_arts(c, sk.get("arts"), slots if isinstance(slots, dict) else {})
+
+
+def _check_arts(c: _Check, arts, slots: dict) -> None:
+  """season.json の skills.arts（大物・主を討って授かる技。#566）。技の ID は battle.ARTS（効き方はコードで決まる）。"""
+  err = c.err
+  if not isinstance(arts, dict) or not set(arts) <= set(battle.ARTS):
+    err(f"season.json: skills の arts は {{技の ID（{'・'.join(battle.ARTS)}）: 技}} にしてください")
+    return
+  names = set()
+  for aid, a in arts.items():
+    where = f"season.json: skills.arts.{aid}"
+    if not isinstance(a, dict) or set(a) != {"name", "slot", "value", "text"}:
+      err(f"{where} には name・slot・value・text を書いてください")
+      continue
+    if not isinstance(a["name"], str) or not a["name"] or a["name"] in names:
+      err(f"{where}.name は、ほかの技と重ならない名前にしてください")
+    names.add(a["name"] if isinstance(a["name"], str) else None)
+    if not isinstance(a["text"], str) or not a["text"]:
+      err(f"{where}.text（技の説明）を書いてください")
+    if not _hashable(a["slot"]) or a["slot"] not in slots:
+      err(f"{where}.slot は skills の slots の枠にしてください")
+    v = a["value"]
+    if not (_num(v) and 0 < v <= 1):
+      err(f"{where}.value（効き）は 0 より大きく 1 以下の数にしてください")
 
 
 def _check_tempers(c: _Check) -> None:
@@ -1075,13 +1100,15 @@ def _check_party(c: _Check, party) -> None:
     reward = v["reward"]
     if (
       not isinstance(reward, dict)
-      or set(reward) != {"trust", "skill"}
+      or set(reward) != {"trust", "skill", "art"}
       or type(reward.get("trust")) is not int
       or reward["trust"] < 0
       or reward.get("skill") not in PARTY_REWARD_SKILLS
+      or not (_num(reward.get("art")) and 0 <= reward["art"] <= 1)
     ):
       err(
-        f"{where}.reward は {{trust（貼った町の信頼。0 以上の整数）, skill（{' か '.join(PARTY_REWARD_SKILLS)}）}} にしてください"
+        f"{where}.reward は {{trust（貼った町の信頼。0 以上の整数）, skill（{' か '.join(PARTY_REWARD_SKILLS)}）, "
+        "art（相手の技を授かる割合。0〜1）}} にしてください"
       )
 
 
@@ -1091,6 +1118,9 @@ def _check_party_foes(c: _Check):
   types = c.season.get("types") if isinstance(c.season.get("types"), dict) else {}
   names = {m.get("name") for m in monsters.values()}
   ids: set = set(monsters)
+  arts = (c.season.get("skills") or {}).get("arts")
+  arts = arts if isinstance(arts, dict) else {}
+  given: set = set()
   towns: set = set()
   areas: set = set()
   for key in ("elites", "bosses"):
@@ -1113,7 +1143,13 @@ def _check_party_foes(c: _Check):
       town = m.get("town")
       if places.get(town, {}).get("type") != "town":
         err(f"{where}: town（依頼を出す町）は町の ID にしてください")
-      allowed = {"id", "name", "quest", "text", "type", "town", "deal"}
+      allowed = {"id", "name", "quest", "text", "type", "town", "deal", "art"}
+      if "art" in m:  # 討って授かる技（#566）。1 つの技は 1 体だけ
+        if not _hashable(m["art"]) or m["art"] not in arts:
+          err(f"{where}: art（討って授かる技）は season.json の skills.arts の ID にしてください")
+        elif m["art"] in given:
+          err(f"{where}: art の {m['art']} は、ほかの大物・主と重ならない技にしてください")
+        given.add(m["art"] if _hashable(m["art"]) else None)
       if "deal" in m and (type(m["deal"]) is not int or not 0 <= m["deal"] <= DEAL_MAX):
         err(f"{where}: deal（能力を配る乱数の種の番号）は 0〜{DEAL_MAX} の整数にしてください")
       if key == "elites":

@@ -8,6 +8,8 @@
 もののふは HP を戦いのあとも持ち越すので、始まりの HP を渡せる（渡さなければ最大 HP から）。
 
 大物・主とは、何人かで同時に戦う（fight_party）。間合いはもののふごとに持ち、大物は 1 人を狙って攻める。
+
+技（ARTS。大物・主を討った褒美。#566）は、fighter の arts（{技の ID: 効き}）に持つ。効きの値は season.json の skills.arts。
 """
 
 from __future__ import annotations
@@ -27,6 +29,20 @@ STAT_NAMES = {
   "wit": "軍略",
   "sight": "見切",
 }
+
+# 技（#566）。効き（value）の意味:
+#   undying  不屈     戦いに 1 度、倒れる一撃を value の割合で HP 1 で耐える
+#   rapid    連射     矢を射る間隔が value の割合だけ短い
+#   awe      威圧     相手の武力・武芸が value の割合だけ下がる（ダメージ・回避・反撃の計算で）
+#   swift    先駆け   近間に入ったときの最初の一撃を待たない
+#   dazzle   目くらまし 相手の攻撃が value の割合で外れる
+#   breath   息吹     1 秒ごとに最大 HP の value の割合だけ戻る
+#   riposte  返し刃   かわされたときの反撃を (1 − value) 倍で受け、かわしたときの反撃を (1 + value) 倍で返す
+#   wall     鉄壁     近間で受ける一撃（ガードして通る分も）が (1 − value) 倍（反撃は変わらない）
+#   rally    鼓舞     能力が (1 + value) 倍。大物・主や団体戦では、組の全員にも効く（組の中で一番大きい値。重ならない）
+#   command  采配     攻撃間隔が (1 − value) 倍で、最初の一撃までの待ちが半分。組の全員の攻撃間隔にも効く
+ARTS = ("undying", "rapid", "awe", "swift", "dazzle", "breath", "riposte", "wall", "rally", "command")
+AURA_ARTS = ("rally", "command")  # 組の全員に効く技
 
 # 係数（軍師調整版）。season.json の combat.coef も同じキーで書く
 DEFAULT_COEF = {
@@ -80,22 +96,70 @@ def is_ranged(stats: dict, coef: dict | None = None) -> bool:
   return stats["bow"] >= (coef or DEFAULT_COEF)["ranged_line"]
 
 
-def fighter(stats: dict, ranged: bool | None = None, hp: float | None = None, coef: dict | None = None) -> dict:
-  """戦う者。stats は 8 つの能力（STATS）。ranged を省くと能力で決める。hp を省くと最大 HP から始める。"""
+def aura(arts_list: list[dict]) -> dict:
+  """組の全員に効く技（鼓舞・采配）。組の中で一番大きい効き（重ならない）。"""
+  out: dict = {}
+  for arts in arts_list:
+    for aid in AURA_ARTS:
+      if arts.get(aid, 0) > out.get(aid, 0):
+        out[aid] = arts[aid]
+  return out
+
+
+def fighter(
+  stats: dict,
+  ranged: bool | None = None,
+  hp: float | None = None,
+  coef: dict | None = None,
+  arts: dict | None = None,
+  team: dict | None = None,
+) -> dict:
+  """戦う者。stats は 8 つの能力（STATS）。ranged を省くと能力で決める。hp を省くと最大 HP から始める。
+  arts は自分の技（{技の ID: 効き}）、team は組の全員に効く技（aura の戻り値）。"""
   c = coef or DEFAULT_COEF
+  arts, team = dict(arts or {}), team or {}
+  for aid in AURA_ARTS:  # 自分の技と組の技は、大きいほうだけ効く
+    if max(arts.get(aid, 0), team.get(aid, 0)) > 0:
+      arts[aid] = max(arts.get(aid, 0), team.get(aid, 0))
+  if arts.get("rally"):
+    stats = {k: v * (1 + arts["rally"]) if k in STATS else v for k, v in stats.items()}
   top = c["hp0"] + c["hp"] * stats["vit"]  # 戦いの中は小数のまま（表示と状態は max_hp で四捨五入した値）
+  itv = max(c["mel_cd_min"], c["mel_cd0"] - c["mel_cd"] * stats["art"] - c["mel_cd_mob"] * stats["mob"])
   return {
     "s": stats,
     "hp_max": top,
     "hp": top if hp is None else min(hp, top),
     "ranged": is_ranged(stats, c) if ranged is None else ranged,
-    "itv": max(c["mel_cd_min"], c["mel_cd0"] - c["mel_cd"] * stats["art"] - c["mel_cd_mob"] * stats["mob"]),
+    "itv": itv * (1 - arts.get("command", 0)),
+    "arts": arts,
+    "guts": arts.get("undying", 0),  # 不屈で耐える割合（耐えたら 0。戦いに 1 度）
   }
 
 
+def _hurt(f: dict, dmg: float, rng: random.Random) -> None:
+  """f が dmg を受ける。倒れる一撃でも、不屈が残っていれば、その割合で HP 1 で耐える（耐えても耐えなくても、戦いに 1 度）。"""
+  f["hp"] -= dmg
+  if f["hp"] <= 0 and f.get("guts"):
+    if rng.random() < f["guts"]:
+      f["hp"] = 1.0
+    f["guts"] = 0
+
+
+def _tick(f: dict, dt: float) -> None:
+  """0.1 秒たった: 攻撃の待ちを減らし、息吹があれば HP が戻る。"""
+  f["cb"] -= dt
+  f["cm"] -= dt
+  if (v := f.get("arts", {}).get("breath")) and 0 < f["hp"] < f["hp_max"]:
+    f["hp"] = min(f["hp_max"], f["hp"] + f["hp_max"] * v * dt)
+
+
 def _first_wait(me: dict, op: dict, c: dict) -> float:
-  """近間に入ったときの、最初の一撃までの時間（攻撃間隔 × 0〜1。機動の高いほうが早い）。"""
-  return me["itv"] * min(1.0, max(0.0, 0.5 - c["first_k"] * (me["s"]["mob"] - op["s"]["mob"])))
+  """近間に入ったときの、最初の一撃までの時間（攻撃間隔 × 0〜1。機動の高いほうが早い。先駆けは 0、采配は半分）。"""
+  arts = me.get("arts", {})
+  if arts.get("swift"):
+    return 0.0
+  wait = me["itv"] * min(1.0, max(0.0, 0.5 - c["first_k"] * (me["s"]["mob"] - op["s"]["mob"])))
+  return wait / 2 if arts.get("command") else wait
 
 
 def _close_p(me: dict, op: dict, c: dict) -> float:
@@ -110,30 +174,40 @@ def _escape_p(me: dict, op: dict, c: dict) -> float:
 
 
 def _strike(me: dict, op: dict, near: bool, rng: random.Random, c: dict) -> None:
-  """me が op を攻める（攻撃の時が来ていれば）。遠間は矢、近間は回避 → ガード → 読み打ち → 命中。HP を書き換える。"""
+  """me が op を攻める（攻撃の時が来ていれば）。遠間は矢、近間は回避 → ガード → 読み打ち → 命中。HP を書き換える。
+  技（#566）: 目くらまし（外れる）・連射・威圧・返し刃・鉄壁・不屈もここで効かせる。"""
   s, o = me["s"], op["s"]
+  mine, theirs = me.get("arts", {}), op.get("arts", {})
   if not near:  # 遠間: 弓
     if me["cb"] <= 0 and s["bow"] > 0:
-      me["cb"] = c["bow_cd"]
+      me["cb"] = c["bow_cd"] * (1 - mine.get("rapid", 0))
+      if theirs.get("dazzle") and rng.random() < theirs["dazzle"]:
+        return
       if rng.random() > min(c["arrow_ev_cap"], c["arrow_ev"] * o["sight"]):
-        op["hp"] -= c["bow"] * s["bow"] * max(0.0, 1 - c["arrow_guard"] * o["guard"])
+        _hurt(op, c["bow"] * s["bow"] * max(0.0, 1 - c["arrow_guard"] * o["guard"]), rng)
   elif me["cm"] <= 0:  # 近間: 回避 → ガード → 読み打ち → 命中
     me["cm"] = me["itv"]
+    if theirs.get("dazzle") and rng.random() < theirs["dazzle"]:
+      return
+    awed = 1 - theirs.get("awe", 0)  # 相手の威圧で、自分の武力・武芸が下がる
+    s_art, s_might = s["art"] * awed, s["might"] * awed
     ev = c["ev_max"] * (1 - math.exp(-(o["sight"] + c["ev_mob_w"] * o["mob"]) / c["ev_tau"]))
-    ev *= math.exp(-s["art"] / c["ev_pt"])
+    ev *= math.exp(-s_art / c["ev_pt"])
     gd0 = c["gd_max"] * (1 - math.exp(-o["guard"] / c["gd_tau"]))
     gd = gd0 * math.exp(-s["wit"] / c["gd_pt"])
     rd = gd0 - gd
-    dmg = c["dmg0"] + c["dmg"] * s["might"]
+    dmg = (c["dmg0"] + c["dmg"] * s_might) * (1 - theirs.get("wall", 0))
     r = rng.random()
     if r < ev:  # かわされて、反撃を受ける
-      me["hp"] -= c["counter"] * (c["dmg0"] + c["dmg"] * o["might"])
+      o_might = o["might"] * (1 - mine.get("awe", 0))
+      riposte = (1 - mine.get("riposte", 0)) * (1 + theirs.get("riposte", 0))
+      _hurt(me, c["counter"] * (c["dmg0"] + c["dmg"] * o_might) * riposte, rng)
     elif r < ev + gd:  # ガード
-      op["hp"] -= dmg * c["gd_through"]
+      _hurt(op, dmg * c["gd_through"], rng)
     else:
       if rng.random() < c["crit"] * s["wit"]:
         dmg *= c["crit_mul"]
-      op["hp"] -= dmg * (c["read_mul"] if r < ev + gd + rd else 1.0)
+      _hurt(op, dmg * (c["read_mul"] if r < ev + gd + rd else 1.0), rng)
 
 
 def fight(a: dict, b: dict, rng: random.Random, coef: dict | None = None) -> dict:
@@ -181,8 +255,7 @@ def fight(a: dict, b: dict, rng: random.Random, coef: dict | None = None) -> dic
 
     for i in (0, 1):
       me, op = F[i], F[1 - i]
-      me["cb"] -= dt
-      me["cm"] -= dt
+      _tick(me, dt)
       _strike(me, op, near, rng, c)
       if op["hp"] <= 0 and me["hp"] > 0:
         return done(i)
@@ -247,8 +320,7 @@ def fight_party(party: list[dict], foe: dict, rng: random.Random, coef: dict | N
           if h["approach"] <= 0:
             enter_near(h)
     for h in alive:
-      h["cb"] -= dt
-      h["cm"] -= dt
+      _tick(h, dt)
       _strike(h, foe, h["near"], rng, c)
       if foe["hp"] <= 0:
         return done(True)
@@ -257,8 +329,7 @@ def fight_party(party: list[dict], foe: dict, rng: random.Random, coef: dict | N
       if not left:
         return done(False)
       target = rng.choice(left)
-    foe["cb"] -= dt
-    foe["cm"] -= dt
+    _tick(foe, dt)
     aim = party[target]
     _strike(foe, aim, aim["near"], rng, c)
     if foe["hp"] <= 0:  # 反撃で倒れた
@@ -354,8 +425,7 @@ def fight_teams(a: list[dict], b: list[dict], rng: random.Random, coef: dict | N
       o = aim(f)
       if o is None:
         break
-      f["cb"] -= dt
-      f["cm"] -= dt
+      _tick(f, dt)
       _strike(f, o, near.get(key(f, o), False), rng, c)
     alive = [any(f["hp"] > 0 for f in team) for team in teams]
     if not all(alive):

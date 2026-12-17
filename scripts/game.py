@@ -168,8 +168,8 @@ def fighter(world: dict, state: dict, hp: float | None = None, team: dict | None
 
 
 def team_fighters(world: dict, states: list[dict]) -> list[dict]:
-  """組（状態の一覧）の fighter。鼓舞・采配は組の全員に効く（#566・#574）。"""
-  team = B.aura([tactic_effects(world, s) for s in states])
+  """組（状態の一覧）の fighter。禁呪（結界・甘露）は組の全員に効く（持ち主の能力で決まる。#584）。"""
+  team = B.aura([(stats(world, s), tactic_effects(world, s)) for s in states])
   return [fighter(world, s, None, team) for s in states]
 
 
@@ -384,6 +384,10 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
       *inbox,
       "決まりが改まった。弓術は気力になり、矢を射る者はいなくなった。長く戦うほど、気力の差が出る",
     ]
+  if renamed := rename_tactics(loaded):  # 戦法を作り直す前の状態（#584）
+    inbox = loaded.get("inbox") if isinstance(loaded.get("inbox"), list) else []
+    pairs = "、".join(f"{old}は{tactics(world)[new]['name']}" for old, new in renamed if new in tactics(world))
+    loaded["inbox"] = [*inbox, f"決まりが改まり、戦法が作り直された。覚えていた{pairs}になった"]
   if not stats_ok(world, loaded.get("stats")):  # 前の形式（レベル制）
     return migrate(world, loaded, hero_id, name)
   if max(loaded["stats"].values()) > world["season"]["hero"]["stat_max"]:  # 上限を入れる前に配った能力
@@ -443,6 +447,17 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
 
 RENAMED_STAT = ("bow", "spi")  # 弓術 → 気力（#580）
 RENAMED_TACTIC = ("rapid", "tenacity")  # 連射 → 不撓（#580）
+# 作り直す前の戦法（#584）: {前の ID: (前の名前, 新しい ID)}
+OLD_TACTICS = {
+  "tenacity": ("不撓", "focus"),
+  "awe": ("威圧", "parry"),
+  "swift": ("先駆け", "afterimage"),
+  "dazzle": ("目くらまし", "insight"),
+  "breath": ("息吹", "charge"),
+  "riposte": ("返し刃", "combo"),
+  "rally": ("鼓舞", "barrier"),
+  "command": ("采配", "nectar"),
+}
 
 
 def bow_era(loaded: dict) -> bool:
@@ -464,6 +479,17 @@ def bow_era(loaded: dict) -> bool:
   if isinstance(loaded.get("tactics"), list):
     loaded["tactics"] = [RENAMED_TACTIC[1] if t == RENAMED_TACTIC[0] else t for t in loaded["tactics"]]
   return True
+
+
+def rename_tactics(loaded: dict) -> list[tuple[str, str]]:
+  """覚えている戦法のうち、作り直す前の戦法を新しい戦法に読み替える（loaded を書き換える。#584）。
+  戻り値は読み替えた [(前の名前, 新しい ID)]（なければ空）。"""
+  held = loaded.get("tactics")
+  if not isinstance(held, list):
+    return []
+  renamed = [OLD_TACTICS[t] for t in held if isinstance(t, str) and t in OLD_TACTICS]
+  loaded["tactics"] = [OLD_TACTICS[t][1] if isinstance(t, str) and t in OLD_TACTICS else t for t in held]
+  return renamed
 
 
 def migrate(world: dict, old: dict, hero_id: str, name: str) -> dict:

@@ -55,16 +55,16 @@
  "tactics": {
   "kills": {"elite": 40, "boss": 50},
   "list": {
-   "undying": {"name": "不屈", "foe": "sea_monk", "effect": "undying", "value": 0.5, "text": "戦いに 1 度、倒れる一撃を 50% で HP 1 で耐える"},
-   "tenacity": {"name": "不撓", "foe": "great_eagle", "effect": "tenacity", "value": 0.3, "text": "疲れ方が 30% ゆるい"},
-   "awe": {"name": "威圧", "foe": "rock_golem", "effect": "awe", "value": 0.2, "text": "相手の武力・武芸が 20% 下がる"},
-   "swift": {"name": "先駆け", "foe": "yeti", "effect": "swift", "value": 1, "text": "近間に入ったら、待たずに最初の一撃を打つ。その一撃はかわされず、ガードもされない"},
-   "dazzle": {"name": "目くらまし", "foe": "nue", "effect": "dazzle", "value": 0.05, "text": "相手の一撃をかわす割合が 5% 上がる（かわせば反撃する）"},
-   "breath": {"name": "息吹", "foe": "tenryu_serpent", "effect": "breath", "value": 0.01, "text": "戦いの中で、1 秒ごとに最大 HP の 1% が戻る"},
-   "riposte": {"name": "返し刃", "foe": "giant_centipede", "effect": "riposte", "value": 0.2, "text": "かわされたときの反撃を 2 割軽く受け、かわしたときの反撃を 2 割重く返す"},
-   "wall": {"name": "鉄壁", "foe": "ushi_oni", "effect": "wall", "value": 0.2, "text": "近間で受ける一撃のダメージが 20% 減る（反撃で受ける分は変わらない）"},
-   "rally": {"name": "鼓舞", "foe": "den_lord", "effect": "rally", "value": 0.1, "text": "能力が 10% 上がる。大物・主や団体戦では、組の全員にも効く"},
-   "command": {"name": "采配", "foe": "akiba_sanjakubo", "effect": "command", "value": 0.35, "text": "一撃が 35% 重い。大物・主や団体戦では、組の全員にも効く"}
+   "undying": {"name": "不屈", "foe": "sea_monk", "effect": "undying", "value": 0.008, "text": "戦いに 1 度、倒れる一撃を (体力＋機動)÷2 × 0.8% の割合で耐え、最大 HP の 30% で踏みとどまる"},
+   "focus": {"name": "調息", "foe": "great_eagle", "effect": "focus", "value": 0.00008, "text": "戦いの中で、1 秒ごとに最大 HP の 気力 × 0.008% が戻る"},
+   "parry": {"name": "受太刀", "foe": "rock_golem", "effect": "parry", "value": 0.004, "text": "相手の一撃をガードしたら、自分の一撃の 防御 × 0.4% で斬り返す"},
+   "afterimage": {"name": "残影", "foe": "yeti", "effect": "afterimage", "value": 0.006, "text": "相手の一撃をかわしたときの反撃が 見切 × 0.6% 重い"},
+   "insight": {"name": "看破", "foe": "nue", "effect": "insight", "value": 0.006, "text": "読み打ちの倍率が 軍略 × 0.006 上がる"},
+   "charge": {"name": "猛進", "foe": "tenryu_serpent", "effect": "charge", "value": 0.008, "text": "一撃が ((体力＋機動)÷2 − 40) × 0.8% 重い"},
+   "combo": {"name": "連撃", "foe": "giant_centipede", "effect": "combo", "value": 0.003, "text": "一撃が当たったら、武芸 × 0.3% の割合でもう一撃（80% まで）"},
+   "wall": {"name": "鉄壁", "foe": "ushi_oni", "effect": "wall", "value": 0.008, "text": "受ける一撃のダメージが ((防御＋見切)÷2 − 40) × 0.8% 減る（60% まで。反撃で受ける分は変わらない）"},
+   "barrier": {"name": "結界", "foe": "den_lord", "effect": "barrier", "value": 0.008, "text": "防御・見切が (防御＋見切)÷2 × 0.8% 上がる。大物・主や団体戦では、組の全員にも効く"},
+   "nectar": {"name": "甘露", "foe": "akiba_sanjakubo", "effect": "nectar", "value": 0.006, "text": "疲れ方が (気力＋体力)÷2 × 0.6% ゆるく（80% まで）、1 秒ごとに最大 HP の (気力＋体力)÷2 × 0.008% が戻る。大物・主や団体戦では、組の全員にも効く"}
   }
  },
  "strong_power": 1.3,

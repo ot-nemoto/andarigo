@@ -379,19 +379,17 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: r["season"]["tactics"].update(kills=40), ["tactics.kills"])
     self.assertError(lambda r: r["season"]["tactics"]["kills"].update(boss=0), ["tactics.kills"])
     self.assertError(lambda r: r["season"]["tactics"]["kills"].pop("elite"), ["tactics.kills"])
-    self.assertError(lambda r: tl(r)["tenacity"].update(foe="dragon"), ["tenacity.foe"])
-    self.assertError(lambda r: tl(r)["tenacity"].update(foe=["great_eagle"]), ["tenacity.foe"])
-    self.assertError(lambda r: tl(r)["tenacity"].update(foe="griffon"), ["tenacity.foe"])  # ただの物の怪
-    self.assertError(lambda r: tl(r)["tenacity"].update(foe="nue"), ["tenacity", "1 つまで"])
-    self.assertError(lambda r: tl(r).pop("tenacity"), ["great_eagle の戦法"])
-    self.assertError(lambda r: tl(r)["tenacity"].update(effect="fly"), ["tenacity.effect"])
-    self.assertError(lambda r: tl(r)["tenacity"].update(value=0), ["tenacity.value"])
-    self.assertError(lambda r: tl(r)["tenacity"].update(value=1.5), ["tenacity.value"])
-    self.assertError(lambda r: tl(r)["tenacity"].update(name="鉄壁"), [".name", "重ならない"])
-    self.assertError(lambda r: tl(r)["tenacity"].pop("text"), ["tenacity"])
-    self.assertError(
-      lambda r: tl(r)["tenacity"].update(type="monk"), ["tenacity"]
-    )  # 型・場所は書かない（大物・主で決まる）
+    self.assertError(lambda r: tl(r)["focus"].update(foe="dragon"), ["focus.foe"])
+    self.assertError(lambda r: tl(r)["focus"].update(foe=["great_eagle"]), ["focus.foe"])
+    self.assertError(lambda r: tl(r)["focus"].update(foe="griffon"), ["focus.foe"])  # ただの物の怪
+    self.assertError(lambda r: tl(r)["focus"].update(foe="nue"), ["focus", "1 つまで"])
+    self.assertError(lambda r: tl(r).pop("focus"), ["great_eagle の戦法"])
+    self.assertError(lambda r: tl(r)["focus"].update(effect="fly"), ["focus.effect"])
+    self.assertError(lambda r: tl(r)["focus"].update(value=0), ["focus.value"])
+    self.assertError(lambda r: tl(r)["focus"].update(value=1.5), ["focus.value"])
+    self.assertError(lambda r: tl(r)["focus"].update(name="鉄壁"), [".name", "重ならない"])
+    self.assertError(lambda r: tl(r)["focus"].pop("text"), ["focus"])
+    self.assertError(lambda r: tl(r)["focus"].update(type="monk"), ["focus"])  # 型・場所は書かない（大物・主で決まる）
 
   def test_old_reward_skills_are_refused(self):
     """大物・主の褒美は信頼と戦法の枠だけ（#574）。技（arts）・秘伝（secret）・報酬の skill・art は書けない。"""

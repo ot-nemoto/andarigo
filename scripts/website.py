@@ -1158,7 +1158,7 @@ def build_guide(world: dict) -> str:
           if (foe := game.tactic_foe(world, tid))
         ],
       )
-      + '<p class="note">禁呪（鼓舞・采配）は、大物・主との戦いや団体戦では組の全員にも効く（組の中で一番大きい効きだけ。重ならない）。'
+      + '<p class="note">効きは、持ち主の能力（元の大物・主の型の要の能力）で決まる。禁呪（結界・甘露）は、大物・主との戦いや団体戦では組の全員にも効く（持ち主の能力で決まる効きのうち、組の中で一番大きいものだけ。重ならない）。'
       f"物の怪の討伐数は {SLAIN_SINCE} から数えている。</p>",
     )
   )
@@ -1574,7 +1574,7 @@ def hero_stats(world: dict, state: dict) -> str:
 
 
 def tactic_badge(world: dict, tid: str) -> str:
-  """戦法のバッジ（「戦法 | 鉄壁」。主の戦法は「禁呪 | 鼓舞」で色を変える。説明を title に。#574・#582）。"""
+  """戦法のバッジ（「戦法 | 鉄壁」。主の戦法は「禁呪 | 結界」で色を変える。説明を title に。#574・#582）。"""
   t = game.tactics(world)[tid]
   label = game.tactic_label(world, tid)
   cls = "sk art forbidden" if label == game.FORBIDDEN else "sk art"

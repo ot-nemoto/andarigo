@@ -490,12 +490,12 @@ class PagesTest(unittest.TestCase):
     self.assertNotIn("最大HP", stats)  # HP は見出しのバーにある
     for gone in ("棒の目盛り", "町の道場で学ぶ", "何を学ぶかは運しだい", '<div class="p">'):  # 説明は出さない
       self.assertNotIn(gone, html)
-    for name in ("弓術", "見切"):
+    for name in ("気力", "見切"):
       self.assertIn(name, html)
     chips = html.split('<div class="hp-chips">')[1].split("</div>")[0]
     for t in WORLD["season"]["types"].values():  # もののふには型を出さない
       self.assertNotIn(t["name"], chips)
-    self.assertEqual('<span class="hp-chip lv">射手</span>' in chips, game.is_ranged(WORLD, state))
+    self.assertNotIn("射手", html)  # 射手はなくなった（#580）
     self.assertIn(f"番付 {state['duel']['rank']} 位 / 2 人", html)
     facts = html.split('<div class="hp-facts">')[1].split("</div>")[0]
     keep = WORLD["season"]["potion"]["keep"]
@@ -595,20 +595,22 @@ class PagesTest(unittest.TestCase):
     html = website.build_monsters(WORLD)
     for m in WORLD["monsters"].values():
       self.assertIn(f"<td>{escape(m['name'])}</td>", html)
-    archer = next(m for m in WORLD["monsters"].values() if m["type"] == "archer")
-    hp = website.B.max_hp(archer["stats"], WORLD["season"]["combat"]["coef"])
+    monk = next(m for m in WORLD["monsters"].values() if m["type"] == "monk")
+    hp = website.B.max_hp(monk["stats"], WORLD["season"]["combat"]["coef"])
     self.assertIn(f'<td class="num">{hp}</td>', html)
-    self.assertIn("<td>飛礫</td>", html)  # 物の怪には、物の怪の型の名前で出す（射手は型で決まるので添えない）
-    self.assertNotIn("・射手", html)
+    self.assertIn("<td>法力</td>", html)  # 物の怪には、物の怪の型の名前で出す
+    self.assertNotIn("射手", html)
     self.assertIn("<td>古老</td>", html)
-    self.assertIn("飛礫の物の怪は射手", html)  # 説明の文も、射手の型の名前を season.json から出す
     # 大物・主も、能力つきで出す（生息地は札と依頼の出る町、信頼は 1 人分の報酬。物の怪は「—」）
     types = WORLD["season"]["types"]
     for kind, foes in (("elite", WORLD["elites"]), ("boss", WORLD["bosses"])):
       self.assertTrue(foes)
       reward = WORLD["season"]["combat"]["party"][kind]["reward"]["trust"]
       for f in foes.values():
-        hp = website.B.max_hp(f["stats"], WORLD["season"]["combat"]["coef"])
+        coef = WORLD["season"]["combat"]["coef"]
+        hp = website.W.half_up(
+          website.B.max_hp(f["stats"], coef) * coef["foe_hp"]
+        )  # 大物・主の HP は foe_hp 倍（#580）
         row = (
           f'<tr data-f="{kind}"><td>{escape(f["name"])}</td><td><span class="habitat">{website.FOE_KINDS[kind]}</span> '
           f'{WORLD["places"][f.get("dungeon") or f["town"]]["name"]}</td><td>{types[f["type"]]["monster_name"]}</td><td class="num">{hp}</td>'
@@ -649,7 +651,7 @@ class PagesTest(unittest.TestCase):
     for t in WORLD["season"]["types"].values():  # もののふの型と、物の怪の型の対応
       self.assertIn(f"<td>{escape(t['name'])}</td><td>{escape(t['monster_name'])}</td>", html)
     self.assertIn("<td>坂東</td><td>武力</td>", html)  # 道場で学べる能力は地方ごと
-    for name in ("弓術", "防御", "武力", "武芸", "体力", "機動", "軍略", "見切"):
+    for name in ("気力", "防御", "武力", "武芸", "体力", "機動", "軍略", "見切"):
       self.assertIn(f"<td>{name}</td>", html)
     self.assertIn("+5% 60%", html.replace("&#x27;", "'"))  # スキルの値の出る割合
     self.assertNotIn("秘伝", html)  # 主の褒美の秘伝はやめた（#574）
@@ -666,10 +668,10 @@ class PagesTest(unittest.TestCase):
 
   def test_training_cache_key_ignores_type_names(self):
     world = copy.deepcopy(WORLD)
-    world["season"]["types"]["archer"]["monster_name"] = "礫打ち"  # 名前は戦いに効かないので、測り直さない
-    world["season"]["types"]["archer"]["name"] = "射手"
+    world["season"]["types"]["monk"]["monster_name"] = "礫打ち"  # 名前は戦いに効かないので、測り直さない
+    world["season"]["types"]["monk"]["name"] = "山伏"
     self.assertEqual(training.cache_key(world), training.cache_key(WORLD))
-    world["season"]["types"]["archer"]["stats"]["bow"] += 1
+    world["season"]["types"]["monk"]["stats"]["spi"] += 1
     self.assertNotEqual(training.cache_key(world), training.cache_key(WORLD))
 
   def test_training_page(self):
@@ -691,7 +693,7 @@ class PagesTest(unittest.TestCase):
     self.assertIn(f"大物（2 人で挑む。能力の合計 {WORLD['season']['combat']['standards']['elite']['total']}）", html)
     # 型どうし n 行 + 敵 3 種の、型ごとのまとめ n 行と全体 1 行、組み合わせごとの行（7 + 28 + 84）
     self.assertEqual(html.count('<th scope="row">'), n + 3 * (n + 1) + 7 + 28 + 84)
-    self.assertIn("弓取り＋弓取り＋弓取り", html)  # 挑む組は、もののふの型の名前
+    self.assertIn("僧兵＋僧兵＋僧兵", html)  # 挑む組は、もののふの型の名前
     self.assertIn("<th>主の型</th>", html)
     for t in WORLD["season"]["types"].values():  # 敵の型は、物の怪の型の名前
       self.assertIn(f'<th scope="row">{t["monster_name"]}</th>', html)

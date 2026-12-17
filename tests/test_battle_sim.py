@@ -55,7 +55,7 @@ class TrainingTest(unittest.TestCase):
     self.assertEqual(len(training.combos(WORLD, "monster")), n)  # 1 人: 7 通り
     self.assertEqual(len(training.combos(WORLD, "elite")), n * (n + 1) // 2)  # 2 人: 28 通り
     self.assertEqual(len(training.combos(WORLD, "boss")), n * (n + 1) * (n + 2) // 6)  # 3 人: 84 通り
-    self.assertIn("archer+archer", training.combos(WORLD, "elite"))  # 型の重なりを許す
+    self.assertIn("monk+monk", training.combos(WORLD, "elite"))  # 型の重なりを許す
 
   def test_every_kind_fights_about_the_same_number_of_times(self):
     """戦う回数は、全組み合わせ合わせて standard_fights 戦（組み合わせごとに割って切り上げ）。"""
@@ -69,26 +69,26 @@ class TrainingTest(unittest.TestCase):
     weak = {k: 1 for k in training.B.STATS}
     strong = {k: 400 for k in training.B.STATS}
     hero = [WORLD["season"]["types"]["commander"]["stats"]]
-    self.assertEqual(training.trial(WORLD, "elite", hero * 2, [weak], False, 4, "s"), 1.0)
-    self.assertEqual(training.trial(WORLD, "elite", hero * 2, [strong], False, 4, "s"), 0.0)
-    self.assertGreater(training.trial(WORLD, "monster", hero, [weak], False, 4, "s"), 0.9)
-    self.assertEqual(training.trial(WORLD, "monster", hero, [strong], False, 4, "s"), 0.0)
+    self.assertEqual(training.trial(WORLD, "elite", hero * 2, [weak], 4, "s"), 1.0)
+    self.assertEqual(training.trial(WORLD, "elite", hero * 2, [strong], 4, "s"), 0.0)
+    self.assertGreater(training.trial(WORLD, "monster", hero, [weak], 4, "s"), 0.9)
+    self.assertEqual(training.trial(WORLD, "monster", hero, [strong], 4, "s"), 0.0)
 
   def test_every_foe_weighs_the_same(self):
     """敵ごとに平均してから、敵どうし同じ重みでならす（3 回を 2 体に分けても、多く戦った敵に寄らない）。"""
     weak = {k: 1 for k in training.B.STATS}
     strong = {k: 400 for k in training.B.STATS}
     hero = [WORLD["season"]["types"]["commander"]["stats"]]
-    self.assertEqual(training.trial(WORLD, "elite", hero * 2, [weak, strong], False, 3, "s"), 0.5)
+    self.assertEqual(training.trial(WORLD, "elite", hero * 2, [weak, strong], 3, "s"), 0.5)
     # 敵の数より少なければ、間をあけて選ぶ（先頭の 2 体に寄らない）
-    self.assertEqual(training.trial(WORLD, "elite", hero * 2, [weak, weak, strong, strong], False, 2, "s"), 0.5)
+    self.assertEqual(training.trial(WORLD, "elite", hero * 2, [weak, weak, strong, strong], 2, "s"), 0.5)
 
   def test_foes_fall_back_to_samples(self):
     """物の怪は、その型の実際の物の怪。1 体もいなければ、大物・主と同じく見本 SAMPLES 体。"""
-    self.assertEqual(len(training.foes(WORLD, "monster", "archer", 185)), 28)
-    world = dict(WORLD, monsters={k: m for k, m in WORLD["monsters"].items() if m["type"] != "archer"})
-    self.assertEqual(len(training.foes(world, "monster", "archer", 185)), training.SAMPLES)
-    self.assertEqual(len(training.foes(WORLD, "boss", "archer", 920)), training.SAMPLES)
+    self.assertEqual(len(training.foes(WORLD, "monster", "monk", 160)), 28)
+    world = dict(WORLD, monsters={k: m for k, m in WORLD["monsters"].items() if m["type"] != "monk"})
+    self.assertEqual(len(training.foes(world, "monster", "monk", 160)), training.SAMPLES)
+    self.assertEqual(len(training.foes(WORLD, "boss", "monk", 550)), training.SAMPLES)
 
   def test_enemies_meet_their_standard(self):
     """物の怪・大物・主の能力の合計は種類ごとに一律。物の怪は、全部の型・全部の組み合わせの平均が目安（target）に近い。
@@ -118,7 +118,7 @@ class TrainingTest(unittest.TestCase):
     with mock.patch.object(training, "BEST_TOLERANCE", 0.5), mock.patch.object(training, "SCREEN_TRIALS", 1):
       r = training.pick_deal(WORLD, "elite", foe, 1, start=3)
     self.assertEqual(r["deal"], 3)  # 目安の幅が広ければ、試した最初の種
-    self.assertEqual(r["stats"], W.foe_stats(WORLD["season"], foe["type"], 730, W.deal_seed("elite", foe["id"], 3)))
+    self.assertEqual(r["stats"], W.foe_stats(WORLD["season"], foe["type"], 450, W.deal_seed("elite", foe["id"], 3)))
     self.assertTrue(0 <= r["mean"] <= r["best"] <= 1)
     world = W.load_world()
     world["season"]["combat"]["standards"]["elite"]["best"] = 5  # 届かない目安
@@ -177,7 +177,7 @@ class BattleSimTest(unittest.TestCase):
       out,
     )
     self.assertIn("組み合わせ＼型", out)
-    self.assertIn("弓取り+弓取り\t", out)
+    self.assertIn("僧兵+僧兵\t", out)
     code, out = run("--enemy", "monster", "-n", "1")
     self.assertIn("物の怪に 1 人で挑んだときのもののふの残り HP", out)
 
@@ -212,7 +212,7 @@ class BattleSimTest(unittest.TestCase):
   def test_stats(self):
     code, out = run("--stats", "40,60,70,50,60,40,40,40", "-n", "2")
     self.assertEqual(code, 0)
-    self.assertIn("最大 HP 774", out)
+    self.assertIn("最大 HP 959", out)
     self.assertEqual(out.count("対 "), len(WORLD["season"]["types"]))
     with self.assertRaises(SystemExit):
       run("--stats", "1,2,3")

@@ -14,6 +14,16 @@ import world as W  # noqa: E402
 TYPES = {t["name"]: t["stats"] for t in W.load_world()["season"]["types"].values()}
 
 
+class FixedRng:
+  """いつも同じ値を返す乱数（一撃の振り分けを決めて試す）。"""
+
+  def __init__(self, r: float):
+    self.r = r
+
+  def random(self) -> float:
+    return self.r
+
+
 def duel(a: str, b: str, seed: int) -> tuple[dict, dict, dict]:
   fa, fb = B.fighter(TYPES[a]), B.fighter(TYPES[b])
   return B.fight(fa, fb, random.Random(seed)), fa, fb
@@ -243,12 +253,14 @@ class ArtTest(unittest.TestCase):
     base = self.wins({})
     for aid, v in {
       "undying": 0.5,
-      "awe": 0.15,
-      "dazzle": 0.1,
+      "awe": 0.2,
+      "swift": 1,
+      "dazzle": 0.05,
       "breath": 0.01,
-      "riposte": 0.5,
-      "wall": 0.15,
+      "riposte": 0.2,
+      "wall": 0.2,
       "rally": 0.1,
+      "command": 0.35,
     }.items():
       self.assertGreater(self.wins({aid: v}), base, aid)
     self.assertGreater(self.wins({"tenacity": 0.3}, "剣豪", "僧兵"), self.wins({}, "剣豪", "僧兵"))
@@ -260,14 +272,43 @@ class ArtTest(unittest.TestCase):
     B._hurt(f, 5, random.Random(0))
     self.assertLess(f["hp"], 0)
 
-  def test_swift_and_command(self):
-    me, op = B.fighter(TYPES["名将"], arts={"swift": 1}), B.fighter(TYPES["名将"])
+  def hit(self, me: dict, op: dict, r: float) -> float:
+    """me が op を 1 回攻め、op が受けたダメージ（乱数は r に固定）。"""
+    me["cm"] = 0.0
+    before = op["hp"]
+    B._strike(me, op, FixedRng(r), B.DEFAULT_COEF)
+    return before - op["hp"]
+
+  def test_swift_first_strike_is_sure(self):
+    """先駆け: 近間に入ったら待たずに打ち、最初の一撃はかわされず、ガードもされない（#582）。"""
+    wall = dict(TYPES["名将"], guard=1000, sight=1000)
+    me, op = B.fighter(TYPES["剣豪"], arts={"swift": 1}), B.fighter(wall)
     self.assertEqual(B._first_wait(me, op, B.DEFAULT_COEF), 0.0)
-    cmd = B.fighter(TYPES["名将"], arts={"command": 0.1})
-    self.assertAlmostEqual(cmd["itv"], op["itv"] * 0.9)
-    self.assertAlmostEqual(
-      B._first_wait(cmd, op, B.DEFAULT_COEF) * 2 / cmd["itv"], B._first_wait(op, op, B.DEFAULT_COEF) / op["itv"]
-    )
+    c = B.DEFAULT_COEF
+    full = (c["dmg0"] + c["dmg"] * B._attack(me["s"], c)) * max(0.1, 1 - c["mel_guard"] * 1000)
+    self.assertAlmostEqual(self.hit(me, op, 0.0), full)  # r = 0 でもかわされない
+    self.assertEqual(self.hit(me, op, 0.0), 0)  # 2 度目からはふつう（かわされる）
+    plain = B.fighter(TYPES["剣豪"])
+    self.assertGreater(B._first_wait(plain, op, c), 0)
+    self.assertNotIn("first", plain)
+
+  def test_dazzle_raises_evasion(self):
+    """目くらまし: 相手の一撃をかわす割合が value だけ上がる（#582）。"""
+    c = B.DEFAULT_COEF
+    me = B.fighter(TYPES["剣豪"])
+    o = B.fighter(TYPES["名将"])["s"]
+    ev = c["ev_max"] * (1 - math.exp(-(o["sight"] + c["ev_mob_w"] * o["mob"]) / c["ev_tau"]))
+    ev *= math.exp(-me["s"]["art"] / c["ev_pt"])
+    r = ev + 0.03  # かわされない乱数でも、目くらましがあればかわされる
+    self.assertGreater(self.hit(me, B.fighter(TYPES["名将"]), r), 0)
+    self.assertEqual(self.hit(me, B.fighter(TYPES["名将"], arts={"dazzle": 0.05}), r), 0)
+
+  def test_command_makes_strikes_heavier(self):
+    """采配: 一撃が (1 + value) 倍。攻撃間隔は変わらない（#582）。"""
+    plain, cmd = B.fighter(TYPES["名将"]), B.fighter(TYPES["名将"], arts={"command": 0.35})
+    self.assertEqual(cmd["itv"], plain["itv"])
+    base = self.hit(plain, B.fighter(TYPES["剣豪"]), 0.999)
+    self.assertAlmostEqual(self.hit(cmd, B.fighter(TYPES["剣豪"]), 0.999), base * 1.35)
 
   def test_aura_takes_the_largest_and_does_not_stack(self):
     team = B.aura([{"rally": 0.1}, {"rally": 0.2, "undying": 1}, {"command": 0.1}])

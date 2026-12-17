@@ -117,7 +117,7 @@ class StatsTest(unittest.TestCase):
 
   def test_effects_are_gathered_by_kind(self):
     """戦法の効きは、効き方ごとにまとめる（battle.ART_CAPS で止める）。"""
-    self.assertEqual(game.tactic_effects(WORLD, hero(tactics=["wall", "tenacity"])), {"wall": 0.15, "tenacity": 0.3})
+    self.assertEqual(game.tactic_effects(WORLD, hero(tactics=["wall", "tenacity"])), {"wall": 0.2, "tenacity": 0.3})
     self.assertEqual(game.tactic_effects(WORLD, hero(tactics=["nothing"])), {})
 
   def test_title_pool_follows_the_stats(self):
@@ -536,8 +536,16 @@ class TacticTest(unittest.TestCase):
     day_of(state).learn_tactic("kofu")
     self.assertEqual(state["tactics"], [])  # 主の戦法は 50 体
     state["slain"]["iron_beetle"] = 1
-    day_of(state).learn_tactic("kofu")
+    d = day_of(state)
+    d.learn_tactic("kofu")
     self.assertEqual(state["tactics"], ["rally"])
+    self.assertIn("酒呑童子の禁呪〔鼓舞〕を覚えた", d.events[-1])  # 主の戦法は禁呪（#582）
+
+  def test_boss_tactics_are_forbidden(self):
+    """主の戦法は禁呪、大物の戦法は戦法と呼ぶ（#582）。"""
+    labels = {tid: game.tactic_label(WORLD, tid) for tid in game.tactics(WORLD)}
+    self.assertEqual({t for t, x in labels.items() if x == game.FORBIDDEN}, {"rally", "command"})
+    self.assertEqual({x for t, x in labels.items() if t not in ("rally", "command")}, {"戦法"})
 
   def test_needs_a_free_slot_and_one_a_day(self):
     state = hero()

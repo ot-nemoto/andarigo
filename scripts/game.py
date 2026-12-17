@@ -83,6 +83,14 @@ def tactic_kind(world: dict, tid: str) -> str:
   return "boss" if tactics(world)[tid]["foe"] in world["bosses"] else "elite"
 
 
+FORBIDDEN = "禁呪"  # 主の戦法の呼び名（大物の戦法より強い。#582）
+
+
+def tactic_label(world: dict, tid: str) -> str:
+  """戦法の呼び名: 主の戦法なら「禁呪」、大物の戦法なら「戦法」（#582）。"""
+  return FORBIDDEN if tactic_kind(world, tid) == "boss" else "戦法"
+
+
 def tactic_need(world: dict, tid: str) -> int:
   """戦法を覚えるのに要る、その型の物の怪の討伐数（tactics.kills。大物 40・主 50）。"""
   return world["season"]["tactics"]["kills"][tactic_kind(world, tid)]
@@ -1225,7 +1233,8 @@ class Day:
         continue
       self.tactic_learned = True
       state["tactics"].append(tid)
-      self.log(f"{self.town_name(town)}の道場で、{foe['name']}の戦法〔{t['name']}〕を覚えた（{t['text']}）")
+      label = tactic_label(self.world, tid)
+      self.log(f"{self.town_name(town)}の道場で、{foe['name']}の{label}〔{t['name']}〕を覚えた（{t['text']}）")
       return
 
   # 町 --------------------------------------------------------------------------------

@@ -165,6 +165,8 @@ font-size:13px;line-height:1.6;white-space:nowrap;vertical-align:middle;backgrou
 .sk i{font-style:normal;font-weight:bold;padding:0 8px;color:var(--ink)}
 .sk.art{border-color:#8a5cc2}
 .sk.art b{background:#8a5cc2}
+.sk.forbidden{border-color:#b02a3c}
+.sk.forbidden b{background:#b02a3c}
 .dojo{display:inline-flex;flex-wrap:wrap;gap:4px 6px;align-items:center;vertical-align:middle;margin-right:6px}
 .nowrap{white-space:nowrap}
 .sks{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
@@ -770,7 +772,7 @@ def build_towns(world: dict) -> str:
       f'<span class="dojo">{badges}</span>'
       f'<span class="note nowrap">（その町の信頼 {cfg["skills"]["price"]:,} で 1 つ。1 日 1 回）</span>'
       + "".join(
-        f'<br>{tactic_badge(world, tid)}<span class="note">（{escape(foe["name"])}の戦法。'
+        f'<br>{tactic_badge(world, tid)}<span class="note">（{escape(foe["name"])}の{game.tactic_label(world, tid)}。'
         f"{escape(cfg['types'][foe['type']]['monster_name'])}の物の怪を {game.tactic_need(world, tid)} 体倒すと）</span>"
         for tid in game.tactics(world)
         if (foe := game.tactic_foe(world, tid))["town"] == town
@@ -1140,12 +1142,12 @@ def build_guide(world: dict) -> str:
       f"その大物・主と同じ型の物の怪（どの地方・海域でもよい。大物・主は数えない）を、大物の戦法なら {tac['kills']['elite']} 体、"
       f"主の戦法なら {tac['kills']['boss']} 体倒していて、枠に空きがあるときに、その町の道場で覚えられる。"
       "信頼は使わない。1 日 1 つまで。覚えた戦法は忘れない（付け替えない）。"
-      "どの討伐で開いた枠に覚えてもよい。</p>"
+      f"どの討伐で開いた枠に覚えてもよい。主の戦法は{game.FORBIDDEN}と呼ばれ、大物の戦法より強い。</p>"
       + table(
         ("戦法", "町", "大物・主", "型", "要る数", "効き"),
         [
           (
-            f'<span class="sk art"><b>戦法</b><s> </s><i>{escape(t["name"])}</i></span>',
+            tactic_badge(world, tid),
             f'<span class="nowrap">{escape(world["places"][foe["town"]]["name"])}</span>',
             f'<span class="nowrap">{escape(foe["name"])}</span>',
             f'<span class="nowrap">{escape(cfg["types"][foe["type"]]["monster_name"])}</span>',
@@ -1156,7 +1158,7 @@ def build_guide(world: dict) -> str:
           if (foe := game.tactic_foe(world, tid))
         ],
       )
-      + '<p class="note">鼓舞・采配は、大物・主との戦いや団体戦では組の全員にも効く（組の中で一番大きい効きだけ。重ならない）。'
+      + '<p class="note">禁呪（鼓舞・采配）は、大物・主との戦いや団体戦では組の全員にも効く（組の中で一番大きい効きだけ。重ならない）。'
       f"物の怪の討伐数は {SLAIN_SINCE} から数えている。</p>",
     )
   )
@@ -1572,9 +1574,11 @@ def hero_stats(world: dict, state: dict) -> str:
 
 
 def tactic_badge(world: dict, tid: str) -> str:
-  """戦法のバッジ（「戦法 | 鉄壁」。説明を title に。#574）。"""
+  """戦法のバッジ（「戦法 | 鉄壁」。主の戦法は「禁呪 | 鼓舞」で色を変える。説明を title に。#574・#582）。"""
   t = game.tactics(world)[tid]
-  return f'<span class="sk art" title="{escape(t["text"])}"><b>戦法</b><s> </s><i>{escape(t["name"])}</i></span>'
+  label = game.tactic_label(world, tid)
+  cls = "sk art forbidden" if label == game.FORBIDDEN else "sk art"
+  return f'<span class="{cls}" title="{escape(t["text"])}"><b>{label}</b><s> </s><i>{escape(t["name"])}</i></span>'
 
 
 def skill_badge(world: dict, skill: dict) -> str:

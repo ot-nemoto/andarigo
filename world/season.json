@@ -57,14 +57,14 @@
   "list": {
    "undying": {"name": "不屈", "foe": "sea_monk", "effect": "undying", "value": 0.5, "text": "戦いに 1 度、倒れる一撃を 50% で HP 1 で耐える"},
    "tenacity": {"name": "不撓", "foe": "great_eagle", "effect": "tenacity", "value": 0.3, "text": "疲れ方が 30% ゆるい"},
-   "awe": {"name": "威圧", "foe": "rock_golem", "effect": "awe", "value": 0.15, "text": "相手の武力・武芸が 15% 下がる"},
-   "swift": {"name": "先駆け", "foe": "yeti", "effect": "swift", "value": 1, "text": "近間に入ったら、待たずに最初の一撃を打つ"},
-   "dazzle": {"name": "目くらまし", "foe": "nue", "effect": "dazzle", "value": 0.1, "text": "相手の攻撃の 10% が外れる"},
+   "awe": {"name": "威圧", "foe": "rock_golem", "effect": "awe", "value": 0.2, "text": "相手の武力・武芸が 20% 下がる"},
+   "swift": {"name": "先駆け", "foe": "yeti", "effect": "swift", "value": 1, "text": "近間に入ったら、待たずに最初の一撃を打つ。その一撃はかわされず、ガードもされない"},
+   "dazzle": {"name": "目くらまし", "foe": "nue", "effect": "dazzle", "value": 0.05, "text": "相手の一撃をかわす割合が 5% 上がる（かわせば反撃する）"},
    "breath": {"name": "息吹", "foe": "tenryu_serpent", "effect": "breath", "value": 0.01, "text": "戦いの中で、1 秒ごとに最大 HP の 1% が戻る"},
-   "riposte": {"name": "返し刃", "foe": "giant_centipede", "effect": "riposte", "value": 0.5, "text": "かわされたときの反撃を半分で受け、かわしたときの反撃を 1.5 倍で返す"},
-   "wall": {"name": "鉄壁", "foe": "ushi_oni", "effect": "wall", "value": 0.15, "text": "近間で受ける一撃のダメージが 15% 減る（反撃で受ける分は変わらない）"},
+   "riposte": {"name": "返し刃", "foe": "giant_centipede", "effect": "riposte", "value": 0.2, "text": "かわされたときの反撃を 2 割軽く受け、かわしたときの反撃を 2 割重く返す"},
+   "wall": {"name": "鉄壁", "foe": "ushi_oni", "effect": "wall", "value": 0.2, "text": "近間で受ける一撃のダメージが 20% 減る（反撃で受ける分は変わらない）"},
    "rally": {"name": "鼓舞", "foe": "den_lord", "effect": "rally", "value": 0.1, "text": "能力が 10% 上がる。大物・主や団体戦では、組の全員にも効く"},
-   "command": {"name": "采配", "foe": "akiba_sanjakubo", "effect": "command", "value": 0.1, "text": "攻撃間隔が 10% 短く、最初の一撃までの待ちが半分。大物・主や団体戦では、組の全員の攻撃間隔にも効く"}
+   "command": {"name": "采配", "foe": "akiba_sanjakubo", "effect": "command", "value": 0.35, "text": "一撃が 35% 重い。大物・主や団体戦では、組の全員にも効く"}
   }
  },
  "strong_power": 1.3,

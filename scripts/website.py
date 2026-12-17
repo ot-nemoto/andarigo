@@ -576,7 +576,6 @@ def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> 
     heroes.append(
       (f'<div class="card hcard">{por}<div class="txt">' if por else '<div class="card">')
       + f'<h3><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a> '
-      + ('<span class="note">射手</span> ' if game.is_ranged(world, s) else "")
       + f'<span class="note">{escape(game.temper(world, s)["name"])}</span>'
       + "</h3>"
       f"<div>{escape(view.location(world, s))}</div>"
@@ -829,12 +828,11 @@ def build_towns(world: dict) -> str:
 
 
 # ---- 物の怪 ---------------------------------------------------------------------------
-STAT_SHORT_NAMES = tuple(view.STAT_SHORT.values())  # 物の怪の表の能力の列（弓・防・武・芸・体・機・略・見）
+STAT_SHORT_NAMES = tuple(view.STAT_SHORT.values())  # 物の怪の表の能力の列（気・防・武・芸・体・機・略・見）
 MONSTER_NOTE = (
   "物の怪の能力は、どの物の怪も同じ合計を、型の条件に合うようにランダムに配ったもの（型のもののふと戦うと、平均で HP が 2 割ほど減る。手引き）。"
   "同じ型でも、物の怪ごとに能力は違う。型の条件と、型の名前の対応は手引き。"
-  "{ranged}の物の怪は射手（遠間から矢を射る）。"
-)  # {ranged} は、射手として戦う型の名前（season.json の types の ranged）
+)
 FOE_KINDS = {"elite": "大物", "boss": "主"}  # 物の怪の表の、道では出会わない敵（生息地の札・絞り込みの値）
 FOE_NOTE = (
   "大物・主は道では出会わず、口入れ屋の高札に出る、何人かで受ける依頼で戦う（大物は {elite} 人、主は {boss} 人）。"
@@ -893,7 +891,6 @@ def build_monsters(world: dict) -> str:
   places, monsters = world["places"], world["monsters"]
   types = world["season"]["types"]
   coef = world["season"]["combat"]["coef"]
-  ranged = "・".join(t["monster_name"] for t in types.values() if t.get("ranged"))  # 射手の型（説明の文）
   towns = [t for t, p in places.items() if p["type"] == "town"]
   t_order = {t: i for i, t in enumerate(W.TERRAINS)}
   y_order = {t: i for i, t in enumerate(types)}
@@ -909,7 +906,7 @@ def build_monsters(world: dict) -> str:
     m = monsters[mid]
     s = m["stats"]
     shown.add(m["terrain"])
-    kind = types[m["type"]]["monster_name"]  # 射手かどうかは型で決まる（表の下の説明に書く）
+    kind = types[m["type"]]["monster_name"]
     return (
       f'<tr data-f="{escape(m["terrain"])}"><td>{escape(m["name"])}</td><td>{terrain_label(m["terrain"])}</td>'
       f"<td>{escape(kind)}</td>"
@@ -928,14 +925,14 @@ def build_monsters(world: dict) -> str:
     return (
       f'<tr data-f="{kind}"><td>{escape(foe["name"])}</td><td>{where}</td>'
       f"<td>{escape(types[foe['type']]['monster_name'])}</td>"
-      f'<td class="num">{B.max_hp(s, coef)}</td>'
+      f'<td class="num">{W.half_up(B.max_hp(s, coef) * coef["foe_hp"])}</td>'
       + "".join(f'<td class="num">{W.half_up(s[k])}</td>' for k in B.STATS)
       + f'<td class="num">{game.party_cfg(world, kind)["reward"]["trust"]}</td></tr>'
     )
 
   def monster_table(mids: list[str], foes: list[dict] | None = None) -> str:
     foes = foes or []
-    note = escape(MONSTER_NOTE.format(ranged=ranged))
+    note = escape(MONSTER_NOTE)
     if foes:
       note += escape(
         FOE_NOTE.format(
@@ -1025,14 +1022,14 @@ def build_monsters(world: dict) -> str:
 
 # ---- 手引き -------------------------------------------------------------------------------
 STAT_TEXTS = {  # 能力の説明（戦いの計算は scripts/battle.py と docs/BATTLE.md）
-  "bow": "遠間で {bow_cd:g} 秒ごとに矢を射る（{bow:g}×弓術のダメージ）。{ranged_line} 以上なら射手になり、遠間を保とうとする",
-  "guard": "近間で攻撃を受け止める（ガード。受けるダメージが {gd_through:.0%} に減る）。矢も少し軽くなる",
-  "might": "近間の一撃の重さ（{dmg0:g}＋{dmg:g}×武力）。かわされたときの反撃にも効く",
-  "art": "近間の攻撃の間隔が短くなる。相手にかわされにくくなる",
-  "vit": "最大 HP（{hp0:g}＋{hp:g}×体力）",
-  "mob": "間合いの取り合い（詰める・離れる）に勝ちやすくなる。攻撃の間隔も少し短くなり、近間に入ったとき先に動きやすい。少しかわしやすくなる",
+  "spi": "疲れにくくなる。時間がたつと、体力と気力のほかの能力が落ちていくが、気力が高いほど落ち方がゆるい。長い戦いに強い",
+  "guard": "攻撃を受け止める（ガード。受けるダメージが {gd_through:.0%} に減る）。受け止めなくても、一撃が軽くなる（{mel_guard_pct:.2f}%×防御）",
+  "might": "一撃の重さ（{dmg0:g}＋{dmg:g}×攻め。攻めは武力 {might_pct:.0%}・武芸 {art_pct:.0%}）。かわされたときの反撃にも効く",
+  "art": "攻撃の間隔が短くなる。相手にかわされにくくなる。一撃の重さにも少し効く",
+  "vit": "最大 HP（{hp0:g}＋{hp:g}×体力）。体力は疲れても落ちない",
+  "mob": "攻撃の間隔が短くなり、近間に入ったとき先に動きやすい。少しかわしやすくなり、かわされたときの反撃が軽くなる",
   "wit": "会心の一撃（{crit_pct:.2f}%×軍略で {crit_mul:g} 倍）。相手のガードを読んで、受け止められるはずの攻撃を {read_mul:g} 倍の読み打ちにする",
-  "sight": "近間の攻撃をかわし、反撃する（相手の武力の {counter:.0%}）。矢もかわす（{arrow_pct:.1f}%×見切、{arrow_ev_cap:.0%} まで）。射手なら離れやすくなる",
+  "sight": "攻撃をかわし、反撃する（相手の一撃の {counter:.0%}）",
 }
 
 
@@ -1051,7 +1048,12 @@ def build_guide(world: dict) -> str:
       + "</table></div>"
     )
 
-  values = coef | {"crit_pct": coef["crit"] * 100, "arrow_pct": coef["arrow_ev"] * 100}
+  values = coef | {
+    "crit_pct": coef["crit"] * 100,
+    "mel_guard_pct": coef["mel_guard"] * 100,
+    "might_pct": 1 - coef["art_share"],
+    "art_pct": coef["art_share"],
+  }
   cards = []
   cards.append(
     (
@@ -1062,11 +1064,8 @@ def build_guide(world: dict) -> str:
     )
   )
   rule = cfg["type_rule"]
-  low, high = rule["balanced"]
 
-  def key_text(tid: str) -> str:  # 型の条件の列（要の能力。名将は、どの能力も範囲に入ること）
-    if tid == rule["balanced_type"]:
-      return f"どれも {low}〜{high}"
+  def key_text(tid: str) -> str:  # 型の条件の列（要の能力）
     return "・".join(B.STAT_NAMES[k] for k in W.key_stats(cfg, tid))
 
   type_rows = [
@@ -1083,12 +1082,11 @@ def build_guide(world: dict) -> str:
     (
       "型",
       f"<p>能力の配分の例。もののふには型はなく、能力は合計 {cfg['hero']['total']} をランダムに配ったもの（1 つの能力は {cfg['hero']['stat_max']} まで。スキルの分は別）。"
-      "射手かどうかは弓術だけで決まる。物の怪・大物・主は、7 つの型のどれか（物の怪には、物の怪の型の名前で出す）。"
-      "表の「型」の名前は、調練で試すもののふの組（弓取り＋忍びなど。その型の配分のもののふ）の呼び名。"
+      "物の怪・大物・主は、7 つの型のどれか（物の怪には、物の怪の型の名前で出す）。"
+      "表の「型」の名前は、調練で試すもののふの組（僧兵＋忍びなど。その型の配分のもののふ）の呼び名。"
       "物の怪・大物・主の能力は、種類ごとに一律の合計"
       f"（{totals_text(world)}）を、その敵の型の条件に合うまでランダムに配ったもの（同じ型でも敵ごとに違う）。"
-      f"型の条件: (1) 型の要の能力（配分の上位 2 つ）が、どちらも能力の上位 {rule['top']} つに入る（2 つの型に当てはまってもよい）。"
-      f"(2) {escape(types[rule['balanced_type']]['name'])}は、(1) のどの型にも当てはまらず、どの能力も {low}〜{high}（合計 {cfg['hero']['total']} のとき。合計の比でのばす）。"
+      f"型の条件: 型の要の能力（配分の上位 2 つ）が、どちらも能力の上位 {rule['top']} つに入る。"
       "合計が同じでも、配分によって手強い型・倒しやすい型が自然に出る。"
       "型どうしの相性と、敵の型ごと・組み合わせごとの手強さは"
       '<a href="training.html">調練</a>。</p>'
@@ -1129,8 +1127,7 @@ def build_guide(world: dict) -> str:
           for aid, a in world["areas"].items()
           if (stat := world["season"]["dojo"]["stats"].get(aid))
         ],
-      )
-      + '<p class="note">射手かどうかは、特性で弓術が上がっても変わらない（もとの弓術で決まる）。</p>',
+      ),
     )
   )
   tac = cfg["tactics"]
@@ -1170,8 +1167,18 @@ def build_guide(world: dict) -> str:
     ),
     (
       "間合い",
-      "遠間と近間の 2 つだけ。射手は遠間で矢を射ながら、近づかれたら離れようとする。射手でない者は近間に詰めようとし、"
-      f"射手でない者どうしは {coef['approach']:g} 秒で近間になる。間合いの取り合いは 1 秒ごとで、機動の差で決まる",
+      f"始まって {coef['approach']:g} 秒で近間に入り、斬り合う（矢を射る者はいない）。機動の高いほうが先に斬る",
+    ),
+    (
+      "疲れ",
+      f"始まって {coef['fade_start']:g} 秒たつと、体力と気力のほかの能力が少しずつ落ちていく（{coef['fade_min']:.0%} まで）。"
+      "気力が高いほど落ち方がゆるい",
+    ),
+    (
+      "大物・主",
+      f"何人かで同時に戦う。大物・主の HP は、能力から決まる HP の {coef['foe_hp']:g} 倍。大物・主は 1 人を狙って斬り、"
+      "防御と体力の高いもののふほど狙われやすい（狙いが倒れたら選び直す）。"
+      f"疲れ方は {coef['party_fade']:g} 倍。{coef['party_time_limit']:g} 秒で倒せなければ逃げられる",
     ),
     (
       "近間の攻撃",
@@ -1438,7 +1445,7 @@ def hp_meter(label: str, value: int, top: int, cls: str = "") -> str:
 
 
 def hero_head(world: dict, hero: dict, state: dict) -> str:
-  """見出し: 立ち絵・二つ名と名前・チップ（射手・気質・日数・番付）・居場所・HP・丸薬。"""
+  """見出し: 立ち絵・二つ名と名前・チップ（気質・日数・番付）・居場所・HP・丸薬。"""
   h, st, tp = state["hero"], game.stats(world, state), game.temper(world, state)
   por = portrait(hero, "l", depth=1)
   d = state.get("duel")
@@ -1450,7 +1457,6 @@ def hero_head(world: dict, hero: dict, state: dict) -> str:
     + (f'<div class="hp-sub">{escape(hero["title"])}</div>' if hero.get("title") else "")
     + f'<h2 class="hp-name">{escape(hero["name"])}</h2>'
     + '<div class="hp-chips">'
-    + ('<span class="hp-chip lv">射手</span>' if game.is_ranged(world, state) else "")
     + f'<span class="hp-chip" title="{escape(tp["text"])}">{escape(tp["name"])}</span>'
     + f'<span class="hp-chip">{state["day"]}日目</span>'
     + f'<span class="hp-chip">{escape(duel)}</span>'

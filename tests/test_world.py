@@ -379,18 +379,18 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: r["season"]["tactics"].update(kills=40), ["tactics.kills"])
     self.assertError(lambda r: r["season"]["tactics"]["kills"].update(boss=0), ["tactics.kills"])
     self.assertError(lambda r: r["season"]["tactics"]["kills"].pop("elite"), ["tactics.kills"])
-    self.assertError(lambda r: tl(r)["rapid"].update(foe="dragon"), ["rapid.foe"])
-    self.assertError(lambda r: tl(r)["rapid"].update(foe=["great_eagle"]), ["rapid.foe"])
-    self.assertError(lambda r: tl(r)["rapid"].update(foe="griffon"), ["rapid.foe"])  # ただの物の怪
-    self.assertError(lambda r: tl(r)["rapid"].update(foe="nue"), ["rapid", "1 つまで"])
-    self.assertError(lambda r: tl(r).pop("rapid"), ["great_eagle の戦法"])
-    self.assertError(lambda r: tl(r)["rapid"].update(effect="fly"), ["rapid.effect"])
-    self.assertError(lambda r: tl(r)["rapid"].update(value=0), ["rapid.value"])
-    self.assertError(lambda r: tl(r)["rapid"].update(value=1.5), ["rapid.value"])
-    self.assertError(lambda r: tl(r)["rapid"].update(name="鉄壁"), [".name", "重ならない"])
-    self.assertError(lambda r: tl(r)["rapid"].pop("text"), ["rapid"])
+    self.assertError(lambda r: tl(r)["tenacity"].update(foe="dragon"), ["tenacity.foe"])
+    self.assertError(lambda r: tl(r)["tenacity"].update(foe=["great_eagle"]), ["tenacity.foe"])
+    self.assertError(lambda r: tl(r)["tenacity"].update(foe="griffon"), ["tenacity.foe"])  # ただの物の怪
+    self.assertError(lambda r: tl(r)["tenacity"].update(foe="nue"), ["tenacity", "1 つまで"])
+    self.assertError(lambda r: tl(r).pop("tenacity"), ["great_eagle の戦法"])
+    self.assertError(lambda r: tl(r)["tenacity"].update(effect="fly"), ["tenacity.effect"])
+    self.assertError(lambda r: tl(r)["tenacity"].update(value=0), ["tenacity.value"])
+    self.assertError(lambda r: tl(r)["tenacity"].update(value=1.5), ["tenacity.value"])
+    self.assertError(lambda r: tl(r)["tenacity"].update(name="鉄壁"), [".name", "重ならない"])
+    self.assertError(lambda r: tl(r)["tenacity"].pop("text"), ["tenacity"])
     self.assertError(
-      lambda r: tl(r)["rapid"].update(type="archer"), ["rapid"]
+      lambda r: tl(r)["tenacity"].update(type="monk"), ["tenacity"]
     )  # 型・場所は書かない（大物・主で決まる）
 
   def test_old_reward_skills_are_refused(self):
@@ -517,7 +517,7 @@ class BrokenDataTest(unittest.TestCase):
       (lambda r: r["map"]["roads"][0].update({"from": []}), ["roads[0]", "from", "文字列"]),
       (lambda r: r["map"]["roads"][0].update(terrain=[[["plain"], 5]]), ["roads[0]", "terrain"]),
       (lambda r: r["monsters"][0].update(terrain=[]), ["monsters[0]", "terrain", "文字列"]),
-      (lambda r: r["season"]["types"]["archer"].update(stats=[1, 2]), ["types", "archer", "stats"]),
+      (lambda r: r["season"]["types"]["monk"].update(stats=[1, 2]), ["types", "monk", "stats"]),
       (lambda r: r.update(map=[]), ["map.json", "辞書"]),
       (lambda r: r["map"].update(open=[[]]), ["open", "文字列の一覧"]),
     ):
@@ -585,7 +585,7 @@ class BattleDataTest(unittest.TestCase):
       lambda r: r["season"]["types"]["ninja"].update(monster_name="古老"), ["monster_name", "重なって", "古老"]
     )
     names = [t["monster_name"] for t in WORLD["season"]["types"].values()]
-    self.assertEqual(names, ["飛礫", "剛力", "爪牙", "古老", "荒魂", "隠形", "呪詛"])
+    self.assertEqual(names, ["法力", "剛力", "爪牙", "古老", "荒魂", "隠形", "呪詛"])
 
   def test_stat_max_is_checked(self):
     self.assertError(lambda r: r["season"]["hero"].pop("stat_max"), ["hero", "stat_max"])
@@ -594,8 +594,8 @@ class BattleDataTest(unittest.TestCase):
 
   def test_types_are_checked(self):
     self.assertError(lambda r: r["season"]["types"].pop("ninja"), ["types", "7 つ"])
-    self.assertError(lambda r: r["season"]["types"]["ninja"]["stats"].pop("bow"), ["ninja", "stats"])
-    self.assertError(lambda r: r["season"]["types"]["ninja"]["stats"].update(bow=-1), ["ninja", "stats"])
+    self.assertError(lambda r: r["season"]["types"]["ninja"]["stats"].pop("spi"), ["ninja", "stats"])
+    self.assertError(lambda r: r["season"]["types"]["ninja"]["stats"].update(spi=-1), ["ninja", "stats"])
     self.assertError(
       lambda r: r["season"]["types"]["ninja"].update(monster_total=180), ["ninja", "monster_total", "一律"]
     )
@@ -721,7 +721,7 @@ class BattleDataTest(unittest.TestCase):
 
   def test_enemy_stats_are_dealt_within_the_type(self):
     """物の怪・大物・主の能力は、種類ごとに一律の合計を ID で決まる乱数で配り、その型が当てはまるもの。
-    同じ型でも能力は敵ごとに違う。射手は型で決まる。物の怪のお金はどれも同じ。"""
+    同じ型でも能力は敵ごとに違う。射手はいない（#580）。物の怪のお金はどれも同じ。"""
     season = WORLD["season"]
     for group, kind in (("monsters", "monster"), ("elites", "elite"), ("bosses", "boss")):
       total = season["combat"]["standards"][kind]["total"]
@@ -730,12 +730,12 @@ class BattleDataTest(unittest.TestCase):
         self.assertEqual(sum(m["stats"].values()), total, m["id"])
         self.assertTrue(all(type(v) is int and 0 <= v <= cap for v in m["stats"].values()), m["id"])
         self.assertIn(m["type"], W.types_of(season, m["stats"]), m["id"])
-        self.assertEqual(m["ranged"], bool(season["types"][m["type"]].get("ranged")), m["id"])
+        self.assertNotIn("ranged", m, m["id"])
         self.assertEqual(m["stats"], W.monster_stats(season, m, kind), m["id"])  # ID で決まる（毎回同じ）
     for m in WORLD["monsters"].values():
       self.assertNotIn("gold", m)  # 物の怪を倒してもお金・信頼は入らない（#558）
-    archers = [m["stats"] for m in WORLD["monsters"].values() if m["type"] == "archer"]
-    self.assertEqual(len({tuple(s.values()) for s in archers}), len(archers))  # 同じ型でも能力は違う
+    monks = [m["stats"] for m in WORLD["monsters"].values() if m["type"] == "monk"]
+    self.assertEqual(len({tuple(s.values()) for s in monks}), len(monks))  # 同じ型でも能力は違う
 
   def test_party_foe_deal_picks_the_seed(self):
     """大物・主の能力は deal（乱数の種の番号）で選べる。0 か省けば ID だけで決まる。型と合計は変わらない。"""
@@ -745,9 +745,10 @@ class BattleDataTest(unittest.TestCase):
     self.assertEqual(W.monster_stats(season, foe | {"deal": 0}, "elite"), plain)
     other = W.monster_stats(season, foe | {"deal": 3}, "elite")
     self.assertNotEqual(other, plain)
-    self.assertEqual(other, W.foe_stats(season, "ninja", 730, "elite-x-deal3"))
+    total = season["combat"]["standards"]["elite"]["total"]
+    self.assertEqual(other, W.foe_stats(season, "ninja", total, "elite-x-deal3"))
     self.assertIn("ninja", W.types_of(season, other))
-    self.assertEqual(sum(other.values()), 730)
+    self.assertEqual(sum(other.values()), total)
 
   def test_foe_stats_falls_back_to_the_type_base(self):
     """型の条件に合うまで DEAL_TRIES 回配り直し、合わなければ型の基準値を合計にのばしたもの。"""
@@ -760,57 +761,49 @@ class BattleDataTest(unittest.TestCase):
     self.assertAlmostEqual(sum(W.deal_stats(season, 185.5, "x").values()), 185.5)
 
   def test_types_of(self):
-    """物の怪・大物・主の型の条件: 要の能力が上位 3 つに入る型（2 つもある） → 偏りが小さければ名将 → どれでもなければ空。"""
+    """物の怪・大物・主の型の条件: 要の能力の 2 つが、どちらも上位 2 つに入る型 → どれでもなければ空（#580）。"""
     season = WORLD["season"]
     types = season["types"]
-    for tid, t in types.items():  # 型の基準値そのものは、その型に当てはまる（合計が違ってものばして比べる）
-      self.assertIn(tid, W.types_of(season, t["stats"]))
-      self.assertIn(tid, W.types_of(season, {k: v * 3 for k, v in t["stats"].items()}))
-    # 軍師の基準値は、弓術・見切も上位 3 つに入るので、弓取りにも当てはまる
-    self.assertEqual(W.types_of(season, types["strategist"]["stats"]), ["archer", "strategist"])
+    for tid, t in types.items():  # 型の基準値そのものは、その型だけに当てはまる（合計が違ってものばして比べる）
+      self.assertEqual(W.types_of(season, t["stats"]), [tid])
+      self.assertEqual(W.types_of(season, {k: v * 3 for k, v in t["stats"].items()}), [tid])
     self.assertEqual(W.key_stats(season, "general"), ["might", "guard"])
+    self.assertEqual(W.key_stats(season, "monk"), ["spi", "vit"])
     base = dict.fromkeys(battle.STATS, 40)
-    # 侍大将（武力・防御）と剣豪（武芸・武力）の両方に当てはまる: 両方（型の順）
-    self.assertEqual(W.types_of(season, base | {"guard": 109, "art": 64, "might": 54}), ["general", "swordsman"])
-    self.assertEqual(W.types_of(season, base | {"guard": 109, "art": 39, "might": 54}), ["general"])
-    # 軍略だけが突出（お竜）: 要の能力の組がなく、90 を超えるので名将でもない
-    oryu = {"bow": 22, "guard": 29, "might": 42, "art": 21, "vit": 44, "mob": 28, "wit": 152, "sight": 62}
+    self.assertEqual(W.types_of(season, base | {"might": 109, "guard": 64, "art": 54}), ["general"])
+    # 武力・武芸が上位 2 つ: 剣豪
+    self.assertEqual(W.types_of(season, base | {"might": 109, "guard": 54, "art": 64}), ["swordsman"])
+    # 軍略だけが突出（お竜）: 2 番目の見切と組む型がない
+    oryu = {"spi": 22, "guard": 29, "might": 42, "art": 21, "vit": 44, "mob": 28, "wit": 152, "sight": 62}
     self.assertEqual(W.types_of(season, oryu), [])
-    self.assertEqual(W.types_of(season, dict.fromkeys(battle.STATS, 50)), ["commander"])  # 偏りが小さい
-    self.assertEqual(
-      W.types_of(season, dict.fromkeys(battle.STATS, 50) | {"bow": 19, "guard": 81}), []
-    )  # 20 未満がある
+    self.assertEqual(W.types_of(season, dict.fromkeys(battle.STATS, 50)), [])  # 偏りがなければ型もない
+    # 上位 2 つの境目で同じ値が並ぶ能力は、上位に入れない
+    self.assertEqual(W.types_of(season, base | {"might": 90, "guard": 70, "art": 70}), [])
 
   def test_titles_are_checked(self):
     self.assertError(lambda r: r["season"].pop("titles"), ["titles"])
     self.assertError(lambda r: r["season"]["titles"].update(flat_max=200), ["titles", "flat_max"])
-    self.assertError(lambda r: r["season"]["titles"]["top"].pop("bow"), ["titles", "top"])
-    self.assertError(lambda r: r["season"]["titles"]["stat"].update(bow=[]), ["titles", "stat.bow"])
+    self.assertError(lambda r: r["season"]["titles"]["top"].pop("spi"), ["titles", "top"])
+    self.assertError(lambda r: r["season"]["titles"]["stat"].update(spi=[]), ["titles", "stat.spi"])
     self.assertError(lambda r: r["season"]["titles"].update(flat=["あいうえおかき"]), ["titles", "flat", "表示幅"])
     self.assertError(lambda r: r["season"]["titles"].update(flat=["甲の", "甲の"]), ["titles", "flat", "重な"])
 
   def test_type_rule_keys_are_checked(self):
-    """名将のほかの型は、配分の 2 番目と 3 番目が同じ値ではいけない。上位 3 つに 3 つの型が同時に入ってもいけない。
-    type_rule がなければ、その誤りを知らせる。"""
-    tie = {"bow": 90, "guard": 80, "might": 80, "art": 10, "vit": 10, "mob": 10, "wit": 10, "sight": 10}
+    """型は、配分の 2 番目と 3 番目が同じ値ではいけない。上位 top に 3 つの型が同時に入ってもいけない。
+    type_rule がなければ、その誤りを知らせる。balanced（偏りの小さい名将の決まり）はもう書けない（#580）。"""
+    tie = {"spi": 90, "guard": 80, "might": 80, "art": 10, "vit": 10, "mob": 10, "wit": 10, "sight": 10}
     self.assertError(lambda r: r["season"]["types"]["general"].update(stats=tie), ["general", "2 番目と 3 番目"])
 
-    def triangle(r):  # 軍師（軍略・弓術）・弓取り（弓術・見切）に、見切・軍略の型を足す
-      r["season"]["types"]["ninja"]["stats"] = {
-        "bow": 10,
-        "guard": 10,
-        "might": 10,
-        "art": 10,
-        "vit": 10,
-        "mob": 10,
-        "wit": 90,
-        "sight": 95,
-      }
+    def triangle(r):  # top 3 で、軍師（軍略・気力）に、見切・気力の型と見切・軍略の型を足す
+      r["season"]["type_rule"]["top"] = 3
+      low = dict.fromkeys(battle.STATS, 10)
+      r["season"]["types"]["monk"]["stats"] = low | {"spi": 90, "sight": 95}
+      r["season"]["types"]["ninja"]["stats"] = low | {"wit": 90, "sight": 95}
 
     self.assertError(triangle, ["3 つ以上", "top を小さく"])
     # top が誤っていても、ほかの誤りもまとめて知らせる
     errors = errors_after(lambda r: r["season"]["type_rule"].update(top=9, balanced="x", balanced_type="nope"))
-    for word in ("top", "balanced（", "balanced_type"):
+    for word in ("top", "balanced は", "balanced_type"):
       self.assertTrue([e for e in errors if word in e], (word, errors))
     self.assertError(lambda r: r["season"].pop("type_rule"), ["type_rule の top"])
 

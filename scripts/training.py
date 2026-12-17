@@ -44,13 +44,13 @@ SCREEN_TRIALS = 200  # pick_deal で、種の候補をふるいにかけると�
 DEAL_SEARCH = 500  # pick_deal で試す deal の数（見つからなければ、目安か合計を見直す）
 
 
-def win_rate(world: dict, a: dict, b: dict, ra: bool | None, rb: bool | None, n: int, seed: str) -> float:
+def win_rate(world: dict, a: dict, b: dict, n: int, seed: str) -> float:
   """能力 a と b のもののふが n 回戦って、a が勝つ割合（偶数回目は a が先、奇数回目は b が先に並ぶ）。"""
   c = world["season"]["combat"]["coef"]
   rng = random.Random(seed)
   wins = 0
   for i in range(n):
-    fa, fb = B.fighter(a, ra, None, c), B.fighter(b, rb, None, c)
+    fa, fb = B.fighter(a, None, c), B.fighter(b, None, c)
     if i % 2 == 0:
       wins += B.fight(fa, fb, rng, c)["winner"] == 0
     else:
@@ -62,8 +62,7 @@ def type_table(world: dict, n: int = TRIALS) -> dict[str, dict[str, float]]:
   """型どうしの勝率 {A: {B: A が勝つ割合}}（A と B が同じなら 0.5 とせず、測ったまま）。"""
   types = world["season"]["types"]
   return {
-    a: {b: win_rate(world, types[a]["stats"], types[b]["stats"], None, None, n, f"type-{a}-{b}") for b in types}
-    for a in types
+    a: {b: win_rate(world, types[a]["stats"], types[b]["stats"], n, f"type-{a}-{b}") for b in types} for a in types
   }
 
 
@@ -95,8 +94,8 @@ def foes(world: dict, kind: str, ft: str, total: float) -> list[dict]:
   return [W.foe_stats(season, ft, total, seed) for seed in seeds]
 
 
-def trial(world: dict, kind: str, party: list[dict], foe: list[dict], ranged: bool, n: int, seed: str) -> float:
-  """能力の一覧 party（射手かは弓術で決まる）が、敵（能力の一覧 foe）と合わせて n 回戦ったときの値の平均。
+def trial(world: dict, kind: str, party: list[dict], foe: list[dict], n: int, seed: str) -> float:
+  """能力の一覧 party が、敵（能力の一覧 foe）と合わせて n 回戦ったときの値の平均。
   値は measure で決まる: hp は、もののふに残る HP の割合（何人かなら全員の平均。負けて倒れた人は 0）、win は勝ったら 1。
   i 回目の敵は foe[i % len(foe)]（n が敵の数より少なければ、一覧から間をあけて n 体）。値は敵ごとに平均してから、
   戦った敵どうし同じ重みでならす（n が敵の数で割り切れなくても、多く戦った敵に寄らない）。
@@ -108,8 +107,8 @@ def trial(world: dict, kind: str, party: list[dict], foe: list[dict], ranged: bo
   for i in range(n):
     j = i % len(foe) if n >= len(foe) else i * len(foe) // n
     k = counts[j] % len(party)
-    me = [B.fighter(s, None, None, c) for s in party[k:] + party[:k]]
-    enemy = B.fighter(foe[j], ranged, None, c)
+    me = [B.fighter(s, None, c) for s in party[k:] + party[:k]]
+    enemy = B.fighter(foe[j], None, c)
     if len(me) == 1:
       win = B.fight(me[0], enemy, rng, c)["winner"] == 0
     else:
@@ -126,23 +125,20 @@ def trial(world: dict, kind: str, party: list[dict], foe: list[dict], ranged: bo
 def measure(world: dict, kind: str, ft: str, total: float | None = None, n: int | None = None) -> dict[str, float]:
   """型 ft の敵（能力の合計は total。省くと、その種類の一律の total）に、型の組み合わせごとに n 回挑んだ値 {組: 値}。"""
   types = world["season"]["types"]
-  t = types[ft]
   total = standard(world, kind)["total"] if total is None else total
   n = per_combo(world, kind) if n is None else n
   foe = foes(world, kind, ft, total)
   return {
-    combo: trial(
-      world, kind, [types[h]["stats"] for h in combo.split("+")], foe, bool(t.get("ranged")), n, f"{kind}-{ft}-{combo}"
-    )
+    combo: trial(world, kind, [types[h]["stats"] for h in combo.split("+")], foe, n, f"{kind}-{ft}-{combo}")
     for combo in combos(world, kind)
   }
 
 
 def foe_value(world: dict, kind: str, foe: dict, combo: str, n: int = BEST_TRIALS, salt: str = "") -> float:
-  """大物・主 foe（id・stats・ranged）1 体に、型の組み合わせ combo で n 回挑んだ値（salt で乱数を変える）。"""
+  """大物・主 foe（id・stats）1 体に、型の組み合わせ combo で n 回挑んだ値（salt で乱数を変える）。"""
   types = world["season"]["types"]
   party = [types[h]["stats"] for h in combo.split("+")]
-  return trial(world, kind, party, [foe["stats"]], foe["ranged"], n, f"foe-{foe['id']}-{combo}{salt}")
+  return trial(world, kind, party, [foe["stats"]], n, f"foe-{foe['id']}-{combo}{salt}")
 
 
 def foe_values(world: dict, kind: str, foe: dict, n: int = BEST_TRIALS) -> dict[str, float]:
@@ -158,9 +154,8 @@ def pick_deal(world: dict, kind: str, foe: dict, n: int = BEST_TRIALS, start: in
   入れば決める（best はこの測り直しの値）。DEAL_SEARCH 個試して見つからなければ ValueError。"""
   season = world["season"]
   target, total = standard(world, kind)["best"], standard(world, kind)["total"]
-  ranged = bool(season["types"][foe["type"]].get("ranged"))
   for deal in range(start, min(start + DEAL_SEARCH, W.DEAL_MAX + 1)):
-    cand = {"id": foe["id"], "ranged": ranged}
+    cand = {"id": foe["id"]}
     cand["stats"] = W.foe_stats(season, foe["type"], total, W.deal_seed(kind, foe["id"], deal))
     if (
       n > SCREEN_TRIALS
@@ -271,9 +266,7 @@ def cache_key(world: dict) -> str:
     key.update(path.name.encode())
     key.update(path.read_bytes())
   season = world["season"]
-  types = {
-    t: {"stats": x["stats"], "ranged": bool(x.get("ranged"))} for t, x in season["types"].items()
-  }  # 型の名前は戦いに効かない
+  types = {t: {"stats": x["stats"]} for t, x in season["types"].items()}  # 型の名前は戦いに効かない
   monsters = sorted((m["id"], m["type"]) for m in world["monsters"].values())  # 物の怪の能力は ID と型で決まる
   hero = {k: season["hero"][k] for k in ("total", "stat_max")}  # 敵の能力の上限
   key.update(

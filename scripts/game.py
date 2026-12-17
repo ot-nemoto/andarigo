@@ -154,9 +154,9 @@ SWAP_TRIALS = 100  # スキルを付け替えるか決めるとき、調練の�
 
 
 def fighter(world: dict, state: dict, hp: float | None = None, team: dict | None = None) -> dict:
-  """もののふ（状態）の fighter（能力は特性込み、射手かはもとの弓術、戦法も持つ）。hp を省くと最大 HP から。
+  """もののふ（状態）の fighter（能力は特性込み、戦法も持つ）。hp を省くと最大 HP から。
   team は組の全員に効く戦法（battle.aura）。"""
-  return B.fighter(stats(world, state), is_ranged(world, state), hp, coef(world), tactic_effects(world, state), team)
+  return B.fighter(stats(world, state), hp, coef(world), tactic_effects(world, state), team)
 
 
 def team_fighters(world: dict, states: list[dict]) -> list[dict]:
@@ -174,7 +174,7 @@ def type_power(world: dict, state: dict, skills: list, seed: str, n: int = SWAP_
   for tid, t in types.items():
     rng = random.Random(f"{seed}-{tid}")
     for i in range(n):
-      fa, fb = fighter(world, me), B.fighter(t["stats"], None, None, c)
+      fa, fb = fighter(world, me), B.fighter(t["stats"], None, c)
       if i % 2 == 0:
         wins += B.fight(fa, fb, rng, c)["winner"] == 0
       else:
@@ -277,15 +277,12 @@ def goal_towns(world: dict, state: dict) -> list[str]:
 def title_pool(world: dict, stats: dict) -> list[str]:
   """もとの能力 stats に合う二つ名の候補（season.json の titles）。次の順で決める。
   1. 突出型: いちばん高い能力が top_min 以上なら、その能力の上位の名（top）
-  2. 射手: もとの弓術が射手の線（ranged_line）以上なら、弓術の名（stat.bow）
-  3. 平らな型: いちばん高い能力が flat_max 以下なら、平らな型の名（flat）
-  4. それ以外は、いちばん高い能力の名（stat。同じ値なら能力の順で先のもの）"""
+  2. 平らな型: いちばん高い能力が flat_max 以下なら、平らな型の名（flat）
+  3. それ以外は、いちばん高い能力の名（stat。同じ値なら能力の順で先のもの）"""
   titles = world["season"]["titles"]
   best = max(B.STATS, key=lambda k: stats[k])  # 同じ値なら能力の順で先のもの
   if stats[best] >= titles["top_min"]:
     return titles["top"][best]
-  if B.is_ranged(stats, coef(world)):
-    return titles["stat"]["bow"]
   if stats[best] <= titles["flat_max"]:
     return titles["flat"]
   return titles["stat"][best]
@@ -314,11 +311,6 @@ def hero_titles(world: dict, rows: list[dict]) -> dict[str, str]:
     used.add(title)
     out[row["id"]] = title
   return out
-
-
-def is_ranged(world: dict, state: dict) -> bool:
-  """射手か（もとの弓術が ranged_line 以上。スキルで上がっても変わらない）。"""
-  return B.is_ranged(state["stats"], coef(world))
 
 
 # ---- 状態 -----------------------------------------------------------------------------
@@ -378,6 +370,12 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
     raise SystemExit(f"{path} が JSON として読めません（マージ衝突などを確認してください）: {e}") from e
   if not isinstance(loaded, dict):
     return new_state(world, hero_id, name)
+  if bow_era(loaded):  # 弓術のあったころの状態（#580）: 弓術を気力に、連射を不撓に読み替える（値はそのまま）
+    inbox = loaded.get("inbox") if isinstance(loaded.get("inbox"), list) else []
+    loaded["inbox"] = [
+      *inbox,
+      "決まりが改まった。弓術は気力になり、矢を射る者はいなくなった。長く戦うほど、気力の差が出る",
+    ]
   if not stats_ok(world, loaded.get("stats")):  # 前の形式（レベル制）
     return migrate(world, loaded, hero_id, name)
   if max(loaded["stats"].values()) > world["season"]["hero"]["stat_max"]:  # 上限を入れる前に配った能力
@@ -433,6 +431,31 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
   hp_max = stats(world, state)["max_hp"]
   state["hero"]["hp"] = max(0, min(state["hero"]["hp"], hp_max))
   return state
+
+
+RENAMED_STAT = ("bow", "spi")  # 弓術 → 気力（#580）
+RENAMED_TACTIC = ("rapid", "tenacity")  # 連射 → 不撓（#580）
+
+
+def bow_era(loaded: dict) -> bool:
+  """弓術のあったころの状態なら、能力・特性の弓術を気力に、戦法の連射を不撓に読み替えて True（値はそのまま。loaded を書き換える）。"""
+  old, new = RENAMED_STAT
+  st = loaded.get("stats")
+  if not (isinstance(st, dict) and old in st and new not in st):
+    return False
+  loaded["stats"] = {(new if k == old else k): v for k, v in st.items()}
+  if isinstance(loaded.get("skills"), list):
+    loaded["skills"] = [
+      sk | {"stat": new} if isinstance(sk, dict) and sk.get("stat") == old else sk for sk in loaded["skills"]
+    ]
+  elif isinstance(loaded.get("skills"), dict):  # 枠ごとの特性（#576 より前）
+    loaded["skills"] = {
+      k: sk | {"stat": new} if isinstance(sk, dict) and sk.get("stat") == old else sk
+      for k, sk in loaded["skills"].items()
+    }
+  if isinstance(loaded.get("tactics"), list):
+    loaded["tactics"] = [RENAMED_TACTIC[1] if t == RENAMED_TACTIC[0] else t for t in loaded["tactics"]]
+  return True
 
 
 def migrate(world: dict, old: dict, hero_id: str, name: str) -> dict:
@@ -926,7 +949,7 @@ def party_battle(world: dict, foe: dict, members: list[dict], rng: random.Random
   {"win", "time", "timeout", "hp": {ID: 戦いのあとの HP（整数。倒れたら 0）}}。"""
   c = coef(world)
   fighters = team_fighters(world, members)
-  result = B.fight_party(fighters, B.fighter(foe["stats"], foe["ranged"], None, c), rng, c)
+  result = B.fight_party(fighters, B.fighter(foe["stats"], None, c), rng, c)
   hp = {m["id"]: (math.ceil(f["hp"]) if f["hp"] > 0 else 0) for m, f in zip(members, fighters, strict=True)}
   return {"win": result["win"], "time": result["time"], "timeout": result["timeout"], "hp": hp}
 
@@ -1085,7 +1108,7 @@ class Day:
     力尽きたら False。時間切れで決着がつかなければ、物の怪は逃げる（倒した数に入らない）。"""
     s = self.stats
     me = fighter(self.world, self.state, self.hero["hp"])
-    foe = B.fighter(B.scaled(monster["stats"], power), monster["ranged"], None, coef(self.world))
+    foe = B.fighter(B.scaled(monster["stats"], power), None, coef(self.world))
     result = B.fight(me, foe, self.rng, coef(self.world))
     self.hero["hp"] = min(s["max_hp"], math.ceil(me["hp"])) if me["hp"] > 0 else 0
     name = monster["name"] if power == 1 else f"手強い{monster['name']}"

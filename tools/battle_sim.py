@@ -7,11 +7,11 @@ docs/BALANCE.md の「強さの作り方」）。
 - --enemy monster|elite|boss: 型のもののふ（の組み合わせ）が、各型の敵（能力の合計は種類ごとに一律）に挑んだときの値
   （残り HP か勝つ割合）。型ごとの手強さと、組み合わせごとの相性が分かる
 - --calibrate monster|elite|boss: 目安になる、一律の能力の合計（standards の total）を探す（物の怪は全部の型・全部の
-  組み合わせの平均が target、大物・主は型ごとのいちばん勝てる組の値の平均が best）。大物・主の合計は変えない（730・920）
+  組み合わせの平均が target、大物・主は型ごとのいちばん勝てる組の値の平均が best）。大物・主の合計は変えない（450・550）
   ので、大物・主の結果は参考。大物・主は --deal で 1 体ごとに合わせる
 - --deal elite|boss: 大物・主ごとに、いちばん勝てる組の勝つ割合が目安（standards の best）±5% になる、能力を配る乱数の種
   （monsters.json の deal）を 0 から順に探す。見つけた値は monsters.json に書く
-- --stats: 能力を直に書いたもののふ（「弓術,防御,武力,武芸,体力,機動,軍略,見切」の 8 つの数）と、型ごとの勝率
+- --stats: 能力を直に書いたもののふ（「気力,防御,武力,武芸,体力,機動,軍略,見切」の 8 つの数）と、型ごとの勝率
 
 使い方:
   python tools/battle_sim.py
@@ -190,11 +190,9 @@ def main() -> int:
     me = parse_stats(a.stats)
     coef = world["season"]["combat"]["coef"]
     n = a.n or training.TRIALS
-    print(
-      f"能力 {a.stats}（最大 HP {B.max_hp(me, coef)}、{'射手' if B.is_ranged(me, coef) else '近間'}）の勝率（各 {n} 戦）"
-    )
+    print(f"能力 {a.stats}（最大 HP {B.max_hp(me, coef)}）の勝率（各 {n} 戦）")
     for tid, t in types.items():
-      rate = training.win_rate(world, me, t["stats"], None, None, n, f"stats-{tid}")
+      rate = training.win_rate(world, me, t["stats"], n, f"stats-{tid}")
       print(f"  対 {t['name']}: {rate:.1%}")
   else:
     n = a.n or training.TRIALS

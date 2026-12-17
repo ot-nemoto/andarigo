@@ -27,7 +27,7 @@ POTIONS_ONLY = re.compile(r"で丸薬\d+個を買った$")  # 丸薬だけを買
 TEASERS = ("新しい依頼を探している…", "次の町を目指している…", "腕が鳴る…")
 RANKING_TOP = 10  # 記録の番付に出す人数（同じ順位でも 10 人で切る。並びは登録の早い順）
 STAT_SHORT = {
-  "bow": "弓",
+  "spi": "気",
   "guard": "防",
   "might": "武",
   "art": "芸",
@@ -65,7 +65,7 @@ def highlights(events: list[str], n: int = 2) -> list[str]:
 
 
 def stat_line(s: dict) -> str:
-  """8 つの能力を短い名前で並べる（弓52 防40 …）。小数は四捨五入。"""
+  """8 つの能力を短い名前で並べる（気52 防40 …）。小数は四捨五入。"""
   return " ".join(f"{name}{W.half_up(s[k])}" for k, name in STAT_SHORT.items())
 
 
@@ -166,11 +166,11 @@ def trust_text(world: dict, state: dict) -> str:
 
 def build_text(world: dict, state: dict) -> str:
   """もののふの詳細の文章（毎日の実行のログに出す。幅には詰めない）。
-  最初の 5 行は概要（名前と射手か・居場所・HP と能力・スキル・今日の出来事）。"""
+  最初の 5 行は概要（名前・居場所・HP と能力・スキル・今日の出来事）。"""
   hero, s = state["hero"], game.stats(world, state)
   hp_bar = common.bar(hero["hp"], s["max_hp"], 10).replace(" ", "░")
   lines = [
-    f"⚔️ {state['name']}{'（射手）' if game.is_ranged(world, state) else ''}  {state['day']}日目  {duel_text(state)}",
+    f"⚔️ {state['name']}  {state['day']}日目  {duel_text(state)}",
     location(world, state),
     f"HP {hp_bar} {hero['hp']}/{s['max_hp']}  {stat_line(s)}",
     f"特性: {skills_text(world, state)}  戦法: {tactics_text(world, state)}",

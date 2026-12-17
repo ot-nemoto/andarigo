@@ -40,7 +40,7 @@ TERRAIN_NAMES = {
   "volcano": "火山",
   "sea": "海",
 }
-HERO_STATS = battle.STATS  # もののふと物の怪の 8 つの能力（弓術・防御・武力・武芸・体力・機動・軍略・見切）
+HERO_STATS = battle.STATS  # もののふと物の怪の 8 つの能力（気力・防御・武力・武芸・体力・機動・軍略・見切）
 TYPE_COUNT = 7  # 生息地ごとの物の怪の種類（型の数）
 ENEMY_KINDS = (
   "monster",
@@ -395,21 +395,13 @@ def _check_type_rule(season: dict, rule, err) -> None:
   top_ok = type(top) is int and 2 <= top < len(HERO_STATS)
   if not top_ok:
     err(f"season.json: type_rule の top（要の能力が入る上位の数）は 2〜{len(HERO_STATS) - 1} の整数にしてください")
-  if not (
-    isinstance(rule.get("balanced"), list)
-    and len(rule["balanced"]) == 2
-    and all(type(v) is int and v >= 0 for v in rule["balanced"])
-    and rule["balanced"][0] <= rule["balanced"][1]
-  ):
-    err("season.json: type_rule の balanced（名将の、能力の下限と上限）は [下限, 上限] の整数にしてください")
-  if rule.get("balanced_type") not in types:
-    err("season.json: type_rule の balanced_type（偏りの小さい能力の型）は、types にある型にしてください")
-    return
+  for key in ("balanced", "balanced_type"):
+    if key in rule:
+      err(f"season.json: type_rule の {key} は書けません（名将も、要の能力で型を決める。#580）")
   bases = {
     tid: t["stats"]
     for tid, t in types.items()
-    if tid != rule["balanced_type"]
-    and isinstance(t, dict)
+    if isinstance(t, dict)
     and isinstance(t.get("stats"), dict)
     and all(isinstance(t["stats"].get(k), (int, float)) for k in battle.STATS)
   }
@@ -454,8 +446,8 @@ def _check_types(c: _Check):
     for key in ("monster_total", "elite_total", "boss_total"):
       if key in t:
         err(f"{where}: {key} は書けません（敵の能力の合計は、種類ごとに一律。combat.standards の total）")
-    if "ranged" in t and not isinstance(t["ranged"], bool):
-      err(f"{where}: ranged（射手として戦う物の怪か）は true / false にしてください")
+    if "ranged" in t:
+      err(f"{where}: ranged は書けません（射手はなくなった。#580）")
     if "text" in t and not isinstance(t["text"], str):
       err(f"{where}: text は文字列にしてください")
   monster_names = [t.get("monster_name") for t in types.values() if isinstance(t, dict)]
@@ -1338,30 +1330,17 @@ def deal_stats(season: dict, total: float, seed: str) -> dict:
 
 
 def key_stats(season: dict, tid: str) -> list[str]:
-  """型の要の能力（基準値の上位 2 つ。同じ値は能力の並び順。名将のほかは、2 位と 3 位が同じ値にならないよう season を検査する）。"""
+  """型の要の能力（基準値の上位 2 つ。2 位と 3 位が同じ値にならないよう season を検査する）。"""
   base = season["types"][tid]["stats"]
   return sorted(battle.STATS, key=lambda k: (-base[k], battle.STATS.index(k)))[:2]
 
 
 def types_of(season: dict, stats: dict) -> list[str]:
   """能力が当てはまる型の ID（season.json の type_rule。並びは型の順。当てはまらなければ空）。物の怪・大物・主の能力を作るときに使う
-  （foe_stats。もののふには型をつけない）。
-  1. 要の能力の 2 つが、どちらも能力の上位 top に入る型（すべて。上位 3 つなら、要の能力を 1 つ分け合う 2 つの型まで当てはまる。
-     3 つの型が当てはまらないよう season を検査する）。上位 top の境目で同じ値が並ぶ能力は、上位に入れない
-  2. 1 に当てはまらず、どの能力も balanced の範囲（下限〜上限）に入れば balanced_type（名将）
-  範囲は合計 hero.total に対する値で、合計が違う能力（物の怪など）は合計の比でのばす。"""
-  rule, total = season["type_rule"], season["hero"]["total"]
-  edge = sorted((stats[k] for k in battle.STATS), reverse=True)[rule["top"]]  # 上位 top のすぐ下の値
-  found = [
-    tid
-    for tid in season["types"]
-    if tid != rule["balanced_type"] and all(stats[k] > edge for k in key_stats(season, tid))
-  ]
-  if found:
-    return found
-  scale = sum(stats[k] for k in battle.STATS) / total
-  low, high = (v * scale for v in rule["balanced"])
-  return [rule["balanced_type"]] if all(low <= stats[k] <= high for k in battle.STATS) else []
+  （foe_stats。もののふには型をつけない）。型の要の能力の 2 つが、どちらも能力の上位 top に入る型（すべて）。
+  上位 top の境目で同じ値が並ぶ能力は、上位に入れない。top が 2 なら、当てはまる型は 1 つまで（#580）。"""
+  edge = sorted((stats[k] for k in battle.STATS), reverse=True)[season["type_rule"]["top"]]  # 上位 top のすぐ下の値
+  return [tid for tid in season["types"] if all(stats[k] > edge for k in key_stats(season, tid))]
 
 
 def foe_stats(season: dict, tid: str, total: float, seed: str) -> dict:
@@ -1389,12 +1368,11 @@ def monster_stats(season: dict, monster: dict, kind: str = "monster") -> dict:
 
 
 def party_foe(season: dict, places: dict, m: dict, kind: str) -> dict:
-  """大物・主の、ゲームで使う形（能力・射手か・種類・地方。地方は、大物は町の、主は霊場の地方）。"""
+  """大物・主の、ゲームで使う形（能力・種類・地方。地方は、大物は町の、主は霊場の地方）。"""
   where = m.get("dungeon") or m["town"]
   return m | {
     "kind": kind,
     "stats": monster_stats(season, m, kind),
-    "ranged": bool(season["types"][m["type"]].get("ranged")),
     "area": places[where].get("area"),
   }
 
@@ -1458,14 +1436,7 @@ def build(raw: dict) -> dict:
     "neighbors": {t: sorted((b for (a, b) in roads if a == t), key=lambda b: order[b]) for t in towns},
     "dist": dist,
     "next": nxt,
-    "monsters": {
-      m["id"]: m
-      | {
-        "stats": monster_stats(season, m),
-        "ranged": bool(season["types"][m["type"]].get("ranged")),
-      }
-      for m in raw["monsters"]
-    },
+    "monsters": {m["id"]: m | {"stats": monster_stats(season, m)} for m in raw["monsters"]},
     "elites": {  # 開放した町の大物だけ（町 → 大物の ID は elite_of）
       m["id"]: party_foe(season, places, m, "elite") for m in raw.get("elites") or [] if m["town"] in towns
     },

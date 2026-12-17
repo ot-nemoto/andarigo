@@ -81,7 +81,7 @@
 {
   "id": "h1",
   "name": "アリス",
-  "stats": {"bow": 64, "guard": 16, "might": 14, "art": 28, "vit": 28, "mob": 93, "wit": 30, "sight": 127},
+  "stats": {"spi": 64, "guard": 16, "might": 14, "art": 28, "vit": 28, "mob": 93, "wit": 30, "sight": 127},
   "temper": "seeker",
   "temper_dealt": true,
   "skills": [{"stat": "wit", "kind": "flat", "value": 5}, {"stat": "sight", "kind": "rate", "value": 20}],
@@ -112,7 +112,7 @@
 | 項目 | 中身 |
 |---|---|
 | `id` / `name` | もののふの ID と名前（名前は名簿 `world/roster.json` のもの。読むたびに名簿に合わせる） |
-| `stats` | もとの 8 つの能力（弓術 `bow`・防御 `guard`・武力 `might`・武芸 `art`・体力 `vit`・機動 `mob`・軍略 `wit`・見切 `sight`）。整数で、合計は `world/season.json` の `hero.total`（400）。もののふの ID で決まり（`game.random_stats`）、変わらない。射手かどうかは、この弓術で決まる |
+| `stats` | もとの 8 つの能力（気力 `spi`・防御 `guard`・武力 `might`・武芸 `art`・体力 `vit`・機動 `mob`・軍略 `wit`・見切 `sight`）。整数で、合計は `world/season.json` の `hero.total`（400）。もののふの ID で決まり（`game.random_stats`）、変わらない。#580 より前の弓術 `bow` は、読み込むときに気力 `spi` として読む |
 | `temper` | 気質（`world/season.json` の `tempers` の ID。地元 `local`・行商 `merchant`・腕試し `bold`・求道 `seeker`）。依頼の選び方と町にいる日数が変わる（#559）。毎日の実行で、名簿のもののふの間で人数がそろうように配り（`game.deal_tempers`。#564）、配ったら変えない。気質のない状態・消えた気質は、読み込むときに仮に ID から付け（`game.temper_of`）、配り直す |
 | `temper_dealt` | 名簿のもののふの間で気質を配ったか（`true` なら、もう変えない。#564） |
 | `skills` | 特性の一覧（`season.json` の `skills.size`（4）まで。同じ特性が重なってもよい。#576）。特性は `{"stat": 能力, "kind": "flat"（+n）か "rate"（もとの能力の +n%）, "value": n}`。#576 より前の枠ごとの形（`{"weapon": …, "head": …, "body": …, "charm": …}`）は、読み込むときに武器・頭・胴・御守の順の一覧にする（空の枠は詰める） |
@@ -140,6 +140,7 @@
 - 読み込むときに、足りない項目は初期値で補います。壊れたスキル・成績の値は外し、`world/` から消えた場所にいれば最初の町に戻し、
   消えた場所・町・物の怪を参照する依頼は取り消します（日誌に知らせを残す）。
 - お金のあったころ（#558 より前）の状態は、`hero.gold` を捨てて、信頼 0 から読み込みます（日誌にお知らせを残す）。受けている依頼の報酬 `{"gold": n}` は同じ額の `{"trust": n}` にし、`rank`（★）は捨てます。
+- 弓術のあったころ（#580 より前）の状態は、能力の `bow` と特性の能力 `bow` を `spi`（気力）に、戦法の連射 `rapid` を不撓 `tenacity` に読み替えます（値はそのまま。`game.bow_era`。日誌にお知らせを残す）。
 - `stats` がない・合計が違う状態（レベル制のころの状態）は、読み込むときに新しい形式で作り直します。引き継ぐのは名前・居場所（開放した町なら）・最後に寄った町・丸薬（持てる数まで）・`day`・`last_date`・日誌で、能力は配り直し、HP は満タンにします（レベル・武具・特性・シーズンの記録は捨てる）。次の日の日誌に、決まりが変わったことを書きます。
 
 ---

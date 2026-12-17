@@ -83,9 +83,9 @@ class DisplayTest(unittest.TestCase):
     state["slain"]["rock_golem"] = 1
     text = view.build_text(WORLD, state)
     self.assertIn("戦法: 鉄壁（1/1 枠）", text.splitlines()[3])
-    state["tactics"] = ["wall", "rally"]
+    state["tactics"] = ["wall", "barrier"]
     state["slain"]["den_lord"] = 1
-    self.assertIn("戦法: 鉄壁・鼓舞〔禁呪〕（2/2 枠）", view.build_text(WORLD, state).splitlines()[3])  # #582
+    self.assertIn("戦法: 鉄壁・結界〔禁呪〕（2/2 枠）", view.build_text(WORLD, state).splitlines()[3])  # #582
 
   def test_highlights_prefer_important_events(self):
     events = ["小鬼を倒した", "江戸の道場で〔武力 +5〕を学んだ（-500文）。特性に付けた（1/4）", "依頼達成！x", "景色"]

@@ -105,19 +105,21 @@ class StatsTest(unittest.TestCase):
     self.assertEqual(game.skill_text(WORLD, rate("sight", 5)), "見切 +5%")
 
   def test_tactics_do_not_raise_stats_but_reach_the_fighter(self):
-    """戦法（#574）は能力を上げず、fighter の arts に入る。鼓舞・采配は組の全員に効く。"""
-    state = hero(tactics=["rally", "undying"])
-    self.assertEqual(game.stats(WORLD, state)["might"], state["stats"]["might"])
-    self.assertEqual(game.tactic_effects(WORLD, state), {"rally": 0.1, "undying": 0.5})
+    """戦法（#574）は能力を上げず、fighter に入る。禁呪（結界・甘露）は持ち主の能力で決まり、組の全員に効く（#584）。"""
+    state = hero(tactics=["barrier", "undying"])
+    st = game.stats(WORLD, state)
+    self.assertEqual(st["guard"], state["stats"]["guard"])
+    self.assertEqual(game.tactic_effects(WORLD, state), {"barrier": 0.008, "undying": 0.008})
     other = hero("h2")
     me, mate = game.team_fighters(WORLD, [state, other])
-    self.assertAlmostEqual(mate["s"]["might"], other["stats"]["might"] * 1.1)
-    self.assertEqual(me["guts"], 0.5)
+    g = 0.008 * (st["guard"] + st["sight"]) / 2
+    self.assertAlmostEqual(mate["s0"]["guard"], game.stats(WORLD, other)["guard"] * (1 + g))
+    self.assertAlmostEqual(me["guts"], min(1.0, 0.008 * (st["vit"] + st["mob"]) / 2))
     self.assertEqual(mate["guts"], 0)
 
   def test_effects_are_gathered_by_kind(self):
     """戦法の効きは、効き方ごとにまとめる（battle.ART_CAPS で止める）。"""
-    self.assertEqual(game.tactic_effects(WORLD, hero(tactics=["wall", "tenacity"])), {"wall": 0.2, "tenacity": 0.3})
+    self.assertEqual(game.tactic_effects(WORLD, hero(tactics=["wall", "focus"])), {"wall": 0.008, "focus": 0.00008})
     self.assertEqual(game.tactic_effects(WORLD, hero(tactics=["nothing"])), {})
 
   def test_title_pool_follows_the_stats(self):
@@ -162,10 +164,28 @@ class StatsTest(unittest.TestCase):
     self.assertEqual(got["stats"]["spi"], old["bow"])
     self.assertNotIn("bow", got["stats"])
     self.assertEqual(got["skills"], [flat("spi", 5), flat("wit", 5)])
-    self.assertEqual(got["tactics"], ["tenacity", "wall"])
+    self.assertEqual(got["tactics"], ["focus", "wall"])  # 連射 → 不撓 → 調息（#584）
     self.assertEqual(got["inbox"][0], "前の知らせ")
-    self.assertIn("弓術は気力になり", got["inbox"][-1])
+    self.assertIn("弓術は気力になり", got["inbox"][1])
+    self.assertIn("覚えていた不撓は調息になった", got["inbox"][-1])
     self.assertEqual(got["name"], "アリス")
+
+  def test_old_tactics_are_renamed(self):
+    """戦法を作り直す前の状態: 覚えていた戦法を新しい戦法に読み替え、日誌に知らせる（#584）。"""
+    self.assertEqual({new for _, new in game.OLD_TACTICS.values()} | {"undying", "wall"}, set(game.tactics(WORLD)))
+    with tempfile.TemporaryDirectory() as tmp:
+      path = Path(tmp) / "h1.json"
+      state = game.new_state(WORLD, "h1", "アリス")
+      state.update(tactics=["awe", "wall", "rally", "command"], inbox=["前の知らせ"])
+      path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+      got = game.load_state(WORLD, path, "h1")
+      self.assertEqual(got["tactics"], ["parry", "wall", "barrier", "nectar"])
+      self.assertEqual(got["inbox"][0], "前の知らせ")
+      self.assertIn("覚えていた威圧は受太刀、鼓舞は結界、采配は甘露になった", got["inbox"][-1])
+      game.save_state(got, path)
+      again = game.load_state(WORLD, path, "h1")
+    self.assertEqual(again["tactics"], ["parry", "wall", "barrier", "nectar"])
+    self.assertEqual(again["inbox"], got["inbox"])  # 読み替えは 1 度だけ
 
 
 class StateTest(unittest.TestCase):
@@ -214,7 +234,7 @@ class StateTest(unittest.TestCase):
     state["hero"]["hp"] = 10**6
     state["slain"] = {"den_lord": 2, "nue": "x", "yeti": 0}
     state["trust"] = {"edo": 5, "moon": 3, "kofu": "x", "nagano": 0}
-    state["tactics"] = ["rally", "nothing", 3, "rally", "undying"]
+    state["tactics"] = ["barrier", "nothing", 3, "barrier", "undying"]
     with tempfile.TemporaryDirectory() as tmp:
       path = Path(tmp) / "h1.json"
       path.write_text(json.dumps(state), encoding="utf-8")
@@ -225,7 +245,7 @@ class StateTest(unittest.TestCase):
     self.assertEqual(got["hero"]["hp"], game.stats(WORLD, got)["max_hp"])
     self.assertEqual(got["slain"], {"den_lord": 2})
     self.assertEqual(got["trust"], {"edo": 5})  # 開放した町の正の整数だけ
-    self.assertEqual(got["tactics"], ["rally", "undying"])  # 今の world/ にある戦法を 1 つずつ
+    self.assertEqual(got["tactics"], ["barrier", "undying"])  # 今の world/ にある戦法を 1 つずつ
 
   def test_slot_skills_become_a_list(self):
     """枠ごとの特性（#576 より前）は、武器・頭・胴・御守の順の一覧になる（空の枠は詰める）。"""
@@ -507,8 +527,8 @@ class TacticTest(unittest.TestCase):
     foes = {t["foe"] for t in game.tactics(WORLD).values()}
     self.assertEqual(foes, set(WORLD["elites"]) | set(WORLD["bosses"]))
     self.assertEqual((self.ELITE, self.BOSS), (40, 50))
-    self.assertEqual(game.tactic_foe(WORLD, "awe")["name"], "だいだらぼっち")
-    self.assertEqual((game.tactic_need(WORLD, "awe"), game.tactic_need(WORLD, "rally")), (40, 50))
+    self.assertEqual(game.tactic_foe(WORLD, "parry")["name"], "だいだらぼっち")
+    self.assertEqual((game.tactic_need(WORLD, "parry"), game.tactic_need(WORLD, "barrier")), (40, 50))
     towns = collections.Counter(game.tactic_foe(WORLD, tid)["town"] for tid in game.tactics(WORLD))
     self.assertEqual(set(towns), set(WORLD["towns"]))  # どの町でも覚えられる
     self.assertEqual({t for t, n in towns.items() if n == 2}, {"kofu", "hamamatsu"})  # 主の依頼を貼る町は 2 つ
@@ -522,8 +542,8 @@ class TacticTest(unittest.TestCase):
     self.assertEqual(state["tactics"], [])  # だいだらぼっちの町（甲府）でないと覚えない
     d = day_of(state)
     d.learn_tactic("kofu")
-    self.assertEqual(state["tactics"], ["awe"])
-    self.assertIn("だいだらぼっちの戦法〔威圧〕を覚えた", d.events[-1])
+    self.assertEqual(state["tactics"], ["parry"])
+    self.assertIn("だいだらぼっちの戦法〔受太刀〕を覚えた", d.events[-1])
 
   def test_elites_and_bosses_are_not_counted(self):
     state = self.trained({"wild_boar": self.ELITE - 1, "rock_golem": 5})  # だいだらぼっちも剛力
@@ -538,14 +558,14 @@ class TacticTest(unittest.TestCase):
     state["slain"]["iron_beetle"] = 1
     d = day_of(state)
     d.learn_tactic("kofu")
-    self.assertEqual(state["tactics"], ["rally"])
-    self.assertIn("酒呑童子の禁呪〔鼓舞〕を覚えた", d.events[-1])  # 主の戦法は禁呪（#582）
+    self.assertEqual(state["tactics"], ["barrier"])
+    self.assertIn("酒呑童子の禁呪〔結界〕を覚えた", d.events[-1])  # 主の戦法は禁呪（#582）
 
   def test_boss_tactics_are_forbidden(self):
     """主の戦法は禁呪、大物の戦法は戦法と呼ぶ（#582）。"""
     labels = {tid: game.tactic_label(WORLD, tid) for tid in game.tactics(WORLD)}
-    self.assertEqual({t for t, x in labels.items() if x == game.FORBIDDEN}, {"rally", "command"})
-    self.assertEqual({x for t, x in labels.items() if t not in ("rally", "command")}, {"戦法"})
+    self.assertEqual({t for t, x in labels.items() if x == game.FORBIDDEN}, {"barrier", "nectar"})
+    self.assertEqual({x for t, x in labels.items() if t not in ("barrier", "nectar")}, {"戦法"})
 
   def test_needs_a_free_slot_and_one_a_day(self):
     state = hero()
@@ -556,24 +576,24 @@ class TacticTest(unittest.TestCase):
     d = day_of(state)
     d.learn_tactic("kofu")
     d.learn_tactic("kofu")
-    self.assertEqual(state["tactics"], ["awe"])  # 1 日 1 つ。season.json の並びで先のもの
+    self.assertEqual(state["tactics"], ["parry"])  # 1 日 1 つ。season.json の並びで先のもの
     day_of(state).learn_tactic("kofu")
-    self.assertEqual(state["tactics"], ["awe", "rally"])  # 甲府では大物と主の 2 つを覚えられる
+    self.assertEqual(state["tactics"], ["parry", "barrier"])  # 甲府では大物と主の 2 つを覚えられる
     state["slain"]["great_eagle"] = 1
     day_of(state).learn_tactic("kofu")
-    self.assertEqual(state["tactics"], ["awe", "rally"])  # 覚えたものは 2 度覚えない
+    self.assertEqual(state["tactics"], ["parry", "barrier"])  # 覚えたものは 2 度覚えない
 
   def test_visit_town_learns_a_tactic(self):
     state = self.trained({"wild_boar": self.ELITE})
     day_of(state).visit_town("kofu")
-    self.assertEqual(state["tactics"], ["awe"])
+    self.assertEqual(state["tactics"], ["parry"])
 
   def test_progress(self):
     state = self.trained({"wild_boar": 20, "griffon": 20, "earth_drake": 30})
-    state["tactics"] = ["awe"]
+    state["tactics"] = ["parry"]
     got = game.tactic_progress(WORLD, state)
     # 古老（牛鬼・酒呑童子）と飛礫（大天狗・秋葉三尺坊）の戦法を、要る数に近い順に。覚えたものは出さない
-    self.assertEqual(got, [("wall", 30), ("rally", 30), ("tenacity", 20), ("command", 20)])
+    self.assertEqual(got, [("wall", 30), ("barrier", 30), ("focus", 20), ("nectar", 20)])
 
 
 class TravelTest(unittest.TestCase):

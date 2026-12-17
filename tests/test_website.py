@@ -459,9 +459,9 @@ class PagesTest(unittest.TestCase):
     badge = f'<span class="sk art" title="{escape(t["text"])}"><b>戦法</b><s> </s><i>鉄壁</i></span>'
     self.assertEqual(website.tactic_badge(WORLD, "wall"), badge)
     self.assertIn(badge, website.skill_badges(WORLD, state))
-    t = WORLD["season"]["tactics"]["list"]["rally"]
-    forbidden = f'<span class="sk art forbidden" title="{escape(t["text"])}"><b>禁呪</b><s> </s><i>鼓舞</i></span>'
-    self.assertEqual(website.tactic_badge(WORLD, "rally"), forbidden)  # 主の戦法は禁呪（#582）
+    t = WORLD["season"]["tactics"]["list"]["barrier"]
+    forbidden = f'<span class="sk art forbidden" title="{escape(t["text"])}"><b>禁呪</b><s> </s><i>結界</i></span>'
+    self.assertEqual(website.tactic_badge(WORLD, "barrier"), forbidden)  # 主の戦法は禁呪（#582）
     state["tactics"] = []
     self.assertEqual(website.skill_badges(WORLD, state), "なし")
 
@@ -510,7 +510,7 @@ class PagesTest(unittest.TestCase):
     state["slain"] = {"earth_drake": 30, "wild_boar": 20}
     html = website.build_hero(WORLD, hero, state)
     self.assertIn(
-      "あと少しの戦法: 鉄壁（宇治山田・古老 30/40）、鼓舞（甲府・古老 30/50）、威圧（甲府・剛力 20/40）", html
+      "あと少しの戦法: 鉄壁（宇治山田・古老 30/40）、結界（甲府・古老 30/50）、受太刀（甲府・剛力 20/40）", html
     )  # #578
 
   def test_trust_is_shown_by_town(self):
@@ -645,7 +645,7 @@ class PagesTest(unittest.TestCase):
     kofu = re.search(r"<th>道場</th><td>(.*?)</td>", html.split('id="kofu"')[1].split('<div class="card')[0]).group(1)
     self.assertEqual(
       re.findall(r'class="sk art( forbidden)?"[^>]*><b>(戦法|禁呪)</b><s> </s><i>([^<]+)</i>', kofu),
-      [("", "戦法", "威圧"), (" forbidden", "禁呪", "鼓舞")],
+      [("", "戦法", "受太刀"), (" forbidden", "禁呪", "結界")],
     )  # 大物の戦法と、主の戦法（禁呪。#578・#582）
     self.assertIn("酒呑童子の禁呪。古老の物の怪を 50 体倒すと", kofu)  # 主の戦法は禁呪（#582）
     self.assertEqual(edo.count('class="sk art"'), 1)  # 江戸は海坊主の不屈だけ

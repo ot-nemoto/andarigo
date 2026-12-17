@@ -78,7 +78,7 @@ def skills_text(world: dict, state: dict) -> str:
 
 
 def tactics_text(world: dict, state: dict) -> str:
-  """覚えた戦法を「・」でつなぎ、枠の数を添える（例:「鉄壁・鼓舞〔禁呪〕（2/3 枠）」。主の戦法には〔禁呪〕。#582）。"""
+  """覚えた戦法を「・」でつなぎ、枠の数を添える（例:「鉄壁・結界〔禁呪〕（2/3 枠）」。主の戦法には〔禁呪〕。#582）。"""
   table = game.tactics(world)
   names = "・".join(
     table[t]["name"] + (f"〔{game.FORBIDDEN}〕" if game.tactic_label(world, t) == game.FORBIDDEN else "")

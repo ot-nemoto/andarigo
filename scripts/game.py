@@ -6,8 +6,8 @@
 戦いは一騎打ちのリアルタイム戦闘（battle.py）。HP は戦いのあとも持ち越し、旅籠（野宿）と丸薬で戻す。
 
 もののふの強さは 8 つの能力（合計 400 をランダムに配る）と、4 つまで付く特性（スキル）・戦法で決まる。
-レベルもお金もない。依頼をこなすと、依頼を出した町の「信頼」が貯まる（町ごと。その町でだけ使える）。
-信頼は、その町の道場（スキルを学ぶ。中身はランダム）・旅籠・丸薬の代金に使う（#558）。
+レベルはない。依頼をこなすとお金（文）が入り、どの町でも使える（#588。#558 から #588 までは町ごとの信頼だった）。
+お金は、町の道場（スキルを学ぶ。中身はランダム）・旅籠・丸薬の代金に使う。
 毎日の終わりに、全員の総当たり戦で番付を決める。
 乱数は「日付＋もののふの ID」を種にするので、同じ日に何度実行しても結果は同じ。
 """
@@ -347,8 +347,7 @@ def new_state(world: dict, hero_id: str = "h1", name: str = "もののふ") -> d
     "tactics": [],  # 覚えた戦法の ID（覚えた順。#574）
     "day": 0,
     "last_date": None,
-    "hero": {"hp": 0, "potions": h["potions"]},
-    "trust": {},  # 町ごとの信頼 {町の ID: 値}（依頼で貯まり、その町の道場・旅籠・丸薬に使う。#558）
+    "hero": {"hp": 0, "gold": 0, "potions": h["potions"]},  # gold はお金（文。依頼で入り、どの町でも使う。#588）
     "place": town,
     "home_town": town,
     "road": None,
@@ -396,9 +395,15 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
     loaded["inbox"] = [*inbox, f"能力の上限が {world['season']['hero']['stat_max']} になり、生まれ持った力を配り直した"]
   state = {**new_state(world, hero_id, name), **loaded}
   state["hero"] = {**new_state(world, hero_id, name)["hero"], **state["hero"]}
-  if state["hero"].pop("gold", None) is not None:  # お金のあったころの状態（#558）: お金は捨てて、信頼は 0 から
-    state.setdefault("inbox", []).append("決まりが改まった。銭は使えなくなり、町ごとの信頼で宿や道場を頼む")
-  trust = state.get("trust") if isinstance(state.get("trust"), dict) else {}
+  gold = state["hero"].get("gold")
+  state["hero"]["gold"] = gold if type(gold) is int and gold >= 0 else 0
+  if "trust" in state:  # 町ごとの信頼のあったころの状態（#558〜#588）: 信頼を合わせて、お金にする
+    trust = state.pop("trust")
+    total = sum(v for v in trust.values() if type(v) is int and v > 0) if isinstance(trust, dict) else 0
+    state["hero"]["gold"] += total
+    state.setdefault("inbox", []).append(
+      f"決まりが改まった。町ごとの信頼はなくなり、どこでも使えるお金になった（信頼を合わせて {total} 文）"
+    )
   team = state.get("team")
   if not (isinstance(team, dict) and {"date", "name", "size", "wins", "losses"} <= set(team)):
     state["team"] = None  # 団体戦のなかったころの状態・壊れた記録（#560）
@@ -406,7 +411,6 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
     state["temper"] = temper_of(world, state["id"])
     state["temper_dealt"] = False  # 名簿で配り直す（#564）
   state["temper_dealt"] = state.get("temper_dealt") is True
-  state["trust"] = {k: v for k, v in trust.items() if k in world["towns"] and type(v) is int and v > 0}
   skills = state.get("skills")
   if isinstance(skills, dict):  # 枠ごとの特性（#576 より前）: 武器・頭・胴・御守の順に並べる
     skills = [skills.get(k) for k in OLD_SLOTS] + [v for k, v in skills.items() if k not in OLD_SLOTS]
@@ -655,7 +659,7 @@ def last_open_day(world: dict, entry: dict) -> date:
 
 
 def party_entry(world: dict, kind: str, foe: dict, d: date) -> dict:
-  """高札に貼る大物・主の依頼（町の決まった枠とは別に貼る）。報酬（貼った町の信頼とスキル）は勝った 1 人ごと。"""
+  """高札に貼る大物・主の依頼（町の決まった枠とは別に貼る）。報酬（お金と戦法の枠）は勝った 1 人ごと。"""
   cfg = party_cfg(world, kind)
   entry = {
     "id": f"{d.isoformat()}-{foe['town']}-{kind}",
@@ -713,7 +717,7 @@ def refresh_guild(world: dict, guild: dict, d: date, towns: list[str] | None = N
       continue
     kept = []
     for e in boards.get(town, []):
-      renew_reward(e)  # お金のあったころの依頼は、同じ額の信頼にする（#558）
+      renew_reward(e)  # 信頼のあったころの依頼は、同じ額のお金にする（#588）
       if e.get("status") == "open" and e.get("type") not in PARTY_TYPES and quest_ok(world, e, steps=False):
         finish_quest(world, e, e["town"])  # 受付中の依頼の報酬は、今の式で作り直す
       elif e.get("status") == "open" and e.get("type") in PARTY_TYPES:
@@ -788,33 +792,28 @@ def danger_rate(world: dict, quest: dict) -> float:
 
 
 def finish_quest(world: dict, quest: dict, town: str) -> dict:
-  """必要な行動力と、報酬（依頼を出した町の信頼）をつける（期限はない。#558）。
+  """必要な行動力と、報酬（お金。#588）をつける（期限はない。#558）。
   討伐は action × 行動力（3）+ kill × 倒す数、配達は action × 行動力（距離）× 危なさの倍率。"""
   base = world["quest_reward"]
   if quest["type"] == "hunt":
     quest["steps"] = hunt_steps()
     quest["away"] = 0  # 町から何行動ぶん離れているか（地図に描く位置）
     cost = sum(n for _, n in quest["steps"])
-    trust = base["action"] * cost + base["kill"] * quest["count"]
+    gold = base["action"] * cost + base["kill"] * quest["count"]
   else:
     cost = world["dist"][town][quest["place"]]
-    trust = base["action"] * cost * danger_rate(world, quest)
-  quest.update(town=town, progress=0, deadline=None, cost=cost, reward={"trust": W.half_up(trust)})
+    gold = base["action"] * cost * danger_rate(world, quest)
+  quest.update(town=town, progress=0, deadline=None, cost=cost, reward={"gold": W.half_up(gold)})
   quest.pop("rank", None)
   return quest
 
 
 def renew_reward(quest: dict) -> None:
-  """お金のあったころの依頼（#558 より前）の報酬を、同じ額の信頼に読み替える（★ も捨てる）。"""
+  """信頼のあったころの依頼（#558〜#588）の報酬を、同じ額のお金に読み替える（★ も捨てる）。"""
   reward = quest.get("reward")
-  if isinstance(reward, dict) and "gold" in reward:
-    reward["trust"] = reward.pop("gold")
+  if isinstance(reward, dict) and "trust" in reward:
+    reward["gold"] = reward.pop("trust")
   quest.pop("rank", None)
-
-
-def deliver_share(world: dict, quest: dict) -> int:
-  """配達の届け先の町に入る信頼（報酬の deliver_share の割合）。"""
-  return W.half_up(quest["reward"]["trust"] * world["quest_reward"]["deliver_share"])
 
 
 def make_town_quest(world: dict, q: dict, town: str) -> dict:
@@ -1121,17 +1120,14 @@ class Day:
   def stats(self) -> dict:
     return stats(self.world, self.state)
 
-  def trust(self, town: str) -> int:
-    """町 town の信頼（#558）。"""
-    return self.state["trust"].get(town, 0)
+  @property
+  def gold(self) -> int:
+    """持っているお金（文。どの町でも使える。#588）。"""
+    return self.hero["gold"]
 
-  def add_trust(self, town: str, n: int) -> None:
-    """町 town の信頼を n 増やす（負なら使う）。0 になった町は消す。"""
-    left = self.trust(town) + n
-    if left > 0:
-      self.state["trust"][town] = left
-    else:
-      self.state["trust"].pop(town, None)
+  def add_gold(self, n: int) -> None:
+    """お金を n 増やす（負なら使う）。"""
+    self.hero["gold"] += n
 
   def town_name(self, town: str) -> str:
     return self.world["places"][town]["name"]
@@ -1194,19 +1190,17 @@ class Day:
     return {"stat": dojo_stat(self.world, town), "kind": kind, "value": rng.choices(values, weights)[0]}
 
   def learn_skill(self, town: str) -> None:
-    """町の道場でスキルを学ぶ（1 日 1 回。行動回数は使わない）。代金（skills.price）はその町の信頼で払い、
-    払っても旅籠 1 泊分の信頼が残るときだけ学ぶ。
+    """町の道場でスキルを学ぶ（1 日 1 回。行動回数は使わない）。代金（skills.price）はお金で払い、
+    払っても旅籠 1 泊分のお金が残るときだけ学ぶ。
     学んだ特性は、空きがあれば付け、埋まっていれば、付け替えて強くなるときだけ付け替える（attach_skill）。"""
     price = self.cfg["skills"]["price"]
-    if self.learned or self.trust(town) < price + self.cfg["inn"]["price"]:
+    if self.learned or self.gold < price + self.cfg["inn"]["price"]:
       return
     self.learned = True
-    self.add_trust(town, -price)
+    self.add_gold(-price)
     self.state["record"]["skills_learned"] += 1
     skill = self.draw_skill(town)
-    self.attach_skill(
-      skill, f"{self.town_name(town)}の道場で〔{skill_text(self.world, skill)}〕を学んだ（信頼 -{price}）"
-    )
+    self.attach_skill(skill, f"{self.town_name(town)}の道場で〔{skill_text(self.world, skill)}〕を学んだ（-{price}文）")
 
   def attach_skill(self, skill: dict, head: str) -> None:
     """学んだ特性を付ける（#576）。skills.size に満たなければ、そのまま付ける（同じ能力が重なってもよい）。
@@ -1246,7 +1240,7 @@ class Day:
       self.log(f"{head}が、どれと替えても強くならないので、付けなかった（調練の型に勝つ割合 {before:.0%}）")
 
   def learn_tactic(self, town: str) -> None:
-    """町の道場で戦法を覚える（1 日 1 回。信頼は使わない。#574・#578）。町で覚えられるのは、その町の大物の戦法と、
+    """町の道場で戦法を覚える（1 日 1 回。お金は使わない。#574・#578）。町で覚えられるのは、その町の大物の戦法と、
     その町に依頼を貼る主の戦法。その大物・主の型の物の怪を tactics.kills（大物 40・主 50）体倒していて、
     戦法の枠（討ったことのある大物・主の種類の数）に空きがあるとき覚える。2 つ覚えられれば、season.json の並びで先のもの。"""
     state = self.state
@@ -1293,21 +1287,17 @@ class Day:
       return
     self.reported = True
     self.settle(quest, "done")
-    trust = quest["reward"]["trust"]
-    self.add_trust(quest["town"], trust)
-    gains = [f"{self.town_name(quest['town'])}の信頼 +{trust}"]
-    if quest["type"] == "deliver" and (share := deliver_share(self.world, quest)):  # 届け先の町にも、縁の分が入る
-      self.add_trust(quest["place"], share)
-      gains.append(f"{self.town_name(quest['place'])}の信頼 +{share}")
+    gold = quest["reward"]["gold"]
+    self.add_gold(gold)
     record = self.state["record"]
     record["quests_done"] += 1
     if quest["type"] in ("hunt", "deliver"):
       record["hunts_done" if quest["type"] == "hunt" else "delivers_done"] += 1
     self.state["quest"] = None
-    self.log(f"依頼達成！{quest_text(self.world, quest)}（{'、'.join(gains)}）")
+    self.log(f"依頼達成！{quest_text(self.world, quest)}（+{gold}文）")
 
   def report_party(self, quest: dict) -> None:
-    """大物・主を討って帰った: 1 人ごとに、貼った町の信頼を受け取る。はじめて討った相手なら、戦法の枠が 1 つ開く（#574）。
+    """大物・主を討って帰った: 1 人ごとに、お金を受け取る。はじめて討った相手なら、戦法の枠が 1 つ開く（#574）。
     大物を討つと、その地方の討たれた大物の数が 1 つ増える（組の最初の 1 人が数える。主が目覚める数）。"""
     self.reported = True
     foe = foe_of(self.world, quest)
@@ -1315,25 +1305,24 @@ class Day:
       area = self.guild.setdefault("areas", {}).setdefault(foe["area"], {})
       area["elites"] = area.get("elites", 0) + 1
     reward, record = quest["reward"], self.state["record"]
-    self.add_trust(quest["town"], reward["trust"])
+    self.add_gold(reward["gold"])
     record["quests_done"] += 1
     record["elites_won" if quest["type"] == "elite" else "bosses_won"] += 1
     first = foe["id"] not in self.state["slain"]
     self.state["slain"][foe["id"]] = self.state["slain"].get(foe["id"], 0) + 1
     self.state["quest"] = None
-    self.log(f"依頼達成！{quest_text(self.world, quest)}（{self.town_name(quest['town'])}の信頼 +{reward['trust']}）")
+    self.log(f"依頼達成！{quest_text(self.world, quest)}（+{reward['gold']}文）")
     if first:
       self.log(f"はじめて{foe['name']}を討ち、戦法の枠が 1 つ開いた（{tactic_slots(self.world, self.state)} 枠）")
 
   def buy_potions(self, town: str) -> None:
-    """町の店で、丸薬を buy 個になるまでその町の信頼で買う（旅籠 1 泊分の信頼は残す）。"""
+    """町の店で、丸薬を buy 個になるまでお金で買う（旅籠 1 泊分のお金は残す）。"""
     hero, potion = self.hero, self.cfg["potion"]
     before = hero["potions"]
     while (
-      hero["potions"] < min(potion["buy"], potion["keep"])
-      and self.trust(town) >= potion["price"] + self.cfg["inn"]["price"]
+      hero["potions"] < min(potion["buy"], potion["keep"]) and self.gold >= potion["price"] + self.cfg["inn"]["price"]
     ):
-      self.add_trust(town, -potion["price"])
+      self.add_gold(-potion["price"])
       hero["potions"] += 1
     if hero["potions"] > before:
       self.log(f"{self.world['places'][town]['name']}で丸薬{hero['potions'] - before}個を買った")
@@ -1579,13 +1568,13 @@ class Day:
     return self.hero["hp"] < self.stats["max_hp"] * self.cfg["prep"]["inn_below"]
 
   def rest_at_inn(self, town: str) -> bool:
-    """1 行動休む。その町の信頼で旅籠代が払えれば旅籠で HP が全回復し、払えなければ野宿で
+    """1 行動休む。お金で旅籠代が払えれば旅籠で HP が全回復し、払えなければ野宿で
     最大 HP の rest_heal_rate だけ回復する（#558）。"""
     max_hp, cost = self.stats["max_hp"], self.cfg["inn"]["price"]
-    if self.trust(town) >= cost:
-      self.add_trust(town, -cost)
+    if self.gold >= cost:
+      self.add_gold(-cost)
       self.hero["hp"] = max_hp
-      self.log(f"{self.town_name(town)}の旅籠で休んだ（信頼 -{cost}、HP 全回復）")
+      self.log(f"{self.town_name(town)}の旅籠で休んだ（-{cost}文、HP 全回復）")
       return True
     self.hero["hp"] = min(max_hp, self.hero["hp"] + int(max_hp * self.cfg["rest_heal_rate"]))
     self.log(f"{self.town_name(town)}の外れで野宿した（HP {self.hero['hp']}/{max_hp}）")

@@ -220,8 +220,6 @@ h2.hp-name{font-size:30px;line-height:1.2;margin:0 0 8px;border:0;padding:0;font
 .hp-stack{display:grid;gap:14px;align-content:start}
 .hp-sec{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:14px 0}
 .hp-cols .hp-sec,.hp-stack .hp-sec{margin:0}
-table.trust{border-collapse:collapse;width:100%}table.trust td,table.trust th{padding:2px 6px;border-bottom:1px solid var(--line)}
-table.trust tr.off td{color:var(--sub);opacity:.6}
 .hp-sec h3{font-size:13px;letter-spacing:.1em;color:var(--sub);margin:0 0 10px;font-weight:bold}
 .hp-sec h3 small{font-weight:normal;letter-spacing:0;margin-left:6px}
 .hp-sec ul{margin:0;padding-left:1.2em}
@@ -558,12 +556,6 @@ def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date) ->
 
 
 # ---- もののふ ---------------------------------------------------------------------------------
-def trust_short(world: dict, state: dict) -> str:
-  """一覧のカードの信頼（いちばん多い町。例「江戸の信頼 120」。どこにもなければ「信頼なし」。#558）。"""
-  top = view.top_trust(world, state)
-  return f"{world['places'][top[0]]['name']}の信頼 {top[1]}" if top else "信頼なし"
-
-
 def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> str:
   """旅をしているもののふの一覧（居場所・能力・スキル・番付・今日の出来事。名前から詳細のページへ）。"""
   body = [f"<h2>もののふたち</h2>{updated(today)}"]
@@ -581,7 +573,7 @@ def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> 
       + f'<span class="note">{escape(game.temper(world, s)["name"])}</span>'
       + "</h3>"
       f"<div>{escape(view.location(world, s))}</div>"
-      f"<div>HP {hero['hp']}/{st['max_hp']}　{escape(trust_short(world, s))}　{escape(view.duel_text(s))}</div>"
+      f"<div>HP {hero['hp']}/{st['max_hp']}　{hero['gold']}文　{escape(view.duel_text(s))}</div>"
       f'<div class="note">{escape(view.stat_line(st))}</div>'
       f'<div class="sks"><span class="slot">スキル</span>{skill_badges(world, s)}</div>'
       f'<div class="note">今日: {escape("、".join(events) or "—")}</div></div>' + ("</div>" if por else "")
@@ -717,14 +709,11 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
         ["前のもののふが失敗した依頼"] if e.get("returned") else []
       )
       kind = "party" if e.get("type") in game.PARTY_TYPES else e["type"]
-      share = game.deliver_share(world, e) if e["type"] == "deliver" else 0
       rows.append(
         f'<tr data-f="{kind}"><td>{escape(game.quest_text(world, e))}'
         + "".join(f'<div class="note">{n}</div>' for n in notes)
         + "</td>"
-        f'<td class="num">信頼 {e["reward"]["trust"]}'
-        + (f'<div class="note">届け先にも {share}</div>' if share else "")
-        + "</td>"
+        f'<td class="num">{e["reward"]["gold"]}文</td>'
         f"<td>{guild_status(world, e, today)}</td></tr>"
       )
     return (
@@ -756,7 +745,7 @@ def build_towns(world: dict) -> str:
   towns = [t for t, p in places.items() if p["type"] == "town"]
   p = cfg["potion"]
   potion = (
-    f'丸薬<span class="note">（その町の信頼 {p["price"]}。戦いのあと HP が最大 HP の {cfg["prep"]["potion_below"]:.0%} を下回っていたら使い、'
+    f'丸薬<span class="note">（{p["price"]}文。戦いのあと HP が最大 HP の {cfg["prep"]["potion_below"]:.0%} を下回っていたら使い、'
     f"最大 HP の {p['heal_rate']:.0%} ぶん回復。持てるのは {p['keep']} 個まで。町では {p['buy']} 個になるまで買う）</span>"
   )
 
@@ -770,7 +759,7 @@ def build_towns(world: dict) -> str:
     )
     return (
       f'<span class="dojo">{badges}</span>'
-      f'<span class="note nowrap">（その町の信頼 {cfg["skills"]["price"]:,} で 1 つ。1 日 1 回）</span>'
+      f'<span class="note nowrap">（{cfg["skills"]["price"]:,}文で 1 つ。1 日 1 回）</span>'
       + "".join(
         f'<br>{tactic_badge(world, tid)}<span class="note">（{escape(foe["name"])}の{game.tactic_label(world, tid)}。'
         f"{escape(cfg['types'][foe['type']]['monster_name'])}の物の怪を {game.tactic_need(world, tid)} 体倒すと）</span>"
@@ -780,7 +769,7 @@ def build_towns(world: dict) -> str:
     )
 
   inn = (
-    f'その町の信頼 {cfg["inn"]["price"]}<span class="note">（1 行動で HP 全回復。足りなければ野宿で、'
+    f'{cfg["inn"]["price"]}文<span class="note">（1 行動で HP 全回復。足りなければ野宿で、'
     f"最大 HP の {cfg['rest_heal_rate']:.0%} 回復）</span>"
   )
 
@@ -838,7 +827,7 @@ MONSTER_NOTE = (
 FOE_KINDS = {"elite": "大物", "boss": "主"}  # 物の怪の表の、道では出会わない敵（生息地の札・絞り込みの値）
 FOE_NOTE = (
   "大物・主は道では出会わず、口入れ屋の高札に出る、何人かで受ける依頼で戦う（大物は {elite} 人、主は {boss} 人）。"
-  "生息地は、大物は依頼の出る町、主は霊場（主の依頼は、霊場の近くの町に出る）。信頼は、討ったときに 1 人ずつ、依頼を貼った町からもらえる信頼（ふつうの物の怪を倒しても信頼は入らない）。"
+  "生息地は、大物は依頼の出る町、主は霊場（主の依頼は、霊場の近くの町に出る）。お金は、討ったときに 1 人ずつもらえる報酬（ふつうの物の怪を倒してもお金は入らない）。"
   "はじめて討った相手なら、1 人ずつ戦法の枠が 1 つ開く（同じ相手は何度討っても 1 つ。戦法は手引き）。"
 )
 
@@ -918,7 +907,7 @@ def build_monsters(world: dict) -> str:
     )
 
   def foe_row(foe: dict) -> str:
-    """大物・主の 1 行（生息地は種類の札と、大物は依頼の出る町・主は霊場。信頼は 1 人分の報酬）。"""
+    """大物・主の 1 行（生息地は種類の札と、大物は依頼の出る町・主は霊場。お金は 1 人分の報酬）。"""
     kind = foe["kind"]
     s = foe["stats"]
     shown.add(kind)
@@ -929,7 +918,7 @@ def build_monsters(world: dict) -> str:
       f"<td>{escape(types[foe['type']]['monster_name'])}</td>"
       f'<td class="num">{W.half_up(B.max_hp(s, coef) * coef["foe_hp"])}</td>'
       + "".join(f'<td class="num">{W.half_up(s[k])}</td>' for k in B.STATS)
-      + f'<td class="num">{game.party_cfg(world, kind)["reward"]["trust"]}</td></tr>'
+      + f'<td class="num">{game.party_cfg(world, kind)["reward"]["gold"]}</td></tr>'
     )
 
   def monster_table(mids: list[str], foes: list[dict] | None = None) -> str:
@@ -948,7 +937,7 @@ def build_monsters(world: dict) -> str:
       + '<col style="width:3em">' * len(B.STATS)
       + '<col style="width:3em"></colgroup><tr><th>名前</th><th>生息地</th><th>型</th><th class="num">HP</th>'
       + "".join(f'<th class="num">{name}</th>' for name in STAT_SHORT_NAMES)
-      + '<th class="num">信頼</th></tr>'
+      + '<th class="num">お金</th></tr>'
       + "".join(monster_row(mid) for mid in ordered(mids))
       + "".join(foe_row(f) for f in foes)
       + f'</table></div><p class="note">{note}</p></div>'
@@ -1107,7 +1096,7 @@ def build_guide(world: dict) -> str:
   cards.append(
     (
       "特性",
-      f"<p>特性は、能力を底上げするスキル。町の道場で、その町の信頼 {sk['price']:,} で 1 つ学ぶ（1 日 1 回。払っても旅籠 1 泊分の信頼が残るときだけ。行動回数は使わない）。"
+      f"<p>特性は、能力を底上げするスキル。町の道場で、{sk['price']:,}文で 1 つ学ぶ（1 日 1 回。払っても旅籠 1 泊分のお金が残るときだけ。行動回数は使わない）。"
       "学べる特性の能力は地方ごとに決まっていて（町の情報）、種類と値は運しだい。"
       f"特性は {sk['size']} つまで持てる（同じ能力が重なってもよい）。{sk['size']} つに満たなければ、そのまま付ける。"
       f"埋まっていれば、今の自分と、今の特性 1 つずつと入れ替えた自分を、"
@@ -1141,7 +1130,7 @@ def build_guide(world: dict) -> str:
       "（同じ相手は何度討っても 1 つ。何人かで討てば、1 人ずつ開く）。"
       f"その大物・主と同じ型の物の怪（どの地方・海域でもよい。大物・主は数えない）を、大物の戦法なら {tac['kills']['elite']} 体、"
       f"主の戦法なら {tac['kills']['boss']} 体倒していて、枠に空きがあるときに、その町の道場で覚えられる。"
-      "信頼は使わない。1 日 1 つまで。覚えた戦法は忘れない（付け替えない）。"
+      "お金は使わない。1 日 1 つまで。覚えた戦法は忘れない（付け替えない）。"
       f"どの討伐で開いた枠に覚えてもよい。主の戦法は{game.FORBIDDEN}と呼ばれ、大物の戦法より強い。</p>"
       + table(
         ("戦法", "町", "大物・主", "型", "要る数", "効き"),
@@ -1218,9 +1207,8 @@ def build_guide(world: dict) -> str:
     ("配達", f"届け先の町へ荷を運ぶ。危ない荷を運んでいる間は、道の物の怪が強い（能力 {escape(dangers)}）"),
     (
       "報酬",
-      f"依頼を出した町の信頼。討伐は {qr['action']:g} × 行動回数 ＋ {qr['kill']:g} × 倒す数、"
-      f"配達は {qr['action']:g} × 行動回数（距離）× 危なさの倍率。"
-      f"配達は、届け先の町にも、その {qr['deliver_share']:.0%} の信頼が入る",
+      f"お金（文）。討伐は {qr['action']:g} × 行動回数 ＋ {qr['kill']:g} × 倒す数、"
+      f"配達は {qr['action']:g} × 行動回数（距離）× 危なさの倍率",
     ),
     ("依頼の失敗", "報酬はもらえない。高札の依頼は翌朝、受付中に戻る"),
     (
@@ -1266,24 +1254,23 @@ def build_guide(world: dict) -> str:
       + "。宝箱の中身は丸薬",
     ),
     (
-      "町の信頼",
-      "町ごとに持ち、その町でだけ使える（ほかの町では使えない）。依頼で貯まり、その町の道場・旅籠・丸薬に使うと減る。"
-      "物の怪を倒しても、信頼は入らない",
+      "お金",
+      "単位は文。どの町でも使える。依頼の報酬で入り、道場・旅籠・丸薬に使うと減る。物の怪を倒しても、お金は入らない",
     ),
     (
       "旅籠",
       f"依頼を持っていないとき、HP が最大 HP の {cfg['prep']['inn_below']:.0%} を下回っていたら、"
-      f"休む。その町の信頼 {cfg['inn']['price']} で旅籠に泊まれば、1 行動で全回復。"
-      f"信頼が足りなければ野宿で、1 行動で最大 HP の {cfg['rest_heal_rate']:.0%} 回復",
+      f"休む。{cfg['inn']['price']}文で旅籠に泊まれば、1 行動で全回復。"
+      f"お金が足りなければ野宿で、1 行動で最大 HP の {cfg['rest_heal_rate']:.0%} 回復",
     ),
     (
       "丸薬",
       f"戦いのあと HP が最大 HP の {cfg['prep']['potion_below']:.0%} を下回っていたら、1 個使う"
-      f"（最大 HP の {cfg['potion']['heal_rate']:.0%} 回復）。町で、その町の信頼 {cfg['potion']['price']} で買う",
+      f"（最大 HP の {cfg['potion']['heal_rate']:.0%} 回復）。町で、{cfg['potion']['price']}文で買う",
     ),
     (
       "力尽きた",
-      "最後に寄った町で、HP 1 で目を覚ます（信頼・丸薬・特性・戦法は減らない）。受けていた依頼は失敗になり、その日はもう行動しない",
+      "最後に寄った町で、HP 1 で目を覚ます（お金・丸薬・特性・戦法は減らない）。受けていた依頼は失敗になり、その日はもう行動しない",
     ),
   ]
   cards.append(("旅", table(("場面", "どうなるか"), travel_rows)))
@@ -1477,6 +1464,7 @@ def hero_head(world: dict, hero: dict, state: dict) -> str:
     + '<div class="hp-facts">'
     + f'<span title="丸薬 {h["potions"]} 個">丸薬{pips("💊", h["potions"], world["season"]["potion"]["keep"])}'
     + f"<b>{h['potions']}</b></span>"
+    + f'<span title="お金（どの町でも使える）">お金 <b>{h["gold"]}</b>文</span>'
     + "</div></div></div>"
   )
 
@@ -1507,21 +1495,7 @@ def hero_quest(world: dict, state: dict) -> str:
     f'<div class="q">{escape(game.quest_text(world, quest))}</div>{words}'
     + hp_meter("進み具合", quest["progress"], quest["count"], "prog")
     + '<div class="hp-chips"><span class="hp-chip">'
-    + f"報酬 {escape(world['places'][quest['town']]['name'])}の信頼 {quest['reward']['trust']}</span></div></section>"
-  )
-
-
-def hero_trust(world: dict, state: dict) -> str:
-  """町ごとの信頼の表（開放した町の並び。信頼のない町は薄く出す。#558）。"""
-  rows = "".join(
-    ("<tr>" if v else '<tr class="off">') + f"<td>{escape(world['places'][t]['name'])}</td>"
-    f'<td class="num">{v}</td></tr>'
-    for t, v in view.trust_list(world, state)
-  )
-  return (
-    '<section class="hp-sec"><h3>町の信頼</h3>'
-    f'<table class="trust"><tr><th>町</th><th class="num">信頼</th></tr>{rows}</table>'
-    '<p class="note">依頼で貯まり、その町の道場・旅籠・丸薬に使う（ほかの町では使えない）</p></section>'
+    + f"報酬 {quest['reward']['gold']}文</span></div></section>"
   )
 
 
@@ -1700,7 +1674,7 @@ def build_hero(world: dict, hero: dict, state: dict, prev: dict | None = None, n
     hero_head(world, hero, state)
     + f'<div class="hp-cols">{hero_today(state)}{hero_quest(world, state)}</div>'
     + f'<div class="hp-cols">{hero_stats(world, state)}{hero_skills(world, state)}</div>'
-    + f'<div class="hp-cols">{hero_trust(world, state)}{hero_slain(world, state)}</div>'
+    + f'<div class="hp-cols">{hero_slain(world, state)}</div>'
     + hero_results(world, state)
     + hero_journal(state)
     + '<p><a href="../heroes.html">もののふの一覧へ戻る</a></p>'

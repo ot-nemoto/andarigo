@@ -189,7 +189,7 @@ class BattleSimTest(unittest.TestCase):
     self.assertIn("組み合わせ＼型", out)
     self.assertIn("僧兵+僧兵\t", out)
     code, out = run("--enemy", "monster", "-n", "1")
-    self.assertIn("物の怪に 1 人で挑んだときのもののふの残り HP", out)
+    self.assertIn("物の怪に 1 人で挑んだときのもののふの残り生命", out)
 
   def test_calibrate(self):
     real = training.calibrate

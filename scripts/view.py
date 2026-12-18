@@ -4,7 +4,6 @@ rpg.py（毎日の実行）と website.py（サイト）の両方から使う。
 from __future__ import annotations
 
 import random
-import re
 
 import battle as B
 import common
@@ -21,9 +20,7 @@ HIGHLIGHTS = (
   "総当たりの番付",
   "目標を果たした",
   "依頼を受けた",
-  "買った",
-)
-POTIONS_ONLY = re.compile(r"で丸薬\d+個を買った$")  # 丸薬だけを買った日は、目立つ出来事にしない（#382）
+)  # 食料を採った・売った行は目立つ出来事にしない（#590）
 TEASERS = ("新しい依頼を探している…", "次の町を目指している…", "腕が鳴る…")
 RANKING_TOP = 10  # 記録の番付に出す人数（同じ順位でも 10 人で切る。並びは登録の早い順）
 STAT_SHORT = {
@@ -54,8 +51,6 @@ RANKINGS = (  # 記録の番付 (見出し, 並べる値, 単位)。総当たり
 
 def highlight_rank(event: str) -> int:
   """目立つ出来事の順（HIGHLIGHTS の前ほど小さい。当たらなければ len(HIGHLIGHTS)）。"""
-  if POTIONS_ONLY.search(event):
-    return len(HIGHLIGHTS)
   return next((r for r, key in enumerate(HIGHLIGHTS) if key in event), len(HIGHLIGHTS))
 
 
@@ -151,15 +146,21 @@ def today_text(state: dict) -> str:
   return random.Random(f"teaser-{state['last_date']}").choice(TEASERS)
 
 
+def food_text(world: dict, hero: dict) -> str:
+  """持っている食料の文（例「野草 2・雉 1」。なければ「なし」。#590）。"""
+  items = game.food_items(world)
+  return "・".join(f"{items[f]['name']} {n}" for f, n in hero["food"].items()) or "なし"
+
+
 def build_text(world: dict, state: dict) -> str:
   """もののふの詳細の文章（毎日の実行のログに出す。幅には詰めない）。
-  最初の 5 行は概要（名前・居場所・HP と能力・スキル・今日の出来事）。"""
+  最初の 5 行は概要（名前・居場所・生命と能力・スキル・今日の出来事）。"""
   hero, s = state["hero"], game.stats(world, state)
   hp_bar = common.bar(hero["hp"], s["max_hp"], 10).replace(" ", "░")
   lines = [
     f"⚔️ {state['name']}  {state['day']}日目  {duel_text(state)}",
     location(world, state),
-    f"HP {hp_bar} {hero['hp']}/{s['max_hp']}  {stat_line(s)}",
+    f"生命 {hp_bar} {hero['hp']}/{s['max_hp']}  {stat_line(s)}",
     f"特性: {skills_text(world, state)}  戦法: {tactics_text(world, state)}",
     f"今日: {today_text(state)}",
   ]
@@ -167,7 +168,7 @@ def build_text(world: dict, state: dict) -> str:
   detail = [
     "",
     "── 能力（もと ＋ 特性）──",
-    f"最大HP {s['max_hp']}  丸薬: {hero['potions']}  お金: {hero['gold']}文",
+    f"最大生命 {s['max_hp']}  満腹: {hero['full']}  食料: {food_text(world, hero)}  お金: {hero['gold']}文",
     f"気質: {game.temper(world, state)['name']}（{game.temper(world, state)['text']}）",
     "  ".join(
       f"{B.STAT_NAMES[k]} {W.half_up(s[k])}"

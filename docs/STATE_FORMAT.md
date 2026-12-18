@@ -88,7 +88,7 @@
   "tactics": ["wall"],
   "day": 130,
   "last_date": "2027-04-09",
-  "hero": {"hp": 520, "gold": 172, "potions": 3},
+  "hero": {"hp": 520, "gold": 172, "full": 64, "food": {"yasou": 2, "kiji": 1}},
   "place": "edo",
   "home_town": "edo",
   "road": null,
@@ -118,11 +118,11 @@
 | `tactics` | 覚えた戦法の ID（覚えた順。`season.json` の `tactics.list`。#574・#578）。読み込むときに、今の world/ にない戦法と重なりを外す。戦法の枠の数は書かず、`slain` の大物・主の種類の数からその場で数える |
 | `day` | 進めた日数 |
 | `last_date` | 最後に進めた日（JST）。この日以前の日付では進めない（同じ日に再実行しても進まない） |
-| `hero` | 今の HP・お金 `gold`（文。どの町でも使える。依頼で入り、道場・旅籠・丸薬に使うと減る。#588）・丸薬。最大 HP や戦いの能力は書かず、`stats` と `skills` からその場で作る（`game.stats`） |
+| `hero` | 今の生命 `hp`・お金 `gold`（文。どの町でも使える。依頼と食料を売ると入り、道場・旅籠に使うと減る。#588）・満腹 `full`（0〜`hunger.max`。#590）・持っている食料 `food`（`{食料の ID: 数}`。`season.json` の `food.items`。合わせて `food.carry` 個まで。#590）。最大生命や戦いの能力は書かず、`stats` と `skills` からその場で作る（`game.stats`） |
 | `place` | 今いる町の ID（道の途中なら出発した町） |
-| `home_town` | 最後に寄った町（力尽きたらここで、HP 1 で目を覚ます） |
+| `home_town` | 最後に寄った町（力尽きたらここで、生命 1 で目を覚ます） |
 | `road` | 道を進んでいる途中なら `{"to": 行き先の町, "left": 残りの行動回数}`、町にいれば `null` |
-| `quest` | 受けている依頼（なければ `null`）。`type` は `hunt`（討伐）/ `deliver`（配達）/ `patrol`（となりの町への旅。報酬なし）/ `elite`（大物）/ `boss`（主）。`place` が目的地、`report` が報告する町（旅は `null`）、`progress` / `count` が進み具合、`cost` が必要な行動回数、`reward` が報酬 `{"gold": 値}`（お金。`town` は依頼を出した町）。討伐は `steps`（残りの段取り）と `away`（町から何行動離れているか。絵図に描く位置）、配達は `danger`（危なさ。道の物の怪の能力の倍率）と `cargo`（荷）。大物・主は `foe`（相手）、`members`（組の全員の ID）、`allies`（ほかのメンバーの名前）、`battle`（朝に決まった戦いの結果 `{"win", "time", "timeout", "hp": このもののふの戦いのあとの HP}`）、`steps`（`go`・`fight`・`back` の残りの段取り）と `away`。報酬はお金（`reward` が `{"gold": 値}`。#574 より前に受けた依頼の `skill`・`art` は使わない）。はじめて討った相手なら、戦法の枠が 1 つ開く |
+| `quest` | 受けている依頼（なければ `null`）。`type` は `hunt`（討伐）/ `deliver`（配達）/ `patrol`（となりの町への旅。報酬なし）/ `elite`（大物）/ `boss`（主）。`place` が目的地、`report` が報告する町（旅は `null`）、`progress` / `count` が進み具合、`cost` が必要な行動回数、`reward` が報酬 `{"gold": 値}`（お金。`town` は依頼を出した町）。討伐は `steps`（残りの段取り）と `away`（町から何行動離れているか。絵図に描く位置）、配達は `danger`（危なさ。道の物の怪の能力の倍率）と `cargo`（荷）。大物・主は `foe`（相手）、`members`（組の全員の ID）、`allies`（ほかのメンバーの名前）、`battle`（朝に決まった戦いの結果 `{"win", "time", "timeout", "hp": このもののふの戦いのあとの生命}`）、`steps`（`go`・`fight`・`back` の残りの段取り）と `away`。報酬はお金（`reward` が `{"gold": 値}`。#574 より前に受けた依頼の `skill`・`art` は使わない）。はじめて討った相手なら、戦法の枠が 1 つ開く |
 | `taken` | その日に受けた依頼の ID（1 日 1 回の受注に使う） |
 | `stay` | 今の町に着いた日 `{"town": 町, "since": 日付}`。着いた日から、気質の `stay_days` 日（目指す町の外では `away_days` 日）たったら旅に出る |
 | `record` | これまでの成績（倒した物の怪・依頼の達成と失敗・討伐と配達ごとの達成・力尽きた回数・道場で学んだ特性の回数 `skills_learned`・大物と主を討った数 `elites_won`・`bosses_won`・団体戦で組が勝った・負けた回数 `team_wins`・`team_losses`（#560）） |
@@ -137,10 +137,11 @@
 - workflow が動かなかった日は、次の実行で `last_date` の翌日から 1 日ずつ進めます（最大 7 日分。`CATCH_UP_DAYS`）。
 - 読み込むときに、足りない項目は初期値で補います。壊れたスキル・成績の値は外し、`world/` から消えた場所にいれば最初の町に戻し、
   消えた場所・町・物の怪を参照する依頼は取り消します（日誌に知らせを残す）。
+- 丸薬のあったころ（#590 より前）の状態は、`hero.potions` を、いちばん安い食料に替えます（持てる数まで。日誌にお知らせを残す）。満腹 `full` がなければ最大にし、`food` の正の整数でない数は捨て、今の world/ にない食料（町で買っていたころの食料など）はいちばん安い食料に替えます（持てる数まで）。
 - 町ごとの信頼のあったころ（#558〜#588）の状態は、`trust` の正の整数を合わせて `hero.gold` に足し、`trust` を消します（日誌にお知らせを残す）。受けている依頼の報酬 `{"trust": n}` は同じ額の `{"gold": n}` にし、`rank`（★）は捨てます。`hero.gold` が負や整数でなければ 0 にします。
 - 弓術のあったころ（#580 より前）の状態は、能力の `bow` と特性の能力 `bow` を `spi`（気力）に、戦法の連射 `rapid` を不撓 `tenacity` に読み替えます（値はそのまま。`game.bow_era`。日誌にお知らせを残す）。
 - 戦法を作り直す前（#584 より前）の状態は、覚えていた戦法を新しい戦法に読み替えます（不撓 `tenacity` → 調息 `focus`、威圧 `awe` → 受太刀 `parry`、先駆け `swift` → 残影 `afterimage`、目くらまし `dazzle` → 看破 `insight`、息吹 `breath` → 猛進 `charge`、返し刃 `riposte` → 連撃 `combo`、鼓舞 `rally` → 結界 `barrier`、采配 `command` → 甘露 `nectar`。不屈・鉄壁はそのまま。`game.rename_tactics`。日誌にお知らせを残す）。連射 `rapid` は不撓を経て調息になります。
-- `stats` がない・合計が違う状態（レベル制のころの状態）は、読み込むときに新しい形式で作り直します。引き継ぐのは名前・居場所（開放した町なら）・最後に寄った町・丸薬（持てる数まで）・`day`・`last_date`・日誌で、能力は配り直し、HP は満タンにします（レベル・武具・特性・シーズンの記録は捨てる）。次の日の日誌に、決まりが変わったことを書きます。
+- `stats` がない・合計が違う状態（レベル制のころの状態）は、読み込むときに新しい形式で作り直します。引き継ぐのは名前・居場所（開放した町なら）・最後に寄った町・丸薬（食料に替える）・`day`・`last_date`・日誌で、能力は配り直し、生命は満タンにします（レベル・武具・特性・シーズンの記録は捨てる）。次の日の日誌に、決まりが変わったことを書きます。
 
 ---
 
@@ -152,7 +153,7 @@ import json
 with open(".state/heroes/h1.json", encoding="utf-8") as f:
   state = json.load(f)
 hero = state["hero"]
-print(f"{state['day']}日目 HP {hero['hp']} 番付 {(state['duel'] or {}).get('rank', '-')} 位")
+print(f"{state['day']}日目 生命 {hero['hp']} 番付 {(state['duel'] or {}).get('rank', '-')} 位")
 print("お金:", hero.get("gold", 0), "文")
 print("能力:", state["stats"])
 print("戦法:", state.get("tactics", []))

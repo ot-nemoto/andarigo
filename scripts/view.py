@@ -4,7 +4,6 @@ rpg.py（毎日の実行）と website.py（サイト）の両方から使う。
 from __future__ import annotations
 
 import random
-import re
 
 import battle as B
 import common
@@ -21,9 +20,7 @@ HIGHLIGHTS = (
   "総当たりの番付",
   "目標を果たした",
   "依頼を受けた",
-  "買った",
-)
-POTIONS_ONLY = re.compile(r"で[^で]+\d+つを買った$")  # 食料だけを買った日は、目立つ出来事にしない（#382・#590）
+)  # 食料を採った・売った行は目立つ出来事にしない（#590）
 TEASERS = ("新しい依頼を探している…", "次の町を目指している…", "腕が鳴る…")
 RANKING_TOP = 10  # 記録の番付に出す人数（同じ順位でも 10 人で切る。並びは登録の早い順）
 STAT_SHORT = {
@@ -54,8 +51,6 @@ RANKINGS = (  # 記録の番付 (見出し, 並べる値, 単位)。総当たり
 
 def highlight_rank(event: str) -> int:
   """目立つ出来事の順（HIGHLIGHTS の前ほど小さい。当たらなければ len(HIGHLIGHTS)）。"""
-  if POTIONS_ONLY.search(event):
-    return len(HIGHLIGHTS)
   return next((r for r, key in enumerate(HIGHLIGHTS) if key in event), len(HIGHLIGHTS))
 
 
@@ -152,7 +147,7 @@ def today_text(state: dict) -> str:
 
 
 def food_text(world: dict, hero: dict) -> str:
-  """持っている食料の文（例「握り飯 2・鮨 1」。なければ「なし」。#590）。"""
+  """持っている食料の文（例「野草 2・雉 1」。なければ「なし」。#590）。"""
   items = game.food_items(world)
   return "・".join(f"{items[f]['name']} {n}" for f, n in hero["food"].items()) or "なし"
 

@@ -49,8 +49,8 @@ ENEMY_KINDS = (
 )  # 敵の種類（物の怪・大物・主）。能力の合計は combat.standards の total（種類ごとに一律）
 MEASURES = {"hp": "もののふの残り生命（負けは 0）", "win": "勝つ割合"}  # 強さを測る値（combat.standards の measure）
 QUEST_TYPES = ("hunt", "deliver")
-ROAD_EVENTS = ("battle", "nothing")  # 宝箱は #590 でなくした
-STROLL_EVENTS = ("battle", "strong_battle", "nothing")
+ROAD_EVENTS = ("battle", "gather", "nothing")  # 宝箱は #590 でなくした。gather は道の途中で食料を採る
+GATHER_EVENTS = ("battle", "strong_battle", "nothing")  # 採取に行ったときの出来事（散策の代わり。#590）
 SKILL_KINDS = ("flat", "rate")  # スキルの種類（能力 +n・能力 +n%）
 SKILL_SIZE_MAX = 8  # 持てる特性の数（skills.size）の上限
 BACKGROUND_TYPES = {
@@ -86,8 +86,15 @@ TEMPER_KEYS = {  # 気質ごとの決まり（#559）: 名前 → (型, 最小, 
   "away_days": (int, 1, BIG),  # 目指す町（goal）の外で、同じ町にいる日数（目指さない気質は stay_days と同じにする）
 }
 INN_KEYS = {"price": (int, 0, BIG), "full": (int, 0, BIG)}  # 旅籠の代金と、泊まると戻る満腹
-# 食料（#590）: 持てる数・町で買う数・戦いのあと食べる生命の割合・満腹がこれを下回ったら食べる
-FOOD_KEYS = {"keep": (int, 1, BIG), "buy": (int, 0, BIG), "eat_below": (float, 0, 1), "hungry_below": (int, 0, BIG)}
+# 食料（#590）: 町で売って残す数・持てる数・これ以下なら依頼の前に採取に行く・戦いのあと食べる生命の割合・
+# 満腹がこれを下回ったら食べる（採取 1 回で採れる数 gather は _check_food が調べる）
+FOOD_KEYS = {
+  "keep": (int, 1, BIG),
+  "carry": (int, 1, BIG),
+  "low": (int, 0, BIG),
+  "eat_below": (float, 0, 1),
+  "hungry_below": (int, 0, BIG),
+}
 # 満腹（#590）: 最大・1 行動で減る分・1 回戦うと減る分・空腹のとき 1 行動で減る生命（最大生命の割合）
 HUNGER_KEYS = {
   "max": (int, 1, BIG),
@@ -330,9 +337,9 @@ def _check_season(c: _Check):
     if hero["stat_max"] * len(HERO_STATS) < hero["total"]:
       err(f"season.json: hero の stat_max（もとの能力の上限）× {len(HERO_STATS)} が total に届かず、配りきれません")
   food = season.get("food")
-  if isinstance(food, dict) and type(food.get("buy")) is int and type(food.get("keep")) is int:
-    if food["buy"] > food["keep"]:
-      err("season.json: food の buy（店で買う食料の数）は keep（持てる数）以下にしてください")
+  if isinstance(food, dict) and all(type(food.get(k)) is int for k in ("low", "keep", "carry")):
+    if not food["low"] < food["keep"] <= food["carry"]:
+      err("season.json: food は low（採取に行く数）< keep（町で残す数）≦ carry（持てる数）にしてください")
   _check_old_drops(season, err)
   for key in ("rest", "scenery"):
     texts = season.get(key)
@@ -348,7 +355,7 @@ def _check_season(c: _Check):
       err(f"season.json: {key} は書けません（お金は依頼の報酬だけ。宝箱はない）")
   if isinstance(hero, dict) and "gold" in hero:
     err("season.json: hero の gold は書けません（最初のお金は 0）")
-  for key, kinds in (("road_events", ROAD_EVENTS), ("stroll_events", STROLL_EVENTS)):
+  for key, kinds in (("road_events", ROAD_EVENTS), ("gather_events", GATHER_EVENTS)):
     if not _weights_dict_ok(season.get(key), kinds):
       err(f"season.json: {key} は {'/'.join(kinds)} の重み（0 以上、合計が正）にしてください")
   if isinstance(season.get("road_events"), dict) and not _num_ok(season["road_events"].get("battle", 0)):
@@ -373,36 +380,49 @@ def _check_old_drops(season: dict, err) -> None:
   for key in ("road_events", "stroll_events"):
     if isinstance(season.get(key), dict) and "treasure" in season[key]:
       err(f"season.json: {key} の treasure は書けません（宝箱はなくなった）")
+  if "stroll_events" in season:
+    err("season.json: stroll_events は書けません（散策は採取に替わった。gather_events に書く）")
+  if isinstance(season.get("food"), dict) and "buy" in season["food"]:
+    err("season.json: food の buy は書けません（食料は町で買わず、採って手に入れる）")
 
 
 def _check_food(c: _Check):
-  """season.json の食料の品（food.items。#590）: 開放した町ごとに 1 品以上。満腹は hunger.max まで。"""
-  err, places, season = c.err, c.places, c.season
+  """season.json の食料の品（food.items。#590）: 地形ごとに採れる。開放した町から出る道の地形には 1 品以上。
+  満腹は hunger.max まで。price は町で売る値。"""
+  err, season = c.err, c.season
   food, hunger = season.get("food"), season.get("hunger")
   if not isinstance(food, dict) or not isinstance(hunger, dict):
     return
   top = hunger.get("max") if type(hunger.get("max")) is int else BIG
   if type(food.get("hungry_below")) is int and food["hungry_below"] > top:
     err("season.json: food の hungry_below は hunger の max 以下にしてください")
+  gather = food.get("gather")
+  if not (
+    isinstance(gather, list)
+    and len(gather) == 2
+    and all(type(n) is int for n in gather)
+    and 1 <= gather[0] <= gather[1]
+  ):
+    err("season.json: food の gather（採取 1 回で採れる数）は [少ないとき, 多いとき]（1 以上の整数）にしてください")
   items = food.get("items")
   if not isinstance(items, dict) or not items:
-    err("season.json: food の items は {食料の ID: {name, town, price, heal, full}}（1 品以上）にしてください")
+    err("season.json: food の items は {食料の ID: {name, terrain, price, heal, full}}（1 品以上）にしてください")
     return
-  sold = set()
+  grown = set()
   for fid, item in items.items():
     where = f"season.json の food.items.{fid}"
     if not isinstance(item, dict):
-      err(f"{where}: {{name, town, price, heal, full}} にしてください")
+      err(f"{where}: {{name, terrain, price, heal, full}} にしてください")
       continue
-    if set(item) != {"name", "town", *FOOD_ITEM_KEYS}:
-      err(f"{where}: 項目は name・town・price・heal・full にしてください")
+    if set(item) != {"name", "terrain", *FOOD_ITEM_KEYS}:
+      err(f"{where}: 項目は name・terrain・price・heal・full にしてください")
     if not isinstance(item.get("name"), str) or not item.get("name"):
       err(f"{where}: name は文字列にしてください")
-    town = item.get("town")
-    if not isinstance(town, str) or places.get(town, {}).get("type") != "town":
-      err(f"{where}: town は map.json の町の ID にしてください")
+    terrain = item.get("terrain")
+    if terrain not in TERRAINS:
+      err(f"{where}: terrain は地形（{'/'.join(TERRAINS)}）にしてください")
     else:
-      sold.add(town)
+      grown.add(terrain)
     for key, (kind, low, high) in FOOD_ITEM_KEYS.items():
       value = item.get(key)
       ok = isinstance(value, int) if kind is int else isinstance(value, (int, float))
@@ -410,8 +430,12 @@ def _check_food(c: _Check):
         err(
           f"{where}: {key} は {low}〜{top if key == 'full' else high} の{'整数' if kind is int else '数'}にしてください"
         )
-  for town in sorted(c.opened - sold):
-    err(f"season.json: 開放した町 {town} の食料を food.items に 1 品以上書いてください")
+  need = set()
+  for r in c.roads:  # 開放した町から出る道の地形（採取に行く先・道の途中で採る先）
+    if r.get("from") in c.opened or r.get("to") in c.opened:
+      need.update(t[0] for t in _rows(r.get("terrain")) if isinstance(t, list) and t and _hashable(t[0]))
+  for terrain in sorted(need - grown, key=str):
+    err(f"season.json: 開放した町から出る道の地形 {terrain} で採れる食料を food.items に 1 品以上書いてください")
 
 
 def _weights_dict_ok(table, keys) -> bool:

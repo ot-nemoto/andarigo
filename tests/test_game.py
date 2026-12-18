@@ -3,6 +3,7 @@
 import collections
 import copy
 import json
+import math
 import random
 import sys
 import tempfile
@@ -306,7 +307,8 @@ class StateTest(unittest.TestCase):
     self.assertEqual(state["stats"], game.random_stats(WORLD, "h1"))
     self.assertEqual((state["name"], state["place"], state["home_town"]), ("古株", "kofu", "kofu"))
     self.assertEqual(state["hero"]["gold"], 0)  # レベル制のころのお金は引き継がない
-    self.assertEqual(state["hero"]["potions"], WORLD["season"]["potion"]["keep"])  # 持てる数まで
+    self.assertNotIn("potions", state["hero"])
+    self.assertEqual(game.food_count(state["hero"]), WORLD["season"]["food"]["keep"])  # 丸薬は食料に、持てる数まで
     self.assertEqual(state["hero"]["hp"], game.stats(WORLD, state)["max_hp"])
     self.assertEqual((state["day"], state["last_date"]), (120, "2026-12-01"))
     self.assertEqual(state["journal"], old["journal"])
@@ -360,10 +362,11 @@ class BattleTest(unittest.TestCase):
     self.assertEqual((state["record"]["kills"], state["slain"]), (0, {}))
     self.assertIn("逃げられた", d.events[-1])
 
-  def test_hp_carries_over_and_potions_are_used(self):
+  def test_hp_carries_over_and_food_is_eaten(self):
+    """戦いのあと生命が 3 割を下回ったら、生命のよく戻る食料を 1 つ食べる（#590）。戦うと満腹が per_battle 減る。"""
     state = hero()
     top = game.stats(WORLD, state)["max_hp"]
-    state["hero"].update(hp=top, potions=1)
+    state["hero"].update(hp=top, full=50, food={"onigiri": 1, "sushi": 1})
 
     def hurt(a, b, rng, coef):
       a["hp"] = top * 0.2
@@ -372,9 +375,21 @@ class BattleTest(unittest.TestCase):
     d = day_of(state)
     with mock.patch.object(B, "fight", side_effect=hurt):
       d.battle(monster())
-    self.assertEqual(state["hero"]["potions"], 0)  # 3 割を下回ったので使った
-    self.assertEqual(state["hero"]["hp"], int(top * 0.2 + 0.999) + int(top * 0.5))
-    self.assertIn("丸薬を使った", d.events[-1])
+    sushi, hunger = WORLD["season"]["food"]["items"]["sushi"], WORLD["season"]["hunger"]
+    self.assertEqual(state["hero"]["food"], {"onigiri": 1})  # 生命のよく戻る鮨を食べた
+    self.assertEqual(state["hero"]["hp"], int(top * 0.2 + 0.999) + int(top * sushi["heal"]))
+    self.assertEqual(state["hero"]["full"], 50 - hunger["per_battle"] + sushi["full"])
+    self.assertIn("鮨を食べた（生命 ", d.events[-1])
+
+  def test_food_over_the_full_is_not_eaten(self):
+    """満腹が最大を超える食料は食べない（#590）。"""
+    state = hero()
+    top = game.stats(WORLD, state)["max_hp"]
+    state["hero"].update(hp=top // 10, full=95, food={"sushi": 1})
+    d = day_of(state)
+    d.eat_after_battle()
+    self.assertEqual(state["hero"]["food"], {"sushi": 1})
+    self.assertEqual(state["hero"]["hp"], top // 10)
 
   def test_real_battle_against_a_monster(self):
     """ふつうのもののふは、物の怪にたいてい勝つ（物の怪は残り HP 80% が目安の強さ）。"""
@@ -383,6 +398,111 @@ class BattleTest(unittest.TestCase):
       state = hero(f"x{i}")
       wins += day_of(state, i).battle(monster(random.Random(i).choice(list(WORLD["season"]["types"]))))
     self.assertGreater(wins, 30)
+
+
+class FoodTest(unittest.TestCase):
+  """食料と満腹（#590）。"""
+
+  def test_new_state_is_full_without_food(self):
+    state = hero()
+    self.assertEqual((state["hero"]["full"], state["hero"]["food"]), (WORLD["season"]["hunger"]["max"], {}))
+    self.assertNotIn("potions", state["hero"])
+
+  def test_hungry_eats_the_most_filling_food(self):
+    state = hero()
+    state["hero"].update(full=10, food={"onigiri": 1, "sushi": 1})
+    d = day_of(state)
+    d.eat_if_hungry()
+    self.assertEqual(state["hero"]["food"], {"sushi": 1})  # 満腹のよく戻る握り飯
+    self.assertEqual(state["hero"]["full"], 10 + WORLD["season"]["food"]["items"]["onigiri"]["full"])
+    self.assertIn("腹が減ったので、握り飯を食べた", d.events[-1])
+    state["hero"]["full"] = WORLD["season"]["food"]["hungry_below"]  # 下回っていなければ食べない
+    d.eat_if_hungry()
+    self.assertEqual(state["hero"]["food"], {"sushi": 1})
+
+  def test_starving_cuts_life_but_leaves_one(self):
+    state = hero()
+    top = game.stats(WORLD, state)["max_hp"]
+    hunger = WORLD["season"]["hunger"]
+    state["hero"].update(hp=top, full=hunger["per_action"] + 1)
+    d = day_of(state)
+    d.get_hungry()
+    self.assertEqual((state["hero"]["full"], state["hero"]["hp"]), (1, top))  # まだ空腹ではない
+    d.get_hungry()
+    cut = math.ceil(top * hunger["starve_rate"])
+    self.assertEqual((state["hero"]["full"], state["hero"]["hp"]), (0, top - cut))
+    d.get_hungry()
+    self.assertEqual(sum("生命が削られていく" in e for e in d.events), 1)  # 日誌は 1 日 1 回
+    state["hero"]["hp"] = 2
+    d.get_hungry()
+    self.assertEqual(state["hero"]["hp"], 1)  # 1 は残る
+    d.get_hungry()
+    self.assertEqual(state["hero"]["hp"], 1)
+
+  def test_buy_food_of_the_town(self):
+    """町の食料を安い順に代わる代わる、food.buy 個になるまで買う。旅籠 1 泊分のお金は残す。"""
+    state = hero()
+    cfg = WORLD["season"]
+    items, buy, inn = cfg["food"]["items"], cfg["food"]["buy"], cfg["inn"]["price"]
+    foods = game.town_foods(WORLD, "edo")
+    self.assertEqual(foods, ["onigiri", "sushi"])
+    state["hero"]["gold"] = 1000
+    d = day_of(state)
+    d.buy_food("edo")
+    want = {f: sum(1 for i in range(buy) if foods[i % len(foods)] == f) for f in foods}
+    self.assertEqual(state["hero"]["food"], want)
+    self.assertEqual(state["hero"]["gold"], 1000 - sum(items[f]["price"] * n for f, n in want.items()))
+    self.assertIn("江戸で握り飯", d.events[-1])
+    state["hero"].update(food={}, gold=items["onigiri"]["price"] + inn)  # 1 つ買えば旅籠代しか残らない
+    d.buy_food("edo")
+    self.assertEqual((state["hero"]["food"], state["hero"]["gold"]), ({"onigiri": 1}, inn))
+
+  def test_inn_fills_and_camp_eats(self):
+    state = hero()
+    top = game.stats(WORLD, state)["max_hp"]
+    cfg = WORLD["season"]
+    state["hero"].update(hp=1, full=10, gold=cfg["inn"]["price"], food={"soba": 1})
+    d = day_of(state)
+    d.rest_at_inn(TOWN)
+    self.assertEqual((state["hero"]["hp"], state["hero"]["full"]), (top, 10 + cfg["inn"]["full"]))
+    state["hero"].update(hp=1, full=10)
+    d.rest_at_inn(TOWN)  # お金がないので野宿。持っている蕎麦を食べる
+    soba = cfg["food"]["items"]["soba"]
+    self.assertEqual(state["hero"]["food"], {})
+    self.assertEqual(state["hero"]["hp"], 1 + int(top * soba["heal"]) + int(top * cfg["rest_heal_rate"]))
+    self.assertEqual(state["hero"]["full"], 10 + soba["full"])
+    self.assertTrue(any("野宿の焚き火で、蕎麦を食べた" in e for e in d.events))
+
+  def test_potions_become_food(self):
+    """丸薬のあったころの状態（#590 より前）: 丸薬を最後に寄った町のいちばん安い食料に替え、日誌で知らせる。満腹は最大から。"""
+    state = hero()
+    state["home_town"] = "hamamatsu"
+    hero_ = state["hero"]
+    del hero_["full"], hero_["food"]
+    hero_["potions"] = 2
+    with tempfile.TemporaryDirectory() as tmp:
+      path = Path(tmp) / "h1.json"
+      path.write_text(json.dumps(state), encoding="utf-8")
+      got = game.load_state(WORLD, path, "h1")
+    self.assertEqual(got["hero"]["food"], {"mugimeshi": 2})
+    self.assertEqual(got["hero"]["full"], WORLD["season"]["hunger"]["max"])
+    self.assertNotIn("potions", got["hero"])
+    self.assertIn("丸薬 2 個を麦飯 2 個に替えた", got["inbox"][-1])
+    with tempfile.TemporaryDirectory() as tmp:  # 2 度目は知らせない
+      path = Path(tmp) / "h1.json"
+      game.save_state(got, path)
+      again = game.load_state(WORLD, path, "h1")
+    self.assertEqual(again["inbox"], got["inbox"])
+
+  def test_load_repairs_food(self):
+    state = hero()
+    state["hero"].update(full=500, food={"onigiri": 4, "pizza": 2, "sushi": 9, "soba": "x"})
+    with tempfile.TemporaryDirectory() as tmp:
+      path = Path(tmp) / "h1.json"
+      path.write_text(json.dumps(state), encoding="utf-8")
+      got = game.load_state(WORLD, path, "h1")
+    self.assertEqual(got["hero"]["full"], WORLD["season"]["hunger"]["max"])
+    self.assertEqual(got["hero"]["food"], {"onigiri": 4, "sushi": 1})  # 今の食料だけ、持てる数（5）まで
 
 
 class DojoTest(unittest.TestCase):
@@ -971,7 +1091,7 @@ class PartyTest(unittest.TestCase):
     self.assertEqual(states["h1"]["record"]["deaths"], 1)  # 倒れたもののふは力尽きる
     self.assertEqual(states["h2"]["record"]["deaths"], 0)
     self.assertEqual(states["h2"]["record"]["quests_failed"], 1)
-    self.assertTrue(any("生きて退いた（HP 12/" in e for e in states["h2"]["last"]["events"]))  # HP はそのまま
+    self.assertTrue(any("生きて退いた（生命 12/" in e for e in states["h2"]["last"]["events"]))  # 生命はそのまま
     for s in states.values():
       self.assertEqual(s["record"]["elites_won"], 0)
       self.assertIsNone(s["quest"])

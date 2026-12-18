@@ -95,12 +95,11 @@ class DisplayTest(unittest.TestCase):
       ["力尽きた…", "総当たりの番付: 1 位（4 勝 0 敗）"],
     )
 
-  def test_highlights_skip_potion_only_purchases(self):
-    """丸薬だけを買った行は目立つ出来事にしない。装備も買った行はこれまでどおり（#382）。"""
-    events = ["小田原で丸薬1個を買った", "小田原の口入れ屋で依頼を受けた: ★ 手紙の配達", "景色"]
-    self.assertEqual(view.highlights(events, 1), ["小田原の口入れ屋で依頼を受けた: ★ 手紙の配達"])
-    self.assertEqual(view.highlight_rank("小田原で丸薬1個を買った"), len(view.HIGHLIGHTS))
-    self.assertEqual(view.highlight_rank("小田原で何かと丸薬1個を買った"), view.HIGHLIGHTS.index("買った"))
+  def test_highlights_skip_food_only_purchases(self):
+    """食料だけを買った行は目立つ出来事にしない（#382・#590）。"""
+    events = ["小田原で干物2つ・蒲鉾1つを買った", "小田原の口入れ屋で依頼を受けた: 手紙の配達", "景色"]
+    self.assertEqual(view.highlights(events, 1), ["小田原の口入れ屋で依頼を受けた: 手紙の配達"])
+    self.assertEqual(view.highlight_rank("小田原で干物1つを買った"), len(view.HIGHLIGHTS))
 
   def test_pending_days(self):
     state = game.new_state(WORLD)

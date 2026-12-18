@@ -347,6 +347,34 @@ class ValidateTest(unittest.TestCase):
       self.assertError(lambda r, key=key: r["season"].update({key: {}}), [key, "書けません"])
     self.assertError(lambda r: r["season"]["hero"].update(gold=60), ["hero の gold", "書けません"])
 
+  def test_potion_and_treasure_are_rejected(self):
+    """丸薬・宝箱はなくなった（#590）。古い設定は書けない。"""
+    self.assertError(lambda r: r["season"].update(potion={"price": 10}), ["potion は書けません"])
+    self.assertError(lambda r: r["season"]["hero"].update(potions=1), ["hero の potions", "書けません"])
+    self.assertError(lambda r: r["season"]["prep"].update(potion_below=0.3), ["potion_below", "書けません"])
+    self.assertError(lambda r: r["season"]["road_events"].update(treasure=5), ["road_events の treasure"])
+    self.assertError(lambda r: r["season"]["stroll_events"].update(treasure=5), ["stroll_events の treasure"])
+
+  def test_food_and_hunger_are_checked(self):
+    """食料と満腹（#590）。"""
+    items = lambda r: r["season"]["food"]["items"]  # noqa: E731
+    self.assertError(lambda r: r["season"].pop("food"), ["food がありません"])
+    self.assertError(lambda r: r["season"].pop("hunger"), ["hunger がありません"])
+    self.assertError(lambda r: r["season"]["food"].update(buy=9), ["food の buy"])
+    self.assertError(lambda r: r["season"]["food"].update(hungry_below=101), ["hungry_below"])
+    self.assertError(lambda r: r["season"]["hunger"].update(starve_rate=2), ["hunger", "starve_rate"])
+    self.assertError(lambda r: r["season"]["inn"].pop("full"), ["inn", "full"])
+    self.assertError(lambda r: items(r)["onigiri"].update(full=101), ["food.items.onigiri", "full"])
+    self.assertError(lambda r: items(r)["onigiri"].update(price=0), ["food.items.onigiri", "price"])
+    self.assertError(lambda r: items(r)["onigiri"].update(town="moon"), ["food.items.onigiri", "town"])
+    self.assertError(lambda r: items(r)["onigiri"].update(drop=1), ["food.items.onigiri", "項目"])
+
+    def no_edo(r):
+      for f in ("onigiri", "sushi"):
+        items(r).pop(f)
+
+    self.assertError(no_edo, ["開放した町 edo の食料"])
+
   def test_team_is_checked(self):
     self.assertError(lambda r: r["season"]["combat"].pop("team"), ["combat.team"])
     self.assertError(lambda r: r["season"]["combat"]["team"].update(size=1), ["combat.team"])

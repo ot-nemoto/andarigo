@@ -7,7 +7,7 @@
   heroes.html         旅をしているもののふの一覧（居場所・能力・スキル・番付・今日の出来事）
   towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・店・旅籠・道。開放していない町は「-」）
   monsters.html       物の怪（地方・海域ごとのタブ。街道の地形の割合・生息地・型・能力。地形で絞り込める）
-  training.html       調練（型どうしの勝率と、物の怪と戦ったあとの残り HP。training.py）
+  training.html       調練（型どうしの勝率と、物の怪と戦ったあとの残り生命。training.py）
   guide.html          手引き（能力・型・スキル・戦いの決まり・依頼・旅の説明）
   guild.html          町ごとの口入れ屋の高札（地方ごとのタブ。大物・主が先で、依頼の種類で絞り込める。受けられた依頼は 引受済）
   heroes/<id>.html    もののふごとの詳細（能力・スキル・依頼・成績・冒険の記録）
@@ -487,7 +487,7 @@ def build_team_section(world: dict, entries: list[tuple[dict, dict]], today: dat
       row["members"].append(f'<a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a>')
   note = (
     f'<p class="note">毎日、もののふを {size} 人ほどの組に分け（日ごとにくじで組み直す。人数はなるべくそろえる）、'
-    "組どうしが総当たりで 1 回ずつ、全員同時に戦う（HP は満タンから。冒険の HP には響かない）。"
+    "組どうしが総当たりで 1 回ずつ、全員同時に戦う（生命は満タンから。冒険の生命には響かない）。"
     "組の勝ち負けは、組の全員の団体戦の成績になる。</p>"
   )
   if not teams:
@@ -525,8 +525,8 @@ def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date) ->
       f'<td class="num">{escape(team_record(s))}</td><td>{skill_badges(world, s)}</td></tr>'
     )
   body.append(
-    f'<p class="note">毎日の冒険のあと、もののふ全員がほかの全員と {bouts} 回ずつ一騎打ちをする（HP は満タンから。'
-    "冒険の HP には響かない）。勝ち数の多い順で、同じ勝ち数は同じ順位。</p>"
+    f'<p class="note">毎日の冒険のあと、もののふ全員がほかの全員と {bouts} 回ずつ一騎打ちをする（生命は満タンから。'
+    "冒険の生命には響かない）。勝ち数の多い順で、同じ勝ち数は同じ順位。</p>"
     + (
       '<div class="card"><div class="scroll"><table class="wide-table"><colgroup><col style="width:3.5em"><col style="width:12em">'
       '<col style="width:8em"><col style="width:4.5em"><col style="width:4.5em"><col style="width:9em"><col></colgroup>'
@@ -573,7 +573,7 @@ def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> 
       + f'<span class="note">{escape(game.temper(world, s)["name"])}</span>'
       + "</h3>"
       f"<div>{escape(view.location(world, s))}</div>"
-      f"<div>HP {hero['hp']}/{st['max_hp']}　{hero['gold']}文　{escape(view.duel_text(s))}</div>"
+      f"<div>生命 {hero['hp']}/{st['max_hp']}　満腹 {hero['full']}　{hero['gold']}文　{escape(view.duel_text(s))}</div>"
       f'<div class="note">{escape(view.stat_line(st))}</div>'
       f'<div class="sks"><span class="slot">スキル</span>{skill_badges(world, s)}</div>'
       f'<div class="note">今日: {escape("、".join(events) or "—")}</div></div>' + ("</div>" if por else "")
@@ -743,11 +743,18 @@ def build_towns(world: dict) -> str:
   places = world["places"]
   opened = set(world["towns"])
   towns = [t for t, p in places.items() if p["type"] == "town"]
-  p = cfg["potion"]
-  potion = (
-    f'丸薬<span class="note">（{p["price"]}文。戦いのあと HP が最大 HP の {cfg["prep"]["potion_below"]:.0%} を下回っていたら使い、'
-    f"最大 HP の {p['heal_rate']:.0%} ぶん回復。持てるのは {p['keep']} 個まで。町では {p['buy']} 個になるまで買う）</span>"
-  )
+  items = game.food_items(world)
+
+  def shop(town: str) -> str:
+    """店の行: その町の食料（値段・戻る生命と満腹。#590）。"""
+    return (
+      "<br>".join(
+        f"{escape(items[f]['name'])}"
+        f'<span class="note">（{items[f]["price"]}文。生命 +{items[f]["heal"]:.0%}・満腹 +{items[f]["full"]}）</span>'
+        for f in game.town_foods(world, town)
+      )
+      or "-"
+    )
 
   def dojo(town: str) -> str:
     """道場の行: 学べる特性のバッジ（能力は地方ごと。種類と値は表のどれか）。"""
@@ -769,8 +776,8 @@ def build_towns(world: dict) -> str:
     )
 
   inn = (
-    f'{cfg["inn"]["price"]}文<span class="note">（1 行動で HP 全回復。足りなければ野宿で、'
-    f"最大 HP の {cfg['rest_heal_rate']:.0%} 回復）</span>"
+    f'{cfg["inn"]["price"]}文<span class="note">（1 行動で生命が全回復し、満腹が {cfg["inn"]["full"]} 戻る。足りなければ野宿で、'
+    f"持っている食料を 1 つ食べ、最大生命の {cfg['rest_heal_rate']:.0%} 回復）</span>"
   )
 
   def rows_of(town: str) -> list[tuple[str, str]]:
@@ -793,7 +800,7 @@ def build_towns(world: dict) -> str:
     return [
       ("口入れ屋の規模", size),
       ("道場", dojo(town)),
-      ("店", potion),
+      ("店（食料）", shop(town)),
       ("旅籠", inn),
       ("道（行き先と行動回数）", "・".join(roads) or "-"),
     ]
@@ -821,7 +828,7 @@ def build_towns(world: dict) -> str:
 # ---- 物の怪 ---------------------------------------------------------------------------
 STAT_SHORT_NAMES = tuple(view.STAT_SHORT.values())  # 物の怪の表の能力の列（気・防・武・芸・体・機・略・見）
 MONSTER_NOTE = (
-  "物の怪の能力は、どの物の怪も同じ合計を、型の条件に合うようにランダムに配ったもの（型のもののふと戦うと、平均で HP が 2 割ほど減る。手引き）。"
+  "物の怪の能力は、どの物の怪も同じ合計を、型の条件に合うようにランダムに配ったもの（型のもののふと戦うと、平均で生命が 2 割ほど減る。手引き）。"
   "同じ型でも、物の怪ごとに能力は違う。型の条件と、型の名前の対応は手引き。"
 )
 FOE_KINDS = {"elite": "大物", "boss": "主"}  # 物の怪の表の、道では出会わない敵（生息地の札・絞り込みの値）
@@ -935,7 +942,7 @@ def build_monsters(world: dict) -> str:
       '<div class="card board"><div class="scroll"><table class="wide-table monsters"><colgroup><col style="width:7em">'
       '<col style="width:7.5em"><col style="width:4em"><col style="width:3.5em">'
       + '<col style="width:3em">' * len(B.STATS)
-      + '<col style="width:3em"></colgroup><tr><th>名前</th><th>生息地</th><th>型</th><th class="num">HP</th>'
+      + '<col style="width:3em"></colgroup><tr><th>名前</th><th>生息地</th><th>型</th><th class="num">生命</th>'
       + "".join(f'<th class="num">{name}</th>' for name in STAT_SHORT_NAMES)
       + '<th class="num">お金</th></tr>'
       + "".join(monster_row(mid) for mid in ordered(mids))
@@ -1017,7 +1024,7 @@ STAT_TEXTS = {  # 能力の説明（戦いの計算は scripts/battle.py と doc
   "guard": "攻撃を受け止める（ガード。受けるダメージが {gd_through:.0%} に減る）。受け止めなくても、一撃が軽くなる（{mel_guard_pct:.2f}%×防御）",
   "might": "一撃の重さ（{dmg0:g}＋{dmg:g}×攻め。攻めは武力 {might_pct:.0%}・武芸 {art_pct:.0%}）。かわされたときの反撃にも効く",
   "art": "攻撃の間隔が短くなる。相手にかわされにくくなる。一撃の重さにも少し効く",
-  "vit": "最大 HP（{hp0:g}＋{hp:g}×体力）。体力は疲れても落ちない",
+  "vit": "最大生命（{hp0:g}＋{hp:g}×体力）。体力は疲れても落ちない",
   "mob": "攻撃の間隔が短くなり、近間に入ったとき先に動きやすい。少しかわしやすくなり、かわされたときの反撃が軽くなる",
   "wit": "会心の一撃（{crit_pct:.2f}%×軍略で {crit_mul:g} 倍）。相手のガードを読んで、受け止められるはずの攻撃を {read_mul:g} 倍の読み打ちにする",
   "sight": "攻撃をかわし、反撃する（相手の一撃の {counter:.0%}）",
@@ -1168,7 +1175,7 @@ def build_guide(world: dict) -> str:
     (
       "大物・主",
       "何人かで同時に戦う。"
-      + (f"大物・主の HP は、能力から決まる HP の {coef['foe_hp']:g} 倍。" if coef["foe_hp"] != 1 else "")
+      + (f"大物・主の生命は、能力から決まる生命の {coef['foe_hp']:g} 倍。" if coef["foe_hp"] != 1 else "")
       + "大物・主は 1 人を狙って斬り、"
       + (
         "防御と体力の高いもののふほど狙われやすい"
@@ -1183,10 +1190,10 @@ def build_guide(world: dict) -> str:
       "近間の攻撃",
       "相手が かわす（反撃）→ ガード → 読み打ち → 命中 の順に決まる。命中したら、軍略で会心の一撃になることがある",
     ),
-    ("HP", "戦いのあとも減ったまま。旅籠か野宿で休むか、丸薬を使うと戻る"),
+    ("生命", "戦いのあとも減ったまま。旅籠か野宿で休むか、食料を食べると戻る"),
     (
       "番付の一騎打ち",
-      "総当たりの番付では、HP 満タンから戦う（冒険の HP には響かない）。時間切れなら、残り HP の割合が多いほうの勝ち",
+      "総当たりの番付では、生命が満タンから戦う（冒険の生命には響かない）。時間切れなら、残り生命の割合が多いほうの勝ち",
     ),
   ]
   cards.append(("戦いの決まり", table(("決まり", "説明"), rules)))
@@ -1238,39 +1245,45 @@ def build_guide(world: dict) -> str:
   event_names = {
     "battle": "戦い",
     "strong_battle": f"強い物の怪（能力 {cfg['strong_power']:g} 倍）",
-    "treasure": "宝箱",
     "nothing": "何もない",
   }
   travel_rows = [
     ("1 日", f"{cfg['actions_per_day']} 回行動する"),
     (
       "道を進む",
-      escape(shares(cfg["road_events"], event_names)) + "。宝箱の中身は丸薬",
+      escape(shares(cfg["road_events"], event_names)) + "。宝箱やお金は落ちていない",
     ),
     (
       "散策",
-      "依頼が終わって行動が残ったら、町の周りを散策する: "
-      + escape(shares(cfg["stroll_events"], event_names))
-      + "。宝箱の中身は丸薬",
+      "依頼が終わって行動が残ったら、町の周りを散策する: " + escape(shares(cfg["stroll_events"], event_names)),
     ),
     (
       "お金",
-      "単位は文。どの町でも使える。依頼の報酬で入り、道場・旅籠・丸薬に使うと減る。物の怪を倒しても、お金は入らない",
+      "単位は文。どの町でも使える。依頼の報酬で入り、道場・旅籠・食料に使うと減る。物の怪を倒しても、お金は入らない",
     ),
     (
       "旅籠",
-      f"依頼を持っていないとき、HP が最大 HP の {cfg['prep']['inn_below']:.0%} を下回っていたら、"
-      f"休む。{cfg['inn']['price']}文で旅籠に泊まれば、1 行動で全回復。"
-      f"お金が足りなければ野宿で、1 行動で最大 HP の {cfg['rest_heal_rate']:.0%} 回復",
+      f"依頼を持っていないとき、生命が最大生命の {cfg['prep']['inn_below']:.0%} を下回っていたら、"
+      f"休む。{cfg['inn']['price']}文で旅籠に泊まれば、1 行動で生命が全回復し、満腹が {cfg['inn']['full']} 戻る。"
+      f"お金が足りなければ野宿で、持っている食料を 1 つ食べ、1 行動で最大生命の {cfg['rest_heal_rate']:.0%} 回復",
     ),
     (
-      "丸薬",
-      f"戦いのあと HP が最大 HP の {cfg['prep']['potion_below']:.0%} を下回っていたら、1 個使う"
-      f"（最大 HP の {cfg['potion']['heal_rate']:.0%} 回復）。町で、{cfg['potion']['price']}文で買う",
+      "満腹",
+      f"最大 {cfg['hunger']['max']}。1 行動ごとに {cfg['hunger']['per_action']}、1 回戦うごとに {cfg['hunger']['per_battle']} 減る。"
+      f"0（空腹）のあいだは、1 行動ごとに最大生命の {cfg['hunger']['starve_rate']:.0%} ずつ生命が削られる（1 は残る）",
+    ),
+    (
+      "食料",
+      "町の店で、その土地の食料を売っている（町の情報）。食料ごとに、生命と満腹の戻り方が違う。"
+      f"{cfg['food']['keep']} 個まで持ち歩ける。町に着くと、持っている数が {cfg['food']['buy']} 個になるまで、"
+      "その町の食料を安い順に代わる代わる買う（旅籠 1 泊分のお金は残す）。"
+      f"戦いのあと生命が最大生命の {cfg['food']['eat_below']:.0%} を下回っていたら生命のよく戻るものを、"
+      f"行動の前に満腹が {cfg['food']['hungry_below']} を下回っていたら満腹のよく戻るものを 1 つ食べる。"
+      f"満腹が {cfg['hunger']['max']} を超える食料は食べられない",
     ),
     (
       "力尽きた",
-      "最後に寄った町で、HP 1 で目を覚ます（お金・丸薬・特性・戦法は減らない）。受けていた依頼は失敗になり、その日はもう行動しない",
+      "最後に寄った町で、生命 1 で目を覚ます（お金・食料・満腹・特性・戦法は減らない）。受けていた依頼は失敗になり、その日はもう行動しない",
     ),
   ]
   cards.append(("旅", table(("場面", "どうなるか"), travel_rows)))
@@ -1294,8 +1307,8 @@ def totals_text(world: dict) -> str:
 
 
 def standards_text(world: dict) -> str:
-  """敵の強さの目安の文（例: 物の怪は 1 人で全体の平均の残り HP 80%、大物は 2 人でいちばん勝てる組の勝つ割合 50%）。"""
-  words = {"hp": "残り HP", "win": "勝つ割合"}
+  """敵の強さの目安の文（例: 物の怪は 1 人で全体の平均の残り生命 80%、大物は 2 人でいちばん勝てる組の勝つ割合 50%）。"""
+  words = {"hp": "残り生命", "win": "勝つ割合"}
   return "、".join(
     f"{escape(std['name'])}は {std['size']} 人で"
     + (f"全体の平均の{words[std['measure']]}" if "best" not in std else f"いちばん勝てる組の{words[std['measure']]}")
@@ -1334,7 +1347,7 @@ def build_training(world: dict, report: dict | None) -> str:
       + "".join(f'<th class="num">{name[c]}</th>' for c in cols)
       + '<th class="num">平均</th></tr>'
       + "".join(rows)
-      + '</table></div><p class="note">行の型が、列の型に勝つ割合（HP 満タンから。先に並ぶ側は交互）。</p></section>'
+      + '</table></div><p class="note">行の型が、列の型に勝つ割合（生命が満タンから。先に並ぶ側は交互）。</p></section>'
     )
 
   def enemy_card(kind: str, std: dict) -> str:
@@ -1344,7 +1357,7 @@ def build_training(world: dict, report: dict | None) -> str:
       return ""
     who, by_best = escape(std["name"]), "best" in std
     target = std["best"] if by_best else std["target"]
-    what = {"hp": "もののふに残る HP", "win": "勝つ割合"}[std["measure"]]
+    what = {"hp": "もののふに残る生命", "win": "勝つ割合"}[std["measure"]]
     band = min(target, 1 - target) * 2 / 3  # これより目安から離れた組み合わせに色を付ける
 
     def cell(v: float, b: bool = False) -> str:
@@ -1403,7 +1416,7 @@ def build_training(world: dict, report: dict | None) -> str:
 
   standards = report.get("standards") if isinstance(report.get("standards"), dict) else {}
   intro = (
-    f"<p>型の配分そのままのもののふ（スキルなし・HP 満タン）で戦わせた結果。型どうしは組み合わせごとに {report['trials']:,} 回。"
+    f"<p>型の配分そのままのもののふ（スキルなし・生命が満タン）で戦わせた結果。型どうしは組み合わせごとに {report['trials']:,} 回。"
     f"物の怪・大物・主の能力の合計は、種類ごとに一律（{totals_text(world)}）。どれも同じ作り方で確かめている"
     f"（型どおりのもののふの、型の重なりを許すすべての組み合わせで挑み、物の怪は全体の平均、大物・主はいちばん勝てる組の値を目安と比べる。敵は同じ型でも能力が違うので、型ごとに、物の怪はその型の物の怪すべて、大物・主は同じ作り方の見本 {training.SAMPLES} 体と戦ってならす。{standards_text(world)}）。"
     '型の説明は<a href="guide.html">手引き</a>。</p>'
@@ -1442,11 +1455,14 @@ def hp_meter(label: str, value: int, top: int, cls: str = "") -> str:
 
 
 def hero_head(world: dict, hero: dict, state: dict) -> str:
-  """見出し: 立ち絵・二つ名と名前・チップ（気質・日数・番付）・居場所・HP・丸薬。"""
+  """見出し: 立ち絵・二つ名と名前・チップ（気質・日数・番付）・居場所・生命・満腹・食料・お金。"""
   h, st, tp = state["hero"], game.stats(world, state), game.temper(world, state)
   por = portrait(hero, "l", depth=1)
   d = state.get("duel")
   duel = f"番付 {d['rank']} 位 / {d['of']} 人" if d else "番付 —"
+  top_full, n_food = world["season"]["hunger"]["max"], game.food_count(h)
+  items = game.food_items(world)
+  food_names = "・".join(f"{items[f]['name']} {n}" for f, n in h["food"].items())
   return (
     ('<div class="hp-head">' if por else '<div class="hp-head no-por">')
     + por
@@ -1460,10 +1476,11 @@ def hero_head(world: dict, hero: dict, state: dict) -> str:
     + (f'<span class="hp-chip">最高 {state["best_rank"]} 位</span>' if state.get("best_rank") else "")
     + "</div>"
     + f'<div class="hp-loc">{escape(view.location(world, state))}</div>'
-    + hp_meter("HP", h["hp"], st["max_hp"], "low" if h["hp"] * 3 < st["max_hp"] else "")
+    + hp_meter("生命", h["hp"], st["max_hp"], "low" if h["hp"] * 3 < st["max_hp"] else "")
+    + hp_meter("満腹", h["full"], top_full, "low" if h["full"] * 4 < top_full else "")
     + '<div class="hp-facts">'
-    + f'<span title="丸薬 {h["potions"]} 個">丸薬{pips("💊", h["potions"], world["season"]["potion"]["keep"])}'
-    + f"<b>{h['potions']}</b></span>"
+    + f'<span title="{escape(food_names or "食料なし")}">食料{pips("🍙", n_food, world["season"]["food"]["keep"])}'
+    + f"<b>{n_food}</b></span>"
     + f'<span title="お金（どの町でも使える）">お金 <b>{h["gold"]}</b>文</span>'
     + "</div></div></div>"
   )

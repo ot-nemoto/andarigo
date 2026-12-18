@@ -469,7 +469,8 @@ class PagesTest(unittest.TestCase):
     entries, _, _ = party(2, 2)
     hero, state = entries[0]
     state["skills"] = [{"stat": "might", "kind": "flat", "value": 15}]
-    state["hero"]["potions"] = 1
+    state["hero"]["food"] = {"onigiri": 2}
+    state["hero"]["full"] = 15
     html = website.build_hero(WORLD, hero, state)
     self.assertIn('<span class="sk"><b>武力</b><s> </s><i>+15</i></span>', html)  # スキルはバッジ
     self.assertIn("<h3>特性（1/4）</h3>", html)  # 特性は 4 つまで。枠の名前はない（#576）
@@ -490,7 +491,7 @@ class PagesTest(unittest.TestCase):
     total = website.W.half_up(game.stats(WORLD, state)["might"])
     self.assertGreater(total, 300)
     self.assertIn(f'<i style="width:66.7%"></i><i class="up" style="width:33.3%"></i></div><b>{total}', stats)
-    self.assertNotIn("最大HP", stats)  # HP は見出しのバーにある
+    self.assertNotIn("最大生命", stats)  # 生命は見出しのバーにある
     for gone in ("棒の目盛り", "町の道場で学ぶ", "何を学ぶかは運しだい", '<div class="p">'):  # 説明は出さない
       self.assertNotIn(gone, html)
     for name in ("気力", "見切"):
@@ -501,8 +502,12 @@ class PagesTest(unittest.TestCase):
     self.assertNotIn("射手", html)  # 射手はなくなった（#580）
     self.assertIn(f"番付 {state['duel']['rank']} 位 / 2 人", html)
     facts = html.split('<div class="hp-facts">')[1].split("</div>")[0]
-    keep = WORLD["season"]["potion"]["keep"]
-    self.assertEqual((facts.count("<i>💊</i>"), facts.count('<i class="off">💊</i>')), (1, keep - 1))
+    keep = WORLD["season"]["food"]["keep"]
+    self.assertEqual((facts.count("<i>🍙</i>"), facts.count('<i class="off">🍙</i>')), (2, keep - 2))  # 食料（#590）
+    self.assertIn('title="握り飯 2"', facts)
+    self.assertIn('<div class="hp-meter low"><span>満腹</span>', html)  # 満腹のバー（4 分の 1 を下回ると low）
+    self.assertNotIn("丸薬", html)
+    self.assertNotIn("HP", html.split("<main")[1])
     for word in ("Lv", "経験値", "装備", "性格", "流派"):
       self.assertNotIn(word, html)
     self.assertIn("<h3>特性（", html)  # 特性と戦法（#574）
@@ -684,7 +689,7 @@ class PagesTest(unittest.TestCase):
       "物の怪（1 人で挑む。",
       "大物（2 人で挑む。",
       "主（3 人で挑む。",
-      "物の怪は 1 人で全体の平均の残り HP 80%",
+      "物の怪は 1 人で全体の平均の残り生命 80%",
       "大物は 2 人でいちばん勝てる組の勝つ割合 50%",
       "型ごとのいちばん勝てる組の勝つ割合（最高）の、型どうしの平均を、目安 50% と並べる",
       "全体の平均の目安は 80%",

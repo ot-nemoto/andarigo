@@ -152,7 +152,7 @@ def today_text(state: dict) -> str:
 
 
 def food_text(world: dict, hero: dict) -> str:
-  """持っている食料の文（例「🍙握飯 2・💊丸薬 1」。なければ「なし」。#590・#594）。"""
+  """持っている食料の文（例「💊丸薬 2」。なければ「なし」。#590・#594）。"""
   return "・".join(f"{game.food_label(world, f)} {n}" for f, n in hero["food"].items()) or "なし"
 
 
@@ -172,7 +172,7 @@ def build_text(world: dict, state: dict) -> str:
   detail = [
     "",
     "── 能力（もと ＋ 特性）──",
-    f"最大生命 {s['max_hp']}  満腹: {hero['full']}  食料: {food_text(world, hero)}  お金: {hero['gold']}文",
+    f"最大生命 {s['max_hp']}  食料: {food_text(world, hero)}  お金: {hero['gold']}文",
     f"気質: {game.temper(world, state)['name']}（{game.temper(world, state)['text']}）",
     "  ".join(
       f"{B.STAT_NAMES[k]} {W.half_up(s[k])}"

@@ -359,21 +359,21 @@ class ValidateTest(unittest.TestCase):
     for key in ("buy", "carry", "low", "gather"):
       self.assertError(lambda r, key=key: r["season"]["food"].update({key: 1}), [f"food の {key} は書けません"])
 
-  def test_food_and_hunger_are_checked(self):
-    """食料と満腹（#590・#594）。"""
+  def test_food_is_checked(self):
+    """店の食料と、なくした満腹の古い設定（#590・#594）。"""
     items = lambda r: r["season"]["food"]["items"]  # noqa: E731
     self.assertError(lambda r: r["season"].pop("food"), ["food がありません"])
-    self.assertError(lambda r: r["season"].pop("hunger"), ["hunger がありません"])
-    self.assertError(lambda r: r["season"]["food"].update(hungry_below=101), ["hungry_below"])
-    self.assertError(lambda r: r["season"]["hunger"].update(starve_rate=2), ["hunger", "starve_rate"])
-    self.assertError(lambda r: r["season"]["inn"].pop("full"), ["inn", "full"])
-    self.assertError(lambda r: items(r)["onigiri"].update(full=101), ["food.items.onigiri", "full"])
-    self.assertError(lambda r: items(r)["onigiri"].update(price=0), ["food.items.onigiri", "price"])
-    self.assertError(lambda r: items(r)["onigiri"].update(icon=""), ["food.items.onigiri", "icon"])
-    self.assertError(lambda r: items(r)["onigiri"].update(stock=-1), ["food.items.onigiri", "stock"])
-    self.assertError(lambda r: items(r)["onigiri"].update(town="edo"), ["food.items.onigiri", "項目"])
-    self.assertError(lambda r: items(r)["onigiri"].update(stock=3), ["stock", "keep"])
+    self.assertError(lambda r: r["season"]["food"].update(use_below=2), ["food", "use_below"])
+    self.assertError(lambda r: items(r)["gan"].update(price=0), ["food.items.gan", "price"])
+    self.assertError(lambda r: items(r)["gan"].update(icon=""), ["food.items.gan", "icon"])
+    self.assertError(lambda r: items(r)["gan"].update(stock=-1), ["food.items.gan", "stock"])
+    self.assertError(lambda r: items(r)["gan"].update(full=10), ["food.items.gan", "項目"])
+    self.assertError(lambda r: items(r)["gan"].update(stock=3), ["stock", "keep"])
     self.assertError(lambda r: items(r).clear(), ["food の items"])
+    self.assertError(lambda r: r["season"].update(hunger={"max": 100}), ["hunger は書けません"])
+    self.assertError(lambda r: r["season"]["food"].update(hungry_below=40), ["hungry_below は書けません"])
+    self.assertError(lambda r: r["season"]["food"].update(eat_below=0.4), ["eat_below は書けません"])
+    self.assertError(lambda r: r["season"]["inn"].update(full=100), ["inn の full は書けません"])
 
   def test_team_is_checked(self):
     self.assertError(lambda r: r["season"]["combat"].pop("team"), ["combat.team"])

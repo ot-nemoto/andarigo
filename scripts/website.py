@@ -573,7 +573,7 @@ def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> 
       + f'<span class="note">{escape(game.temper(world, s)["name"])}</span>'
       + "</h3>"
       f"<div>{escape(view.location(world, s))}</div>"
-      f"<div>生命 {hero['hp']}/{st['max_hp']}　満腹 {hero['full']}　{hero['gold']}文　{escape(view.duel_text(s))}</div>"
+      f"<div>生命 {hero['hp']}/{st['max_hp']}　{hero['gold']}文　{escape(view.duel_text(s))}</div>"
       f'<div class="note">{escape(view.stat_line(st))}</div>'
       f'<div class="sks"><span class="slot">スキル</span>{skill_badges(world, s)}</div>'
       f'<div class="note">今日: {escape("、".join(events) or "—")}</div></div>' + ("</div>" if por else "")
@@ -746,11 +746,11 @@ def build_towns(world: dict) -> str:
   items = game.food_items(world)
 
   def shop(town: str) -> str:
-    """店の行: 食料（どの町も同じ品。値段・戻る生命と満腹。#590・#594）。"""
+    """店の行: 食料（どの町も同じ品。値段・戻る生命。#590・#594）。"""
     return (
       "<br>".join(
         f"{escape(game.food_label(world, f))}"
-        f'<span class="note">（{items[f]["price"]}文。生命 +{items[f]["heal"]:.0%}・満腹 +{items[f]["full"]}）</span>'
+        f'<span class="note">（{items[f]["price"]}文。戦いの中で生命 +{items[f]["heal"]:.0%}）</span>'
         for f in items
       )
       or "-"
@@ -776,8 +776,8 @@ def build_towns(world: dict) -> str:
     )
 
   inn = (
-    f'{cfg["inn"]["price"]}文<span class="note">（1 行動で生命が全回復し、満腹が {cfg["inn"]["full"]} 戻る。足りなければ野宿で、'
-    f"持っている食料を 1 つ食べ、最大生命の {cfg['rest_heal_rate']:.0%} 回復）</span>"
+    f'{cfg["inn"]["price"]}文<span class="note">（1 行動で生命が全回復する。足りなければ野宿で、'
+    f"最大生命の {cfg['rest_heal_rate']:.0%} 回復）</span>"
   )
 
   def rows_of(town: str) -> list[tuple[str, str]]:
@@ -1264,31 +1264,25 @@ def build_guide(world: dict) -> str:
     (
       "旅籠",
       f"依頼を持っていないとき、生命が最大生命の {cfg['prep']['inn_below']:.0%} を下回っていたら、"
-      f"休む。{cfg['inn']['price']}文で旅籠に泊まれば、1 行動で生命が全回復し、満腹が {cfg['inn']['full']} 戻る。"
-      f"お金が足りなければ野宿で、持っている食料を 1 つ食べ、1 行動で最大生命の {cfg['rest_heal_rate']:.0%} 回復",
-    ),
-    (
-      "満腹",
-      f"最大 {cfg['hunger']['max']}。1 行動ごとに {cfg['hunger']['per_action']}、1 回戦うごとに {cfg['hunger']['per_battle']} 減る。"
-      f"0（空腹）のあいだは、1 行動ごとに最大生命の {cfg['hunger']['starve_rate']:.0%} ずつ生命が削られる（1 は残る）",
+      f"休む。{cfg['inn']['price']}文で旅籠に泊まれば、1 行動で生命が全回復する。"
+      f"お金が足りなければ野宿で、1 行動で最大生命の {cfg['rest_heal_rate']:.0%} 回復",
     ),
     (
       "食料",
       "どの町の店でも、"
       + "・".join(
-        f"{game.food_label(world, f)}（{v['price']}文。生命 +{v['heal']:.0%}・満腹 +{v['full']}）"
+        f"{game.food_label(world, f)}（{v['price']}文。最大生命の {v['heal']:.0%} 戻る）"
         for f, v in cfg["food"]["items"].items()
       )
       + f"を売っている。合わせて {cfg['food']['keep']} 個まで持ち歩ける。町に着くと、"
       + "・".join(f"{game.food_label(world, f)}を {v['stock']} 個" for f, v in cfg["food"]["items"].items())
-      + "持つまで、値段の高いものから買い足す（旅籠 1 泊分のお金は残す）。"
-      + f"戦いのあと生命が最大生命の {cfg['food']['eat_below']:.0%} を下回っていたら生命のよく戻るものを、"
-      f"行動の前に満腹が {cfg['food']['hungry_below']} を下回っていたら満腹のよく戻るものを 1 つ食べる。"
-      f"満腹が {cfg['hunger']['max']} を超える食料は食べられない",
+      + "持つまで、値段の高いものから買い足す（旅籠 1 泊分のお金は残す。行動は使わない）。"
+      + f"戦いの中（一騎打ちでも大物・主でも）で、生命が最大生命の {cfg['food']['use_below']:.0%} を下回ったら、"
+      "生命のよく戻るものから 1 つずつ使う",
     ),
     (
       "力尽きた",
-      "最後に寄った町で、生命 1 で目を覚ます（お金・食料・満腹・特性・戦法は減らない）。受けていた依頼は失敗になり、その日はもう行動しない",
+      "最後に寄った町で、生命 1 で目を覚ます（お金・食料・特性・戦法は減らない）。受けていた依頼は失敗になり、その日はもう行動しない",
     ),
   ]
   cards.append(("旅", table(("場面", "どうなるか"), travel_rows)))
@@ -1442,10 +1436,12 @@ JOURNAL_OPEN_DAYS = 7  # 冒険の記録のうち、開いて出す日数（そ�
 
 
 def food_pips(world: dict, hero: dict) -> str:
-  """持っている食料を品ごとの絵文字で並べ、持てる数（food.keep）に満たない分は空きの印（薄い 🍙）で出す（#594）。"""
-  icons = "".join(f"<i>{escape(game.food_items(world)[f]['icon'])}</i>" * n for f, n in hero["food"].items())
+  """持っている食料を品ごとの絵文字で並べ、持てる数（food.keep）に満たない分は空きの印（店の最初の品の絵文字を薄く）で出す（#594）。"""
+  items = game.food_items(world)
+  icons = "".join(f"<i>{escape(items[f]['icon'])}</i>" * n for f, n in hero["food"].items())
   slots = max(0, world["season"]["food"]["keep"] - game.food_count(hero))
-  return f'<span class="hp-pips" aria-hidden="true">{icons}' + '<i class="off">🍙</i>' * slots + "</span>"
+  blank = f'<i class="off">{escape(next(iter(items.values()))["icon"])}</i>'
+  return f'<span class="hp-pips" aria-hidden="true">{icons}' + blank * slots + "</span>"
 
 
 def hp_meter(label: str, value: int, top: int, cls: str = "") -> str:
@@ -1457,12 +1453,12 @@ def hp_meter(label: str, value: int, top: int, cls: str = "") -> str:
 
 
 def hero_head(world: dict, hero: dict, state: dict) -> str:
-  """見出し: 立ち絵・二つ名と名前・チップ（気質・日数・番付）・居場所・生命・満腹・食料・お金。"""
+  """見出し: 立ち絵・二つ名と名前・チップ（気質・日数・番付）・居場所・生命・食料・お金。"""
   h, st, tp = state["hero"], game.stats(world, state), game.temper(world, state)
   por = portrait(hero, "l", depth=1)
   d = state.get("duel")
   duel = f"番付 {d['rank']} 位 / {d['of']} 人" if d else "番付 —"
-  top_full, n_food = world["season"]["hunger"]["max"], game.food_count(h)
+  n_food = game.food_count(h)
   food_names = "・".join(f"{game.food_label(world, f)} {n}" for f, n in h["food"].items())
   return (
     ('<div class="hp-head">' if por else '<div class="hp-head no-por">')
@@ -1478,7 +1474,6 @@ def hero_head(world: dict, hero: dict, state: dict) -> str:
     + "</div>"
     + f'<div class="hp-loc">{escape(view.location(world, state))}</div>'
     + hp_meter("生命", h["hp"], st["max_hp"], "low" if h["hp"] * 3 < st["max_hp"] else "")
-    + hp_meter("満腹", h["full"], top_full, "low" if h["full"] * 4 < top_full else "")
     + '<div class="hp-facts">'
     + f'<span title="{escape(food_names or "食料なし")}">食料{food_pips(world, h)}'
     + f"<b>{n_food}</b></span>"

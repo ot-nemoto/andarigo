@@ -85,22 +85,14 @@ TEMPER_KEYS = {  # 気質ごとの決まり（#559）: 名前 → (型, 最小, 
   "stay_days": (int, 1, BIG),  # 同じ町にいる日数（過ぎたら旅に出る）
   "away_days": (int, 1, BIG),  # 目指す町（goal）の外で、同じ町にいる日数（目指さない気質は stay_days と同じにする）
 }
-INN_KEYS = {"price": (int, 0, BIG), "full": (int, 0, BIG)}  # 旅籠の代金と、泊まると戻る満腹
-# 食料（#590・#594）: 持てる数・戦いのあと食べる生命の割合・満腹がこれを下回ったら食べる
-FOOD_KEYS = {"keep": (int, 1, BIG), "eat_below": (float, 0, 1), "hungry_below": (int, 0, BIG)}
-# 満腹（#590）: 最大・1 行動で減る分・1 回戦うと減る分・空腹のとき 1 行動で減る生命（最大生命の割合）
-HUNGER_KEYS = {
-  "max": (int, 1, BIG),
-  "per_action": (int, 0, BIG),
-  "per_battle": (int, 0, BIG),
-  "starve_rate": (float, 0, 1),
-}
+INN_KEYS = {"price": (int, 0, BIG)}  # 旅籠の代金（泊まると生命が全回復）
+# 食料（#590・#594）: 持てる数・戦いの中で使う生命の割合（最大生命のこれを下回ったら使う）
+FOOD_KEYS = {"keep": (int, 1, BIG), "use_below": (float, 0, 1)}
 FOOD_ITEM_KEYS = {
   "price": (int, 1, BIG),
   "heal": (float, 0, 1),
-  "full": (int, 0, BIG),
   "stock": (int, 0, BIG),
-}  # 食料 1 品の値段・戻る生命の割合・満腹・町で買い足す数
+}  # 食料 1 品の値段・戻る生命の割合・町で買い足す数
 
 
 def read_json(path: Path) -> dict:
@@ -305,13 +297,12 @@ def _check_ids(c: _Check):
 
 
 def _check_season(c: _Check):
-  """season.json の基本の項目（数値の範囲・文章・食料・満腹・道の出来事など）。"""
+  """season.json の基本の項目（数値の範囲・文章・食料・道の出来事など）。"""
   err, season = c.err, c.season
   for where, obj, spec in (
     ("season.json", season, SEASON_KEYS),
     ("season.json の hero", season.get("hero"), HERO_KEYS),
     ("season.json の food", season.get("food"), FOOD_KEYS),
-    ("season.json の hunger", season.get("hunger"), HUNGER_KEYS),
     ("season.json の prep", season.get("prep"), PREP_KEYS),
     ("season.json の inn", season.get("inn"), INN_KEYS),
   ):
@@ -360,13 +351,13 @@ def _check_season(c: _Check):
 
 
 def _check_old_drops(season: dict, err) -> None:
-  """丸薬を数だけで持っていたころ・宝箱（#590 でなくした）・採取（#594 でなくした）の古い設定を弾く。"""
+  """丸薬を数だけで持っていたころ・宝箱（#590 でなくした）・採取と満腹（#594 でなくした）の古い設定を弾く。"""
   if "potion" in season:
     err("season.json: potion は書けません（丸薬は店の食料。food.items に書く）")
   if isinstance(season.get("hero"), dict) and "potions" in season["hero"]:
     err("season.json: hero の potions は書けません（丸薬は店で買う食料）")
   if isinstance(season.get("prep"), dict) and "potion_below" in season["prep"]:
-    err("season.json: prep の potion_below は書けません（食べる割合は food の eat_below）")
+    err("season.json: prep の potion_below は書けません（使う割合は food の use_below）")
   for key in ("road_events", "stroll_events"):
     if isinstance(season.get(key), dict) and "treasure" in season[key]:
       err(f"season.json: {key} の treasure は書けません（宝箱はなくなった）")
@@ -376,40 +367,44 @@ def _check_old_drops(season: dict, err) -> None:
   for key in ("buy", "carry", "low", "gather"):
     if isinstance(food, dict) and key in food:
       err(f"season.json: food の {key} は書けません（買い足す数は品ごとの stock。採取はなくなった。#594）")
+  # 満腹（#590 で入れ、#594 でなくした）
+  if "hunger" in season:
+    err("season.json: hunger は書けません（満腹はなくなった。#594）")
+  if isinstance(food, dict) and "hungry_below" in food:
+    err("season.json: food の hungry_below は書けません（満腹はなくなった。#594）")
+  if isinstance(food, dict) and "eat_below" in food:
+    err("season.json: food の eat_below は書けません（食料は戦いの中で使う。割合は food の use_below。#594）")
+  if isinstance(season.get("inn"), dict) and "full" in season["inn"]:
+    err("season.json: inn の full は書けません（満腹はなくなった。#594）")
 
 
 def _check_food(c: _Check):
-  """season.json の店の食料（food.items。#590・#594）: どの町でも同じ品。満腹は hunger.max まで。
+  """season.json の店の食料（food.items。#590・#594）: どの町でも同じ品。
   買い足す数 stock の合計は、持てる数 food.keep まで。"""
   err, season = c.err, c.season
-  food, hunger = season.get("food"), season.get("hunger")
-  if not isinstance(food, dict) or not isinstance(hunger, dict):
+  food = season.get("food")
+  if not isinstance(food, dict):
     return
-  top = hunger.get("max") if type(hunger.get("max")) is int else BIG
-  if type(food.get("hungry_below")) is int and food["hungry_below"] > top:
-    err("season.json: food の hungry_below は hunger の max 以下にしてください")
   items = food.get("items")
   if not isinstance(items, dict) or not items:
-    err("season.json: food の items は {食料の ID: {name, icon, price, heal, full, stock}}（1 品以上）にしてください")
+    err("season.json: food の items は {食料の ID: {name, icon, price, heal, stock}}（1 品以上）にしてください")
     return
   stock = 0
   for fid, item in items.items():
     where = f"season.json の food.items.{fid}"
     if not isinstance(item, dict):
-      err(f"{where}: {{name, icon, price, heal, full, stock}} にしてください")
+      err(f"{where}: {{name, icon, price, heal, stock}} にしてください")
       continue
     if set(item) != {"name", "icon", *FOOD_ITEM_KEYS}:
-      err(f"{where}: 項目は name・icon・price・heal・full・stock にしてください")
+      err(f"{where}: 項目は name・icon・price・heal・stock にしてください")
     for key in ("name", "icon"):
       if not isinstance(item.get(key), str) or not item.get(key):
         err(f"{where}: {key} は文字列にしてください")
     for key, (kind, low, high) in FOOD_ITEM_KEYS.items():
       value = item.get(key)
       ok = isinstance(value, int) if kind is int else isinstance(value, (int, float))
-      if not ok or isinstance(value, bool) or not low <= value <= min(high, top if key == "full" else high):
-        err(
-          f"{where}: {key} は {low}〜{top if key == 'full' else high} の{'整数' if kind is int else '数'}にしてください"
-        )
+      if not ok or isinstance(value, bool) or not low <= value <= high:
+        err(f"{where}: {key} は {low}〜{high} の{'整数' if kind is int else '数'}にしてください")
       elif key == "stock":
         stock += value
   if type(food.get("keep")) is int and stock > food["keep"]:

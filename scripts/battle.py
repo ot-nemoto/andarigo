@@ -230,12 +230,21 @@ def _refresh(f: dict, t: float, c: dict, k: float = 1.0) -> None:
 
 def _hurt(f: dict, dmg: float, rng: random.Random) -> None:
   """f が dmg を受ける。倒れる一撃でも、不屈が残っていれば、その割合で最大 HP の GUTS_HP で踏みとどまる
-  （耐えても耐えなくても、戦いに 1 度）。"""
+  （耐えても耐えなくても、戦いに 1 度）。そのあと、薬を持っていれば使う（_medicate）。"""
   f["hp"] -= dmg
   if f["hp"] <= 0 and f.get("guts"):
     if rng.random() < f["guts"]:
       f["hp"] = f["hp_max"] * GUTS_HP
     f["guts"] = 0
+  _medicate(f)
+
+
+def _medicate(f: dict) -> None:
+  """薬（f["meds"]: 戻る割合の一覧。先頭から使う）を持っていて、倒れておらず、HP が最大 HP の f["med_below"] を
+  下回っていたら、1 つ使って最大 HP のその割合だけ戻す（#594。持たせるのはゲームの側）。"""
+  meds = f.get("meds")
+  if meds and 0 < f["hp"] < f["hp_max"] * f["med_below"]:
+    f["hp"] = min(f["hp_max"], f["hp"] + f["hp_max"] * meds.pop(0))
 
 
 def _tick(f: dict, dt: float) -> None:

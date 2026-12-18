@@ -12,6 +12,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "tools"))
+import battle as B  # noqa: E402
 import battle_sim as S  # noqa: E402
 import training  # noqa: E402
 import world as W  # noqa: E402
@@ -92,34 +93,43 @@ class TrainingTest(unittest.TestCase):
 
   def test_enemies_meet_their_standard(self):
     """物の怪・大物・主の能力の合計は種類ごとに一律。物の怪は、全部の型・全部の組み合わせの平均が目安（target）に近い。
-    大物・主の合計は変えず、1 体ごとの deal で目安（best）に合わせる（test_every_party_foe_is_near_its_best）。
+    大物の合計は変えず、1 体ごとの deal で目安（best）に合わせる（test_every_party_foe_is_near_its_best）。
     型ごとの手強さは揃えない（配分から自然に出る）。"""
     for kind in W.ENEMY_KINDS:
       n = {"monster": 60, "elite": 30, "boss": 12}[kind]
       table = training.enemy_table(WORLD, kind, n)
       if kind == "monster":
         self.assertAlmostEqual(training.score(WORLD, kind, table), training.goal(WORLD, kind), delta=0.05)
-      else:  # 見本の値は参考。大きくずれていないことだけ確かめる
+      elif kind == "elite":  # 見本の値は参考。大きくずれていないことだけ確かめる（主は #586 で強さを合わせていない）
         self.assertTrue(0.3 <= training.score(WORLD, kind, table) <= 0.7, kind)
       self.assertEqual({row["total"] for row in table.values()}, {training.standard(WORLD, kind)["total"]})
 
   def test_every_party_foe_is_near_its_best(self):
-    """実際の大物・主は 1 体ごとに、いちばん勝てる組の勝つ割合が目安（best）に近い（monsters.json の deal で選んだ配り方。
-    ここでは回数を減らして測るので、幅は広め）。"""
-    for kind, group in (("elite", "elites"), ("boss", "bosses")):
+    """実際の大物は 1 体ごとに、いちばん勝てる組の勝つ割合が目安（best）に近い（monsters.json の deal で選んだ配り方。
+    ここでは回数を減らして測るので、幅は広め）。主は #586 で合計を 920 に戻したとき、強さは合わせず、合計と型の決まりだけ
+    確かめた（test_party_foes_fit_their_type）。"""
+    for kind, group in (("elite", "elites"),):
       best = training.standard(WORLD, kind)["best"]
       for foe in WORLD[group].values():
         values = training.foe_values(WORLD, kind, foe, 200)
         self.assertEqual(len(values), len(training.combos(WORLD, kind)))
         self.assertAlmostEqual(max(values.values()), best, delta=0.12, msg=foe["id"])
 
+  def test_party_foes_fit_their_type(self):
+    """大物・主の能力は、合計が種類ごとに一律（730・920）で、その型が当てはまる（要の能力が上位 2 つ）。"""
+    for kind, group in (("elite", "elites"), ("boss", "bosses")):
+      for foe in WORLD[group].values():
+        self.assertEqual(sum(foe["stats"][k] for k in B.STATS), training.standard(WORLD, kind)["total"], foe["id"])
+        self.assertIn(foe["type"], W.types_of(WORLD["season"], foe["stats"]), foe["id"])
+
   def test_pick_deal_takes_the_first_deal_near_the_best(self):
     foe = next(iter(WORLD["elites"].values()))
     with mock.patch.object(training, "BEST_TOLERANCE", 0.5), mock.patch.object(training, "SCREEN_TRIALS", 1):
       r = training.pick_deal(WORLD, "elite", foe, 1, start=3)
     self.assertEqual(r["deal"], 3)  # 目安の幅が広ければ、試した最初の種
-    self.assertEqual(r["stats"], W.foe_stats(WORLD["season"], foe["type"], 450, W.deal_seed("elite", foe["id"], 3)))
-    self.assertTrue(0 <= r["mean"] <= r["best"] <= 1)
+    self.assertEqual(r["stats"], W.foe_stats(WORLD["season"], foe["type"], 730, W.deal_seed("elite", foe["id"], 3)))
+    # best は、いちばん勝てる組を別の乱数で測り直した値（mean より低いこともある）
+    self.assertTrue(0 <= r["mean"] <= 1 and 0 <= r["best"] <= 1)
     world = W.load_world()
     world["season"]["combat"]["standards"]["elite"]["best"] = 5  # 届かない目安
     with (

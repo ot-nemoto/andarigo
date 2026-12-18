@@ -8,7 +8,7 @@
 もののふは HP を戦いのあとも持ち越すので、始まりの HP を渡せる（渡さなければ最大 HP から）。
 
 大物・主とは、何人かで同時に戦う（fight_party）。大物・主の HP は foe_hp 倍、疲れ方は party_fade 倍で、
-大物は守りの固い（防御 + 体力の高い）もののふを狙いやすい。
+大物の狙いは、倒れていないもののふからランダムに選ぶ（taunt 0。#586）。
 
 戦法の効き方（ARTS。#566 の技を #574 で戦法に）は、fighter の arts（{効き方: 効き}）で渡す。戦法は season.json の tactics
 （主の戦法は禁呪。#582）。効きは、元の大物・主の型の要の能力に比例する（#584）。fighter を作るとき、戦い始めの能力で
@@ -159,9 +159,9 @@ DEFAULT_COEF = {
   "fade_start": 4.0,
   "time_limit": 90,
   "party_time_limit": 180,  # 何人かで戦うときの時間切れ（大物・主が逃げる）
-  "foe_hp": 2.5,  # 大物・主の HP の倍率
-  "taunt": 1.0,  # 大物・主の狙い: e^(1.0×(防御 + 体力)/100) の重みの抽選
-  "party_fade": 0.7,  # 大物・主との戦いの疲れ方の倍率
+  "foe_hp": 1.0,  # 大物・主の HP の倍率
+  "taunt": 0.0,  # 大物・主の狙い: e^(taunt×(防御 + 体力)/100) の重みの抽選（0 ならランダム。#586）
+  "party_fade": 1.0,  # 大物・主との戦いの疲れ方の倍率
   "dt": 0.1,
 }
 
@@ -341,7 +341,7 @@ def _aim(party: list[dict], left: list[int], rng: random.Random, c: dict) -> int
 def fight_party(party: list[dict], foe: dict, rng: random.Random, coef: dict | None = None) -> dict:
   """何人か（party。fighter の一覧）が、大物・主（foe）と同時に戦う。HP は書き換える。
   大物・主の HP は foe_hp 倍（満タンから）、全員の疲れ方は party_fade 倍。approach 秒で全員が近間に入る。
-  大物は 1 人（狙い）だけを攻める。狙いは守りの固い（防御 + 体力の高い）もののふほど選ばれやすい抽選で決め、倒れたら残りから選び直す。
+  大物は 1 人（狙い）だけを攻める。狙いは e^(taunt×(防御 + 体力)/100) の重みの抽選で決め（taunt 0 ならランダム）、倒れたら残りから選び直す。
   同じ 0.1 秒の中では、party の順に動き、大物が最後に動く。party_time_limit 秒で決着がつかなければ、大物が逃げる（負け）。
   戻り値: {"win": もののふが勝ったか, "time": 決着の秒, "timeout": 時間切れか, "down": 倒れた人数}。"""
   c = coef or DEFAULT_COEF

@@ -617,6 +617,10 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: r["season"]["combat"]["coef"].update(dmg=True), ["combat.coef"])
     self.assertError(lambda r: r["season"]["combat"]["coef"].update(laser=1), ["combat.coef"])
     self.assertError(lambda r: r["season"]["combat"]["coef"].update(dt=100), ["dt"])
+    self.assertError(
+      lambda r: r["season"]["combat"]["coef"].update(taunt=-1), ["combat.coef"]
+    )  # taunt は 0 まで（#586）
+    self.assertError(lambda r: r["season"]["combat"]["coef"].update(foe_hp=0), ["combat.coef"])
     self.assertError(lambda r: r["season"]["combat"].update(duel_bouts=0), ["duel_bouts"])
     self.assertError(lambda r: r["season"]["combat"]["coef"].update(party_time_limit=0.05), ["party_time_limit"])
     self.assertError(lambda r: r["season"]["combat"].pop("standards"), ["combat.standards"])

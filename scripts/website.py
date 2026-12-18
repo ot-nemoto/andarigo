@@ -1178,9 +1178,17 @@ def build_guide(world: dict) -> str:
     ),
     (
       "大物・主",
-      f"何人かで同時に戦う。大物・主の HP は、能力から決まる HP の {coef['foe_hp']:g} 倍。大物・主は 1 人を狙って斬り、"
-      "防御と体力の高いもののふほど狙われやすい（狙いが倒れたら選び直す）。"
-      f"疲れ方は {coef['party_fade']:g} 倍。{coef['party_time_limit']:g} 秒で倒せなければ逃げられる",
+      "何人かで同時に戦う。"
+      + (f"大物・主の HP は、能力から決まる HP の {coef['foe_hp']:g} 倍。" if coef["foe_hp"] != 1 else "")
+      + "大物・主は 1 人を狙って斬り、"
+      + (
+        "防御と体力の高いもののふほど狙われやすい"
+        if coef["taunt"] > 0
+        else "狙いは倒れていないもののふからランダムに選ぶ"
+      )
+      + "（狙いが倒れたら選び直す）。"
+      + (f"疲れ方は {coef['party_fade']:g} 倍。" if coef["party_fade"] != 1 else "")
+      + f"{coef['party_time_limit']:g} 秒で倒せなければ逃げられる",
     ),
     (
       "近間の攻撃",

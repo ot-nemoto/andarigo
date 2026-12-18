@@ -168,13 +168,16 @@ class BattleTest(unittest.TestCase):
     self.assertTrue(hits)
     self.assertTrue(all(n == 1 for n in hits), hits)
 
-  def test_foe_aims_at_the_sturdy(self):
-    """大物の狙いは、防御 + 体力の高いもののふほど選ばれやすい（e^(taunt×(防御 + 体力)/100) の重み）。"""
+  def test_foe_aims_by_taunt(self):
+    """大物の狙いは e^(taunt×(防御 + 体力)/100) の重みの抽選。taunt 0（今の値。#586）ならランダム。"""
     party = [B.fighter({k: 0 for k in B.STATS}), B.fighter({k: 0 for k in B.STATS} | {"guard": 100, "vit": 100})]
     rng = random.Random(0)
+    sturdy = B.DEFAULT_COEF | {"taunt": 1.0}
+    picks = [B._aim(party, [0, 1], rng, sturdy) for _ in range(2000)]
+    self.assertAlmostEqual(picks.count(1) / len(picks), math.exp(2) / (1 + math.exp(2)), delta=0.03)
+    self.assertEqual(B.DEFAULT_COEF["taunt"], 0)
     picks = [B._aim(party, [0, 1], rng, B.DEFAULT_COEF) for _ in range(2000)]
-    share = picks.count(1) / len(picks)
-    self.assertAlmostEqual(share, math.exp(2) / (1 + math.exp(2)), delta=0.03)
+    self.assertAlmostEqual(picks.count(1) / len(picks), 0.5, delta=0.03)
     self.assertEqual(B._aim(party, [0], rng, B.DEFAULT_COEF), 0)  # 倒れた人は選ばない
 
   def test_win_rates_are_balanced(self):

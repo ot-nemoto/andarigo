@@ -1705,8 +1705,11 @@ class Day:
       if quest is None:
         if self.wants_inn():  # 依頼を持っていないときだけ、旅籠で休む
           return self.rest_at_inn(place)
-        # 今日はもう依頼を受けた（旅に出た）か、食料が food.low 個以下なら、依頼の前に採取に行く（#590）
-        if state["taken"] or food_count(self.hero) <= self.cfg["food"]["low"]:
+        # 今日はもう依頼を受けた（旅に出た）か、食料が food.low 個以下なら、依頼の前に採取に行く（#590）。
+        # 朝の糶で依頼が決まっていれば、先に受ける（決まった依頼・組を、採取のあいだに取りこぼさない）
+        auction = self.guild.get("auction")
+        won = bool(auction and auction["won"].get(state["id"]))
+        if state["taken"] or (food_count(self.hero) <= self.cfg["food"]["low"] and not won):
           return self.gather_trip(place)
         self.take_quest(place)
         continue

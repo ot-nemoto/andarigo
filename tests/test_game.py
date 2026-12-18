@@ -478,6 +478,18 @@ class FoodTest(unittest.TestCase):
         d.act()  # 足りていれば依頼を受け（受けたので）、残りの行動で採取に行く
     trip.assert_called_once_with(TOWN)
 
+  def test_auction_win_is_taken_before_gathering(self):
+    """朝の糶で依頼が決まっていれば、食料が少なくても先に受ける（採取のあいだに取りこぼさない）。"""
+    state = hero()
+    guild = game.new_guild()
+    guild["auction"] = {"won": {"h1": "q1"}, "bidders": ["h1"], "notes": {}, "parties": {}}
+    d = day_of(state, guild=guild)
+    with mock.patch.object(game.Day, "gather_trip", return_value=True) as trip:
+      with mock.patch.object(game.Day, "take_quest", side_effect=lambda t: state["taken"].append("q1")) as take:
+        d.act()
+    take.assert_called_once_with(TOWN)
+    trip.assert_called_once_with(TOWN)  # 受けたあとの行動（ここでは依頼がないまま）は採取
+
   def test_sell_the_cheap_food_over_keep(self):
     """町では food.keep を超えた分を、安い食料から売る（生命のよく戻る食料を残す）。"""
     state = hero()

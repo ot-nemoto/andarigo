@@ -1003,8 +1003,14 @@ def _check_combat(c: _Check):
     return
   coef = combat.get("coef")
   keys = list(battle.DEFAULT_COEF)
-  if not isinstance(coef, dict) or set(coef) != set(keys) or any(not _num_ok(coef.get(k)) for k in keys):
-    err(f"season.json: combat.coef には {'・'.join(keys)}（正の数）を書いてください")
+  zero_ok = ("taunt",)  # 0 でもよい係数（大物・主の狙い。0 ならランダム。#586）
+
+  def ok(k: str) -> bool:
+    v = coef.get(k)
+    return _num_ok(v) or (k in zero_ok and _num(v) and v == 0)
+
+  if not isinstance(coef, dict) or set(coef) != set(keys) or any(not ok(k) for k in keys):
+    err(f"season.json: combat.coef には {'・'.join(keys)}（正の数。taunt は 0 でもよい）を書いてください")
   elif coef["dt"] >= coef["time_limit"]:
     err("season.json: combat.coef の dt（時間の刻み）は time_limit（時間切れ）より小さくしてください")
   elif coef["dt"] >= coef["party_time_limit"]:

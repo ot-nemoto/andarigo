@@ -348,38 +348,32 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: r["season"]["hero"].update(gold=60), ["hero の gold", "書けません"])
 
   def test_potion_and_treasure_are_rejected(self):
-    """丸薬・宝箱はなくなった（#590）。古い設定は書けない。"""
+    """丸薬を数だけで持つ設定・宝箱はなくなった（#590）。採取もなくなった（#594）。古い設定は書けない。"""
     self.assertError(lambda r: r["season"].update(potion={"price": 10}), ["potion は書けません"])
     self.assertError(lambda r: r["season"]["hero"].update(potions=1), ["hero の potions", "書けません"])
     self.assertError(lambda r: r["season"]["prep"].update(potion_below=0.3), ["potion_below", "書けません"])
     self.assertError(lambda r: r["season"]["road_events"].update(treasure=5), ["road_events の treasure"])
-    self.assertError(lambda r: r["season"].update(stroll_events={"battle": 1}), ["stroll_events は書けません"])
+    self.assertError(lambda r: r["season"]["stroll_events"].update(treasure=5), ["stroll_events の treasure"])
+    self.assertError(lambda r: r["season"].update(gather_events={"battle": 1}), ["gather_events は書けません"])
+    self.assertError(lambda r: r["season"]["road_events"].update(gather=5), ["road_events"])
+    for key in ("buy", "carry", "low", "gather"):
+      self.assertError(lambda r, key=key: r["season"]["food"].update({key: 1}), [f"food の {key} は書けません"])
 
-  def test_food_and_hunger_are_checked(self):
-    """食料と満腹（#590）。"""
+  def test_food_is_checked(self):
+    """店の食料と、なくした満腹の古い設定（#590・#594）。"""
     items = lambda r: r["season"]["food"]["items"]  # noqa: E731
     self.assertError(lambda r: r["season"].pop("food"), ["food がありません"])
-    self.assertError(lambda r: r["season"].pop("hunger"), ["hunger がありません"])
-    self.assertError(lambda r: r["season"]["food"].update(buy=4), ["food の buy", "書けません"])
-    self.assertError(lambda r: r["season"]["food"].update(low=5), ["food は low"])
-    self.assertError(lambda r: r["season"]["food"].update(carry=4), ["food は low"])
-    self.assertError(lambda r: r["season"]["food"].update(gather=[2, 1]), ["food の gather"])
-    self.assertError(lambda r: r["season"]["food"].update(gather=[0, 1]), ["food の gather"])
-    self.assertError(lambda r: r["season"]["gather_events"].update(treasure=1), ["gather_events"])
-    self.assertError(lambda r: r["season"].pop("gather_events"), ["gather_events"])
-    self.assertError(lambda r: r["season"]["food"].update(hungry_below=101), ["hungry_below"])
-    self.assertError(lambda r: r["season"]["hunger"].update(starve_rate=2), ["hunger", "starve_rate"])
-    self.assertError(lambda r: r["season"]["inn"].pop("full"), ["inn", "full"])
-    self.assertError(lambda r: items(r)["yasou"].update(full=101), ["food.items.yasou", "full"])
-    self.assertError(lambda r: items(r)["yasou"].update(price=0), ["food.items.yasou", "price"])
-    self.assertError(lambda r: items(r)["yasou"].update(terrain="moon"), ["food.items.yasou", "terrain"])
-    self.assertError(lambda r: items(r)["yasou"].update(drop=1), ["food.items.yasou", "項目"])
-
-    def no_sea(r):
-      for f in [f for f, v in items(r).items() if v["terrain"] == "sea"]:
-        items(r).pop(f)
-
-    self.assertError(no_sea, ["開放した町から出る道の地形 sea"])
+    self.assertError(lambda r: r["season"]["food"].update(use_below=2), ["food", "use_below"])
+    self.assertError(lambda r: items(r)["gan"].update(price=0), ["food.items.gan", "price"])
+    self.assertError(lambda r: items(r)["gan"].update(icon=""), ["food.items.gan", "icon"])
+    self.assertError(lambda r: items(r)["gan"].update(stock=-1), ["food.items.gan", "stock"])
+    self.assertError(lambda r: items(r)["gan"].update(full=10), ["food.items.gan", "項目"])
+    self.assertError(lambda r: items(r)["gan"].update(stock=3), ["stock", "keep"])
+    self.assertError(lambda r: items(r).clear(), ["food の items"])
+    self.assertError(lambda r: r["season"].update(hunger={"max": 100}), ["hunger は書けません"])
+    self.assertError(lambda r: r["season"]["food"].update(hungry_below=40), ["hungry_below は書けません"])
+    self.assertError(lambda r: r["season"]["food"].update(eat_below=0.4), ["eat_below は書けません"])
+    self.assertError(lambda r: r["season"]["inn"].update(full=100), ["inn の full は書けません"])
 
   def test_team_is_checked(self):
     self.assertError(lambda r: r["season"]["combat"].pop("team"), ["combat.team"])

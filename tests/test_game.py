@@ -308,7 +308,7 @@ class StateTest(unittest.TestCase):
     self.assertEqual((state["name"], state["place"], state["home_town"]), ("古株", "kofu", "kofu"))
     self.assertEqual(state["hero"]["gold"], 0)  # レベル制のころのお金は引き継がない
     self.assertNotIn("potions", state["hero"])
-    self.assertEqual(game.food_count(state["hero"]), WORLD["season"]["food"]["carry"])  # 丸薬は食料に、持てる数まで
+    self.assertEqual(game.food_count(state["hero"]), WORLD["season"]["food"]["keep"])  # 丸薬は食料に、持てる数まで
     self.assertEqual(state["hero"]["hp"], game.stats(WORLD, state)["max_hp"])
     self.assertEqual((state["day"], state["last_date"]), (120, "2026-12-01"))
     self.assertEqual(state["journal"], old["journal"])
@@ -362,34 +362,42 @@ class BattleTest(unittest.TestCase):
     self.assertEqual((state["record"]["kills"], state["slain"]), (0, {}))
     self.assertIn("逃げられた", d.events[-1])
 
-  def test_hp_carries_over_and_food_is_eaten(self):
-    """戦いのあと生命が 3 割を下回ったら、生命のよく戻る食料を 1 つ食べる（#590）。戦うと満腹が per_battle 減る。"""
+  def test_food_is_used_in_battle(self):
+    """戦いの中で生命が use_below を下回ったら、生命のよく戻る食料を使い、使った数だけ減る（#594）。"""
     state = hero()
     top = game.stats(WORLD, state)["max_hp"]
-    state["hero"].update(hp=top, full=50, food={"yasou": 1, "kiji": 1})
+    state["hero"].update(hp=top, food={"gan": 2})
+    seen = {}
 
     def hurt(a, b, rng, coef):
-      a["hp"] = top * 0.2
+      seen.update(meds=list(a["meds"]), below=a["med_below"])
+      B._hurt(a, a["hp"] - top * 0.2, rng)  # 2 割まで減る → 丸薬を 1 つ使う
       return {"winner": 0, "time": 9.0, "timeout": False}
 
     d = day_of(state)
     with mock.patch.object(B, "fight", side_effect=hurt):
-      d.battle(monster())
-    sushi, hunger = WORLD["season"]["food"]["items"]["kiji"], WORLD["season"]["hunger"]
-    self.assertEqual(state["hero"]["food"], {"yasou": 1})  # 生命のよく戻る雉を食べた
-    self.assertEqual(state["hero"]["hp"], int(top * 0.2 + 0.999) + int(top * sushi["heal"]))
-    self.assertEqual(state["hero"]["full"], 50 - hunger["per_battle"] + sushi["full"])
-    self.assertIn("雉を食べた（生命 ", d.events[-1])
+      self.assertTrue(d.battle(monster()))
+    gan = WORLD["season"]["food"]["items"]["gan"]
+    self.assertEqual(seen, {"meds": [gan["heal"], gan["heal"]], "below": WORLD["season"]["food"]["use_below"]})
+    self.assertEqual(state["hero"]["food"], {"gan": 1})
+    self.assertEqual(state["hero"]["hp"], math.ceil(top * 0.2 + top * gan["heal"]))
+    self.assertIn("を倒した（9秒、💊丸薬を1つ使った）", d.events[-1])
 
-  def test_food_over_the_full_is_not_eaten(self):
-    """満腹が最大を超える食料は食べない（#590）。"""
+  def test_food_is_not_used_above_the_line_or_when_fallen(self):
+    """生命が use_below 以上なら使わない。倒れる一撃なら使わない（#594）。"""
+    f = B.fighter({k: 50 for k in B.STATS})
+    f["meds"], f["med_below"] = [0.3], 0.4
+    B._hurt(f, f["hp_max"] * 0.5, random.Random(1))
+    self.assertEqual(f["meds"], [0.3])
+    B._hurt(f, f["hp_max"], random.Random(1))
+    self.assertEqual((f["meds"], f["hp"] <= 0), ([0.3], True))
     state = hero()
-    top = game.stats(WORLD, state)["max_hp"]
-    state["hero"].update(hp=top // 10, full=95, food={"kiji": 1})
+    state["hero"]["food"] = {"gan": 1}
     d = day_of(state)
-    d.eat_after_battle()
-    self.assertEqual(state["hero"]["food"], {"kiji": 1})
-    self.assertEqual(state["hero"]["hp"], top // 10)
+    with mock.patch.object(B, "fight", return_value={"winner": 0, "time": 9.0, "timeout": False}):
+      d.battle(monster())
+    self.assertEqual(state["hero"]["food"], {"gan": 1})
+    self.assertTrue(d.events[-1].endswith("秒）"))
 
   def test_real_battle_against_a_monster(self):
     """ふつうのもののふは、物の怪にたいてい勝つ（物の怪は残り HP 80% が目安の強さ）。"""
@@ -401,168 +409,88 @@ class BattleTest(unittest.TestCase):
 
 
 class FoodTest(unittest.TestCase):
-  """食料と満腹（#590）。"""
+  """食料（町の店で買い、戦いの中で使う。#590・#594）。"""
 
-  def test_new_state_is_full_without_food(self):
+  def test_new_state_has_no_food(self):
     state = hero()
-    self.assertEqual((state["hero"]["full"], state["hero"]["food"]), (WORLD["season"]["hunger"]["max"], {}))
-    self.assertNotIn("potions", state["hero"])
-
-  def test_hungry_eats_the_most_filling_food(self):
-    state = hero()
-    state["hero"].update(full=10, food={"yasou": 1, "kiji": 1})
-    d = day_of(state)
-    d.eat_if_hungry()
-    self.assertEqual(state["hero"]["food"], {"kiji": 1})  # 満腹のよく戻る野草
-    self.assertEqual(state["hero"]["full"], 10 + WORLD["season"]["food"]["items"]["yasou"]["full"])
-    self.assertIn("腹が減ったので、野草を食べた", d.events[-1])
-    state["hero"]["full"] = WORLD["season"]["food"]["hungry_below"]  # 下回っていなければ食べない
-    d.eat_if_hungry()
-    self.assertEqual(state["hero"]["food"], {"kiji": 1})
-
-  def test_starving_cuts_life_but_leaves_one(self):
-    state = hero()
-    top = game.stats(WORLD, state)["max_hp"]
-    hunger = WORLD["season"]["hunger"]
-    state["hero"].update(hp=top, full=hunger["per_action"] + 1)
-    d = day_of(state)
-    d.get_hungry()
-    self.assertEqual((state["hero"]["full"], state["hero"]["hp"]), (1, top))  # まだ空腹ではない
-    d.get_hungry()
-    cut = math.ceil(top * hunger["starve_rate"])
-    self.assertEqual((state["hero"]["full"], state["hero"]["hp"]), (0, top - cut))
-    d.get_hungry()
-    self.assertEqual(sum("生命が削られていく" in e for e in d.events), 1)  # 日誌は 1 日 1 回
-    state["hero"]["hp"] = 2
-    d.get_hungry()
-    self.assertEqual(state["hero"]["hp"], 1)  # 1 は残る
-    d.get_hungry()
-    self.assertEqual(state["hero"]["hp"], 1)
-
-  def test_gather_trip(self):
-    """採取に行く: 1 行動で町から出る道の 1 つへ行き、道の地形の食料を food.gather 個採って、同じ町に戻る。"""
-    state = hero()
-    food = WORLD["season"]["food"]
-    lands = {t for o in WORLD["neighbors"][TOWN] for t in WORLD["road_info"][(TOWN, o)]["terrain"]}
-    with mock.patch.dict(WORLD["season"], {"gather_events": {"nothing": 1}}):
-      d = day_of(state)
-      self.assertTrue(d.gather_trip(TOWN))
-    n = game.food_count(state["hero"])
-    self.assertTrue(food["gather"][0] <= n <= food["gather"][1])
-    self.assertTrue(all(food["items"][f]["terrain"] in lands for f in state["hero"]["food"]))
-    self.assertEqual((state["place"], state["road"], state["record"]["gathered"]), (TOWN, None, n))
-    self.assertIn("食料を採りに出た", d.events[0])
-    self.assertIn(f"を採った（食料 {n}/{food['keep']}）", d.events[-1])
-
-  def test_gather_trip_fights_first(self):
-    state = hero()
-    with mock.patch.dict(WORLD["season"], {"gather_events": {"battle": 1}}):
-      d = day_of(state)
-      with mock.patch.object(game.Day, "battle", return_value=False) as fight:
-        self.assertFalse(d.gather_trip(TOWN))  # 力尽きたら採らない
-      fight.assert_called_once()
     self.assertEqual(state["hero"]["food"], {})
+    self.assertNotIn("potions", state["hero"])
+    self.assertNotIn("full", state["hero"])
 
-  def test_low_food_gathers_before_the_quest(self):
-    """依頼を持たず、食料が food.low 個以下なら、依頼を受ける前に採取に行く。"""
+  def test_buy_food_at_the_shop(self):
+    """どの町の店でも、値段の高い品から stock 個持つまで買い足す（合わせて keep 個まで）。旅籠 1 泊分のお金は残す（#594）。"""
     state = hero()
+    cfg = WORLD["season"]
+    gan, inn = cfg["food"]["items"]["gan"], cfg["inn"]["price"]
+    state["hero"]["gold"] = 1000
     d = day_of(state)
-    with mock.patch.object(game.Day, "gather_trip", return_value=True) as trip:
-      with mock.patch.object(game.Day, "take_quest") as take:
-        d.act()
-    trip.assert_called_once_with(TOWN)
-    take.assert_not_called()
-    state["hero"]["food"] = {"yasou": WORLD["season"]["food"]["low"] + 1}
-    with mock.patch.object(game.Day, "gather_trip", return_value=True) as trip:
-      with mock.patch.object(game.Day, "take_quest", side_effect=lambda t: state["taken"].append("x")):
-        d.act()  # 足りていれば依頼を受け（受けたので）、残りの行動で採取に行く
-    trip.assert_called_once_with(TOWN)
-
-  def test_auction_win_is_taken_before_gathering(self):
-    """朝の糶で依頼が決まっていれば、食料が少なくても先に受ける（採取のあいだに取りこぼさない）。"""
-    state = hero()
-    guild = game.new_guild()
-    guild["auction"] = {"won": {"h1": "q1"}, "bidders": ["h1"], "notes": {}, "parties": {}}
-    d = day_of(state, guild=guild)
-    with mock.patch.object(game.Day, "gather_trip", return_value=True) as trip:
-      with mock.patch.object(game.Day, "take_quest", side_effect=lambda t: state["taken"].append("q1")) as take:
-        d.act()
-    take.assert_called_once_with(TOWN)
-    trip.assert_called_once_with(TOWN)  # 受けたあとの行動（ここでは依頼がないまま）は採取
-
-  def test_sell_the_cheap_food_over_keep(self):
-    """町では food.keep を超えた分を、安い食料から売る（生命のよく戻る食料を残す）。"""
-    state = hero()
-    items, keep = WORLD["season"]["food"]["items"], WORLD["season"]["food"]["keep"]
-    state["hero"]["food"] = {"kiji": 3, "yasou": keep}
-    d = day_of(state)
-    d.sell_food(TOWN)
-    self.assertEqual(state["hero"]["food"], {"kiji": 3, "yasou": keep - 3})
-    self.assertEqual(state["hero"]["gold"], items["yasou"]["price"] * 3)
-    self.assertIn(f"持ちきれない野草3つを売った（+{items['yasou']['price'] * 3}文）", d.events[-1])
-    d.sell_food(TOWN)  # keep 個なら売らない
+    d.buy_food("kofu")
+    self.assertEqual(state["hero"]["food"], {"gan": gan["stock"]})
+    self.assertEqual(state["hero"]["gold"], 1000 - gan["price"] * gan["stock"])
+    self.assertIn(f"甲府の店で💊丸薬{gan['stock']}つを買った", d.events[-1])
+    d.buy_food("kofu")  # そろっていれば買わない
     self.assertEqual(len(d.events), 1)
+    state["hero"].update(food={}, gold=gan["price"] + inn)  # 2 つ目を買うと旅籠代が残らない
+    d.buy_food("kofu")
+    self.assertEqual((state["hero"]["food"], state["hero"]["gold"]), ({"gan": 1}, inn))
 
-  def test_gather_on_the_road(self):
-    """道の出来事 gather: 道の地形の食料を 1 つ採る。food.carry まで持っていれば、景色。"""
-    state = hero()
-    other = WORLD["neighbors"][TOWN][0]
-    with mock.patch.dict(WORLD["season"], {"road_events": {"gather": 1}}):
-      d = day_of(state)
-      self.assertTrue(d.road_event(TOWN, other))
-      self.assertEqual(game.food_count(state["hero"]), 1)
-      self.assertIn("道の途中で", d.events[-1])
-      state["hero"]["food"] = {"yasou": WORLD["season"]["food"]["carry"]}
-      d.road_event(TOWN, other)
-    self.assertEqual(state["hero"]["food"], {"yasou": WORLD["season"]["food"]["carry"]})
-    self.assertNotIn("道の途中で", d.events[-1])
-
-  def test_inn_fills_and_camp_eats(self):
+  def test_inn_heals_and_camp_does_not_use_food(self):
     state = hero()
     top = game.stats(WORLD, state)["max_hp"]
     cfg = WORLD["season"]
-    state["hero"].update(hp=1, full=10, gold=cfg["inn"]["price"], food={"sansai": 1})
+    state["hero"].update(hp=1, gold=cfg["inn"]["price"], food={"gan": 1})
     d = day_of(state)
     d.rest_at_inn(TOWN)
-    self.assertEqual((state["hero"]["hp"], state["hero"]["full"]), (top, 10 + cfg["inn"]["full"]))
-    state["hero"].update(hp=1, full=10)
-    d.rest_at_inn(TOWN)  # お金がないので野宿。持っている山菜を食べる
-    soba = cfg["food"]["items"]["sansai"]
-    self.assertEqual(state["hero"]["food"], {})
-    self.assertEqual(state["hero"]["hp"], 1 + int(top * soba["heal"]) + int(top * cfg["rest_heal_rate"]))
-    self.assertEqual(state["hero"]["full"], 10 + soba["full"])
-    self.assertTrue(any("野宿の焚き火で、山菜を食べた" in e for e in d.events))
+    self.assertEqual(state["hero"]["hp"], top)  # 旅籠で全部戻る
+    self.assertIn(f"旅籠で休んだ（-{cfg['inn']['price']}文、生命 {top}/{top}）", d.events[-1])
+    state["hero"]["hp"] = 1
+    d.rest_at_inn(TOWN)  # お金がないので野宿。丸薬は使わない
+    self.assertEqual(state["hero"]["food"], {"gan": 1})
+    self.assertEqual(state["hero"]["hp"], 1 + int(top * cfg["rest_heal_rate"]))
 
   def test_potions_become_food(self):
-    """丸薬のあったころの状態（#590 より前）: 丸薬をいちばん安い食料に替え、日誌で知らせる。満腹は最大から。"""
+    """丸薬を数だけで持っていたころの状態（#590 より前）: 店の丸薬に替え、日誌で知らせる。"""
     state = hero()
     hero_ = state["hero"]
-    del hero_["full"], hero_["food"]
+    del hero_["food"]
     hero_["potions"] = 2
     with tempfile.TemporaryDirectory() as tmp:
       path = Path(tmp) / "h1.json"
       path.write_text(json.dumps(state), encoding="utf-8")
       got = game.load_state(WORLD, path, "h1")
-    self.assertEqual(got["hero"]["food"], {"yasou": 2})
-    self.assertEqual(got["hero"]["full"], WORLD["season"]["hunger"]["max"])
+    self.assertEqual(got["hero"]["food"], {"gan": 2})
     self.assertNotIn("potions", got["hero"])
-    self.assertIn("丸薬 2 個を野草 2 個に替えた", got["inbox"][-1])
+    self.assertEqual(len(got["inbox"]), 1)
+    self.assertIn("丸薬 2 個は、そのまま持っている", got["inbox"][-1])
     with tempfile.TemporaryDirectory() as tmp:  # 2 度目は知らせない
       path = Path(tmp) / "h1.json"
       game.save_state(got, path)
       again = game.load_state(WORLD, path, "h1")
     self.assertEqual(again["inbox"], got["inbox"])
 
-  def test_load_repairs_food(self):
+  def test_load_repairs_food_and_drops_the_full(self):
+    """今の食料はそのまま、正の整数でない数は捨て、今はない食料（採っていた野草など）は丸薬に替える（持てる数まで）。
+    満腹（#590〜#594）は消し、日誌で知らせる（2 度目は知らせない。#594）。"""
     state = hero()
-    state["hero"].update(full=500, food={"kiji": 4, "onigiri": 2, "tai": 3, "kai": "x"})
+    state["hero"].update(full=50, food={"gan": "x", "yasou": 4, "kiji": 1})
     with tempfile.TemporaryDirectory() as tmp:
       path = Path(tmp) / "h1.json"
       path.write_text(json.dumps(state), encoding="utf-8")
       got = game.load_state(WORLD, path, "h1")
-    self.assertEqual(got["hero"]["full"], WORLD["season"]["hunger"]["max"])
-    # 今の食料はそのまま、前の食料（町で買った握り飯）はいちばん安い野草に替え、持てる数（8）まで
-    self.assertEqual(got["hero"]["food"], {"kiji": 4, "tai": 3, "yasou": 1})
+      self.assertNotIn("full", got["hero"])
+      self.assertEqual(got["hero"]["food"], {"gan": WORLD["season"]["food"]["keep"]})
+      self.assertIn("満腹はなくなり", got["inbox"][-1])
+      self.assertIn("持っていた食料 2 個を💊丸薬に替えた", got["inbox"][-1])
+      game.save_state(got, path)
+      again = game.load_state(WORLD, path, "h1")
+    self.assertEqual(again["inbox"], got["inbox"])
+    state["hero"].update(full=50, food={})  # 食料がなくても、満腹があれば知らせる
+    with tempfile.TemporaryDirectory() as tmp:
+      path = Path(tmp) / "h1.json"
+      path.write_text(json.dumps(state), encoding="utf-8")
+      got = game.load_state(WORLD, path, "h1")
+    self.assertEqual(got["hero"]["food"], {})
+    self.assertTrue(got["inbox"][-1].endswith("だけになった（戦いの中で使う）"))
 
 
 class DojoTest(unittest.TestCase):
@@ -1036,12 +964,12 @@ class PartyTest(unittest.TestCase):
     self.assertIn(auction["won"]["h1"], {e["id"] for e in guild["towns"][PARTY_TOWN] if "type" in e})
     self.assertNotIn(guild["auction"]["won"]["h1"], {e["id"] for e in board_of(guild, "elite")})
 
-  def play_party(self, battle: dict, days: int = 1):
+  def play_party(self, battle: dict, days: int = 1, food: dict | None = None):
     world = party_world()
     states = {h: hero(h, place=PARTY_TOWN, home_town=PARTY_TOWN) for h in ("h1", "h2")}
     for s in states.values():
       s["day"] = 1  # 旅立ちの日の支度（道場）を飛ばす
-      s["hero"]["food"] = {"kiji": world["season"]["food"]["keep"]}  # 依頼の前に採取に行かない
+      s["hero"]["food"] = dict(food or {})
     guild = game.new_guild()
     with mock.patch.object(game, "party_battle", return_value=battle):
       for k in range(days):
@@ -1070,6 +998,44 @@ class PartyTest(unittest.TestCase):
     self.assertEqual(guild["areas"]["bando"]["elites"], 1)  # 組で 1 体
     self.assertEqual([e["status"] for e in board_of(guild, "elite")], ["done"])
 
+  def test_party_uses_food_in_battle(self):
+    """組の戦いでも、めいめい持っている食料を戦いの中で使い、依頼の戦いの行動のときに減る（#594）。"""
+    battle = {"win": True, "time": 80.0, "timeout": False, "hp": {"h1": 30, "h2": 20}, "used": {"h1": {"gan": 2}}}
+    _, states, _ = self.play_party(battle, food={"gan": 2})
+    ev = states["h1"]["last"]["events"]
+    self.assertTrue(any("店で💊丸薬2つを買った" in e for e in ev))  # 2 つとも使ったので、町に戻って買い足した
+    self.assertFalse(any("店で💊" in e for e in states["h2"]["last"]["events"]))  # 使っていなければ買わない
+    self.assertTrue(any("討ち取った！（80秒。💊丸薬を2つ使った。生命 " in e for e in states["h1"]["last"]["events"]))
+    self.assertFalse(any("使った" in e for e in states["h2"]["last"]["events"]))
+
+  def test_party_ignores_broken_used(self):
+    """状態に残った使った食料が壊れている・今はない食料なら、捨てて進める（#594）。"""
+    for used in ([1], {"yasou": 1, "gan": "x"}, {"gan": -1}):
+      battle = {"win": True, "time": 80.0, "timeout": False, "hp": {"h1": 30, "h2": 20}, "used": {"h1": used}}
+      _, states, _ = self.play_party(battle, food={"gan": 2})
+      self.assertTrue(any("討ち取った！（80秒。生命 " in e for e in states["h1"]["last"]["events"]), used)
+      self.assertEqual(states["h1"]["hero"]["food"], {"gan": 2})
+
+  def test_party_battle_arms_each_member(self):
+    """party_battle: 持っている食料を fighter に持たせ、使った数を返す（状態の食料は減らさない。#594）。"""
+    world = party_world()
+    members = [hero(h) for h in ("h1", "h2")]
+    members[0]["hero"]["food"] = {"gan": 2}
+    seen = []
+
+    def fight(party, foe, rng, coef):
+      seen.extend(list(f.get("meds", [])) for f in party)
+      party[0]["meds"].pop(0)
+      return {"win": True, "time": 50.0, "timeout": False}
+
+    foe = game.foe_of(world, {"type": "elite", "foe": "rock_golem"})
+    with mock.patch.object(B, "fight_party", side_effect=fight):
+      got = game.party_battle(world, foe, members, random.Random(1))
+    heal = world["season"]["food"]["items"]["gan"]["heal"]
+    self.assertEqual(seen, [[heal, heal], []])
+    self.assertEqual(got["used"], {"h1": {"gan": 1}, "h2": {}})
+    self.assertEqual(members[0]["hero"]["food"], {"gan": 2})
+
   def test_slot_opens_only_on_the_first_kill(self):
     """戦法の枠（#574）: はじめて討った大物・主だけ。同じ相手は 2 度目から開かない。昔の依頼の reward（skill・art）も落ちない。"""
     day = day_of(hero(), guild=game.new_guild())
@@ -1097,7 +1063,6 @@ class PartyTest(unittest.TestCase):
     states = {h: hero(h, place=PARTY_TOWN, home_town=PARTY_TOWN) for h in ("h1", "h2", "h3")}
     for s in states.values():
       s["day"] = 1
-      s["hero"]["food"] = {"kiji": world["season"]["food"]["keep"]}  # 依頼の前に採取に行かない
     guild = game.new_guild()
     guild["areas"] = {"bando": {"elites": world["season"]["combat"]["party"]["boss"]["wake_after"]}}
     battle = {"win": True, "time": 150.0, "timeout": False, "hp": {"h1": 200, "h2": 0, "h3": 90}}

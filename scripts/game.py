@@ -3,8 +3,8 @@
 もののふは毎日、決まった回数だけ行動する。場所は町だけで、町と町は陸路・航路でつながっている。
 町の口入れ屋で依頼を受け、討伐なら依頼の道を行き来して物の怪を倒し、配達なら届け先の町へ向かう。
 道を 1 行動進むごとに、道の地形に合った物の怪に出会うことがある（乱数）。
-戦いは一騎打ちのリアルタイム戦闘（battle.py）。生命（HP）は戦いのあとも持ち越し、旅籠（野宿）と食料で戻す。
-満腹は行動・戦いで減り、0 になると生命が削られる。食料は町ごとに土地のものを売っていて、持ち歩ける（#590）。
+戦いは一騎打ちのリアルタイム戦闘（battle.py）。生命（HP）は戦いのあとも持ち越し、旅籠（野宿）で戻す。
+食料（丸薬）はどの町の店でも売っていて、持ち歩き、戦いの中で生命が減ったら使う（#590・#594）。
 
 もののふの強さは 8 つの能力（合計 400 をランダムに配る）と、4 つまで付く特性（スキル）・戦法で決まる。
 レベルはない。依頼をこなすとお金（文）が入り、どの町でも使える（#588。#558 から #588 までは町ごとの信頼だった）。
@@ -34,7 +34,6 @@ RECORD_KEYS = (
   "delivers_done",
   "deaths",
   "skills_learned",
-  "gathered",  # 採った食料の数（採取に行く・道の途中。#590）
   "elites_won",  # 討った大物（何人かで討っても、1 人 1 体と数える）
   "bosses_won",  # 討った主
   "team_wins",  # 団体戦で、組が勝った回数（#560）
@@ -348,8 +347,8 @@ def new_state(world: dict, hero_id: str = "h1", name: str = "もののふ") -> d
     "tactics": [],  # 覚えた戦法の ID（覚えた順。#574）
     "day": 0,
     "last_date": None,
-    # gold はお金（文。依頼で入り、どの町でも使う。#588）。full は満腹、food は持っている食料 {食料の ID: 数}（#590）
-    "hero": {"hp": 0, "gold": 0, "full": world["season"]["hunger"]["max"], "food": {}},
+    # gold はお金（文。依頼で入り、どの町でも使う。#588）。food は持っている食料 {食料の ID: 数}（#590）
+    "hero": {"hp": 0, "gold": 0, "food": {}},
     "place": town,
     "home_town": town,
     "road": None,
@@ -429,23 +428,24 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
     state.update(place=fallback, road=None)
   if state["home_town"] not in world["towns"]:  # 開放していない町も、戻る町にはしない
     state["home_town"] = fallback
-  hero, top = state["hero"], world["season"]["hunger"]["max"]
-  hero["full"] = max(0, min(hero["full"], top)) if type(hero.get("full")) is int else top
+  hero = state["hero"]
+  had_full = hero.pop("full", None) is not None  # 満腹（#590〜#594）はなくなった
   food = hero.get("food") if isinstance(hero.get("food"), dict) else {}
   hero["food"] = {}
-  old = 0  # 今の world/ にない食料（町で買っていたころの食料など）は、いちばん安い食料に替える
+  old = 0  # 今の world/ にない食料（#594 より前に採った食料など）は、生命のよく戻る食料に替える
   for fid, n in food.items():  # 正の整数だけ（持てる数まで）
     if type(n) is not int or n <= 0:
       continue
     if fid in food_items(world):
-      hero["food"][fid] = hero["food"].get(fid, 0) + min(n, food_room(world, hero))
+      add_food(world, hero, fid, n)
     else:
       old += n
-  if old and food_room(world, hero):
-    fid = staple(world)
-    hero["food"][fid] = hero["food"].get(fid, 0) + min(old, food_room(world, hero))
-  hero["food"] = {k: v for k, v in hero["food"].items() if v > 0}
-  if "potions" in hero:  # 丸薬のあったころの状態（#590）: 丸薬を最後に寄った町の食料に替える
+  if old or had_full:
+    note = f"決まりが改まった。満腹はなくなり、食料は町の店で買う{food_label(world, remedy(world))}だけになった（戦いの中で使う）"
+    if got := add_food(world, hero, remedy(world), old):
+      note = note[:-1] + f"。持っていた食料 {got} 個を{food_label(world, remedy(world))}に替えた）"
+    state.setdefault("inbox", []).append(note)
+  if "potions" in hero:  # 丸薬を数だけで持っていたころの状態（#590 より前）: 店の丸薬に替える
     potions_to_food(world, state, hero.pop("potions"))
   road = state["road"]
   if road and (road.get("to") not in places or (state["place"], road["to"]) not in world["roads"]):
@@ -517,20 +517,21 @@ def rename_tactics(loaded: dict) -> list[tuple[str, str]]:
 
 
 def food_items(world: dict) -> dict:
-  """食料の品 {食料の ID: {name, terrain, price, heal, full}}（season.json の food.items。#590）。
-  土地（terrain）で採れ、町で price 文で売れる。"""
+  """店の食料 {食料の ID: {name, icon, price, heal, stock}}（season.json の food.items。#590・#594）。
+  どの町の店でも同じ品を売る。"""
   return world["season"]["food"]["items"]
 
 
-def terrain_foods(world: dict, terrain: str) -> list[str]:
-  """土地 terrain で採れる食料の ID（food.items の並び）。"""
-  return [f for f, v in food_items(world).items() if v["terrain"] == terrain]
+def food_label(world: dict, fid: str) -> str:
+  """食料の絵文字と名前（例「💊丸薬」）。"""
+  item = food_items(world)[fid]
+  return f"{item['icon']}{item['name']}"
 
 
-def staple(world: dict) -> str:
-  """いちばん安い食料（同じ値段なら food.items の並びで先）。前の丸薬・食料を替えるのに使う。"""
+def remedy(world: dict) -> str:
+  """生命がいちばんよく戻る食料（同じなら food.items の並びで先）。前の食料・丸薬を替えるのに使う。"""
   items = food_items(world)
-  return min(items, key=lambda f: items[f]["price"])
+  return max(items, key=lambda f: items[f]["heal"])
 
 
 def food_count(hero: dict) -> int:
@@ -539,22 +540,64 @@ def food_count(hero: dict) -> int:
 
 
 def food_room(world: dict, hero: dict) -> int:
-  """あといくつ食料を持てるか（food.carry まで）。"""
-  return max(0, world["season"]["food"]["carry"] - food_count(hero))
+  """あといくつ食料を持てるか（food.keep まで）。"""
+  return max(0, world["season"]["food"]["keep"] - food_count(hero))
+
+
+def add_food(world: dict, hero: dict, fid: str, n: int) -> int:
+  """食料 fid を n 個まで持たせる（持てる数まで）。持たせた数を返す。"""
+  n = min(n, food_room(world, hero))
+  if n > 0:
+    hero["food"][fid] = hero["food"].get(fid, 0) + n
+  return max(n, 0)
+
+
+def arm(world: dict, hero: dict, f: dict) -> list[str]:
+  """fighter f に、持っている食料を薬として持たせる（battle._medicate。生命のよく戻る順に使う。#594）。
+  戦いの中で、生命が最大生命の food.use_below を下回ったら 1 つ使う。持たせた食料の ID（使う順）を返す。"""
+  items, food = food_items(world), hero["food"]
+  ids = [fid for fid in sorted(food, key=lambda f: (-items[f]["heal"], items[f]["price"])) for _ in range(food[fid])]
+  f["meds"], f["med_below"] = [items[fid]["heal"] for fid in ids], world["season"]["food"]["use_below"]
+  return ids
+
+
+def meds_used(ids: list[str], f: dict) -> dict:
+  """arm で持たせた食料のうち、戦いで使ったもの {食料の ID: 数}。"""
+  used: dict = {}
+  for fid in ids[: len(ids) - len(f["meds"])]:
+    used[fid] = used.get(fid, 0) + 1
+  return used
+
+
+def known_food(world: dict, value) -> dict:
+  """{食料の ID: 数} のうち、今ある食料で数が正の整数のものだけ（壊れた値・消えた食料は捨てる）。"""
+  if not isinstance(value, dict):
+    return {}
+  return {f: n for f, n in value.items() if f in food_items(world) and type(n) is int and n > 0}
+
+
+def spend_food(hero: dict, used: dict) -> None:
+  """使った食料 {食料の ID: 数} を減らす（持っている数まで）。"""
+  for fid, n in used.items():
+    left = hero["food"].get(fid, 0) - n
+    if left > 0:
+      hero["food"][fid] = left
+    else:
+      hero["food"].pop(fid, None)
+
+
+def used_text(world: dict, used: dict) -> str:
+  """戦いで使った食料の文（例「💊丸薬を2つ使った」。なければ空）。"""
+  return "・".join(f"{food_label(world, fid)}を{n}つ" for fid, n in used.items()) + "使った" if used else ""
 
 
 def potions_to_food(world: dict, state: dict, potions) -> None:
-  """丸薬のあったころ（#590 より前）の丸薬を、いちばん安い食料に替える（持てる数まで）。
-  日誌で知らせる（丸薬がなければ、なくなったことだけ知らせる）。"""
-  n = min(potions if type(potions) is int and potions > 0 else 0, food_room(world, state["hero"]))
-  note = (
-    "決まりが改まった。丸薬はなくなり、生命は山や海で採った食料で戻す（あふれた食料は町で売れる）。"
-    "満腹が 0 になると生命が削られる"
-  )
+  """丸薬を数だけで持っていたころ（#590 より前）の丸薬を、店の丸薬（生命のよく戻る食料）に替える（持てる数まで）。
+  日誌で知らせる。"""
+  n = add_food(world, state["hero"], remedy(world), potions if type(potions) is int and potions > 0 else 0)
+  note = f"決まりが改まった。{food_label(world, remedy(world))}は町の店で買い、戦いの中で生命が減ったら使う"
   if n:
-    fid = staple(world)
-    state["hero"]["food"][fid] = state["hero"]["food"].get(fid, 0) + n
-    note += f"（丸薬 {n} 個を{food_items(world)[fid]['name']} {n} 個に替えた）"
+    note += f"（丸薬 {n} 個は、そのまま持っている）"
   state.setdefault("inbox", []).append(note)
 
 
@@ -1040,12 +1083,15 @@ def pick_bid(world: dict, board: list, state: dict, rng: random.Random, party: b
 
 def party_battle(world: dict, foe: dict, members: list[dict], rng: random.Random) -> dict:
   """大物・主と、組の全員（状態。並びの順に動く）が生命が満タンから同時に戦う（battle.fight_party）。
-  {"win", "time", "timeout", "hp": {ID: 戦いのあとの生命（整数。倒れたら 0）}}。"""
+  めいめい持っている食料を戦いの中で使う（arm。食料が減るのは、依頼の戦いの行動のとき）。
+  {"win", "time", "timeout", "hp": {ID: 戦いのあとの生命（整数。倒れたら 0）}, "used": {ID: 使った食料 {ID: 数}}}。"""
   c = coef(world)
   fighters = team_fighters(world, members)
+  meds = [arm(world, m["hero"], f) for m, f in zip(members, fighters, strict=True)]
   result = B.fight_party(fighters, B.fighter(foe["stats"], None, c), rng, c)
   hp = {m["id"]: (math.ceil(f["hp"]) if f["hp"] > 0 else 0) for m, f in zip(members, fighters, strict=True)}
-  return {"win": result["win"], "time": result["time"], "timeout": result["timeout"], "hp": hp}
+  used = {m["id"]: meds_used(ids, f) for m, f, ids in zip(members, fighters, meds, strict=True)}
+  return {"win": result["win"], "time": result["time"], "timeout": result["timeout"], "hp": hp, "used": used}
 
 
 def stay_over(world: dict, state: dict, d: date) -> bool:
@@ -1168,8 +1214,8 @@ class Day:
     self.hero = state["hero"]
     self.events: list[str] = []
     self.fallen = False
+    self.strolled = False
     self.learned = False  # 今日、道場で特性を学んだか（1 日 1 回）
-    self.starved = False  # 今日、空腹で生命が削られたと日誌に書いたか（1 日 1 回。#590）
     self.tactic_learned = False  # 今日、道場で戦法を覚えたか（1 日 1 回。#574）
     self.reported = False  # 今日、依頼を報告したか（長くいた町から旅に出るのは、次の日の朝にする）
     self.guild = guild if guild is not None else new_guild()  # 全員で共有する高札（None なら、このもののふだけの高札）
@@ -1195,74 +1241,32 @@ class Day:
 
   # 戦い ----------------------------------------------------------------------------
   def battle(self, monster: dict, power: float = 1.0) -> bool:
-    """物の怪と一騎打ちをする（生命は今の生命から。戦うと満腹が hunger.per_battle 減る）。power は物の怪の能力の倍率（危ない配達・散策の強い物の怪）。
+    """物の怪と一騎打ちをする（生命は今の生命から）。power は物の怪の能力の倍率（危ない配達・散策の強い物の怪）。
+    持っている食料は、戦いの中で生命が減ったら使う（arm。#594）。
     力尽きたら False。時間切れで決着がつかなければ、物の怪は逃げる（倒した数に入らない）。"""
     s = self.stats
-    self.hero["full"] = max(0, self.hero["full"] - self.cfg["hunger"]["per_battle"])
     me = fighter(self.world, self.state, self.hero["hp"])
+    ids = arm(self.world, self.hero, me)
     foe = B.fighter(B.scaled(monster["stats"], power), None, coef(self.world))
     result = B.fight(me, foe, self.rng, coef(self.world))
+    used = meds_used(ids, me)
+    spend_food(self.hero, used)
+    med = f"、{used_text(self.world, used)}" if used else ""
     self.hero["hp"] = min(s["max_hp"], math.ceil(me["hp"])) if me["hp"] > 0 else 0
     name = monster["name"] if power == 1 else f"手強い{monster['name']}"
     if self.hero["hp"] <= 0:
-      self.log(f"{name}に敗れた")
+      self.log(f"{name}に敗れた" + (f"（{med[1:]}）" if used else ""))
       return False
     if result["timeout"]:
-      self.log(f"{name}と決着がつかず、逃げられた")
-      self.eat_after_battle()
+      self.log(f"{name}と決着がつかず、逃げられた" + (f"（{med[1:]}）" if used else ""))
       return True
     self.state["record"]["kills"] += 1
     self.state["slain"][monster["id"]] = self.state["slain"].get(monster["id"], 0) + 1
-    self.log(f"{name}を倒した（{result['time']:.0f}秒）")
-    self.eat_after_battle()
+    self.log(f"{name}を倒した（{result['time']:.0f}秒{med}）")
     return True
 
-  # 食料と満腹（#590） ---------------------------------------------------------------------
   def life_text(self) -> str:
-    return f"生命 {self.hero['hp']}/{self.stats['max_hp']}・満腹 {self.hero['full']}"
-
-  def can_eat(self, fid: str) -> bool:
-    """食料 fid を持っていて、食べても満腹が hunger.max を超えないか。"""
-    item = food_items(self.world)[fid]
-    return self.hero["food"].get(fid, 0) > 0 and self.hero["full"] + item["full"] <= self.cfg["hunger"]["max"]
-
-  def eat(self, fid: str, why: str = "") -> None:
-    """食料 fid を 1 つ食べる（生命は最大生命の heal、満腹は full だけ戻る。どちらも最大を超えない）。"""
-    hero, item, max_hp = self.hero, food_items(self.world)[fid], self.stats["max_hp"]
-    hero["food"][fid] -= 1
-    if not hero["food"][fid]:
-      del hero["food"][fid]
-    hero["hp"] = min(max_hp, hero["hp"] + int(max_hp * item["heal"]))
-    hero["full"] = min(self.cfg["hunger"]["max"], hero["full"] + item["full"])
-    self.log(f"{why}{item['name']}を食べた（{self.life_text()}）")
-
-  def best_food(self, key: str) -> str | None:
-    """持っていて今食べられる食料のうち、key（heal か full）がいちばん多いもの（同じなら安いもの）。なければ None。"""
-    items = food_items(self.world)
-    ok = [f for f in self.hero["food"] if self.can_eat(f)]
-    return max(ok, key=lambda f: (items[f][key], -items[f]["price"]), default=None)
-
-  def eat_after_battle(self) -> None:
-    """戦いのあと、生命が最大生命の food.eat_below を下回っていたら、生命のよく戻る食料を 1 つ食べる。"""
-    if 0 < self.hero["hp"] < self.stats["max_hp"] * self.cfg["food"]["eat_below"]:
-      if fid := self.best_food("heal"):
-        self.eat(fid)
-
-  def eat_if_hungry(self) -> None:
-    """満腹が food.hungry_below を下回っていたら、満腹のよく戻る食料を 1 つ食べる（行動の前に）。"""
-    if self.hero["full"] < self.cfg["food"]["hungry_below"]:
-      if fid := self.best_food("full"):
-        self.eat(fid, "腹が減ったので、")
-
-  def get_hungry(self) -> None:
-    """1 行動ぶん満腹が減る（hunger.per_action）。満腹が 0 なら、生命が最大生命の starve_rate だけ削られる（1 は残す）。"""
-    hero, hunger = self.hero, self.cfg["hunger"]
-    hero["full"] = max(0, hero["full"] - hunger["per_action"])
-    if hero["full"] == 0 and hero["hp"] > 1:
-      hero["hp"] = max(1, hero["hp"] - math.ceil(self.stats["max_hp"] * hunger["starve_rate"]))
-      if not self.starved:
-        self.starved = True
-        self.log(f"腹が減って、生命が削られていく（{self.life_text()}）")
+    return f"生命 {self.hero['hp']}/{self.stats['max_hp']}"
 
   # 道場 ----------------------------------------------------------------------------
   def draw_skill(self, town: str) -> dict:
@@ -1343,7 +1347,7 @@ class Day:
 
   # 町 --------------------------------------------------------------------------------
   def visit_town(self, town: str) -> None:
-    """町に着いた: 依頼の報告・あふれた食料を売る・道場（生命は旅籠で休むか、食料を食べないと戻らない）。"""
+    """町に着いた: 依頼の報告・食料を買う・道場（生命は旅籠で休まないと戻らない）。"""
     state = self.state
     state["home_town"] = town
     self.mark_stay(town)
@@ -1352,7 +1356,7 @@ class Day:
       quest["progress"] = quest["count"]
     if quest and quest["report"] == town and quest["progress"] >= quest["count"]:
       self.report(quest)
-    self.sell_food(town)
+    self.buy_food(town)
     self.learn_skill(town)
     self.learn_tactic(town)
 
@@ -1399,53 +1403,21 @@ class Day:
     if first:
       self.log(f"はじめて{foe['name']}を討ち、戦法の枠が 1 つ開いた（{tactic_slots(self.world, self.state)} 枠）")
 
-  def sell_food(self, town: str) -> None:
-    """持っている食料が food.keep より多ければ、安い順に売って keep 個にする（生命のよく戻る食料を残す。#590）。"""
-    items, sold, gold = food_items(self.world), {}, 0
-    while food_count(self.hero) > self.cfg["food"]["keep"]:
-      fid = min(self.hero["food"], key=lambda f: (items[f]["price"], list(items).index(f)))
-      self.hero["food"][fid] -= 1
-      if not self.hero["food"][fid]:
-        del self.hero["food"][fid]
-      sold[fid] = sold.get(fid, 0) + 1
-      gold += items[fid]["price"]
-    if sold:
-      self.add_gold(gold)
-      text = "・".join(f"{items[f]['name']}{n}つ" for f, n in sold.items())
-      self.log(f"{self.town_name(town)}で、持ちきれない{text}を売った（+{gold}文）")
-
-  def gather(self, terrains: list[str], n: int) -> list[str]:
-    """土地 terrains（道の地形）から食料を n 個採る（1 個ずつ、採れる土地と品はランダム。food.carry まで）。
-    採った食料の名前の一覧を返す（その土地で採れるものがない・持ちきれないなら少ない）。"""
-    lands = [t for t in terrains if terrain_foods(self.world, t)]
-    got = []
-    for _ in range(n):
-      if not lands or not food_room(self.world, self.hero):
-        break
-      fid = self.rng.choice(terrain_foods(self.world, self.rng.choice(lands)))
-      self.hero["food"][fid] = self.hero["food"].get(fid, 0) + 1
-      self.state["record"]["gathered"] += 1
-      got.append(food_items(self.world)[fid]["name"])
-    return got
-
-  def gather_trip(self, town: str) -> bool:
-    """1 行動で、町から出る道の 1 つへ採取に行き、同じ町に戻る（#590）。gather_events の出来事が起き
-    （物の怪に出会えば戦う）、力尽きなければ道の地形の食料を food.gather 個採る。あふれた食料は町で売る。力尽きたら False。"""
-    other = self.rng.choice(self.world["neighbors"][town])
-    info, name = self.world["road_info"][(town, other)], self.town_name(town)
-    self.log(f"{name}から{self.town_name(other)}への道へ、食料を採りに出た")
-    table = self.cfg["gather_events"]
-    kind = self.rng.choices(list(table), list(table.values()))[0]
-    if kind in ("battle", "strong_battle") and info["monsters"]:
-      mids, weights = zip(*info["monsters"], strict=True)
-      monster = self.world["monsters"][self.rng.choices(mids, weights)[0]]
-      if not self.battle(monster, self.cfg["strong_power"] if kind == "strong_battle" else 1):
-        return False
-    got = self.gather(info["terrain"], self.rng.randint(*self.cfg["food"]["gather"]))
-    keep = self.cfg["food"]["keep"]
-    self.log(f"{'・'.join(got)}を採った（食料 {food_count(self.hero)}/{keep}）" if got else "何も採れなかった")
-    self.sell_food(town)
-    return True
+  def buy_food(self, town: str) -> None:
+    """町の店で食料を買い足す（#594）: 値段の高い品から、その品を stock 個持つまで（合わせて food.keep 個まで）。
+    旅籠 1 泊分のお金は残す。"""
+    items, bought, inn = food_items(self.world), {}, self.cfg["inn"]["price"]
+    for fid in sorted(items, key=lambda f: -items[f]["price"]):
+      while self.hero["food"].get(fid, 0) < items[fid]["stock"] and food_room(self.world, self.hero):
+        if self.gold < items[fid]["price"] + inn:
+          break
+        self.add_gold(-items[fid]["price"])
+        add_food(self.world, self.hero, fid, 1)
+        bought[fid] = bought.get(fid, 0) + 1
+    if bought:
+      text = "・".join(f"{food_label(self.world, f)}{n}つ" for f, n in bought.items())
+      cost = sum(items[f]["price"] * n for f, n in bought.items())
+      self.log(f"{self.town_name(town)}の店で{text}を買った（-{cost}文）")
 
   def mark_stay(self, town: str) -> None:
     """町にいる日を数え始める（別の町に着いたときだけ。同じ町に戻っても数え直さない）。"""
@@ -1497,7 +1469,7 @@ class Day:
       self.log(f"{name}の口入れ屋で依頼を受けた: {quest_text(self.world, quest)}（行動力 {quest['cost']}）")
     elif town in goal_towns(self.world, self.state):  # 目指す町にいる気質は、旅に出ずに町にとどまる（#559）
       self.state["taken"].append(f"{self.today.isoformat()}-stay")
-      self.log(f"{name}の口入れ屋には受けられる依頼がない。{name}を離れず、まわりで食料を採る")
+      self.log(f"{name}の口入れ屋には受けられる依頼がない。{name}を離れず、まわりを歩く")
       return
     else:  # 受けられる依頼がない（ほかのもののふに取られた）ので、旅に出る
       quest = patrol(self.world, self.state, self.rng)
@@ -1516,7 +1488,13 @@ class Day:
     quest.update(
       members=list(party["members"]),
       allies=[party["names"][h] for h in party["members"] if h != hid],
-      battle={"win": battle["win"], "time": battle["time"], "timeout": battle["timeout"], "hp": battle["hp"][hid]},
+      battle={
+        "win": battle["win"],
+        "time": battle["time"],
+        "timeout": battle["timeout"],
+        "hp": battle["hp"][hid],
+        "used": battle.get("used", {}).get(hid, {}),
+      },
       steps=copy.deepcopy(party_cfg(self.world, entry["type"])["steps"]),
     )
     self.state["taken"].append(quest["id"])
@@ -1539,19 +1517,22 @@ class Day:
     elif phase[0] == "fight":
       battle, hero = quest["battle"], self.hero
       max_hp = self.stats["max_hp"]
+      used = known_food(self.world, battle.get("used"))  # 朝の組の戦いで使った食料（#594 より前に組んだ依頼にはない）
+      spend_food(hero, used)
+      med = f"{used_text(self.world, used)}。" if used else ""
       if battle["win"]:
         hero["hp"] = max(1, min(max_hp, battle["hp"]))
         self.log(
-          f"{allies}と力を合わせ、{foe['name']}を討ち取った！（{battle['time']:.0f}秒。生命 {hero['hp']}/{max_hp}）"
+          f"{allies}と力を合わせ、{foe['name']}を討ち取った！（{battle['time']:.0f}秒。{med}生命 {hero['hp']}/{max_hp}）"
         )
         quest["progress"] = quest["count"]
       elif battle["hp"] <= 0:
-        self.log(f"{allies}とともに{foe['name']}に挑んだが、敗れた")
+        self.log(f"{allies}とともに{foe['name']}に挑んだが、敗れた" + (f"（{med[:-1]}）" if used else ""))
         return False
       else:
         hero["hp"] = min(max_hp, battle["hp"])
         what = "決着がつかず、逃げられた" if battle["timeout"] else "敗れ、生きて退いた"
-        self.log(f"{allies}とともに{foe['name']}に挑んだが、{what}（生命 {hero['hp']}/{max_hp}）")
+        self.log(f"{allies}とともに{foe['name']}に挑んだが、{what}（{med}生命 {hero['hp']}/{max_hp}）")
         self.fail_quest(f"{foe['name']}を討てなかった")
         return True
     else:
@@ -1581,19 +1562,17 @@ class Day:
       return 1.0
     return danger_rate(self.world, quest)
 
-  def road_event(self, a: str, b: str) -> bool:
-    """道を 1 行動進んだときの出来事（road_events）。力尽きたら False。
-    gather なら道の地形の食料を 1 つ採る（持ちきれなければ景色。#590）。"""
+  def road_event(self, a: str, b: str, stroll: bool = False) -> bool:
+    """道を 1 行動進んだときの出来事。力尽きたら False。stroll（散策）なら散策の表。
+    強い物の怪（strong_battle）は、能力が strong_power 倍の物の怪。"""
     info = self.world["road_info"][(a, b)]
-    table = self.cfg["road_events"]
+    table = self.cfg["stroll_events" if stroll else "road_events"]
     kind = self.rng.choices(list(table), list(table.values()))[0]
-    if kind == "battle" and info["monsters"]:
+    if kind in ("battle", "strong_battle") and info["monsters"]:
       mids, weights = zip(*info["monsters"], strict=True)
       monster = self.world["monsters"][self.rng.choices(mids, weights)[0]]
-      return self.battle(monster, self.danger_power())
-    if kind == "gather" and (got := self.gather(info["terrain"], 1)):
-      self.log(f"道の途中で{got[0]}を採った（食料 {food_count(self.hero)}）")
-      return True
+      power = self.danger_power() * (self.cfg["strong_power"] if kind == "strong_battle" else 1)
+      return self.battle(monster, power)
     texts = [t for k in info["terrain"] for t in self.cfg.get("terrain_scenery", {}).get(k, [])]
     self.log(self.rng.choice(texts or self.cfg["scenery"]))
     return True
@@ -1675,22 +1654,26 @@ class Day:
       self.visit_town(quest["report"])
     return True
 
+  def stroll(self, town: str) -> bool:
+    """その日はもう依頼を受けたので、町の周りを散策する（道の出来事だけが起きる。町からは動かない）。"""
+    if not self.strolled:
+      self.strolled = True
+      self.log(f"{self.world['places'][town]['name']}の周りを散策した")
+    return self.road_event(town, self.rng.choice(self.world["neighbors"][town]), stroll=True)
+
   def wants_inn(self) -> bool:
     """生命が最大生命の prep.inn_below を下回っているか（休む。旅籠代がなければ野宿）。"""
     return self.hero["hp"] < self.stats["max_hp"] * self.cfg["prep"]["inn_below"]
 
   def rest_at_inn(self, town: str) -> bool:
-    """1 行動休む。お金で旅籠代が払えれば旅籠で生命が全回復し、満腹も inn.full だけ戻る（#590）。
-    払えなければ野宿で、持っている食料を 1 つ食べ（生命のよく戻るもの）、最大生命の rest_heal_rate だけ回復する（#558）。"""
+    """1 行動休む。お金で旅籠代が払えれば旅籠で生命が全回復する。
+    払えなければ野宿で、最大生命の rest_heal_rate だけ回復する（#558）。"""
     max_hp, cost = self.stats["max_hp"], self.cfg["inn"]["price"]
     if self.gold >= cost:
       self.add_gold(-cost)
       self.hero["hp"] = max_hp
-      self.hero["full"] = min(self.cfg["hunger"]["max"], self.hero["full"] + self.cfg["inn"]["full"])
       self.log(f"{self.town_name(town)}の旅籠で休んだ（-{cost}文、{self.life_text()}）")
       return True
-    if fid := self.best_food("heal"):
-      self.eat(fid, "野宿の焚き火で、")
     self.hero["hp"] = min(max_hp, self.hero["hp"] + int(max_hp * self.cfg["rest_heal_rate"]))
     self.log(f"{self.town_name(town)}の外れで野宿した（{self.life_text()}）")
     return True
@@ -1705,12 +1688,8 @@ class Day:
       if quest is None:
         if self.wants_inn():  # 依頼を持っていないときだけ、旅籠で休む
           return self.rest_at_inn(place)
-        # 今日はもう依頼を受けた（旅に出た）か、食料が food.low 個以下なら、依頼の前に採取に行く（#590）。
-        # 朝の糶で依頼が決まっていれば、先に受ける（決まった依頼・組を、採取のあいだに取りこぼさない）
-        auction = self.guild.get("auction")
-        won = bool(auction and auction["won"].get(state["id"]))
-        if state["taken"] or (food_count(self.hero) <= self.cfg["food"]["low"] and not won):
-          return self.gather_trip(place)
+        if state["taken"]:  # 今日はもう依頼を受けた（旅に出た）
+          return self.stroll(place)
         self.take_quest(place)
         continue
       if quest["type"] == "hunt":
@@ -1754,11 +1733,9 @@ def advance(world: dict, state: dict, today: date, actions: int | None = None, g
     hero["hp"] = min(day.stats["max_hp"], hero["hp"] + int(day.stats["max_hp"] * world["season"]["rest_heal_rate"]))
     day.log(rng.choice(world["season"]["rest"]))
   for _ in range(actions):
-    day.eat_if_hungry()
     if not day.act():
       day.fall()
       break
-    day.get_hungry()
   state["last"] = {"date": today.isoformat(), "actions": actions, "events": day.events}
   state["journal"] = (
     [{"date": today.isoformat(), "actions": actions, "text": " / ".join(day.events)}] + state["journal"]

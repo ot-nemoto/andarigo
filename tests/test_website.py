@@ -469,8 +469,7 @@ class PagesTest(unittest.TestCase):
     entries, _, _ = party(2, 2)
     hero, state = entries[0]
     state["skills"] = [{"stat": "might", "kind": "flat", "value": 15}]
-    state["hero"]["food"] = {"yasou": 2}
-    state["hero"]["full"] = 15
+    state["hero"]["food"] = {"gan": 1}
     html = website.build_hero(WORLD, hero, state)
     self.assertIn('<span class="sk"><b>武力</b><s> </s><i>+15</i></span>', html)  # スキルはバッジ
     self.assertIn("<h3>特性（1/4）</h3>", html)  # 特性は 4 つまで。枠の名前はない（#576）
@@ -502,11 +501,11 @@ class PagesTest(unittest.TestCase):
     self.assertNotIn("射手", html)  # 射手はなくなった（#580）
     self.assertIn(f"番付 {state['duel']['rank']} 位 / 2 人", html)
     facts = html.split('<div class="hp-facts">')[1].split("</div>")[0]
-    keep = WORLD["season"]["food"]["carry"]
-    self.assertEqual((facts.count("<i>🍙</i>"), facts.count('<i class="off">🍙</i>')), (2, keep - 2))  # 食料（#590）
-    self.assertIn('title="野草 2"', facts)
-    self.assertIn('<div class="hp-meter low"><span>満腹</span>', html)  # 満腹のバー（4 分の 1 を下回ると low）
-    self.assertNotIn("丸薬", html)
+    keep = WORLD["season"]["food"]["keep"]
+    pips = (facts.count("<i>💊</i>"), facts.count('<i class="off">💊</i>'))
+    self.assertEqual(pips, (1, keep - 1))  # 食料は品ごとの絵文字、空きは薄い 💊（#594）
+    self.assertIn('title="💊丸薬 1"', facts)
+    self.assertNotIn("満腹", html)  # 満腹はなくなった（#594）
     self.assertNotIn("HP", html.split("<main")[1])
     for word in ("Lv", "経験値", "装備", "性格", "流派"):
       self.assertNotIn(word, html)
@@ -650,14 +649,6 @@ class PagesTest(unittest.TestCase):
     )  # 大物の戦法と、主の戦法（禁呪。#578・#582）
     self.assertIn("酒呑童子の禁呪。古老の物の怪を 50 体倒すと", kofu)  # 主の戦法は禁呪（#582）
     self.assertEqual(edo.count('class="sk art"'), 1)  # 江戸は海坊主の不屈だけ
-    food = re.search(r"<th>採れる食料</th><td>(.*?)</td>", card).group(1)  # 町から出る道の地形で採れる食料（#590）
-    lands = {t for o in WORLD["neighbors"]["edo"] for t in WORLD["road_info"][("edo", o)]["terrain"]}
-    items = WORLD["season"]["food"]["items"]
-    self.assertEqual(
-      re.findall(r"(?:^|<br>)([^<（]+)<span", food), [v["name"] for v in items.values() if v["terrain"] in lands]
-    )
-    self.assertIn(f"売ると {items['yasou']['price']}文", food)
-    self.assertNotIn("店（食料）", html)
 
   def test_guide_page(self):
     html = website.build_guide(WORLD)

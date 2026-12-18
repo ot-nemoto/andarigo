@@ -1008,6 +1008,14 @@ class PartyTest(unittest.TestCase):
     self.assertTrue(any("討ち取った！（80秒。💊丸薬を2つ使った。生命 " in e for e in states["h1"]["last"]["events"]))
     self.assertFalse(any("使った" in e for e in states["h2"]["last"]["events"]))
 
+  def test_party_ignores_broken_used(self):
+    """状態に残った使った食料が壊れている・今はない食料なら、捨てて進める（#594）。"""
+    for used in ([1], {"yasou": 1, "gan": "x"}, {"gan": -1}):
+      battle = {"win": True, "time": 80.0, "timeout": False, "hp": {"h1": 30, "h2": 20}, "used": {"h1": used}}
+      _, states, _ = self.play_party(battle, food={"gan": 2})
+      self.assertTrue(any("討ち取った！（80秒。生命 " in e for e in states["h1"]["last"]["events"]), used)
+      self.assertEqual(states["h1"]["hero"]["food"], {"gan": 2})
+
   def test_party_battle_arms_each_member(self):
     """party_battle: 持っている食料を fighter に持たせ、使った数を返す（状態の食料は減らさない。#594）。"""
     world = party_world()

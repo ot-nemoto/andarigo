@@ -569,6 +569,13 @@ def meds_used(ids: list[str], f: dict) -> dict:
   return used
 
 
+def known_food(world: dict, value) -> dict:
+  """{食料の ID: 数} のうち、今ある食料で数が正の整数のものだけ（壊れた値・消えた食料は捨てる）。"""
+  if not isinstance(value, dict):
+    return {}
+  return {f: n for f, n in value.items() if f in food_items(world) and type(n) is int and n > 0}
+
+
 def spend_food(hero: dict, used: dict) -> None:
   """使った食料 {食料の ID: 数} を減らす（持っている数まで）。"""
   for fid, n in used.items():
@@ -1510,7 +1517,7 @@ class Day:
     elif phase[0] == "fight":
       battle, hero = quest["battle"], self.hero
       max_hp = self.stats["max_hp"]
-      used = battle.get("used") or {}  # 朝の組の戦いで使った食料（#594 より前に組んだ依頼にはない）
+      used = known_food(self.world, battle.get("used"))  # 朝の組の戦いで使った食料（#594 より前に組んだ依頼にはない）
       spend_food(hero, used)
       med = f"{used_text(self.world, used)}。" if used else ""
       if battle["win"]:

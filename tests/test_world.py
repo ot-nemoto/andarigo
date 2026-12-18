@@ -369,7 +369,8 @@ class ValidateTest(unittest.TestCase):
   def test_quest_reward_is_checked(self):
     self.assertError(lambda r: r["quest_reward"].pop("kill"), ["reward", "kill"])
     self.assertError(lambda r: r["quest_reward"].update(gold=8), ["reward"])
-    self.assertError(lambda r: r["quest_reward"].update(deliver_share=1.5), ["deliver_share"])
+    self.assertError(lambda r: r["quest_reward"].update(deliver_share=0.25), ["deliver_share"])  # なくなった（#588）
+    self.assertError(lambda r: r["quest_reward"].update(action=-1), ["action"])
     self.assertError(lambda r: r["quest_reward"].update(action=-1), ["action"])
 
   def test_tactics_are_checked(self):
@@ -392,7 +393,7 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: tl(r)["focus"].update(type="monk"), ["focus"])  # 型・場所は書かない（大物・主で決まる）
 
   def test_old_reward_skills_are_refused(self):
-    """大物・主の褒美は信頼と戦法の枠だけ（#574）。技（arts）・秘伝（secret）・報酬の skill・art は書けない。"""
+    """大物・主の褒美はお金と戦法の枠だけ（#574）。技（arts）・秘伝（secret）・報酬の skill・art は書けない。"""
     self.assertError(lambda r: r["season"]["skills"].update(secret={}), ["skills", "secret"])
     self.assertError(lambda r: r["season"]["skills"].update(arts={}), ["skills", "arts"])
     self.assertError(lambda r: r["season"]["combat"]["party"]["elite"]["reward"].update(art=0.05), ["reward"])
@@ -679,6 +680,7 @@ class BattleDataTest(unittest.TestCase):
       lambda r: party(r)["boss"].update(steps=[["go", 1], ["fight", 2], ["back", 1]]), ["combat.party.boss.steps"]
     )
     self.assertError(lambda r: party(r)["elite"]["reward"].update(skill="gold"), ["combat.party.elite.reward"])
+    self.assertError(lambda r: party(r)["boss"].update(reward={"trust": 120}), ["combat.party.boss.reward"])  # #588
 
   def test_elites_and_bosses_are_checked(self):
     self.assertError(lambda r: r["elites"][0].update(id="griffon"), ["elites", "id"])
@@ -735,7 +737,7 @@ class BattleDataTest(unittest.TestCase):
         self.assertNotIn("ranged", m, m["id"])
         self.assertEqual(m["stats"], W.monster_stats(season, m, kind), m["id"])  # ID で決まる（毎回同じ）
     for m in WORLD["monsters"].values():
-      self.assertNotIn("gold", m)  # 物の怪を倒してもお金・信頼は入らない（#558）
+      self.assertNotIn("gold", m)  # 物の怪を倒してもお金は入らない（#558）
     monks = [m["stats"] for m in WORLD["monsters"].values() if m["type"] == "monk"]
     self.assertEqual(len({tuple(s.values()) for s in monks}), len(monks))  # 同じ型でも能力は違う
 

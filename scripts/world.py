@@ -324,11 +324,16 @@ def _check_season(c: _Check):
     texts = season.get(key)
     if not isinstance(texts, list) or not texts or not all(isinstance(t, str) and t for t in texts):
       err(f"season.json: {key} は文字列の一覧（1 つ以上）にしてください")
-  for key in ("stroll_treasure", "road_treasure", "treasure_gold", "monster_reward"):  # お金をやめた（#558）
+  for key in (
+    "stroll_treasure",
+    "road_treasure",
+    "treasure_gold",
+    "monster_reward",
+  ):  # 物の怪・宝箱のお金はない（#558）
     if key in season:
-      err(f"season.json: {key} は書けません（お金はなくなった。宝箱は丸薬だけ）")
+      err(f"season.json: {key} は書けません（お金は依頼の報酬だけ。宝箱は丸薬だけ）")
   if isinstance(hero, dict) and "gold" in hero:
-    err("season.json: hero の gold は書けません（お金はなくなった。信頼は町ごとに 0 から）")
+    err("season.json: hero の gold は書けません（最初のお金は 0）")
   for key, kinds in (("road_events", ROAD_EVENTS), ("stroll_events", STROLL_EVENTS)):
     if not _weights_dict_ok(season.get(key), kinds):
       err(f"season.json: {key} は {'/'.join(kinds)} の重み（0 以上、合計が正）にしてください")
@@ -472,7 +477,7 @@ def _check_skills(c: _Check):
     err(f"season.json: skills の kinds は {'/'.join(SKILL_KINDS)} の重み（0 以上、合計が正）にしてください")
   for k in ("secret", "arts"):
     if k in sk:
-      err(f"season.json: skills の {k} は書けません（大物・主の褒美は信頼と戦法の枠だけ。#574）")
+      err(f"season.json: skills の {k} は書けません（大物・主の褒美はお金と戦法の枠だけ。#574）")
   for table, where in [(sk.get(k), k) for k in SKILL_KINDS]:
     if not _weights_ok(table) or not all(type(v) is int and v > 0 for v, _ in table):
       err(f"season.json: skills の {where} は [値（正の整数）, 正の重み] の一覧にしてください")
@@ -862,20 +867,20 @@ def _check_monsters(c: _Check, area_ids: set | None):
       err(f"monsters.json: 生息地（{home}・{terrain}）の物の怪は、型（types）を 1 種ずつ {len(types)} 種にしてください")
 
 
-QUEST_REWARD_KEYS = ("action", "kill", "deliver_share")  # 依頼の信頼（#558）
+QUEST_REWARD_KEYS = ("action", "kill")  # 依頼のお金（#558・#588）
 
 
 def _check_quest_reward(c: _Check):
-  """quests.json の reward（依頼の信頼。討伐 = action × 3 行動 + kill × 倒す数、配達 = action × 距離 × 危なさの倍率）。"""
+  """quests.json の reward（依頼のお金。討伐 = action × 3 行動 + kill × 倒す数、配達 = action × 距離 × 危なさの倍率）。"""
   err, raw = c.err, c.raw
   base = raw.get("quest_reward")
   if not isinstance(base, dict) or set(base) != set(QUEST_REWARD_KEYS) or not all(_num(base[k]) for k in base):
     err(
-      "quests.json: reward は {action（1 行動あたりの信頼）, kill（討伐の 1 体あたりの信頼）, "
-      "deliver_share（配達の届け先に入る割合）} にしてください"
+      "quests.json: reward は {action（1 行動あたりのお金）, kill（討伐の 1 体あたりのお金）} にしてください"
+      "（配達の届け先に入る deliver_share はなくなった。#588）"
     )
-  elif base["action"] < 0 or base["kill"] < 0 or not 0 <= base["deliver_share"] <= 1:
-    err("quests.json: reward の action・kill は 0 以上、deliver_share は 0〜1 にしてください")
+  elif base["action"] < 0 or base["kill"] < 0:
+    err("quests.json: reward の action・kill は 0 以上にしてください")
 
 
 def _check_quest_templates(c: _Check):
@@ -1093,13 +1098,11 @@ def _check_party(c: _Check, party) -> None:
     reward = v["reward"]
     if (
       not isinstance(reward, dict)
-      or set(reward) != {"trust"}
-      or type(reward.get("trust")) is not int
-      or reward["trust"] < 0
+      or set(reward) != {"gold"}
+      or type(reward.get("gold")) is not int
+      or reward["gold"] < 0
     ):
-      err(
-        f"{where}.reward は {{trust（貼った町の信頼。0 以上の整数）}} にしてください（褒美は信頼と戦法の枠だけ。#574）"
-      )
+      err(f"{where}.reward は {{gold（お金。0 以上の整数）}} にしてください（褒美はお金と戦法の枠だけ。#574）")
 
 
 def _check_party_foes(c: _Check):

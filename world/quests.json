@@ -1,5 +1,5 @@
 {
- "reward": {"action": 16, "kill": 12, "deliver_share": 0.25},
+ "reward": {"action": 16, "kill": 12},
  "templates": [
   {"id": "hunt", "type": "hunt", "name": "討伐", "weight": 3, "count": [1, 5]},
   {"id": "deliver", "type": "deliver", "name": "配達", "weight": 2}

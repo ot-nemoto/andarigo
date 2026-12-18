@@ -271,7 +271,7 @@ def load_guild(path: Path | None = None) -> dict:
     **game.new_guild(),
     **{k: v for k, v in data.items() if k not in ("season", "elite_kills", "awake", "levels")},
   }
-  # お金のあったころの依頼（#558 より前）は、読むときに信頼へ読み替える（サイトは朝の貼り直しを待たずに作るため。#572）
+  # 信頼のあったころの依頼（#558〜#588）は、読むときにお金へ読み替える（サイトは朝の貼り直しを待たずに作るため。#572）
   for entries in guild["towns"].values():
     for e in entries if isinstance(entries, list) else []:
       if isinstance(e, dict):

@@ -127,6 +127,19 @@ class TrainingTest(unittest.TestCase):
     self.assertEqual(training.goal(WORLD, "monster"), 0.8)
     self.assertEqual(training.goal(WORLD, "boss"), 0.5)
 
+  def test_calibrate_stays_within_the_key_rule(self):
+    """大物・主の合計を探すときは、要の下限・それ以外の上限で配りきれる合計（大物 2×250＋6×115）より大きくしない。"""
+    seen = []
+
+    def table(world, kind, n, total=None, mapper=None):
+      seen.append(total)
+      return {"general": {"mean": 0.5}}
+
+    with mock.patch.object(training, "enemy_table", table), mock.patch.object(training, "score", return_value=1.0):
+      training.calibrate(WORLD, "elite", 1, steps=6)
+    std = training.standard(WORLD, "elite")
+    self.assertLessEqual(max(seen), 2 * std["stat_max"] + 6 * std["other_max"])
+
   def test_calibrate_finds_one_total_for_every_type(self):
     result = training.calibrate(WORLD, "monster", 10, steps=8)
     self.assertAlmostEqual(result["total"], training.standard(WORLD, "monster")["total"], delta=25)

@@ -771,6 +771,7 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: std(r).update(key_min=100, other_max=120), ["combat.standards.boss"])
     self.assertError(lambda r: std(r).update(key_min=500), ["combat.standards.boss"])  # 合計 920 に 2 つ入らない
     self.assertError(lambda r: std(r).update(other_max=50), ["combat.standards.boss"])  # 配りきれない
+    self.assertError(lambda r: std(r).update(total="920"), ["combat.standards.boss"])  # 合計が数でなくても落ちない
     self.assertEqual(errors_after(lambda r: [std(r).pop("key_min"), std(r).pop("other_max")]), [])
 
   def test_stat_cap_comes_from_standards(self):
@@ -823,6 +824,22 @@ class BattleDataTest(unittest.TestCase):
     self.assertEqual(stats, battle.scaled(base, 185 / sum(base.values())))
     self.assertIsInstance(next(iter(W.deal_stats(season, 185.5, "x").values())), float)  # 合計が小数なら小数のまま
     self.assertAlmostEqual(sum(W.deal_stats(season, 185.5, "x").values()), 185.5)
+
+  def test_fallback_keeps_the_key_rule(self):
+    """大物・主は、合わなかったときの代わりの能力も、要の下限・それ以外の上限・1 つの上限に収まる整数（合計はそのまま）。"""
+    season = WORLD["season"]
+    with mock.patch.object(W, "DEAL_TRIES", 0):
+      for kind in ("elite", "boss"):
+        std = season["combat"]["standards"][kind]
+        for tid in season["types"]:
+          stats = W.foe_stats(season, tid, std["total"], "x", kind)
+          self.assertEqual(sum(stats.values()), std["total"], (kind, tid))
+          self.assertTrue(all(type(v) is int for v in stats.values()), (kind, tid))
+          self.assertLessEqual(max(stats.values()), std["stat_max"], (kind, tid))
+          self.assertTrue(W.fits_type(season, tid, stats, kind), (kind, tid))
+      odd = W.foe_stats(season, "general", 730.5, "x", "elite")  # 合計が小数なら小数のまま
+      self.assertAlmostEqual(sum(odd.values()), 730.5)
+      self.assertTrue(W.fits_type(season, "general", odd, "elite"))
 
   def test_types_of(self):
     """物の怪・大物・主の型の条件: 要の能力の 2 つが、どちらも上位 2 つに入る型 → どれでもなければ空（#580）。"""

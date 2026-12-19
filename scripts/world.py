@@ -1048,6 +1048,7 @@ def _check_combat(c: _Check):
         isinstance(v, dict)
         and set(v) - {"stat_max", "key_min", "other_max"}
         == {"name", "size", "total", "measure", "target" if kind == "monster" else "best"}
+        and _num_ok(v["total"])
         and ("stat_max" not in v or (type(v["stat_max"]) is int and v["stat_max"] * len(battle.STATS) >= v["total"]))
         and ("key_min" in v) == ("other_max" in v)
         and (
@@ -1061,7 +1062,6 @@ def _check_combat(c: _Check):
             <= 2 * v.get("stat_max", v["total"]) + (len(battle.STATS) - 2) * v["other_max"]
           )
         )
-        and _num_ok(v["total"])
         and isinstance(v["name"], str)
         and v["name"]
         and type(v["size"]) is int
@@ -1403,13 +1403,47 @@ def fits_type(season: dict, tid: str, stats: dict, kind: str | None = None) -> b
 
 def foe_stats(season: dict, tid: str, total: float, seed: str, kind: str | None = None) -> dict:
   """型 tid の敵の能力: 合計 total を seed で決まる乱数で配り、型 tid の条件に合う（fits_type）まで配り直したもの。
-  1 つの能力の上限は、敵の種類 kind の stat_cap。DEAL_TRIES 回で合わなければ、型の基準値を合計 total にのばしたもの。"""
+  1 つの能力の上限は、敵の種類 kind の stat_cap。DEAL_TRIES 回で合わなければ、型の基準値を合計 total にのばしたもの
+  （kind に key_min・other_max があれば、その条件と上限に収める。fitted_base）。"""
   for i in range(DEAL_TRIES):
     stats = deal_stats(season, total, f"{seed}-{i}", kind)
     if fits_type(season, tid, stats, kind):
       return stats
+  return fitted_base(season, tid, total, kind)
+
+
+def fitted_base(season: dict, tid: str, total: float, kind: str | None = None) -> dict:
+  """型 tid の基準値を合計 total にのばしたもの。敵の種類 kind の standards に key_min・other_max があれば、
+  能力ごとに範囲（要の 2 つは key_min〜上限、それ以外は 0〜other_max と上限の小さいほう）に収め、合計が total に
+  なるよう、範囲に余裕のある能力へ比で配り直す（total が整数なら整数にする）。範囲で total を配りきれることは
+  season.json の検査で確かめてある。"""
   base = season["types"][tid]["stats"]
-  return battle.scaled(base, total / sum(base.values()))
+  stats = battle.scaled(base, total / sum(base.values()))
+  std = season["combat"]["standards"].get(kind, {}) if kind else {}
+  if "key_min" not in std:
+    return stats
+  cap = stat_cap(season, total, kind)
+  keys = key_stats(season, tid)
+  low = {k: std["key_min"] if k in keys else 0.0 for k in battle.STATS}
+  high = {k: cap if k in keys else min(cap, std["other_max"]) for k in battle.STATS}
+  x = {k: min(high[k], max(low[k], stats[k])) for k in battle.STATS}
+  for _ in range(len(battle.STATS) + 1):  # 足りない分（余る分）を、余裕のある能力に比で配る
+    gap = total - sum(x.values())
+    room = {k: (high[k] - x[k]) if gap > 0 else (x[k] - low[k]) for k in battle.STATS}
+    space = sum(room.values())
+    if abs(gap) < 1e-9 or space <= 0:
+      break
+    for k in battle.STATS:
+      x[k] += gap * room[k] / space if abs(gap) <= space else (room[k] if gap > 0 else -room[k])
+  if not float(total).is_integer():
+    return x
+  out = {k: math.floor(x[k] + 1e-9) for k in battle.STATS}
+  for k in sorted(battle.STATS, key=lambda k: (out[k] - x[k], battle.STATS.index(k))):  # 端数の大きい能力から 1 ずつ
+    if sum(out.values()) >= int(total):
+      break
+    if out[k] + 1 <= high[k]:
+      out[k] += 1
+  return out
 
 
 def deal_seed(kind: str, mid: str) -> str:

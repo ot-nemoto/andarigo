@@ -187,6 +187,10 @@ def calibrate(world: dict, kind: str, n: int | None = None, steps: int = CALIBRA
   {"total": 合計, "score": 基準の値, "mean": 全体の平均, "table": 型ごとの summary} を返す。値は、合計が大きいほど下がる。"""
   target = goal(world, kind)
   lo, hi = 20.0, 8.0 * world["season"]["hero"]["total"]
+  std = standard(world, kind)
+  # 要の下限・それ以外の上限で配りきれる合計まで（それより大きい合計は、型の条件に合う配り方がない）
+  if "key_min" in std:
+    hi = min(hi, 2.0 * std.get("stat_max", hi) + (len(B.STATS) - 2) * std["other_max"])
   for _ in range(steps):
     mid = (lo + hi) / 2
     lo, hi = (mid, hi) if score(world, kind, enemy_table(world, kind, n, mid, mapper)) > target else (lo, mid)

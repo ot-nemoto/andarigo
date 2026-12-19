@@ -1,18 +1,25 @@
-// 毎日の実行（本番と開発）を workflow_dispatch で動かす（#325）。開発は、高札・行動・糶・番付のバッチごとに時刻を分ける（#610）。
+// 毎日の実行（本番と開発）を workflow_dispatch で動かす（#325）。開発は、高札・行動・糶・番付のバッチごとに時刻を分ける（#610・#611）。
 // GitHub Actions の schedule は、公開リポジトリに 60 日動きがないと止まり、開始も数時間遅れることがあるので、Cloudflare の Cron Trigger から動かす。
 // トークンの期限が近いと、token-expiry.yml を動かして「トークンを作り直す」Issue を作らせる（PAT に Issues の権限を持たせないため）。
 
 export const DAILY = ["master-adventure.yml", "develop-adventure.yml"];
-// トークンの期限も確かめる、1 日 1 回の Cron（JST 7:17）
-export const DAILY_CRON = "17 22 * * *";
-// Cron（UTC。wrangler.toml の crons と同じ）ごとに動かすワークフローと入力。JST は UTC+9。
-// 本番（master-adventure.yml）は、master にバッチが入るまで 7:17 に全部をまとめて動かす（#609）
-export const SCHEDULE = {
-  "17 21 * * *": [{ workflow: DAILY[1], inputs: { batch: "board" } }], // 6:17 高札の貼り替えと糶
-  [DAILY_CRON]: [{ workflow: DAILY[0] }, { workflow: DAILY[1], inputs: { batch: "act" } }], // 7:17 行動
-  "17 3,9,15 * * *": [{ workflow: DAILY[1], inputs: { batch: "auction" } }], // 12:17・18:17・0:17 糶
-  "17 17 * * *": [{ workflow: DAILY[1], inputs: { batch: "duel" } }], // 2:17 総当たりの番付
-};
+// Cron は 1 つ（毎時 17 分。wrangler.toml）。動かすものは、時刻（UTC の時）で決める（#610・#611）。JST は UTC+9
+export const CRON = "17 * * * *";
+// 本番を動かし、トークンの期限も確かめる時（UTC 22 時 = JST 7:17）。本番は、master にバッチが入るまで全部をまとめて動かす（#609）
+export const DAILY_HOUR = 22;
+
+/** UTC の hour 時に動かすワークフローと入力の一覧（ない時は空）。 */
+export function jobsAt(hour) {
+  const jobs = [];
+  if (hour === DAILY_HOUR) jobs.push({ workflow: DAILY[0] });
+  const batch =
+    hour % 2 === 0
+      ? "act" // JST の奇数時（7・9・…・5 時）: 行動
+      : { 21: "board", 3: "auction", 9: "auction", 15: "auction", 17: "duel" }[hour]; // 6 時 高札・12・18・0 時 糶・2 時 番付
+  if (batch) jobs.push({ workflow: DAILY[1], inputs: { batch } });
+  return jobs;
+}
+
 export const EXPIRY_WORKFLOW = "token-expiry.yml";
 export const WARN_DAYS = 30;
 
@@ -60,10 +67,14 @@ async function dispatch(env, workflow, inputs) {
   return { error, expiration };
 }
 
-/** cron の実行を動かし、1 日 1 回の Cron なら、トークンの期限が近いときに token-expiry.yml も動かす。どれかが失敗したら、最後に例外を投げる（Worker の失敗として記録される）。 */
-export async function run(env, now = new Date(), cron = DAILY_CRON) {
-  const jobs = SCHEDULE[cron];
-  if (!jobs) throw new Error(`知らない Cron です: ${cron}（scheduler.js の SCHEDULE と wrangler.toml の crons をそろえる）`);
+/** now の時（UTC）に動かすものを動かし、DAILY_HOUR なら、トークンの期限が近いときに token-expiry.yml も動かす。どれかが失敗したら、最後に例外を投げる（Worker の失敗として記録される）。 */
+export async function run(env, now = new Date()) {
+  const hour = now.getUTCHours();
+  const jobs = jobsAt(hour);
+  if (!jobs.length) {
+    console.log(`UTC ${hour} 時に動かすものはありません`);
+    return;
+  }
   const errors = [];
   let expiration = null;
   // 片方が失敗しても、もう片方は動かす。期限は失敗した応答からも読む（ワークフローの名前が違うなどで、トークンは有効なとき）
@@ -73,8 +84,8 @@ export async function run(env, now = new Date(), cron = DAILY_CRON) {
     expiration = result.expiration ?? expiration;
   }
 
-  // 期限は 1 日 1 回の Cron だけで確かめる（token-expiry.yml を 1 日に何度も動かさない）
-  if (cron === DAILY_CRON) {
+  // 期限は 1 日 1 回だけ確かめる（token-expiry.yml を 1 日に何度も動かさない）
+  if (hour === DAILY_HOUR) {
     const expires = parseExpiration(expiration);
     if (expires) {
       const days = daysLeft(expires, now);

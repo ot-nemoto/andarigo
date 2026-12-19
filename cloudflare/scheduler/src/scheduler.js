@@ -1,8 +1,18 @@
-// 毎日の実行（本番と開発）を workflow_dispatch で動かす（#325）。
+// 毎日の実行（本番と開発）を workflow_dispatch で動かす（#325）。開発は、高札・行動・糶・番付のバッチごとに時刻を分ける（#610）。
 // GitHub Actions の schedule は、公開リポジトリに 60 日動きがないと止まり、開始も数時間遅れることがあるので、Cloudflare の Cron Trigger から動かす。
 // トークンの期限が近いと、token-expiry.yml を動かして「トークンを作り直す」Issue を作らせる（PAT に Issues の権限を持たせないため）。
 
 export const DAILY = ["master-adventure.yml", "develop-adventure.yml"];
+// トークンの期限も確かめる、1 日 1 回の Cron（JST 7:17）
+export const DAILY_CRON = "17 22 * * *";
+// Cron（UTC。wrangler.toml の crons と同じ）ごとに動かすワークフローと入力。JST は UTC+9。
+// 本番（master-adventure.yml）は、master にバッチが入るまで 7:17 に全部をまとめて動かす（#609）
+export const SCHEDULE = {
+  "17 21 * * *": [{ workflow: DAILY[1], inputs: { batch: "board" } }], // 6:17 高札の貼り替えと糶
+  [DAILY_CRON]: [{ workflow: DAILY[0] }, { workflow: DAILY[1], inputs: { batch: "act" } }], // 7:17 行動
+  "17 3,9,15 * * *": [{ workflow: DAILY[1], inputs: { batch: "auction" } }], // 12:17・18:17・0:17 糶
+  "17 17 * * *": [{ workflow: DAILY[1], inputs: { batch: "duel" } }], // 2:17 総当たりの番付
+};
 export const EXPIRY_WORKFLOW = "token-expiry.yml";
 export const WARN_DAYS = 30;
 
@@ -50,27 +60,32 @@ async function dispatch(env, workflow, inputs) {
   return { error, expiration };
 }
 
-/** 毎日の実行を動かし、トークンの期限が近ければ token-expiry.yml も動かす。どれかが失敗したら、最後に例外を投げる（Worker の失敗として記録される）。 */
-export async function run(env, now = new Date()) {
+/** cron の実行を動かし、1 日 1 回の Cron なら、トークンの期限が近いときに token-expiry.yml も動かす。どれかが失敗したら、最後に例外を投げる（Worker の失敗として記録される）。 */
+export async function run(env, now = new Date(), cron = DAILY_CRON) {
+  const jobs = SCHEDULE[cron];
+  if (!jobs) throw new Error(`知らない Cron です: ${cron}（scheduler.js の SCHEDULE と wrangler.toml の crons をそろえる）`);
   const errors = [];
   let expiration = null;
   // 片方が失敗しても、もう片方は動かす。期限は失敗した応答からも読む（ワークフローの名前が違うなどで、トークンは有効なとき）
-  for (const workflow of DAILY) {
-    const result = await dispatch(env, workflow);
+  for (const { workflow, inputs } of jobs) {
+    const result = await dispatch(env, workflow, inputs);
     if (result.error) errors.push(result.error);
     expiration = result.expiration ?? expiration;
   }
 
-  const expires = parseExpiration(expiration);
-  if (expires) {
-    const days = daysLeft(expires, now);
-    console.log(`トークンの期限: ${expiration}（残り ${days} 日）`);
-    if (days < WARN_DAYS) {
-      const result = await dispatch(env, EXPIRY_WORKFLOW, { days: String(days), expires: expiration });
-      if (result.error) errors.push(result.error);
+  // 期限は 1 日 1 回の Cron だけで確かめる（token-expiry.yml を 1 日に何度も動かさない）
+  if (cron === DAILY_CRON) {
+    const expires = parseExpiration(expiration);
+    if (expires) {
+      const days = daysLeft(expires, now);
+      console.log(`トークンの期限: ${expiration}（残り ${days} 日）`);
+      if (days < WARN_DAYS) {
+        const result = await dispatch(env, EXPIRY_WORKFLOW, { days: String(days), expires: expiration });
+        if (result.error) errors.push(result.error);
+      }
+    } else if (expiration) {
+      console.warn(`トークンの期限を読めませんでした: ${expiration}`);
     }
-  } else if (expiration) {
-    console.warn(`トークンの期限を読めませんでした: ${expiration}`);
   }
 
   if (errors.length) {

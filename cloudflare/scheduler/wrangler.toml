@@ -7,8 +7,9 @@ workers_dev = false
 preview_urls = false
 
 [triggers]
-# 日本時間 7:17
-crons = ["17 22 * * *"]
+# 日本時間（UTC+9）で 6:17 高札・7:17 行動（と本番）・12:17・18:17・0:17 糶・2:17 番付（#610）。
+# src/scheduler.js の SCHEDULE とそろえる（テストで確かめる）
+crons = ["17 21 * * *", "17 22 * * *", "17 3,9,15 * * *", "17 17 * * *"]
 
 [vars]
 REPOSITORY = "ot-nemoto/warriors-road"

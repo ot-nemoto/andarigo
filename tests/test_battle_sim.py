@@ -127,7 +127,7 @@ class TrainingTest(unittest.TestCase):
     with mock.patch.object(training, "BEST_TOLERANCE", 0.5), mock.patch.object(training, "SCREEN_TRIALS", 1):
       r = training.pick_deal(WORLD, "elite", foe, 1, start=3)
     self.assertEqual(r["deal"], 3)  # 目安の幅が広ければ、試した最初の種
-    self.assertEqual(r["stats"], W.foe_stats(WORLD["season"], foe["type"], 730, W.deal_seed("elite", foe["id"], 3)))
+    self.assertEqual(r["stats"], W.foe_stats(WORLD["season"], foe["type"], 730, W.deal_seed("elite", foe["id"], 3), "elite"))
     # best は、いちばん勝てる組を別の乱数で測り直した値（mean より低いこともある）
     self.assertTrue(0 <= r["mean"] <= 1 and 0 <= r["best"] <= 1)
     world = W.load_world()

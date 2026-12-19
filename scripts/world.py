@@ -1092,7 +1092,8 @@ def _check_combat(c: _Check):
     for kind, v in standards.items():
       ok = (
         isinstance(v, dict)
-        and set(v) == {"name", "size", "total", "measure", "target" if kind == "monster" else "best"}
+        and set(v) - {"stat_max"} == {"name", "size", "total", "measure", "target" if kind == "monster" else "best"}
+        and ("stat_max" not in v or (type(v["stat_max"]) is int and v["stat_max"] * len(battle.STATS) >= v["total"]))
         and _num_ok(v["total"])
         and isinstance(v["name"], str)
         and v["name"]
@@ -1111,7 +1112,8 @@ def _check_combat(c: _Check):
         )
         err(
           f"season.json: combat.standards.{kind} は {{name（呼び名）, size（挑む人数。{size}）, total（能力の合計。正の数）, "
-          f"measure（{' か '.join(MEASURES)}）, {aim}}} にしてください"
+          f"measure（{' か '.join(MEASURES)}）, {aim}}} にしてください（stat_max（能力 1 つの上限。整数で、"
+          f"× {len(battle.STATS)} が total に届く値）は書いても書かなくてもよい）"
         )
   fights = combat.get("standard_fights")
   if type(fights) is not int or not 100 <= fights <= 1_000_000:
@@ -1391,11 +1393,21 @@ def whole_stats(shares: list[float], total: int, cap: float) -> dict[str, int]:
   return dict(zip(battle.STATS, out, strict=True))
 
 
-def deal_stats(season: dict, total: float, seed: str) -> dict:
-  """合計 total の能力を、seed で決まる乱数で配る。1 つの能力の上限は hero.stat_max を合計の比でのばした値。
-  total が整数なら整数の能力（合計はちょうど total）、そうでなければ小数（調練で合計を探すとき）。"""
+def stat_cap(season: dict, total: float, kind: str | None = None) -> float:
+  """敵の種類 kind の能力 1 つの上限: combat.standards の stat_max。書いていなければ（kind がなければ）、
+  hero.stat_max を合計 total の比でのばした値。"""
+  std = season["combat"]["standards"].get(kind, {}) if kind else {}
+  if "stat_max" in std:
+    return std["stat_max"]
   hero = season["hero"]
-  cap = hero["stat_max"] * total / hero["total"]
+  return hero["stat_max"] * total / hero["total"]
+
+
+def deal_stats(season: dict, total: float, seed: str, kind: str | None = None) -> dict:
+  """合計 total の能力を、seed で決まる乱数で配る。1 つの能力の上限は stat_cap（敵の種類 kind の stat_max か、
+  hero.stat_max を合計の比でのばした値）。
+  total が整数なら整数の能力（合計はちょうど total）、そうでなければ小数（調練で合計を探すとき）。"""
+  cap = stat_cap(season, total, kind)
   shares = deal_shares(total, cap, random.Random(seed))
   if float(total).is_integer():
     return whole_stats(shares, int(total), cap)
@@ -1416,11 +1428,11 @@ def types_of(season: dict, stats: dict) -> list[str]:
   return [tid for tid in season["types"] if all(stats[k] > edge for k in key_stats(season, tid))]
 
 
-def foe_stats(season: dict, tid: str, total: float, seed: str) -> dict:
+def foe_stats(season: dict, tid: str, total: float, seed: str, kind: str | None = None) -> dict:
   """型 tid の敵の能力: 合計 total を seed で決まる乱数で配り、型 tid が当てはまる（types_of に入る）まで配り直したもの。
-  DEAL_TRIES 回で合わなければ、型の基準値を合計 total にのばしたもの。"""
+  1 つの能力の上限は、敵の種類 kind の stat_cap。DEAL_TRIES 回で合わなければ、型の基準値を合計 total にのばしたもの。"""
   for i in range(DEAL_TRIES):
-    stats = deal_stats(season, total, f"{seed}-{i}")
+    stats = deal_stats(season, total, f"{seed}-{i}", kind)
     if tid in types_of(season, stats):
       return stats
   base = season["types"][tid]["stats"]
@@ -1437,7 +1449,7 @@ def monster_stats(season: dict, monster: dict, kind: str = "monster") -> dict:
   deal）で決まる乱数で配り、その敵の型が当てはまるまで配り直したもの（foe_stats）。同じ型でも、敵ごとに能力は違う。
   大物・主の deal は、いちばん勝てる組の勝つ割合が目安（standards の best）に近くなる種を、tools/battle_sim.py --deal で選ぶ。"""
   total = season["combat"]["standards"][kind]["total"]
-  return foe_stats(season, monster["type"], total, deal_seed(kind, monster["id"], monster.get("deal", 0)))
+  return foe_stats(season, monster["type"], total, deal_seed(kind, monster["id"], monster.get("deal", 0)), kind)
 
 
 def party_foe(season: dict, places: dict, m: dict, kind: str) -> dict:

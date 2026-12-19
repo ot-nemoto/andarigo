@@ -91,7 +91,7 @@ def foes(world: dict, kind: str, ft: str, total: float) -> list[dict]:
   seeds = [f"monster-{m['id']}" for m in world["monsters"].values() if m["type"] == ft] if kind == "monster" else []
   if not seeds:
     seeds = [f"{kind}-{ft}-sample-{j}" for j in range(SAMPLES)]
-  return [W.foe_stats(season, ft, total, seed) for seed in seeds]
+  return [W.foe_stats(season, ft, total, seed, kind) for seed in seeds]
 
 
 def trial(world: dict, kind: str, party: list[dict], foe: list[dict], n: int, seed: str) -> float:
@@ -156,7 +156,7 @@ def pick_deal(world: dict, kind: str, foe: dict, n: int = BEST_TRIALS, start: in
   target, total = standard(world, kind)["best"], standard(world, kind)["total"]
   for deal in range(start, min(start + DEAL_SEARCH, W.DEAL_MAX + 1)):
     cand = {"id": foe["id"]}
-    cand["stats"] = W.foe_stats(season, foe["type"], total, W.deal_seed(kind, foe["id"], deal))
+    cand["stats"] = W.foe_stats(season, foe["type"], total, W.deal_seed(kind, foe["id"], deal), kind)
     if (
       n > SCREEN_TRIALS
       and abs(max(foe_values(world, kind, cand, SCREEN_TRIALS).values()) - target) > 3 * BEST_TOLERANCE

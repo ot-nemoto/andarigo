@@ -667,6 +667,9 @@ class BattleDataTest(unittest.TestCase):
     )
     self.assertError(lambda r: r["season"]["combat"]["standards"]["boss"].update(total=0), ["combat.standards.boss"])
     self.assertError(lambda r: r["season"]["combat"]["standards"]["boss"].pop("total"), ["combat.standards.boss"])
+    self.assertError(lambda r: r["season"]["combat"]["standards"]["boss"].update(stat_max=100), ["combat.standards.boss"])
+    self.assertError(lambda r: r["season"]["combat"]["standards"]["boss"].update(stat_max=300.5), ["combat.standards.boss"])
+    self.assertEqual(errors_after(lambda r: r["season"]["combat"]["standards"]["boss"].pop("stat_max")), [])
     self.assertError(
       lambda r: r["season"]["combat"]["standards"]["boss"].pop("best"), ["combat.standards.boss", "best"]
     )
@@ -751,13 +754,23 @@ class BattleDataTest(unittest.TestCase):
     for home, kinds in homes.items():
       self.assertEqual(sorted(kinds), sorted(world["season"]["types"]), home)
 
+  def test_stat_cap_comes_from_standards(self):
+    """能力 1 つの上限: 大物 250・主 300（standards の stat_max）。書いていない物の怪は hero.stat_max を合計の比でのばした値。"""
+    season = WORLD["season"]
+    self.assertEqual(W.stat_cap(season, 730, "elite"), 250)
+    self.assertEqual(W.stat_cap(season, 920, "boss"), 300)
+    self.assertEqual(W.stat_cap(season, 160, "monster"), season["hero"]["stat_max"] * 160 / season["hero"]["total"])
+    self.assertEqual(W.stat_cap(season, 730), season["hero"]["stat_max"] * 730 / season["hero"]["total"])
+    for kind, cap in (("elite", 250), ("boss", 300)):
+      self.assertLessEqual(max(W.foe_stats(season, "swordsman", season["combat"]["standards"][kind]["total"], "x", kind).values()), cap)
+
   def test_enemy_stats_are_dealt_within_the_type(self):
     """物の怪・大物・主の能力は、種類ごとに一律の合計を ID で決まる乱数で配り、その型が当てはまるもの。
     同じ型でも能力は敵ごとに違う。射手はいない（#580）。物の怪のお金はどれも同じ。"""
     season = WORLD["season"]
     for group, kind in (("monsters", "monster"), ("elites", "elite"), ("bosses", "boss")):
       total = season["combat"]["standards"][kind]["total"]
-      cap = season["hero"]["stat_max"] * total / season["hero"]["total"]
+      cap = W.stat_cap(season, total, kind)  # 大物・主は standards の stat_max
       for m in WORLD[group].values():
         self.assertEqual(sum(m["stats"].values()), total, m["id"])
         self.assertTrue(all(type(v) is int and 0 <= v <= cap for v in m["stats"].values()), m["id"])
@@ -778,7 +791,7 @@ class BattleDataTest(unittest.TestCase):
     other = W.monster_stats(season, foe | {"deal": 3}, "elite")
     self.assertNotEqual(other, plain)
     total = season["combat"]["standards"]["elite"]["total"]
-    self.assertEqual(other, W.foe_stats(season, "ninja", total, "elite-x-deal3"))
+    self.assertEqual(other, W.foe_stats(season, "ninja", total, "elite-x-deal3", "elite"))
     self.assertIn("ninja", W.types_of(season, other))
     self.assertEqual(sum(other.values()), total)
 

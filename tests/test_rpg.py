@@ -30,19 +30,20 @@ def play(days, hero_id="h1"):
 
 
 def full_state():
-  """いろいろ持っているもののふ: 特性も戦法（〔禁呪〕を含む）も枠がいっぱいで、討伐の依頼を受けて道の途中、番付があり、
-  その日の出来事がいくつもある。"""
+  """いろいろ持っているもののふ: 特性も戦法（〔禁呪〕を含む）も枠がいっぱいで、配達の依頼を受けて道の途中、番付があり、
+  その日の出来事がいくつもある（ゲームは回さずに作る。#618）。"""
   state = game.new_state(WORLD, "h9", "い" * 8)
   size = game.skill_size(WORLD)
   state["skills"] = [
     {"stat": stat, "kind": ("flat", "rate")[i % 2], "value": 20} for i, stat in enumerate(battle.STATS[:size])
   ]
-  state["slain"] = dict.fromkeys([*WORLD["elites"], *WORLD["bosses"]], 1)
-  forbidden = [t for t in game.tactics(WORLD) if game.tactic_label(WORLD, t) == game.FORBIDDEN]
-  usual = [t for t in game.tactics(WORLD) if t not in forbidden]
-  state["tactics"] = [usual[0], forbidden[0]]
-  t = next(x for x in WORLD["quests"] if x["type"] == "hunt")
-  state["quest"] = game.finish_quest(WORLD, game.make_quest(WORLD, t, "edo", game.random.Random(0)), "edo")
+  table = game.tactics(WORLD)
+  forbidden = next(t for t in table if game.tactic_label(WORLD, t) == game.FORBIDDEN)
+  usual = next(t for t in table if game.tactic_label(WORLD, t) != game.FORBIDDEN)
+  state["tactics"] = [usual, forbidden]
+  state["slain"] = {table[t]["foe"]: 1 for t in state["tactics"]}  # 覚えた戦法の元の相手だけ: 枠もいっぱい
+  t = next(x for x in WORLD["quests"] if x["type"] == "deliver")
+  state["quest"] = game.make_quest(WORLD, t, "edo", game.random.Random(0))
   state["place"] = "edo"
   state["road"] = {"to": next(b if a == "edo" else a for a, b in WORLD["roads"] if "edo" in (a, b)), "left": 1}
   state.update(
@@ -51,7 +52,7 @@ def full_state():
   state["last"] = {
     "date": "2026-12-01",
     "actions": 12,
-    "events": ["口入れ屋で依頼を受けた", "物の怪を倒した", "依頼を達成した", "特性に付けた", "力尽きた"],
+    "events": ["口入れ屋で依頼を受けた", "物の怪を倒した", "依頼を達成した", "特性に付けた", "旅籠で休んだ"],
   }
   return state
 
@@ -73,9 +74,36 @@ class DisplayTest(unittest.TestCase):
       self.assertIn("  戦法: ", lines[3])
       self.assertTrue(lines[4].startswith("今日: "))
     full = view.build_text(WORLD, states[1]).splitlines()
-    self.assertIn("→", full[1])  # 道の途中で、依頼を受けている
+    self.assertIn("→", full[1])  # 道の途中で
+    self.assertIn("へ配達", full[1])  # 依頼を受けている
     self.assertIn(f"（{game.skill_size(WORLD)}/{game.skill_size(WORLD)}）", full[3])  # 特性の枠がいっぱい
+    self.assertIn("（2/2 枠）", full[3])  # 戦法の枠もいっぱい
     self.assertIn(f"〔{game.FORBIDDEN}〕", full[3])
+
+  def test_location_shows_each_quest_and_its_step(self):
+    """居場所の行に、依頼の種類と段取りを出す（状態は直接作る。#618）。"""
+    state = game.new_state(WORLD, "h1", "アリス")
+    state["place"] = "edo"
+    elite, boss = next(iter(WORLD["elites"])), next(iter(WORLD["bosses"]))
+    hunt = next(x for x in WORLD["quests"] if x["type"] == "hunt")
+    hunt = game.make_quest(WORLD, hunt, "edo", game.random.Random(0))
+    monster = WORLD["monsters"][hunt["monster"]]["name"]
+    cases = [
+      ({**hunt, "steps": [["go", 1]]}, f"{monster} 0/{hunt['count']}（狩り場へ）"),
+      ({**hunt, "steps": [["hunt", 1]]}, f"{monster} 0/{hunt['count']}"),
+      ({**hunt, "steps": [["back", 1]], "progress": hunt["count"]}, "（帰り道）（報告へ）"),
+      ({"type": "patrol", "place": "odawara", "report": None, "progress": 0, "count": 1}, "小田原へ旅"),
+    ]
+    for kind, foe in (("elite", elite), ("boss", boss)):
+      name = WORLD["elites" if kind == "elite" else "bosses"][foe]["name"]
+      quest = {"type": kind, "foe": foe, "report": "edo", "progress": 0, "count": 1}
+      for step, phase in (("go", "（向かう）"), ("fight", ""), ("back", "（帰り道）")):
+        cases.append(({**quest, "steps": [[step, 1]]}, f"🎯 {name}討伐{phase}"))
+    for quest, text in cases:
+      state["quest"] = quest
+      line = view.location(WORLD, state)
+      self.assertIn(text, line, quest)
+      self.assertNotIn("\n", line)
 
   def test_detail_shows_the_current_quest(self):
     state = play(1)

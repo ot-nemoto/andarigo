@@ -94,10 +94,6 @@ def advance_heroes(world: dict, loaded: dict, today: date, actions: int | None, 
       game.duel_ranking(world, done, day)
     except Exception as e:  # noqa: BLE001  番付が決められなくても、冒険の進みは残す
       common.warn(f"{day.isoformat()} の総当たりの番付を決められませんでした: {e}")
-    try:
-      game.team_battle(world, done, day)
-    except Exception as e:  # noqa: BLE001  団体戦ができなくても、冒険の進みは残す
-      common.warn(f"{day.isoformat()} の団体戦ができませんでした: {e}")
   guild.pop("auction", None)  # 朝の糶の結果は保存しない（#426）
   return errors
 

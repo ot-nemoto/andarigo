@@ -5,7 +5,7 @@
   index.html          諸国絵図（拡大・移動ができる。町や霊場にマウスを乗せると説明が出る）
   ranking.html        総当たりの番付（毎日、全員がほかの全員と戦った勝ち数の順。団体戦の通算も並べる）、その日の団体戦、これまでの記録の番付
   heroes.html         旅をしているもののふの一覧（居場所・能力・スキル・番付・今日の出来事）
-  towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・店・旅籠・道。開放していない町は「-」）
+  towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・旅籠・道。開放していない町は「-」）
   monsters.html       物の怪（地方・海域ごとのタブ。街道の地形の割合・生息地・型・能力。地形で絞り込める）
   training.html       調練（型どうしの勝率と、物の怪と戦ったあとの残り生命。training.py）
   guide.html          手引き（能力・型・スキル・戦いの決まり・依頼・旅の説明）
@@ -213,9 +213,6 @@ h2.hp-name{font-size:30px;line-height:1.2;margin:0 0 8px;border:0;padding:0;font
 .hp-facts{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:14px}
 .hp-facts b{font-size:17px;font-variant-numeric:tabular-nums}
 .hp-facts>span{display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px 6px}
-.hp-pips{display:inline-flex;gap:1px;font-size:16px;line-height:1}
-.hp-pips i{font-style:normal}
-.hp-pips .off{filter:grayscale(1);opacity:.25}
 .hp-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px;margin:14px 0}
 .hp-stack{display:grid;gap:14px;align-content:start}
 .hp-sec{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:14px 0}
@@ -737,24 +734,12 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
 
 # ---- 町 ---------------------------------------------------------------------------------
 def build_towns(world: dict) -> str:
-  """町の情報（説明・口入れ屋の規模・道場・店・旅籠・道）。全部の町を地方ごとに出し
+  """町の情報（説明・口入れ屋の規模・道場・旅籠・道）。全部の町を地方ごとに出し
   （開放した町のある地方が先）、開放していない町は、道などを「-」にする。"""
   cfg = world["season"]
   places = world["places"]
   opened = set(world["towns"])
   towns = [t for t, p in places.items() if p["type"] == "town"]
-  items = game.food_items(world)
-
-  def shop(town: str) -> str:
-    """店の行: 食料（どの町も同じ品。値段・戻る生命。#590・#594）。"""
-    return (
-      "<br>".join(
-        f"{escape(game.food_label(world, f))}"
-        f'<span class="note">（{items[f]["price"]}文。戦いの中で生命 +{items[f]["heal"]:.0%}）</span>'
-        for f in items
-      )
-      or "-"
-    )
 
   def dojo(town: str) -> str:
     """道場の行: 学べる特性のバッジ（能力は地方ごと。種類と値は表のどれか）。"""
@@ -800,7 +785,6 @@ def build_towns(world: dict) -> str:
     return [
       ("口入れ屋の規模", size),
       ("道場", dojo(town)),
-      ("店（食料）", shop(town)),
       ("旅籠", inn),
       ("道（行き先と行動回数）", "・".join(roads) or "-"),
     ]
@@ -1190,7 +1174,7 @@ def build_guide(world: dict) -> str:
       "近間の攻撃",
       "相手が かわす（反撃）→ ガード → 読み打ち → 命中 の順に決まる。命中したら、軍略で会心の一撃になることがある",
     ),
-    ("生命", "戦いのあとも減ったまま。旅籠か野宿で休むか、食料を食べると戻る"),
+    ("生命", "戦いのあとも減ったまま。旅籠か野宿で休むと戻る"),
     (
       "番付の一騎打ち",
       "総当たりの番付では、生命が満タンから戦う（冒険の生命には響かない）。時間切れなら、残り生命の割合が多いほうの勝ち",
@@ -1259,7 +1243,7 @@ def build_guide(world: dict) -> str:
     ),
     (
       "お金",
-      "単位は文。どの町でも使える。依頼の報酬で入り、道場・旅籠・食料に使うと減る。物の怪を倒しても、お金は入らない",
+      "単位は文。どの町でも使える。依頼の報酬で入り、道場・旅籠に使うと減る。物の怪を倒しても、お金は入らない",
     ),
     (
       "旅籠",
@@ -1268,21 +1252,8 @@ def build_guide(world: dict) -> str:
       f"お金が足りなければ野宿で、1 行動で最大生命の {cfg['rest_heal_rate']:.0%} 回復",
     ),
     (
-      "食料",
-      "どの町の店でも、"
-      + "・".join(
-        f"{game.food_label(world, f)}（{v['price']}文。最大生命の {v['heal']:.0%} 戻る）"
-        for f, v in cfg["food"]["items"].items()
-      )
-      + f"を売っている。合わせて {cfg['food']['keep']} 個まで持ち歩ける。町に着くと、"
-      + "・".join(f"{game.food_label(world, f)}を {v['stock']} 個" for f, v in cfg["food"]["items"].items())
-      + "持つまで、値段の高いものから買い足す（旅籠 1 泊分のお金は残す。行動は使わない）。"
-      + f"戦いの中（一騎打ちでも大物・主でも）で、生命が最大生命の {cfg['food']['use_below']:.0%} を下回ったら、"
-      "生命のよく戻るものから 1 つずつ使う",
-    ),
-    (
       "力尽きた",
-      "最後に寄った町で、生命 1 で目を覚ます（お金・食料・特性・戦法は減らない）。受けていた依頼は失敗になり、その日はもう行動しない",
+      "最後に寄った町で、生命 1 で目を覚ます（お金・特性・戦法は減らない）。受けていた依頼は失敗になり、その日はもう行動しない",
     ),
   ]
   cards.append(("旅", table(("場面", "どうなるか"), travel_rows)))
@@ -1435,15 +1406,6 @@ def build_training(world: dict, report: dict | None) -> str:
 JOURNAL_OPEN_DAYS = 7  # 冒険の記録のうち、開いて出す日数（それより前は「もっと見る」で開く）
 
 
-def food_pips(world: dict, hero: dict) -> str:
-  """持っている食料を品ごとの絵文字で並べ、持てる数（food.keep）に満たない分は空きの印（店の最初の品の絵文字を薄く）で出す（#594）。"""
-  items = game.food_items(world)
-  icons = "".join(f"<i>{escape(items[f]['icon'])}</i>" * n for f, n in hero["food"].items())
-  slots = max(0, world["season"]["food"]["keep"] - game.food_count(hero))
-  blank = f'<i class="off">{escape(next(iter(items.values()))["icon"])}</i>'
-  return f'<span class="hp-pips" aria-hidden="true">{icons}' + blank * slots + "</span>"
-
-
 def hp_meter(label: str, value: int, top: int, cls: str = "") -> str:
   pct = 0 if top <= 0 else max(0, min(100, round(value * 100 / top)))
   return (
@@ -1453,13 +1415,11 @@ def hp_meter(label: str, value: int, top: int, cls: str = "") -> str:
 
 
 def hero_head(world: dict, hero: dict, state: dict) -> str:
-  """見出し: 立ち絵・二つ名と名前・チップ（気質・日数・番付）・居場所・生命・食料・お金。"""
+  """見出し: 立ち絵・二つ名と名前・チップ（気質・日数・番付）・居場所・生命・お金。"""
   h, st, tp = state["hero"], game.stats(world, state), game.temper(world, state)
   por = portrait(hero, "l", depth=1)
   d = state.get("duel")
   duel = f"番付 {d['rank']} 位 / {d['of']} 人" if d else "番付 —"
-  n_food = game.food_count(h)
-  food_names = "・".join(f"{game.food_label(world, f)} {n}" for f, n in h["food"].items())
   return (
     ('<div class="hp-head">' if por else '<div class="hp-head no-por">')
     + por
@@ -1475,8 +1435,6 @@ def hero_head(world: dict, hero: dict, state: dict) -> str:
     + f'<div class="hp-loc">{escape(view.location(world, state))}</div>'
     + hp_meter("生命", h["hp"], st["max_hp"], "low" if h["hp"] * 3 < st["max_hp"] else "")
     + '<div class="hp-facts">'
-    + f'<span title="{escape(food_names or "食料なし")}">食料{food_pips(world, h)}'
-    + f"<b>{n_food}</b></span>"
     + f'<span title="お金（どの町でも使える）">お金 <b>{h["gold"]}</b>文</span>'
     + "</div></div></div>"
   )

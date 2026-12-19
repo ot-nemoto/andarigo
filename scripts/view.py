@@ -4,7 +4,6 @@ rpg.py（毎日の実行）と website.py（サイト）の両方から使う。
 from __future__ import annotations
 
 import random
-import re
 
 import battle as B
 import common
@@ -21,9 +20,7 @@ HIGHLIGHTS = (
   "総当たりの番付",
   "目標を果たした",
   "依頼を受けた",
-  "買った",
 )
-POTIONS_ONLY = re.compile(r"の店で.+を買った（-\d+文）$")  # 食料だけを買った日は、目立つ出来事にしない（#382・#594）
 TEASERS = ("新しい依頼を探している…", "次の町を目指している…", "腕が鳴る…")
 RANKING_TOP = 10  # 記録の番付に出す人数（同じ順位でも 10 人で切る。並びは登録の早い順）
 STAT_SHORT = {
@@ -54,8 +51,6 @@ RANKINGS = (  # 記録の番付 (見出し, 並べる値, 単位)。総当たり
 
 def highlight_rank(event: str) -> int:
   """目立つ出来事の順（HIGHLIGHTS の前ほど小さい。当たらなければ len(HIGHLIGHTS)）。"""
-  if POTIONS_ONLY.search(event):
-    return len(HIGHLIGHTS)
   return next((r for r, key in enumerate(HIGHLIGHTS) if key in event), len(HIGHLIGHTS))
 
 
@@ -151,11 +146,6 @@ def today_text(state: dict) -> str:
   return random.Random(f"teaser-{state['last_date']}").choice(TEASERS)
 
 
-def food_text(world: dict, hero: dict) -> str:
-  """持っている食料の文（例「💊丸薬 2」。なければ「なし」。#590・#594）。"""
-  return "・".join(f"{game.food_label(world, f)} {n}" for f, n in hero["food"].items()) or "なし"
-
-
 def build_text(world: dict, state: dict) -> str:
   """もののふの詳細の文章（毎日の実行のログに出す。幅には詰めない）。
   最初の 5 行は概要（名前・居場所・生命と能力・スキル・今日の出来事）。"""
@@ -172,7 +162,7 @@ def build_text(world: dict, state: dict) -> str:
   detail = [
     "",
     "── 能力（もと ＋ 特性）──",
-    f"最大生命 {s['max_hp']}  食料: {food_text(world, hero)}  お金: {hero['gold']}文",
+    f"最大生命 {s['max_hp']}  お金: {hero['gold']}文",
     f"気質: {game.temper(world, state)['name']}（{game.temper(world, state)['text']}）",
     "  ".join(
       f"{B.STAT_NAMES[k]} {W.half_up(s[k])}"

@@ -356,23 +356,11 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: r["season"]["stroll_events"].update(treasure=5), ["stroll_events の treasure"])
     self.assertError(lambda r: r["season"].update(gather_events={"battle": 1}), ["gather_events は書けません"])
     self.assertError(lambda r: r["season"]["road_events"].update(gather=5), ["road_events"])
-    for key in ("buy", "carry", "low", "gather"):
-      self.assertError(lambda r, key=key: r["season"]["food"].update({key: 1}), [f"food の {key} は書けません"])
 
-  def test_food_is_checked(self):
-    """店の食料と、なくした満腹の古い設定（#590・#594）。"""
-    items = lambda r: r["season"]["food"]["items"]  # noqa: E731
-    self.assertError(lambda r: r["season"].pop("food"), ["food がありません"])
-    self.assertError(lambda r: r["season"]["food"].update(use_below=2), ["food", "use_below"])
-    self.assertError(lambda r: items(r)["gan"].update(price=0), ["food.items.gan", "price"])
-    self.assertError(lambda r: items(r)["gan"].update(icon=""), ["food.items.gan", "icon"])
-    self.assertError(lambda r: items(r)["gan"].update(stock=-1), ["food.items.gan", "stock"])
-    self.assertError(lambda r: items(r)["gan"].update(full=10), ["food.items.gan", "項目"])
-    self.assertError(lambda r: items(r)["gan"].update(stock=3), ["stock", "keep"])
-    self.assertError(lambda r: items(r).clear(), ["food の items"])
+  def test_food_and_hunger_are_rejected(self):
+    """丸薬・食料（#599）と満腹（#594）はなくなった。古い設定は書けない。"""
+    self.assertError(lambda r: r["season"].update(food={"keep": 2}), ["food は書けません"])
     self.assertError(lambda r: r["season"].update(hunger={"max": 100}), ["hunger は書けません"])
-    self.assertError(lambda r: r["season"]["food"].update(hungry_below=40), ["hungry_below は書けません"])
-    self.assertError(lambda r: r["season"]["food"].update(eat_below=0.4), ["eat_below は書けません"])
     self.assertError(lambda r: r["season"]["inn"].update(full=100), ["inn の full は書けません"])
 
   def test_team_is_checked(self):

@@ -507,11 +507,10 @@ class PagesTest(unittest.TestCase):
       self.assertNotIn(word, html)
     self.assertIn("<h3>特性（", html)  # 特性と戦法（#574）
     self.assertIn("<h3>戦法（0/0 枠）</h3>", html)
-    state["slain"] = {"earth_drake": 30, "wild_boar": 20}
+    state["slain"] = {"earth_drake": 30, "wild_boar": 20, "ushi_oni": 1, "den_lord": 1}
     html = website.build_hero(WORLD, hero, state)
-    self.assertIn(
-      "あと少しの戦法: 鉄壁（宇治山田・古老 30/40）、結界（甲府・古老 30/50）、受太刀（甲府・剛力 20/40）", html
-    )  # #578
+    # 討ったことのある大物・主（牛鬼・酒呑童子）の戦法だけ（だいだらぼっちの受太刀は出さない。#578・#596）
+    self.assertIn("あと少しの戦法: 鉄壁（宇治山田・古老 30/40）、結界（甲府・古老 30/50）</p>", html)
 
   def test_gold_is_shown(self):
     """お金（#588）: 詳細の見出しと一覧のカードに所持金を出す。町ごとの信頼の表は出さない。"""

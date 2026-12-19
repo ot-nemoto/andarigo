@@ -754,7 +754,7 @@ def build_towns(world: dict) -> str:
       f'<span class="note nowrap">（{cfg["skills"]["price"]:,}文で 1 つ。1 日 1 回）</span>'
       + "".join(
         f'<br>{tactic_badge(world, tid)}<span class="note">（{escape(foe["name"])}の{game.tactic_label(world, tid)}。'
-        f"{escape(cfg['types'][foe['type']]['monster_name'])}の物の怪を {game.tactic_need(world, tid)} 体倒すと）</span>"
+        f"{escape(cfg['types'][foe['type']]['monster_name'])}の物の怪を {game.tactic_need(world, tid)} 体倒すと。{escape(foe['name'])}を討ったことがあれば）</span>"
         for tid in game.tactics(world)
         if (foe := game.tactic_foe(world, tid))["town"] == town
       )
@@ -1120,7 +1120,8 @@ def build_guide(world: dict) -> str:
       "（主なら、その主の依頼を貼る町）の道場で覚える。戦法の枠は、大物・主をはじめて討つたびに 1 つ開く"
       "（同じ相手は何度討っても 1 つ。何人かで討てば、1 人ずつ開く）。"
       f"その大物・主と同じ型の物の怪（どの地方・海域でもよい。大物・主は数えない）を、大物の戦法なら {tac['kills']['elite']} 体、"
-      f"主の戦法なら {tac['kills']['boss']} 体倒していて、枠に空きがあるときに、その町の道場で覚えられる。"
+      f"主の戦法なら {tac['kills']['boss']} 体倒していて、その大物・主を討ったことがあり、枠に空きがあるときに、"
+      "その町の道場で覚えられる。"
       "お金は使わない。1 日 1 つまで。覚えた戦法は忘れない（付け替えない）。"
       f"どの討伐で開いた枠に覚えてもよい。主の戦法は{game.FORBIDDEN}と呼ばれ、大物の戦法より強い。</p>"
       + table(

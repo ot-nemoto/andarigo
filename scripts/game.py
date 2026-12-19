@@ -78,6 +78,11 @@ def tactic_foe(world: dict, tid: str) -> dict:
   return (world["elites"] | world["bosses"])[tactics(world)[tid]["foe"]]
 
 
+def tactic_slain(world: dict, state: dict, tid: str) -> bool:
+  """戦法の元になった大物・主を、討ったことがあるか（覚える前提。#596）。"""
+  return tactics(world)[tid]["foe"] in state["slain"]
+
+
 def tactic_kind(world: dict, tid: str) -> str:
   """戦法が大物（elite）のものか主（boss）のものか。"""
   return "boss" if tactics(world)[tid]["foe"] in world["bosses"] else "elite"
@@ -111,9 +116,14 @@ def tactic_slots(world: dict, state: dict) -> int:
 
 
 def tactic_progress(world: dict, state: dict) -> list[tuple[str, int]]:
-  """まだ覚えていない戦法と、その型の討伐数（[(戦法の ID, 数)]。要る数に近い順。数が 0 のものは出さない）。"""
+  """まだ覚えていない戦法のうち、元の大物・主を討ったことのあるものと、その型の討伐数
+  （[(戦法の ID, 数)]。要る数に近い順。数が 0 のものは出さない。#596）。"""
   kills = type_kills(world, state)
-  rows = [(tid, kills.get(tactic_foe(world, tid)["type"], 0)) for tid in tactics(world) if tid not in state["tactics"]]
+  rows = [
+    (tid, kills.get(tactic_foe(world, tid)["type"], 0))
+    for tid in tactics(world)
+    if tid not in state["tactics"] and tactic_slain(world, state, tid)
+  ]
   return sorted((r for r in rows if r[1] > 0), key=lambda r: -r[1] / tactic_need(world, r[0]))
 
 
@@ -1221,15 +1231,21 @@ class Day:
 
   def learn_tactic(self, town: str) -> None:
     """町の道場で戦法を覚える（1 日 1 回。お金は使わない。#574・#578）。町で覚えられるのは、その町の大物の戦法と、
-    その町に依頼を貼る主の戦法。その大物・主の型の物の怪を tactics.kills（大物 40・主 50）体倒していて、
-    戦法の枠（討ったことのある大物・主の種類の数）に空きがあるとき覚える。2 つ覚えられれば、season.json の並びで先のもの。"""
+    その町に依頼を貼る主の戦法。その大物・主を討ったことがあり（#596）、その大物・主の型の物の怪を
+    tactics.kills（大物 40・主 50）体倒していて、戦法の枠（討ったことのある大物・主の種類の数）に空きがあるとき覚える。
+    どの相手を討って開いた枠でもよい。2 つ覚えられれば、season.json の並びで先のもの。"""
     state = self.state
     if self.tactic_learned or len(state["tactics"]) >= tactic_slots(self.world, state):
       return
     kills = type_kills(self.world, state)
     for tid, t in tactics(self.world).items():
       foe = tactic_foe(self.world, tid)
-      if tid in state["tactics"] or foe["town"] != town or kills.get(foe["type"], 0) < tactic_need(self.world, tid):
+      if (
+        tid in state["tactics"]
+        or foe["town"] != town
+        or not tactic_slain(self.world, state, tid)
+        or kills.get(foe["type"], 0) < tactic_need(self.world, tid)
+      ):
         continue
       self.tactic_learned = True
       state["tactics"].append(tid)

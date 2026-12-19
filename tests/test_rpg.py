@@ -4,7 +4,7 @@ import json
 import sys
 import tempfile
 import unittest
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -373,7 +373,7 @@ class HeroesTest(unittest.TestCase):
     entries = [e for es in guild["towns"].values() for e in es]
     self.assertTrue(entries)
     self.assertTrue(all(e["status"] == "open" and e["holder"] is None for e in entries))
-    self.assertNotIn("auction", guild)  # 朝の糶の結果は保存しない
+    self.assertEqual(guild["auction"]["date"], "2026-12-01")  # 糶の結果は日付つきで残す（#610）
 
   def test_heroes_still_move_when_the_auction_fails(self):
     world = rpg.load_world()
@@ -390,7 +390,122 @@ class HeroesTest(unittest.TestCase):
     self.assertEqual(state["day"], 1)  # 糶ができなくても、その日は早い者勝ちで進める
     self.assertFalse(any(t.endswith("-wait") for t in state["taken"]))  # 糶を待たずに受けた
     self.assertTrue(state["taken"])
-    self.assertIn("朝の糶ができませんでした", warn.call_args.args[0])
+    self.assertIn("の糶ができませんでした", warn.call_args.args[0])
+
+  def batch(self, name, day="2026-12-01"):
+    return self.run_main(["--date", day, "--batch", name])
+
+  def saved(self):
+    """保存した状態（もののふごとの状態と高札。糶の結果は除く）。"""
+    guild = json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))
+    guild.pop("auction", None)
+    heroes = {p.name: json.loads(p.read_text(encoding="utf-8")) for p in sorted(store.HERO_DIR.glob("*.json"))}
+    return heroes, guild
+
+  def test_batches_give_the_same_result_as_all(self):
+    """高札（6 時）→ 行動 → 糶（12・18・0 時）→ 番付（2 時）と別々に動かしても、まとめて動かしたのと同じになる（#610）。"""
+    for i in range(8):
+      self.new_game(f"者{i}")
+    days = [(DAY + timedelta(days=i)).isoformat() for i in range(6)]
+    for day in days:
+      self.assertEqual(self.daily(day), 0)
+    together = self.saved()
+    for path in [*store.HERO_DIR.glob("*.json"), store.GUILD_PATH, store.MEMBERS_PATH]:
+      path.unlink()
+    for day in days:
+      for name in ("board", "act", "auction", "auction", "auction", "duel"):
+        self.assertEqual(self.batch(name, day), 0, name)
+    self.assertEqual(self.saved(), together)
+    self.assertTrue(any(h["duel"]["date"] == days[-1] for h in together[0].values()))
+
+  def test_batches_with_a_hero_behind_give_the_same_result_as_all(self):
+    """遅れているもののふがいれば、高札・糶のバッチは何もせず、行動のバッチがまとめてさかのぼる（前の日は前の日の高札で進む）。"""
+    for i in range(4):
+      self.new_game(f"者{i}")
+    self.daily("2026-12-01")
+    first = {p: p.read_bytes() for p in [*store.HERO_DIR.glob("*.json"), store.GUILD_PATH, store.MEMBERS_PATH]}
+    self.daily("2026-12-03")
+    together = self.saved()
+    for path, data in first.items():
+      path.write_bytes(data)
+    guild = json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))
+    with mock.patch.object(game, "refresh_guild", side_effect=AssertionError("先に貼り替えた")):
+      self.assertEqual(self.batch("board", "2026-12-03"), 0)
+      self.assertEqual(self.batch("auction", "2026-12-03"), 0)
+    self.assertEqual(json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))["towns"], guild["towns"])
+    for name in ("act", "duel"):
+      self.assertEqual(self.batch(name, "2026-12-03"), 0)
+    self.assertEqual(self.saved(), together)
+
+  def test_the_act_batch_uses_the_saved_auction(self):
+    for i in range(4):
+      self.new_game(f"者{i}")
+    self.batch("board")
+    auction = json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))["auction"]
+    self.assertEqual(auction["date"], "2026-12-01")
+    self.assertTrue(auction["won"])
+    self.assertTrue(all(load(p.stem)["day"] == 0 for p in store.HERO_DIR.glob("*.json")))  # 高札のバッチでは進めない
+    with mock.patch.object(game, "morning_auction", side_effect=AssertionError("糶をやり直した")):
+      self.assertEqual(self.batch("act"), 0)
+    for hid, eid in auction["won"].items():
+      self.assertIn(eid, load(hid)["taken"])  # 保存した糶で決まった依頼を受けた
+
+  def test_the_act_batch_holds_the_auction_when_the_board_did_not_run(self):
+    for i in range(4):
+      self.new_game(f"者{i}")
+    self.assertEqual(self.batch("act"), 0)
+    states = [load(f"h{i}") for i in range(1, 5)]
+    self.assertTrue(all(s["day"] == 1 for s in states))
+    self.assertFalse(any(t.endswith("-wait") for s in states for t in s["taken"]))  # 糶を済ませてから進めた
+    self.assertTrue(all(s.get("duel") is None for s in states))  # 今日の番付は番付のバッチで決める
+
+  def test_the_auction_batch_does_not_repost(self):
+    for i in range(4):
+      self.new_game(f"者{i}")
+    self.batch("board")
+    towns = json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))["towns"]
+    with mock.patch.object(game, "draw_quests", side_effect=AssertionError("貼り替えた")):
+      self.assertEqual(self.batch("auction"), 0)
+    guild = json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))
+    self.assertEqual(guild["towns"], towns)
+    self.assertEqual(guild["auction"]["date"], "2026-12-01")
+
+  def test_the_duel_batch_ranks_only_heroes_who_moved_that_day(self):
+    for i in range(3):
+      self.new_game(f"者{i}")
+    self.batch("act")
+    self.assertEqual(self.batch("duel", "2026-11-30"), 0)  # 前の日に進めたもののふはいない
+    self.assertIsNone(load("h1").get("duel"))
+    self.assertEqual(self.batch("duel"), 0)
+    self.assertEqual([load(f"h{i}")["duel"]["of"] for i in (1, 2, 3)], [3, 3, 3])
+    self.assertIn("総当たりの番付", load("h1")["journal"][0]["text"])
+
+  def test_the_act_batch_ranks_the_days_it_catches_up(self):
+    for i in range(3):
+      self.new_game(f"者{i}")
+    self.batch("act")
+    self.batch("act", "2026-12-03")  # 12-02 の分もさかのぼって進める
+    self.assertEqual(load("h1")["day"], 3)
+    self.assertEqual(load("h1")["duel"]["date"], "2026-12-02")  # さかのぼった日の番付は行動のバッチで決める
+
+  def test_actions_only_with_the_act_batch(self):
+    with self.assertRaises(SystemExit), mock.patch("sys.stderr"):
+      self.run_main(["--batch", "duel", "--actions", "2"])
+
+  def test_game_today_starts_at_six(self):
+    jst = common.JST
+    self.assertEqual(rpg.game_today(datetime(2026, 12, 2, 5, 59, tzinfo=jst)), date(2026, 12, 1))
+    self.assertEqual(rpg.game_today(datetime(2026, 12, 2, 6, 0, tzinfo=jst)), date(2026, 12, 2))
+    self.assertEqual(rpg.game_today(datetime(2026, 12, 1, 17, 17, tzinfo=UTC)), date(2026, 12, 1))  # 2:17 JST
+
+  def test_a_broken_auction_is_dropped(self):
+    bad = {"date": "2026-12-01", "bidders": [], "won": {}, "notes": {"h1": "x"}, "parties": {}}
+    for value in ("x", {**bad, "date": "x", "notes": {}}, {"date": "2026-12-01"}, bad):
+      store.GUILD_PATH.write_text(json.dumps({"towns": {}, "auction": value}), encoding="utf-8")
+      self.assertNotIn("auction", store.load_guild())
+    ok = {"date": "2026-12-01", "bidders": [], "won": {}, "notes": {}, "parties": {}}
+    store.GUILD_PATH.write_text(json.dumps({"towns": {}, "auction": ok}), encoding="utf-8")
+    self.assertEqual(store.load_guild()["auction"], ok)
 
   def test_broken_guild_file(self):
     store.GUILD_PATH.write_text("[]", encoding="utf-8")

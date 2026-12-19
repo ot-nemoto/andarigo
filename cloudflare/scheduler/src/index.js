@@ -3,6 +3,6 @@ import { run } from "./scheduler.js";
 
 export default {
   async scheduled(controller, env) {
-    await run(env, new Date(controller.scheduledTime));
+    await run(env, new Date(controller.scheduledTime), controller.cron);
   },
 };

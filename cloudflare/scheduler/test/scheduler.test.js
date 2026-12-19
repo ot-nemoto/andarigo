@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 
-import { DAILY, EXPIRY_WORKFLOW, daysLeft, parseExpiration, run } from "../src/scheduler.js";
+import { readFileSync } from "node:fs";
+
+import { DAILY, DAILY_CRON, EXPIRY_WORKFLOW, SCHEDULE, daysLeft, parseExpiration, run } from "../src/scheduler.js";
 
 const env = { REPOSITORY: "owner/repo", REF: "develop", GITHUB_TOKEN: "token" };
 const NOW = new Date("2027-01-01T00:00:00Z");
@@ -52,7 +54,7 @@ describe("run", () => {
   const withExpiration = (value) => () =>
     new Response(null, { status: 204, headers: { "GitHub-Authentication-Token-Expiration": value } });
 
-  it("毎日の実行を 2 つとも develop で動かす", async () => {
+  it("毎日の実行を 2 つとも develop で動かす（開発は行動のバッチ）", async () => {
     await run(env, NOW);
     assert.deepEqual(
       calls.map((c) => c.workflow),
@@ -62,8 +64,37 @@ describe("run", () => {
       assert.equal(call.url, `https://api.github.com/repos/owner/repo/actions/workflows/${call.workflow}/dispatches`);
       assert.equal(call.init.method, "POST");
       assert.equal(call.init.headers.Authorization, "Bearer token");
-      assert.deepEqual(call.body, { ref: "develop" });
     }
+    assert.deepEqual(
+      calls.map((c) => c.body),
+      [{ ref: "develop" }, { ref: "develop", inputs: { batch: "act" } }],
+    );
+  });
+
+  it("ほかの Cron は、開発のバッチだけを動かし、トークンの期限は確かめない", async () => {
+    respond = withExpiration("2027-01-02 00:00:00 UTC");
+    const batches = {};
+    for (const cron of Object.keys(SCHEDULE).filter((c) => c !== DAILY_CRON)) {
+      calls = [];
+      await run(env, NOW, cron);
+      assert.deepEqual(
+        calls.map((c) => c.workflow),
+        ["develop-adventure.yml"],
+      );
+      batches[cron] = calls[0].body.inputs.batch;
+    }
+    assert.deepEqual(batches, { "17 21 * * *": "board", "17 3,9,15 * * *": "auction", "17 17 * * *": "duel" });
+  });
+
+  it("知らない Cron は失敗する", async () => {
+    await assert.rejects(run(env, NOW, "0 0 * * *"), /知らない Cron です/);
+    assert.deepEqual(calls, []);
+  });
+
+  it("wrangler.toml の crons と SCHEDULE がそろっている", () => {
+    const toml = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+    const crons = JSON.parse(toml.match(/^crons = (\[.*\])$/m)[1]);
+    assert.deepEqual(crons.sort(), Object.keys(SCHEDULE).sort());
   });
 
   it("期限まで 30 日以上あれば、token-expiry.yml を動かさない", async () => {

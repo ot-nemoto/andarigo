@@ -1024,8 +1024,8 @@ def auction_bidder(state: dict, d: date, world: dict) -> bool:
 
 def morning_auction(world: dict, guild: dict, d: date, states: dict[str, dict], order: list[str]) -> None:
   """毎朝の糶（#426）。町ごとに、糶に出るもののふが 1 つずつ希望を出し、重なった依頼はくじで決める。
-  外れたもののふは、残りの依頼から選び直す（受けられる依頼がなくなるまで）。決まった依頼は guild["auction"] に入れ、
-  そのもののふの番に受ける（その日だけで、保存しない）。糶に出なかったもののふは、その日は依頼を受けない。"""
+  外れたもののふは、残りの依頼から選び直す（受けられる依頼がなくなるまで）。決まった依頼は guild["auction"] に日付つきで入れ、
+  そのもののふの番に受ける（高札と一緒に保存し、あとの行動のバッチで受ける。#610）。糶に出なかったもののふは、その日は依頼を受けない。"""
   towns: dict[str, list[str]] = {}
   for hid in order:
     try:
@@ -1034,7 +1034,13 @@ def morning_auction(world: dict, guild: dict, d: date, states: dict[str, dict], 
       ok = False
     if ok:
       towns.setdefault(states[hid]["place"], []).append(hid)
-  auction: dict = {"bidders": [hid for hids in towns.values() for hid in hids], "won": {}, "notes": {}, "parties": {}}
+  auction: dict = {
+    "date": d.isoformat(),
+    "bidders": [hid for hids in towns.values() for hid in hids],
+    "won": {},
+    "notes": {},
+    "parties": {},
+  }
   guild["auction"] = auction
   if not towns:
     return

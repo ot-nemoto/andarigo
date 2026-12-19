@@ -12,7 +12,7 @@
 - セットアップ（Secrets / Variables・R2・Worker）は [docs/SETUP.md](docs/SETUP.md) を参照
 - 戦いの決まり（一騎打ちの計算式）は [docs/BATTLE.md](docs/BATTLE.md)、物の怪の強さとお金の流れの決め方は [docs/BALANCE.md](docs/BALANCE.md) を参照
 - 記録用のデータ（`.state/`）は Cloudflare R2 に置き、リポジトリにはコミットしない。workflow は R2 から取得して進め、R2 に保存する（[docs/SETUP.md](docs/SETUP.md) の「4. ゲームの状態を R2 に置く」）
-- 毎日の実行は、Cloudflare Workers の Cron Trigger（`cloudflare/scheduler`）が毎日 JST 7:17 に `workflow_dispatch` で動かす。GitHub Actions の `schedule` は使わない（公開リポジトリに 60 日動きがないと止まり、開始も遅れるため。[docs/SETUP.md](docs/SETUP.md) の「5. 毎日の実行を動かす Worker」）
+- 毎日の実行は、Cloudflare Workers の Cron Trigger（`cloudflare/scheduler`）が `workflow_dispatch` で動かす（本番は毎日 JST 7:17。開発のゲームは、高札 6:17・行動 7:17・糶 12:17・18:17・0:17・番付 2:17 のバッチに分ける。[docs/DATA_FLOW.md](docs/DATA_FLOW.md) の「開発のゲームのバッチ」。#610）。GitHub Actions の `schedule` は使わない（公開リポジトリに 60 日動きがないと止まり、開始も遅れるため。[docs/SETUP.md](docs/SETUP.md) の「5. 毎日の実行を動かす Worker」）
 - 番付の Gist（GitHub プロフィールに Pin するもの）は #331 でやめた
 - 標準ライブラリのみで動く（Python 3.12）。表示幅の計算などは `scripts/common.py` にまとめている
 
@@ -142,14 +142,14 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 | `scripts/training.py` | 調練（型どうしの勝率、物の怪と戦ったあとの残り生命、大物・主に何人かで勝つ割合）。サイトの調練ページと `tools/battle_sim.py` が使う |
 | `scripts/mapsvg.py` | 地図の画像（SVG）を描く。ベースの地図（`layout.background`）があれば一番下に敷く。作り方は [docs/BASE_MAP.md](docs/BASE_MAP.md) |
 | `scripts/website.py` | GitHub Pages のサイト（絵図・番付・もののふ・町・口入れ屋・物の怪・手引き・調練・もののふの詳細の HTML）を書き出す（冒険は進めない） |
-| `scripts/rpg.py` | 名簿のもののふを 1 日分ずつ進めて（名簿に足したもののふは加える）、総当たりの番付をして、状態を保存する |
+| `scripts/rpg.py` | 名簿のもののふを 1 日分ずつ進めて（名簿に足したもののふは加える）、総当たりの番付をして、状態を保存する（`--batch` で高札・糶・行動・番付を別々に動かせる） |
 | `scripts/view.py` | もののふの見た目（カードやページに出す文章・番付の並べ方）。状態を読むだけで、ファイルも API も触らない。`rpg.py` と `website.py` の両方から使う |
 | `scripts/store.py` | 名簿（`world/roster.json`）の読み込みと検証、もののふの状態・口入れ屋の高札（`.state/`）の読み書き。`rpg.py` と `website.py` の両方から使う |
 | `world/roster.json` | もののふの名簿（ID・名前・立ち絵・背景。手で付ける二つ名） |
 | `.state/guild.json`（R2） | 町ごとの口入れ屋の高札（日をまたいで残る。受付中・受注中・達成・失敗） |
 | `.state/heroes/<id>.json`（R2） | もののふごとの状態・スキル・日誌・番付（形式は [docs/STATE_FORMAT.md](docs/STATE_FORMAT.md)） |
 | `.github/workflows/master-adventure.yml` | 毎日 JST 7:17 に rpg.py を動かし、本番の状態を R2 に保存する（`develop-adventure.yml` は開発のゲーム） |
-| `cloudflare/scheduler/` | 毎日 JST 7:17 に、本番と開発の毎日の実行を `workflow_dispatch` で動かす Cloudflare の Worker。GitHub のトークンの期限が近いと `token-expiry.yml` を動かす |
+| `cloudflare/scheduler/` | 本番と開発の毎日の実行を `workflow_dispatch` で動かす Cloudflare の Worker（Cron ごとに動かすバッチを決める）。GitHub のトークンの期限が近いと `token-expiry.yml` を動かす |
 | `.github/workflows/token-expiry.yml` | Worker の GitHub のトークンの期限が近いと、作り直す Issue を作る |
 | `.github/workflows/update-game-state.yml` | 毎日の実行の本体（R2 から状態を取得し、rpg.py で進め、R2 に保存する） |
 | `.github/actions/r2-state` | ゲームの状態を Cloudflare R2 から取得する・R2 に保存する |

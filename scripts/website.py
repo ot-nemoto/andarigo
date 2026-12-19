@@ -552,7 +552,7 @@ def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> 
       + f'<span class="note">{escape(game.temper(world, s)["name"])}</span>'
       + "</h3>"
       f"<div>{escape(view.location(world, s))}</div>"
-      f"<div>生命 {hero['hp']}/{st['max_hp']}　{hero['gold']}文　{escape(view.duel_text(s))}</div>"
+      f"<div>生命 {hero['hp']}/{st['max_hp']}　{hero['gold']}文　💊{hero['potions']}　{escape(view.duel_text(s))}</div>"
       f'<div class="note">{escape(view.stat_line(st))}</div>'
       f'<div class="sks"><span class="slot">スキル</span>{skill_badges(world, s)}</div>'
       f'<div class="note">今日: {escape("、".join(events) or "—")}</div></div>' + ("</div>" if por else "")
@@ -750,6 +750,11 @@ def build_towns(world: dict) -> str:
     f'{cfg["inn"]["price"]}文<span class="note">（1 行動で生命が全回復する。足りなければ野宿で、'
     f"最大生命の {cfg['rest_heal_rate']:.0%} 回復）</span>"
   )
+  potion = cfg["potion"]
+  shop = (
+    f'💊丸薬 {potion["price"]}文<span class="note">（{potion["keep"]} つまで持てる。戦いのあと生命が減っていたら使い、'
+    f"最大生命の {potion['heal_rate']:.0%} 戻る）</span>"
+  )
 
   def rows_of(town: str) -> list[tuple[str, str]]:
     slots = game.quests_per_day(world, town)
@@ -772,6 +777,7 @@ def build_towns(world: dict) -> str:
       ("口入れ屋の規模", size),
       ("道場", dojo(town)),
       ("旅籠", inn),
+      ("店", shop),
       ("道（行き先と行動回数）", "・".join(roads) or "-"),
     ]
 
@@ -1161,7 +1167,7 @@ def build_guide(world: dict) -> str:
       "近間の攻撃",
       "相手が かわす（反撃）→ ガード → 読み打ち → 命中 の順に決まる。命中したら、軍略で会心の一撃になることがある",
     ),
-    ("生命", "戦いのあとも減ったまま。旅籠か野宿で休むと戻る"),
+    ("生命", "戦いのあとも減ったまま。旅籠か野宿で休むか、丸薬を使うと戻る（戦いの中では丸薬を使わない）"),
     (
       "番付の一騎打ち",
       "総当たりの番付では、生命が満タンから戦う（冒険の生命には響かない）。時間切れなら、残り生命の割合が多いほうの勝ち",
@@ -1234,7 +1240,13 @@ def build_guide(world: dict) -> str:
     ),
     (
       "お金",
-      "単位は文。どの町でも使える。依頼の報酬で入り、道場・旅籠に使うと減る。物の怪を倒しても、お金は入らない",
+      "単位は文。どの町でも使える。依頼の報酬で入り、道場・旅籠・丸薬に使うと減る。物の怪を倒しても、お金は入らない",
+    ),
+    (
+      "丸薬",
+      f"町に着くと、どの町の店でも {cfg['potion']['price']}文で、{cfg['potion']['keep']} つになるまで買う（旅籠 1 泊分のお金は残す）。"
+      f"物の怪との戦いのあと、生命が最大生命の {cfg['prep']['potion_below']:.0%} を下回っていたら 1 つ使い、"
+      f"最大生命の {cfg['potion']['heal_rate']:.0%} 戻る（行動回数は使わない。戦いの中や、大物・主との戦いでは使わない）",
     ),
     (
       "旅籠",
@@ -1427,6 +1439,7 @@ def hero_head(world: dict, hero: dict, state: dict) -> str:
     + hp_meter("生命", h["hp"], st["max_hp"], "low" if h["hp"] * 3 < st["max_hp"] else "")
     + '<div class="hp-facts">'
     + f'<span title="お金（どの町でも使える）">お金 <b>{h["gold"]}</b>文</span>'
+    + f'<span title="丸薬（戦いのあとに使う。#620）">💊丸薬 <b>{h["potions"]}</b></span>'
     + "</div></div></div>"
   )
 

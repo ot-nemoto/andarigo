@@ -521,6 +521,18 @@ class HeroesTest(unittest.TestCase):
     self.assertEqual([load(f"h{i}")["duel"]["of"] for i in (1, 2, 3)], [3, 3, 3])
     self.assertIn("総当たりの番付", load("h1")["journal"][0]["text"])
 
+  def test_missed_runs_are_caught_up_by_the_next_run(self):
+    """9・11 時と 12 時の糶・13 時が動かなかったら、15 時の実行で 4 行動ぶん進む（#611）。"""
+    self.new_game("アリス")
+    self.batch("act", hour=7)
+    self.assertEqual(load("h1")["slots"], 1)
+    self.assertEqual(self.batch("act", hour=15), 0)
+    h1 = load("h1")
+    self.assertEqual((h1["slots"], h1["journal"][0]["actions"], len(h1["journal"])), (5, 5, 1))
+    self.assertEqual(
+      json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))["auction"]["period"], 1
+    )  # 12 時の糶もした
+
   def test_the_act_batch_ranks_the_days_it_catches_up(self):
     for i in range(3):
       self.new_game(f"者{i}")

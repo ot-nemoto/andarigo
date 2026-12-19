@@ -508,6 +508,21 @@ class HeroesTest(unittest.TestCase):
     self.assertFalse(any(t.endswith("-wait") for s in states for t in s["taken"]))  # 糶を済ませてから進めた
     self.assertTrue(all(s.get("duel") is None for s in states))  # 今日の番付は番付のバッチで決める
 
+  def test_heroes_back_in_town_take_a_quest_at_the_next_action(self):
+    """町に戻ったもののふは、次の行動の前の糶で、また依頼を受ける（張り出しの回ごとに 1 回ではない。#612）。"""
+    self.new_game("アリス")
+    self.batch("board", hour=6)
+    self.batch("act", hour=7)
+    h1 = load("h1")
+    self.assertIsNotNone(h1["quest"])  # 7 時の行動の前の糶で受けた
+    # 依頼を終えて、町に戻ったことにする
+    h1.update(quest=None, road=None)
+    (store.HERO_DIR / "h1.json").write_text(json.dumps(h1, ensure_ascii=False), encoding="utf-8")
+    self.assertEqual(self.batch("act", hour=9), 0)  # 同じ張り出しの回の、次の行動
+    h1 = load("h1")
+    self.assertIsNotNone(h1["quest"])
+    self.assertEqual(h1["journal"][0]["text"].count("口入れ屋で依頼を受けた"), 2)
+
   def test_the_duel_batch_ranks_only_heroes_who_moved_that_day(self):
     for i in range(3):
       self.new_game(f"者{i}")

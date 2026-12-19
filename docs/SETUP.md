@@ -26,7 +26,7 @@
   - github-pages environment のデプロイ用ブランチは、名前で `master` を許可している（デフォルトブランチには関係しない）
 - `Closes #番号` は、デフォルトブランチ（develop）へのマージで Issue を閉じる。master へのリリース PR の `Closes` では閉じない。
   本番で確かめてから閉じたい Issue は、develop 宛ての PR に `Refs #番号` を書き、本番で確かめてから手で閉じる
-- 開発用は本番と同じく JST 7:17 に 1 日 1 回起動する。実行されなかった日は、次の実行で最大 7 日分さかのぼって進める（#299）。
+- 開発用は、高札 6:17・行動 7:17・糶 12:17・18:17・0:17・番付 2:17（JST）のバッチに分けて起動する（#610。[DATA_FLOW.md](DATA_FLOW.md) の「開発のゲームのバッチ」）。実行されなかった日は、次の実行で最大 7 日分さかのぼって進める（#299）。
 - 本番へは、develop から master への PR でリリースする（release ブランチは作らない。#313）。
   1. develop から `master` への PR を作り、公開対象の Issue を書く（`Closes` では閉じないが、どの Issue を出すかが分かる）。CI（release-check）は、PR のマージ結果に `.state/` がないことと、リリースの版を決められることを確かめる（版は PR のチェックの Summary に出る）
   2. 版を自分で決めるとき（メジャーを上げるときなど）は、PR の本文に `バージョン: v1.0.0` の 1 行を書く
@@ -135,7 +135,8 @@ npx wrangler r2 object put warriors-road-state/develop/latest.tar.gz --file stat
 本番と開発の毎日の実行は、Cloudflare Workers の Cron Trigger から動かす（`cloudflare/scheduler`）。GitHub Actions の `schedule` は使わない。
 `schedule` は、公開リポジトリに 60 日動きがないと止まり、開始もいつも数時間遅れていたため。
 
-- 毎日 JST 7:17（`17 22 * * *` UTC）に、`master-adventure.yml` と `develop-adventure.yml` を `workflow_dispatch`（ref は `develop`）で動かす。片方が失敗しても、もう片方は動かす
+- 毎日 JST 7:17（`17 22 * * *` UTC）に、`master-adventure.yml` と `develop-adventure.yml`（行動のバッチ）を `workflow_dispatch`（ref は `develop`）で動かす。片方が失敗しても、もう片方は動かす
+- ほかの Cron（UTC の `17 21 * * *`・`17 3,9,15 * * *`・`17 17 * * *`）で、`develop-adventure.yml` の高札・糶・番付のバッチを動かす（#610。Cron と動かすものは `src/scheduler.js` の `SCHEDULE`）
 - 本番は、呼んだ先の `master-adventure.yml` が master の `update-game-state.yml` で動かす（「2. 開発と本番リリース」）
 - 設定は `cloudflare/scheduler/wrangler.toml`（リポジトリ・ref・Cron）。URL では呼べない（`workers_dev = false`）
 - GitHub のトークンは fine-grained PAT。権限は、このリポジトリの Actions の Read and write だけ。Worker の Secret `GITHUB_TOKEN` に置き、リポジトリには置かない

@@ -657,18 +657,16 @@ def name_html(name: str, en: str | None) -> str:
 # ---- 口入れ屋 -------------------------------------------------------------------------------
 def guild_status(world: dict, e: dict, today: date) -> str:
   """高札の依頼の状態。誰かが受けた依頼は、名前を出さずに「引受済」と赤字（.taken）で出す（#389）。
-  受付中なら、受けられる残りの日数。"""
+  受付中なら、受付が終わる張り出しの時刻（張り出しは 6・12・18・0 時。#612）。"""
   if e["status"] in ("held", "done", "failed"):
-    note = {"done": "明日入れ替え", "failed": "明日また受付"}.get(e["status"])
+    note = {"done": "次の張り出しで入れ替え", "failed": "次の張り出しでまた受付"}.get(e["status"])
     if e["status"] == "failed" and game.last_open_day(world, e) <= today:  # 主は、受付の終わりを過ぎれば眠る
-      note = "受付終了（明日はがす）" if e.get("type") == "boss" else note
+      note = "受付終了（次の張り出しではがす）" if e.get("type") == "boss" else note
     return '<span class="taken">引受済</span>' + (f'<div class="note">{note}</div>' if note else "")
-  last = game.last_open_day(world, e)
-  left = (last - today).days
-  if left < 0:
+  if game.last_open_day(world, e) < today:
     return '<span class="free">受付終了</span>'
-  when = f"あと {left} 日（{last.month}/{last.day} まで）" if left > 0 else "今日まで（明日入れ替え）"
-  return f'<span class="open">受付中</span><div class="note">{when}</div>'
+  end, hour = game.posting_time(world, game.last_open_tick(world, e) + 1)  # この張り出しで、はがす
+  return f'<span class="open">受付中</span><div class="note">{end.month}/{end.day} {hour} 時まで</div>'
 
 
 def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guild: dict) -> str:
@@ -733,7 +731,7 @@ def build_towns(world: dict) -> str:
     )
     return (
       f'<span class="dojo">{badges}</span>'
-      f'<span class="note nowrap">（{cfg["skills"]["price"]:,}文で 1 つ。糶の回ごとに 1 回）</span>'
+      f'<span class="note nowrap">（{cfg["skills"]["price"]:,}文で 1 つ。張り出しの回ごとに 1 回）</span>'
       + "".join(
         f'<br>{tactic_badge(world, tid)}<span class="note">（{escape(foe["name"])}の{game.tactic_label(world, tid)}。'
         f"{escape(cfg['types'][foe['type']]['monster_name'])}の物の怪を {game.tactic_need(world, tid)} 体倒すと。{escape(foe['name'])}を討ったことがあれば）</span>"
@@ -1069,7 +1067,7 @@ def build_guide(world: dict) -> str:
   cards.append(
     (
       "特性",
-      f"<p>特性は、能力を底上げするスキル。町の道場で、{sk['price']:,}文で 1 つ学ぶ（糶の回ごとに 1 回。払っても旅籠 1 泊分のお金が残るときだけ。行動回数は使わない）。"
+      f"<p>特性は、能力を底上げするスキル。町の道場で、{sk['price']:,}文で 1 つ学ぶ（張り出しの回ごと（3 行動ごと）に 1 回。払っても旅籠 1 泊分のお金が残るときだけ。行動回数は使わない）。"
       "学べる特性の能力は地方ごとに決まっていて（町の情報）、種類と値は運しだい。"
       f"特性は {sk['size']} つまで持てる（同じ能力が重なってもよい）。{sk['size']} つに満たなければ、そのまま付ける。"
       f"埋まっていれば、今の自分と、今の特性 1 つずつと入れ替えた自分を、"
@@ -1170,8 +1168,8 @@ def build_guide(world: dict) -> str:
   quest_rows = [
     (
       "糶",
-      f"依頼は、1 日 {-(-cfg['actions_per_day'] // cfg['actions_per_auction'])} 回（6・12・18・0 時）の糶で、町にいて依頼を持たないもののふが一斉に選ぶ。"
-      f"依頼を受けるのは糶の回ごと（{cfg['actions_per_auction']} 行動ごと）に 1 回で、糶のあとに町へ戻ったもののふは、次の糶を待つ。"
+      f"高札は 1 日 {game.postings_per_day(world)} 回（6・12・18・0 時）張り出す（はがす・失敗した依頼を戻す・空いた枠に貼る）。"
+      "依頼は、行動のたびに、その前の糶で、町にいて依頼を持たないもののふが一斉に選ぶ（町に戻ったら、次の行動で受けられる）。"
       "どのもののふも高札から 1 つ希望を出し、"
       "重なった依頼はくじで決める。外れたもののふは、残りの依頼から選び直す。最後まで外れたもののふは、となりの町へ旅に出る",
     ),
@@ -1201,11 +1199,12 @@ def build_guide(world: dict) -> str:
     (
       escape(t["name"]),
       escape(t["text"]),
-      f"{t['stay_days']} 日" + (f"（よそでは {t['away_days']} 日）" if t["away_days"] != t["stay_days"] else ""),
+      f"張り出し {t['stay_days']} 回"
+      + (f"（よそでは {t['away_days']} 回）" if t["away_days"] != t["stay_days"] else ""),
     )
     for t in game.tempers(world).values()
   ]
-  cards.append(("気質", table(("気質", "依頼の選び方", "町にいる日数"), temper_rows)))
+  cards.append(("気質", table(("気質", "依頼の選び方", "町にいる長さ"), temper_rows)))
 
   def shares(table_: dict, names: dict) -> str:
     total = sum(table_.values())

@@ -155,14 +155,14 @@ class SiteTest(unittest.TestCase):
     self.assertNotIn("★", html.split("<main")[1].split("</main>")[0].replace('aria-label="★', ""))
 
   def test_failed_boss_on_its_last_day(self):
-    """主が受付の最後の日に負けたら、「明日また受付」ではなく、受付が終わると出す。"""
+    """主が受付の最後の日に負けたら、「次の張り出しでまた受付」ではなく、受付が終わると出す。"""
     guild = game.new_guild()
     guild["areas"] = {"bando": {"elites": 3}}
     game.refresh_guild(WORLD, guild, DAY)
     boss = next(e for e in guild["towns"]["kofu"] if e.get("type") == "boss")
     boss.update(status="failed", holder=["h1", "h2", "h3"])
     last = game.last_open_day(WORLD, boss)
-    self.assertIn("明日また受付", website.guild_status(WORLD, boss, last - timedelta(days=1)))
+    self.assertIn("次の張り出しでまた受付", website.guild_status(WORLD, boss, last - timedelta(days=1)))
     self.assertIn("受付終了", website.guild_status(WORLD, boss, last))
 
   def test_guild_shows_who_took_todays_quests(self):
@@ -190,19 +190,18 @@ class SiteTest(unittest.TestCase):
       panel = html[html.index(f'id="panel-{p["area"]}"') :]
       panel = panel[: panel.index("</section>")]
       self.assertIn(f'<div class="card board" id="{town}">', panel)
-    days = WORLD["season"]["quest_open_days"]
-    last = today + timedelta(days=days - 1)
-    self.assertTrue(
-      f"あと {days - 1} 日（{last.month}/{last.day} まで）" in html or "今日まで" in html or "あと 1 日" in html
-    )  # 受付中の依頼には、受けられる残りの日数を出す
+    e = next(e for es in guild["towns"].values() for e in es if e["status"] == "open")
+    end, hour = game.posting_time(WORLD, game.last_open_tick(WORLD, e) + 1)
+    self.assertIn(f"{end.month}/{end.day} {hour} 時まで", html)  # 受付中の依頼には、はがす張り出しの時刻を出す（#612）
 
   def test_guild_page_for_a_later_day_than_the_board(self):
     entries, guild, today = party(2, 2)
+    before = dict(guild["refreshed"])
     later = today + timedelta(days=WORLD["season"]["quest_open_days"] + 2)
     html = website.build_guild(WORLD, entries, later, guild)
     self.assertNotIn("受付終了", html)  # その日の朝の高札に貼り替えて見せる
-    self.assertIn(f"あと {WORLD['season']['quest_open_days'] - 1} 日", html)
-    self.assertEqual(guild["refreshed"][WORLD["towns"][0]], today.isoformat())  # 元の高札は変えない
+    self.assertIn('<span class="open">受付中</span>', html)
+    self.assertEqual(guild["refreshed"], before)  # 元の高札は変えない
     e = {"posted": (today - timedelta(days=10)).isoformat(), "status": "open"}
     self.assertIn("受付終了", website.guild_status(WORLD, e, today))
 

@@ -636,11 +636,11 @@ def board(world: dict, town: str, d: date) -> list[dict]:
   return draw_quests(world, town, d, quests_per_day(world, town))
 
 
-def draw_quests(world: dict, town: str, d: date, n: int, exclude: set | None = None) -> list[dict]:
+def draw_quests(world: dict, town: str, d: date, n: int, exclude: set | None = None, period: int = 0) -> list[dict]:
   """町 town に、日付 d に新しく出す依頼を n 件まで作る（全員共通。日付と町で決まる）。
   町の依頼は高札に 1 度に 1 つだけ出て（exclude は高札に残っている町の依頼の ID）、枠ごとに 8 割で町の依頼を優先する。
   足りない枠には共通の依頼（templates。重みで選ぶ）が入る。"""
-  rng = random.Random(f"board-{d.isoformat()}-{town}")
+  rng = random.Random(f"board-{d.isoformat()}{f'-{period}' if period else ''}-{town}")
   own = [q for q in world["town_quests"].get(town, []) if q["id"] not in (exclude or set())]
   quests = []
   for i in range(n):
@@ -666,13 +666,50 @@ def quests_per_day(world: dict, town: str) -> int:
 #   open（受付中）: 誰でも受けられる。誰も受けないまま quest_open_days 日たつと、新しい依頼に入れ替わる
 #   held（受注中）: もののふが受けて、こなしている（ほかのもののふは受けられない。期限はない）
 #   done（達成）/ failed（失敗）: 翌日の朝、達成なら新しい依頼に入れ替わり、失敗なら同じ依頼が受付中に戻る
-GUILD_FIELDS = ("posted", "status", "holder", "returned")
+GUILD_FIELDS = ("posted", "posted_tick", "status", "holder", "returned")
 TURN_FLAGS = ("learned", "tactic_learned", "reported", "strolled")  # 糶 1 回ぶんごとの目印（state の turn。#611）
 
 
 def auction_period(world: dict) -> int:
   """糶 1 回ぶんの行動の数（この数ごとに糶があり、依頼を受ける・道場で学ぶのは、その間に 1 回。#611）。"""
   return world["season"]["actions_per_auction"]
+
+
+DAY_START_HOUR = 6  # ゲームの 1 日が始まる時刻（JST。1 回目の張り出し。#609）
+SLOT_HOURS = 2  # 行動の間の時間（1 回目は DAY_START_HOUR の 1 時間後。#611）
+
+
+def posting_time(world: dict, t: int) -> tuple[date, int]:
+  """通し番号 t の張り出しの、暦の (日付, 時)（JST。0 時の張り出しは、次の暦の日）。"""
+  d, period = tick_date(world, t)
+  hour = DAY_START_HOUR + period * SLOT_HOURS * auction_period(world)
+  return d + timedelta(days=hour // 24), hour % 24
+
+
+def postings_per_day(world: dict) -> int:
+  """1 日の高札の張り出しの回数（6・12・18・0 時。actions_per_auction 行動ごと。#612）。"""
+  return -(-world["season"]["actions_per_day"] // auction_period(world))
+
+
+def tick(world: dict, d: date, period: int = 0) -> int:
+  """日付 d の period 回目（0 から）の張り出しの通し番号。受付・町にいる長さは、この差（張り出しの回）で数える（#612）。"""
+  return d.toordinal() * postings_per_day(world) + period
+
+
+def tick_date(world: dict, t: int) -> tuple[date, int]:
+  """通し番号 t の (日付, その日の何回目)。"""
+  return date.fromordinal(t // postings_per_day(world)), t % postings_per_day(world)
+
+
+def stamp(d: date, period: int) -> str:
+  """張り出しの回の印（高札の refreshed・依頼の ID に使う。文字列で比べても前後がわかる）。"""
+  return f"{d.isoformat()}#{period}"
+
+
+def entry_tick(world: dict, entry: dict, key: str) -> int:
+  """依頼の posted・woke（日付）の張り出しの通し番号（<key>_tick。ない依頼は、その日の 1 回目）。"""
+  t = entry.get(f"{key}_tick")
+  return t if type(t) is int else tick(world, date.fromisoformat(entry[key]))
 
 
 def slots_done(state: dict, d: date) -> int:
@@ -687,19 +724,24 @@ def new_guild() -> dict:
   return {"towns": {}, "refreshed": {}}
 
 
-def last_open_day(world: dict, entry: dict) -> date:
-  """受付中の依頼を受けられる最後の日（貼られた日から quest_open_days 日。主は目覚めた日から open_days 日で、
-  失敗して受付中に戻っても延びない）。"""
+def last_open_tick(world: dict, entry: dict) -> int:
+  """受付中の依頼を受けられる最後の張り出しの回の通し番号（貼られた回から quest_open_days 回。主は目覚めた回から open_days 回で、
+  失敗して受付中に戻っても延びない。#612 から、日ではなく張り出しの回で数える）。"""
   if entry.get("type") == "boss":
-    return date.fromisoformat(entry["woke"]) + timedelta(days=party_cfg(world, "boss")["open_days"] - 1)
-  return date.fromisoformat(entry["posted"]) + timedelta(days=world["season"]["quest_open_days"] - 1)
+    return entry_tick(world, entry, "woke") + party_cfg(world, "boss")["open_days"] - 1
+  return entry_tick(world, entry, "posted") + world["season"]["quest_open_days"] - 1
 
 
-def party_entry(world: dict, kind: str, foe: dict, d: date) -> dict:
+def last_open_day(world: dict, entry: dict) -> date:
+  """受付中の依頼を受けられる最後の日。"""
+  return tick_date(world, last_open_tick(world, entry))[0]
+
+
+def party_entry(world: dict, kind: str, foe: dict, d: date, period: int = 0) -> dict:
   """高札に貼る大物・主の依頼（町の決まった枠とは別に貼る）。報酬（お金と戦法の枠）は勝った 1 人ごと。"""
   cfg = party_cfg(world, kind)
   entry = {
-    "id": f"{d.isoformat()}-{foe['town']}-{kind}",
+    "id": f"{d.isoformat()}{f'-{period}' if period else ''}-{foe['town']}-{kind}",
     "type": kind,
     "foe": foe["id"],
     "name": foe["quest"],
@@ -714,35 +756,36 @@ def party_entry(world: dict, kind: str, foe: dict, d: date) -> dict:
     "cost": sum(n for _, n in cfg["steps"]),
     "reward": dict(cfg["reward"]),
     "posted": d.isoformat(),
+    "posted_tick": tick(world, d, period),
     "status": "open",
     "holder": None,
     "returned": False,
   }
   if kind == "boss":
-    entry["woke"] = d.isoformat()
+    entry.update(woke=d.isoformat(), woke_tick=tick(world, d, period))
   return entry
 
 
-def post_party_quests(world: dict, guild: dict, town: str, kept: list[dict], d: date) -> list[dict]:
-  """町 town の朝に貼る大物・主の依頼。大物は、その町の大物が貼られていなければ post_chance の割合で貼る。
+def post_party_quests(world: dict, guild: dict, town: str, kept: list[dict], d: date, period: int = 0) -> list[dict]:
+  """町 town の張り出し（日付 d の period 回目）で貼る大物・主の依頼。大物は、その町の大物が貼られていなければ、張り出しごとに post_chance の割合で貼る。
   主は、霊場の地方で討たれた大物の数（guild の areas）が wake_after に届いていれば目覚めて貼り、数え直す。"""
   new = []
   kinds = {e.get("type") for e in kept}
   elite = next((m for m in world["elites"].values() if m["town"] == town), None)
-  rng = random.Random(f"elite-{d.isoformat()}-{town}")
+  rng = random.Random(f"elite-{d.isoformat()}{f'-{period}' if period else ''}-{town}")
   if elite and "elite" not in kinds and rng.random() < party_cfg(world, "elite")["post_chance"]:
-    new.append(party_entry(world, "elite", elite, d))
+    new.append(party_entry(world, "elite", elite, d, period))
   areas = guild.setdefault("areas", {})
   for boss in world["bosses"].values():
     count = areas.get(boss["area"], {}).get("elites", 0)
     if boss["town"] == town and "boss" not in kinds and count >= party_cfg(world, "boss")["wake_after"]:
       areas[boss["area"]] = {"elites": 0, "woke": d.isoformat()}
-      new.append(party_entry(world, "boss", boss, d))
+      new.append(party_entry(world, "boss", boss, d, period))
   return new
 
 
-def refresh_guild(world: dict, guild: dict, d: date, towns: list[str] | None = None) -> None:
-  """日付 d の朝の高札にする（towns を省くと全部の町。町ごとに、その日の最初の 1 回だけ）。
+def refresh_guild(world: dict, guild: dict, d: date, towns: list[str] | None = None, period: int = 0) -> None:
+  """日付 d の period 回目（0 から。6・12・18・0 時。#612）の張り出しにする（towns を省くと全部の町。町ごとに、その回の最初の 1 回だけ）。
   達成された依頼と、受付が終わった依頼をはがし、失敗した依頼は受付中に戻して、空いた枠に新しい依頼を貼る。
   高札より前の日（遅れているもののふがさかのぼって進めるとき）は貼り替えない。"""
   boards, refreshed = guild.setdefault("towns", {}), guild.setdefault("refreshed", {})
@@ -750,7 +793,8 @@ def refresh_guild(world: dict, guild: dict, d: date, towns: list[str] | None = N
     del boards[town]
     refreshed.pop(town, None)
   for town in towns or world["towns"]:
-    if refreshed.get(town, "") >= d.isoformat():
+    now = stamp(d, period)
+    if refreshed.get(town, "") >= now:
       continue
     kept = []
     for e in boards.get(town, []):
@@ -760,12 +804,12 @@ def refresh_guild(world: dict, guild: dict, d: date, towns: list[str] | None = N
       elif e.get("status") == "open" and e.get("type") in PARTY_TYPES:
         e["reward"] = dict(party_cfg(world, e["type"])["reward"])
       if e.get("status") == "failed":
-        e.update(status="open", holder=None, posted=d.isoformat(), returned=True)
+        e.update(status="open", holder=None, posted=d.isoformat(), posted_tick=tick(world, d, period), returned=True)
         if e.get("type") not in PARTY_TYPES and quest_ok(world, e, steps=False):
           finish_quest(world, e, e["town"])  # 受付に戻すときは、段取り・行動力・報酬を最初の状態に作り直す
       if e.get("status") not in ("open", "held") or not quest_ok(world, e, steps=False):
         continue  # 達成された依頼（と、world/ から消えた依頼）ははがす
-      if e["status"] == "open" and last_open_day(world, e) < d:
+      if e["status"] == "open" and last_open_tick(world, e) < tick(world, d, period):
         continue  # 誰も受けないまま受付が終わった
       if e.get("type") in PARTY_TYPES:  # 大物・主の名前・説明は、monsters.json の今の言葉にする
         foe = foe_of(world, e)
@@ -775,12 +819,12 @@ def refresh_guild(world: dict, guild: dict, d: date, towns: list[str] | None = N
       kept.append(e)
     usual = [e for e in kept if e.get("type") not in PARTY_TYPES]  # 大物・主は、町の枠の外に貼る
     exclude = {e.get("template") for e in usual}
-    new = draw_quests(world, town, d, max(0, quests_per_day(world, town) - len(usual)), exclude)
+    new = draw_quests(world, town, d, max(0, quests_per_day(world, town) - len(usual)), exclude, period)
     for i, q in enumerate(new):
-      q["id"] = f"{d.isoformat()}-{town}-{i}"
-      q.update(posted=d.isoformat(), status="open", holder=None, returned=False)
-    boards[town] = kept + new + post_party_quests(world, guild, town, kept, d)
-    refreshed[town] = d.isoformat()
+      q["id"] = f"{d.isoformat()}{f'-{period}' if period else ''}-{town}-{i}"
+      q.update(posted=d.isoformat(), posted_tick=tick(world, d, period), status="open", holder=None, returned=False)
+    boards[town] = kept + new + post_party_quests(world, guild, town, kept, d, period)
+    refreshed[town] = now
 
 
 def guild_entry(guild: dict, quest: dict) -> dict | None:
@@ -1024,24 +1068,25 @@ def party_battle(world: dict, foe: dict, members: list[dict], rng: random.Random
   return {"win": result["win"], "time": result["time"], "timeout": result["timeout"], "hp": hp}
 
 
-def stay_over(world: dict, state: dict, d: date) -> bool:
-  """今いる町に着いた日から、気質の stay_days 日（目指す町の外では away_days 日）たったか（着いた日を 0 日目として数える。数え始めていなければ False。#231）。"""
+def stay_over(world: dict, state: dict, d: date, period: int = 0) -> bool:
+  """今いる町に着いた張り出しの回から、気質の stay_days 回（目指す町の外では away_days 回）たったか（日付 d の period 回目の時点。
+  着いた回を 0 回目として数える。数え始めていなければ False。#231。#612 から、日ではなく張り出しの回で数える）。"""
   t, goals = temper(world, state), goal_towns(world, state)
   stay, limit = state.get("stay"), t["away_days"] if goals and state["place"] not in goals else t["stay_days"]
   try:
-    since = date.fromisoformat(stay["since"]) if stay.get("town") == state["place"] else None
+    since = entry_tick(world, stay, "since") if stay.get("town") == state["place"] else None
   except (AttributeError, KeyError, TypeError, ValueError):
     since = None
-  return bool(limit) and since is not None and (d - since).days >= limit
+  return bool(limit) and since is not None and tick(world, d, period) - since >= limit
 
 
-def auction_bidder(state: dict, d: date, world: dict, period: int = 0) -> bool:
-  """日付 d の period 回目（0 から）の糶に出るか。その糶の回の始めまで行動を済ませていて（#611）、町にいて、道の途中でなく、
+def auction_bidder(state: dict, d: date, world: dict, slot: int = 0) -> bool:
+  """日付 d の slot 回目（0 から）の行動の前の糶に出るか（糶は行動ごと。#612）。その行動の前まで済ませていて、町にいて、道の途中でなく、
   依頼を持たず、力尽きて休んでいるのでなく、同じ町に長くいて旅に出るのでない。"""
-  start = period * auction_period(world)
+  start = slot
   last = state["last_date"]
   if last == d.isoformat():
-    if state["slots"] != start:  # この糶の回より前か後にいる
+    if state["slots"] != start:  # この行動より前か後にいる
       return False
   elif (last and last > d.isoformat()) or start != 0:
     return False
@@ -1055,27 +1100,27 @@ def auction_bidder(state: dict, d: date, world: dict, period: int = 0) -> bool:
     state["place"] not in world["towns"]
     or state["road"]
     or (quest is not None and not trip_done)  # 着き終えた旅は、次の行動で片付くので、依頼を持っていないのと同じ
-    or stay_over(world, state, d)
+    or stay_over(world, state, d, slot // auction_period(world))
   )
 
 
 def morning_auction(
-  world: dict, guild: dict, d: date, states: dict[str, dict], order: list[str], period: int = 0
+  world: dict, guild: dict, d: date, states: dict[str, dict], order: list[str], slot: int = 0
 ) -> None:
-  """日付 d の period 回目（0 から。1 日に actions_per_day ÷ actions_per_auction 回。#611）の糶（#426）。町ごとに、糶に出るもののふが 1 つずつ希望を出し、重なった依頼はくじで決める。
+  """日付 d の slot 回目（0 から）の行動の前の糶（#426。行動ごと。#612）。町ごとに、糶に出るもののふが 1 つずつ希望を出し、重なった依頼はくじで決める。
   外れたもののふは、残りの依頼から選び直す（受けられる依頼がなくなるまで）。決まった依頼は guild["auction"] に日付つきで入れ、
   そのもののふの番に受ける（高札と一緒に保存し、あとの行動のバッチで受ける。#610）。糶に出なかったもののふは、その糶の回は依頼を受けない。"""
   towns: dict[str, list[str]] = {}
   for hid in order:
     try:
-      ok = auction_bidder(states[hid], d, world, period)
+      ok = auction_bidder(states[hid], d, world, slot)
     except Exception:  # noqa: BLE001  そのもののふは、自分の番で失敗として扱う（ほかのもののふの糶は続ける）
       ok = False
     if ok:
       towns.setdefault(states[hid]["place"], []).append(hid)
   auction: dict = {
     "date": d.isoformat(),
-    "period": period,
+    "slot": slot,
     "bidders": [hid for hids in towns.values() for hid in hids],
     "won": {},
     "notes": {},
@@ -1084,7 +1129,7 @@ def morning_auction(
   guild["auction"] = auction
   if not towns:
     return
-  refresh_guild(world, guild, d, sorted(towns))
+  refresh_guild(world, guild, d, sorted(towns), slot // auction_period(world))
 
   def note(hid: str, text: str) -> None:
     auction["notes"].setdefault(hid, []).append(text)
@@ -1098,7 +1143,7 @@ def morning_auction(
       rnd += 1
       bids: dict[str, list[str]] = {}
       for hid in left:
-        rng = random.Random(f"auction-{d.isoformat()}-{period}-{hid}-{rnd}")
+        rng = random.Random(f"auction-{d.isoformat()}-{slot}-{hid}-{rnd}")
         # 大物・主を望むのは最初の回だけ（回をまたいで希望者を合わせないので、あとの回は 1 人で受ける依頼から選ぶ）
         e = pick_bid(world, [e for e in board_ if e["id"] in free], states[hid], rng, rnd == 1)
         if e is not None:
@@ -1106,7 +1151,7 @@ def morning_auction(
         elif hid in lost:
           note(hid, f"{name}の糶で、くじに外れ続け、受けられる依頼がなくなった")
       left = []
-      rng = random.Random(f"auction-{d.isoformat()}-{period}-{town}-{rnd}")
+      rng = random.Random(f"auction-{d.isoformat()}-{slot}-{town}-{rnd}")
       for eid, bidders in bids.items():
         e = next(x for x in board_ if x["id"] == eid)
         rng.shuffle(bidders)
@@ -1170,6 +1215,11 @@ class Day:
 
   def log(self, text: str) -> None:
     self.events.append(text)
+
+  @property
+  def period(self) -> int:
+    """今の行動が、その日の何回目の張り出しの回か（0 から）。"""
+    return self.state["slots"] // auction_period(self.world)
 
   def _flag(name: str):  # noqa: N805  turn の目印を属性として読み書きする
     return property(
@@ -1371,12 +1421,16 @@ class Day:
     except (KeyError, TypeError, ValueError):  # 着いた日が壊れていたら、今日から数え直す
       ok = False
     if not ok:
-      self.state["stay"] = {"town": town, "since": self.today.isoformat()}
+      self.state["stay"] = {
+        "town": town,
+        "since": self.today.isoformat(),
+        "since_tick": tick(self.world, self.today, self.period),
+      }
 
   def take_quest(self, town: str) -> None:
     self.mark_stay(town)
     places = self.world["places"]
-    if stay_over(self.world, self.state, self.today):  # 居ついたので、依頼を受けずに旅に出る
+    if stay_over(self.world, self.state, self.today, self.period):  # 居ついたので、依頼を受けずに旅に出る
       if self.reported:  # この糶の回に依頼から帰ってきたばかり: 残りの行動をして、旅は次の糶の回
         self.state["taken"].append(f"{self.today.isoformat()}-back")
         return
@@ -1385,11 +1439,11 @@ class Day:
       self.log(f"{places[town]['name']}に長くいたので、{places[quest['place']]['name']}へ旅に出る")
       self.state["quest"] = quest
       return
-    refresh_guild(self.world, self.guild, self.today, [town])
+    refresh_guild(self.world, self.guild, self.today, [town], self.period)
     board_, auction, name = self.guild["towns"].get(town, []), self.guild.get("auction"), places[town]["name"]
-    period = self.state["slots"] // auction_period(self.world)
-    if auction is not None and (auction.get("date"), auction.get("period", 0)) != (self.today.isoformat(), period):
-      auction = None  # 今の糶の回の結果ではない（その回の糶ができなかった）: 早い者勝ち（#611）
+    this = (self.today.isoformat(), self.state["slots"])
+    if auction is not None and (auction.get("date"), auction.get("slot")) != this:
+      auction = None  # この行動の前の糶の結果ではない（その糶ができなかった）: 早い者勝ち（#611・#612）
     if auction is None:  # 糶をしないとき（もののふを 1 人ずつ動かすテストなど）は、早い者勝ち
       entry = pick_quest(board_, self.state, self.rng, self.state["taken"], self.world)
     else:  # 依頼は糶で決まる（#426。糶の回ごと。#611）
@@ -1430,7 +1484,7 @@ class Day:
     # 組のうち最初に受けた 1 人が、高札を受注中にする（ほかの人が先に戦い終え、高札が片づいていることもある）
     if entry["status"] == "open":
       entry.update(status="held", holder=list(party["members"]))
-    quest = copy.deepcopy({k: v for k, v in entry.items() if k not in (*GUILD_FIELDS, "woke")})
+    quest = copy.deepcopy({k: v for k, v in entry.items() if k not in (*GUILD_FIELDS, "woke", "woke_tick")})
     battle = party["battle"]
     quest.update(
       members=list(party["members"]),
@@ -1676,8 +1730,6 @@ def advance(
     not isinstance(state.get("last"), dict) or state["last"].get("date") != iso
   ):  # その日の記録がない（壊れた状態など）
     state["last"] = {"date": iso, "actions": state["slots"], "events": []}
-  if guild is not None:  # 朝の高札にする（前の日の達成・失敗は、ここで入れ替わる・受付中に戻る）
-    refresh_guild(world, guild, today)
   day = Day(world, state, today, random.Random(f"{iso}-{state['id']}"), guild)
   day.events = state["last"]["events"]
   if new_day and state["day"] == 1 and not state["road"]:
@@ -1688,8 +1740,12 @@ def advance(
     day.log(day.rng.choice(world["season"]["rest"]))
   period = auction_period(world)
   for slot in range(state["slots"], upto):
-    if slot % period == 0:  # 糶の回の始め: 依頼を受ける・道場で学ぶのは、この回にもう 1 回できる
-      state["taken"], state["turn"] = [], {}
+    # 張り出しの回の高札にする（済んでいれば何もしない。前の回の達成・失敗は、ここで入れ替わる・受付中に戻る）
+    if guild is not None:
+      refresh_guild(world, guild, today, None, slot // period)
+    state["taken"] = []  # 依頼は行動ごとに受けられる（#612）
+    if slot % period == 0:  # 張り出しの回の始め: 道場で学ぶのは、この回にもう 1 回できる
+      state["turn"] = {}
     day.rng = random.Random(f"{iso}-{state['id']}-{slot}")
     if state["rest"] > 0:  # 力尽きたあとは、決まった回数だけ休む（#611）
       state["rest"] -= 1

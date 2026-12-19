@@ -3,7 +3,6 @@
 import collections
 import copy
 import json
-import math
 import random
 import sys
 import tempfile
@@ -30,7 +29,14 @@ def hero(hid: str = "h1", **change) -> dict:
 
 
 def day_of(state: dict, seed: int = 0, guild: dict | None = None) -> game.Day:
+  """新しい糶の回の Day（依頼を受けた・道場で学んだなどの目印を消す。#611）。"""
+  state["turn"] = {}
   return game.Day(WORLD, state, DAY, random.Random(seed), guild)
+
+
+def at(n: int) -> tuple[date, int]:
+  """DAY の 1 回目の張り出しから n 回あとの張り出しの (日付, その日の何回目)（#612）。"""
+  return game.tick_date(WORLD, game.tick(WORLD, DAY) + n)
 
 
 def monster(mtype: str = "swordsman") -> dict:
@@ -285,7 +291,7 @@ class StateTest(unittest.TestCase):
     self.assertEqual(again.get("inbox"), got["inbox"])
 
   def test_old_level_state_is_migrated(self):
-    """レベル制のころの状態は、名前・居場所・丸薬・日にち・日誌だけを引き継ぎ、能力は配り直す（お金は捨てる）。"""
+    """レベル制のころの状態は、名前・居場所・日にち・日誌だけを引き継ぎ、能力は配り直す（お金・丸薬は捨てる）。"""
     old = {
       "id": "h1",
       "name": "古株",
@@ -307,8 +313,7 @@ class StateTest(unittest.TestCase):
     self.assertEqual(state["stats"], game.random_stats(WORLD, "h1"))
     self.assertEqual((state["name"], state["place"], state["home_town"]), ("古株", "kofu", "kofu"))
     self.assertEqual(state["hero"]["gold"], 0)  # レベル制のころのお金は引き継がない
-    self.assertNotIn("potions", state["hero"])
-    self.assertEqual(game.food_count(state["hero"]), WORLD["season"]["food"]["keep"])  # 丸薬は食料に、持てる数まで
+    self.assertEqual(set(state["hero"]), {"hp", "gold"})  # 丸薬は引き継がない（#599）
     self.assertEqual(state["hero"]["hp"], game.stats(WORLD, state)["max_hp"])
     self.assertEqual((state["day"], state["last_date"]), (120, "2026-12-01"))
     self.assertEqual(state["journal"], old["journal"])
@@ -362,43 +367,6 @@ class BattleTest(unittest.TestCase):
     self.assertEqual((state["record"]["kills"], state["slain"]), (0, {}))
     self.assertIn("逃げられた", d.events[-1])
 
-  def test_food_is_used_in_battle(self):
-    """戦いの中で生命が use_below を下回ったら、生命のよく戻る食料を使い、使った数だけ減る（#594）。"""
-    state = hero()
-    top = game.stats(WORLD, state)["max_hp"]
-    state["hero"].update(hp=top, food={"gan": 2})
-    seen = {}
-
-    def hurt(a, b, rng, coef):
-      seen.update(meds=list(a["meds"]), below=a["med_below"])
-      B._hurt(a, a["hp"] - top * 0.2, rng)  # 2 割まで減る → 丸薬を 1 つ使う
-      return {"winner": 0, "time": 9.0, "timeout": False}
-
-    d = day_of(state)
-    with mock.patch.object(B, "fight", side_effect=hurt):
-      self.assertTrue(d.battle(monster()))
-    gan = WORLD["season"]["food"]["items"]["gan"]
-    self.assertEqual(seen, {"meds": [gan["heal"], gan["heal"]], "below": WORLD["season"]["food"]["use_below"]})
-    self.assertEqual(state["hero"]["food"], {"gan": 1})
-    self.assertEqual(state["hero"]["hp"], math.ceil(top * 0.2 + top * gan["heal"]))
-    self.assertIn("を倒した（9秒、💊丸薬を1つ使った）", d.events[-1])
-
-  def test_food_is_not_used_above_the_line_or_when_fallen(self):
-    """生命が use_below 以上なら使わない。倒れる一撃なら使わない（#594）。"""
-    f = B.fighter({k: 50 for k in B.STATS})
-    f["meds"], f["med_below"] = [0.3], 0.4
-    B._hurt(f, f["hp_max"] * 0.5, random.Random(1))
-    self.assertEqual(f["meds"], [0.3])
-    B._hurt(f, f["hp_max"], random.Random(1))
-    self.assertEqual((f["meds"], f["hp"] <= 0), ([0.3], True))
-    state = hero()
-    state["hero"]["food"] = {"gan": 1}
-    d = day_of(state)
-    with mock.patch.object(B, "fight", return_value={"winner": 0, "time": 9.0, "timeout": False}):
-      d.battle(monster())
-    self.assertEqual(state["hero"]["food"], {"gan": 1})
-    self.assertTrue(d.events[-1].endswith("秒）"))
-
   def test_real_battle_against_a_monster(self):
     """ふつうのもののふは、物の怪にたいてい勝つ（物の怪は残り HP 80% が目安の強さ）。"""
     wins = 0
@@ -408,89 +376,53 @@ class BattleTest(unittest.TestCase):
     self.assertGreater(wins, 30)
 
 
-class FoodTest(unittest.TestCase):
-  """食料（町の店で買い、戦いの中で使う。#590・#594）。"""
+class InnTest(unittest.TestCase):
+  """丸薬・食料はなく、生命は旅籠と野宿で戻す（#599）。"""
 
   def test_new_state_has_no_food(self):
     state = hero()
-    self.assertEqual(state["hero"]["food"], {})
-    self.assertNotIn("potions", state["hero"])
-    self.assertNotIn("full", state["hero"])
+    self.assertEqual(set(state["hero"]), {"hp", "gold"})
 
-  def test_buy_food_at_the_shop(self):
-    """どの町の店でも、値段の高い品から stock 個持つまで買い足す（合わせて keep 個まで）。旅籠 1 泊分のお金は残す（#594）。"""
-    state = hero()
-    cfg = WORLD["season"]
-    gan, inn = cfg["food"]["items"]["gan"], cfg["inn"]["price"]
-    state["hero"]["gold"] = 1000
-    d = day_of(state)
-    d.buy_food("kofu")
-    self.assertEqual(state["hero"]["food"], {"gan": gan["stock"]})
-    self.assertEqual(state["hero"]["gold"], 1000 - gan["price"] * gan["stock"])
-    self.assertIn(f"甲府の店で💊丸薬{gan['stock']}つを買った", d.events[-1])
-    d.buy_food("kofu")  # そろっていれば買わない
-    self.assertEqual(len(d.events), 1)
-    state["hero"].update(food={}, gold=gan["price"] + inn)  # 2 つ目を買うと旅籠代が残らない
-    d.buy_food("kofu")
-    self.assertEqual((state["hero"]["food"], state["hero"]["gold"]), ({"gan": 1}, inn))
-
-  def test_inn_heals_and_camp_does_not_use_food(self):
+  def test_inn_heals_and_camp_heals_a_quarter(self):
     state = hero()
     top = game.stats(WORLD, state)["max_hp"]
     cfg = WORLD["season"]
-    state["hero"].update(hp=1, gold=cfg["inn"]["price"], food={"gan": 1})
+    state["hero"].update(hp=1, gold=cfg["inn"]["price"])
     d = day_of(state)
     d.rest_at_inn(TOWN)
-    self.assertEqual(state["hero"]["hp"], top)  # 旅籠で全部戻る
+    self.assertEqual((state["hero"]["hp"], state["hero"]["gold"]), (top, 0))  # 旅籠で全部戻る
     self.assertIn(f"旅籠で休んだ（-{cfg['inn']['price']}文、生命 {top}/{top}）", d.events[-1])
     state["hero"]["hp"] = 1
-    d.rest_at_inn(TOWN)  # お金がないので野宿。丸薬は使わない
-    self.assertEqual(state["hero"]["food"], {"gan": 1})
+    d.rest_at_inn(TOWN)  # お金がないので野宿
     self.assertEqual(state["hero"]["hp"], 1 + int(top * cfg["rest_heal_rate"]))
 
-  def test_potions_become_food(self):
-    """丸薬を数だけで持っていたころの状態（#590 より前）: 店の丸薬に替え、日誌で知らせる。"""
+  def test_town_visit_spends_nothing_but_dojo(self):
+    """町に着いても、お金は道場（と旅籠）にしか使わない（#599）。"""
     state = hero()
-    hero_ = state["hero"]
-    del hero_["food"]
-    hero_["potions"] = 2
-    with tempfile.TemporaryDirectory() as tmp:
-      path = Path(tmp) / "h1.json"
-      path.write_text(json.dumps(state), encoding="utf-8")
-      got = game.load_state(WORLD, path, "h1")
-    self.assertEqual(got["hero"]["food"], {"gan": 2})
-    self.assertNotIn("potions", got["hero"])
-    self.assertEqual(len(got["inbox"]), 1)
-    self.assertIn("丸薬 2 個は、そのまま持っている", got["inbox"][-1])
-    with tempfile.TemporaryDirectory() as tmp:  # 2 度目は知らせない
-      path = Path(tmp) / "h1.json"
-      game.save_state(got, path)
-      again = game.load_state(WORLD, path, "h1")
-    self.assertEqual(again["inbox"], got["inbox"])
+    state["hero"]["gold"] = WORLD["season"]["skills"]["price"] - 1  # 道場代に足りない
+    d = day_of(state)
+    d.visit_town(TOWN)
+    self.assertEqual(state["hero"]["gold"], WORLD["season"]["skills"]["price"] - 1)
 
-  def test_load_repairs_food_and_drops_the_full(self):
-    """今の食料はそのまま、正の整数でない数は捨て、今はない食料（採っていた野草など）は丸薬に替える（持てる数まで）。
-    満腹（#590〜#594）は消し、日誌で知らせる（2 度目は知らせない。#594）。"""
+  def test_load_drops_food_potions_and_full(self):
+    """食料・丸薬・満腹（#590〜#599）は読み込むときに捨て、日誌で知らせる（2 度目は知らせない）。"""
+    for old in ({"food": {"gan": 2}}, {"potions": 3}, {"full": 50}, {"food": "x", "full": "y"}):
+      state = hero()
+      state["hero"].update(old)
+      with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "h1.json"
+        path.write_text(json.dumps(state), encoding="utf-8")
+        got = game.load_state(WORLD, path, "h1")
+        self.assertEqual(set(got["hero"]), {"hp", "gold"}, old)
+        self.assertIn("丸薬と食料はなくなり", got["inbox"][-1])
+        game.save_state(got, path)
+        again = game.load_state(WORLD, path, "h1")
+      self.assertEqual(again["inbox"], got["inbox"])
     state = hero()
-    state["hero"].update(full=50, food={"gan": "x", "yasou": 4, "kiji": 1})
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory() as tmp:  # 今の状態なら知らせない
       path = Path(tmp) / "h1.json"
       path.write_text(json.dumps(state), encoding="utf-8")
-      got = game.load_state(WORLD, path, "h1")
-      self.assertNotIn("full", got["hero"])
-      self.assertEqual(got["hero"]["food"], {"gan": WORLD["season"]["food"]["keep"]})
-      self.assertIn("満腹はなくなり", got["inbox"][-1])
-      self.assertIn("持っていた食料 2 個を💊丸薬に替えた", got["inbox"][-1])
-      game.save_state(got, path)
-      again = game.load_state(WORLD, path, "h1")
-    self.assertEqual(again["inbox"], got["inbox"])
-    state["hero"].update(full=50, food={})  # 食料がなくても、満腹があれば知らせる
-    with tempfile.TemporaryDirectory() as tmp:
-      path = Path(tmp) / "h1.json"
-      path.write_text(json.dumps(state), encoding="utf-8")
-      got = game.load_state(WORLD, path, "h1")
-    self.assertEqual(got["hero"]["food"], {})
-    self.assertTrue(got["inbox"][-1].endswith("だけになった（戦いの中で使う）"))
+      self.assertFalse(game.load_state(WORLD, path, "h1").get("inbox"))
 
 
 class DojoTest(unittest.TestCase):
@@ -512,7 +444,7 @@ class DojoTest(unittest.TestCase):
     self.assertIn("武力 +10", d.events[-1])
     self.assertIn("特性に付けた（1/4）", d.events[-1])
     self.assertIn(f"-{price}文", d.events[-1])
-    d.learn_skill(TOWN)  # 1 日 1 回
+    d.learn_skill(TOWN)  # 糶の回ごとに 1 回
     self.assertEqual(state["hero"]["gold"], 2000 - price)
 
   def test_same_skill_can_stack_up_to_the_size(self):
@@ -624,7 +556,8 @@ class DojoTest(unittest.TestCase):
 
 
 class TacticTest(unittest.TestCase):
-  """戦法を、その大物・主の町の道場で、同じ型の物の怪の討伐数で覚える（#574・#578）。"""
+  """戦法を、その大物・主の町の道場で、同じ型の物の怪の討伐数で覚える（#574・#578）。
+  その大物・主を討ったことがあるのが前提（#596）。"""
 
   ELITE, BOSS = WORLD["season"]["tactics"]["kills"]["elite"], WORLD["season"]["tactics"]["kills"]["boss"]
 
@@ -662,7 +595,7 @@ class TacticTest(unittest.TestCase):
     self.assertEqual(game.type_kills(WORLD, state), {"general": self.ELITE - 1})
 
   def test_boss_tactic_needs_more(self):
-    state = self.trained({"earth_drake": self.BOSS - 1})  # 酒呑童子は古老
+    state = self.trained({"earth_drake": self.BOSS - 1, "den_lord": 1})  # 酒呑童子は古老
     day_of(state).learn_tactic("kofu")
     self.assertEqual(state["tactics"], [])  # 主の戦法は 50 体
     state["slain"]["iron_beetle"] = 1
@@ -682,11 +615,11 @@ class TacticTest(unittest.TestCase):
     state["slain"] = {"wild_boar": self.BOSS, "earth_drake": self.BOSS}
     day_of(state).learn_tactic("kofu")
     self.assertEqual(state["tactics"], [])  # 枠がない（条件は残る）
-    state["slain"] |= {"rock_golem": 3, "sea_monk": 1}  # 枠 2 つ
+    state["slain"] |= {"rock_golem": 3, "den_lord": 1}  # 枠 2 つ（だいだらぼっちと酒呑童子）
     d = day_of(state)
     d.learn_tactic("kofu")
     d.learn_tactic("kofu")
-    self.assertEqual(state["tactics"], ["parry"])  # 1 日 1 つ。season.json の並びで先のもの
+    self.assertEqual(state["tactics"], ["parry"])  # 糶の回ごとに 1 つ。season.json の並びで先のもの
     day_of(state).learn_tactic("kofu")
     self.assertEqual(state["tactics"], ["parry", "barrier"])  # 甲府では大物と主の 2 つを覚えられる
     state["slain"]["great_eagle"] = 1
@@ -699,11 +632,26 @@ class TacticTest(unittest.TestCase):
     self.assertEqual(state["tactics"], ["parry"])
 
   def test_progress(self):
-    state = self.trained({"wild_boar": 20, "griffon": 20, "earth_drake": 30})
+    foes = {"ushi_oni": 1, "den_lord": 1, "great_eagle": 1, "akiba_sanjakubo": 1}
+    state = self.trained({"wild_boar": 20, "griffon": 20, "earth_drake": 30, **foes})
     state["tactics"] = ["parry"]
     got = game.tactic_progress(WORLD, state)
     # 古老（牛鬼・酒呑童子）と飛礫（大天狗・秋葉三尺坊）の戦法を、要る数に近い順に。覚えたものは出さない
     self.assertEqual(got, [("wall", 30), ("barrier", 30), ("focus", 20), ("nectar", 20)])
+    del state["slain"]["den_lord"], state["slain"]["akiba_sanjakubo"]  # 討ったことのない主の禁呪は出さない（#596）
+    self.assertEqual(game.tactic_progress(WORLD, state), [("wall", 30), ("focus", 20)])
+
+  def test_needs_the_foe_slain(self):
+    """討ったことのない大物・主の戦法は、討伐数が足りて枠が空いていても覚えない。
+    討ったことがあれば、ほかの相手を討って開いた枠でも覚える（#596）。"""
+    state = hero()
+    state["slain"] = {"sea_monk": 1, "wild_boar": self.ELITE}  # 海坊主で枠 1 つ。剛力は足りている
+    day_of(state).learn_tactic("kofu")
+    self.assertEqual(state["tactics"], [])  # だいだらぼっちを討っていない
+    state["tactics"] = ["undying"]
+    state["slain"]["rock_golem"] = 1  # 枠 2 つ（海坊主・だいだらぼっち）
+    day_of(state).learn_tactic("kofu")
+    self.assertEqual(state["tactics"], ["undying", "parry"])
 
 
 class TravelTest(unittest.TestCase):
@@ -866,6 +814,21 @@ class QuestTest(unittest.TestCase):
         self.assertEqual(e["status"], "open")
         self.assertNotIn("★", game.quest_text(WORLD, e))
 
+  def test_old_refreshed_date_counts_as_the_first_posting(self):
+    """前の形式の refreshed（日付だけ）は、その日の 0 回目を済ませたものとする（同じ ID で貼り直さない。#612）。"""
+    guild = game.new_guild()
+    game.refresh_guild(WORLD, guild, DAY)
+    guild["refreshed"] = dict.fromkeys(guild["refreshed"], DAY.isoformat())
+    town = WORLD["towns"][0]
+    guild["towns"][town][0]["status"] = "done"
+    before = [e["id"] for e in guild["towns"][town]]
+    game.refresh_guild(WORLD, guild, DAY)
+    self.assertEqual([e["id"] for e in guild["towns"][town]], before)  # 貼り直さない
+    game.refresh_guild(WORLD, guild, DAY, None, 1)
+    ids = [e["id"] for e in guild["towns"][town]]
+    self.assertNotIn(before[0], ids)  # 次の回で、達成した依頼をはがす
+    self.assertEqual(len(ids), len(set(ids)))
+
   def test_morning_auction_gives_different_quests(self):
     states = {f"h{i}": hero(f"h{i}", place=TOWN, home_town=TOWN) for i in range(3)}
     guild = game.new_guild()
@@ -891,6 +854,60 @@ def board_of(guild: dict, kind: str, town: str = PARTY_TOWN) -> list[dict]:
   return [e for e in guild["towns"][town] if e.get("type") == kind]
 
 
+class SlotTest(unittest.TestCase):
+  """1 日 12 回の行動を、2 時間ごとに 1 回ずつ進める（#611）。"""
+
+  def test_one_action_at_a_time_is_the_same_as_the_whole_day(self):
+    whole, split = game.new_state(WORLD, "h1"), game.new_state(WORLD, "h1")
+    g1, g2 = game.new_guild(), game.new_guild()
+    for k in range(3):
+      d = DAY + timedelta(days=k)
+      game.advance(WORLD, whole, d, None, g1)
+      for n in range(1, WORLD["season"]["actions_per_day"] + 1):
+        self.assertTrue(game.advance(WORLD, split, d, None, g2, n))
+      self.assertFalse(game.advance(WORLD, split, d, None, g2))  # その日は済んだ
+    self.assertEqual(split, whole)
+    self.assertEqual(g2, g1)
+    self.assertEqual(len(whole["journal"]), 3)  # 日誌は 1 日 1 行
+    self.assertEqual(whole["journal"][0]["actions"], 12)
+
+  def test_rules_reset_every_auction_period(self):
+    state = hero()
+    state.update(last_date=DAY.isoformat(), slots=2, turn={"learned": True, "reported": True}, taken=["q"])
+    with mock.patch.object(game.Day, "act", return_value=True):
+      game.advance(WORLD, state, DAY, None, None, 3)
+      # 同じ張り出しの回: 道場の目印は残る。依頼は行動ごとに受けられる（#612）
+      self.assertEqual((state["turn"], state["taken"]), ({"learned": True, "reported": True}, []))
+      game.advance(WORLD, state, DAY, None, None, 4)
+    self.assertEqual((state["turn"], state["taken"]), ({}, []))  # 次の糶の回で、もう 1 回できる
+
+  def test_rest_after_falling(self):
+    state = hero()
+    rest = WORLD["season"]["fall_rest"]
+    acts = []
+
+    def act(day):
+      acts.append(day.state["slots"])
+      return len(acts) != 1  # 最初の行動で力尽きる
+
+    with mock.patch.object(game.Day, "act", act):
+      game.advance(WORLD, state, DAY, None, None, 3 + rest)
+    self.assertEqual(state["record"]["deaths"], 1)
+    self.assertEqual(acts, [0, *range(1 + rest, 3 + rest)])  # 力尽きたあと rest 回休む
+    self.assertEqual(state["rest"], 0)
+
+  def test_old_states_count_the_last_day_as_done(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      path = Path(tmp) / "h1.json"
+      old = game.new_state(WORLD, "h1")
+      old["last_date"] = DAY.isoformat()
+      for k in ("slots", "turn", "rest"):
+        del old[k]
+      path.write_text(json.dumps(old), encoding="utf-8")
+      state = game.load_state(WORLD, path, "h1")
+    self.assertEqual((state["slots"], state["turn"], state["rest"]), (12, {}, 0))
+
+
 class PartyTest(unittest.TestCase):
   """大物（2 人）・主（3 人）の依頼: 貼り方・朝の糶で組になる・戦いの結果・報酬。"""
 
@@ -904,7 +921,7 @@ class PartyTest(unittest.TestCase):
     self.assertTrue(game.quest_ok(world, e, steps=False))
     self.assertTrue(game.quest_text(world, e).startswith("【大物】 "))
     self.assertEqual(e["foe"], "rock_golem")
-    game.refresh_guild(world, guild, DAY + timedelta(days=1))
+    game.refresh_guild(world, guild, DAY, None, 1)  # 次の張り出し
     self.assertEqual([x["id"] for x in board_of(guild, "elite")], [e["id"]])  # 貼られている間は、もう 1 枚貼らない
 
   def test_elite_post_chance(self):
@@ -925,14 +942,14 @@ class PartyTest(unittest.TestCase):
     self.assertEqual(boss["foe"], "den_lord")
     self.assertTrue(game.quest_text(WORLD, boss).startswith("【主】 "))
     self.assertEqual(guild["areas"]["bando"], {"elites": 0, "woke": DAY.isoformat()})
-    days = WORLD["season"]["combat"]["party"]["boss"]["open_days"]
-    self.assertEqual(game.last_open_day(WORLD, boss), DAY + timedelta(days=days - 1))
+    n = WORLD["season"]["combat"]["party"]["boss"]["open_days"]  # 張り出しの回で数える（#612）
+    self.assertEqual(game.last_open_tick(WORLD, boss), game.tick(WORLD, DAY) + n - 1)
     boss.update(status="failed", holder=["h1", "h2", "h3"])  # 負けても、受付の終わりは延びない
-    game.refresh_guild(WORLD, guild, DAY + timedelta(days=2))
+    game.refresh_guild(WORLD, guild, at(2)[0], None, at(2)[1])
     (boss,) = board_of(guild, "boss")
     self.assertEqual((boss["status"], boss["returned"], boss["woke"]), ("open", True, DAY.isoformat()))
-    self.assertEqual(game.last_open_day(WORLD, boss), DAY + timedelta(days=days - 1))
-    game.refresh_guild(WORLD, guild, DAY + timedelta(days=days))
+    self.assertEqual(game.last_open_tick(WORLD, boss), game.tick(WORLD, DAY) + n - 1)
+    game.refresh_guild(WORLD, guild, at(n)[0], None, at(n)[1])
     self.assertEqual(board_of(guild, "boss"), [])  # 討たれないまま眠った
     self.assertEqual(guild["areas"]["bando"]["elites"], 0)
 
@@ -964,19 +981,18 @@ class PartyTest(unittest.TestCase):
     self.assertIn(auction["won"]["h1"], {e["id"] for e in guild["towns"][PARTY_TOWN] if "type" in e})
     self.assertNotIn(guild["auction"]["won"]["h1"], {e["id"] for e in board_of(guild, "elite")})
 
-  def play_party(self, battle: dict, days: int = 1, food: dict | None = None):
+  def play_party(self, battle: dict, days: int = 1):
     world = party_world()
     states = {h: hero(h, place=PARTY_TOWN, home_town=PARTY_TOWN) for h in ("h1", "h2")}
     for s in states.values():
       s["day"] = 1  # 旅立ちの日の支度（道場）を飛ばす
-      s["hero"]["food"] = dict(food or {})
     guild = game.new_guild()
     with mock.patch.object(game, "party_battle", return_value=battle):
       for k in range(days):
         d = DAY + timedelta(days=k)
         game.morning_auction(world, guild, d, states, list(states))
-        for h in states:
-          game.advance(world, states[h], d, None, guild)
+        for h in states:  # 糶 1 回ぶん（3 行動）
+          game.advance(world, states[h], d, None, guild, game.auction_period(world))
         guild.pop("auction", None)
     return world, states, guild
 
@@ -992,49 +1008,11 @@ class PartyTest(unittest.TestCase):
       self.assertTrue(any("討ち取った" in e for e in s["last"]["events"]))
       self.assertTrue(any("戦法の枠が 1 つ開いた（1 枠）" in e for e in s["last"]["events"]))
       self.assertEqual(game.tactic_slots(world, s), 1)
-      self.assertGreater(s["hero"]["gold"], 0)  # お金（#588。町で丸薬を買うと減る）
+      self.assertGreater(s["hero"]["gold"], 0)  # お金（#588）
       self.assertTrue(any(f"+{reward['gold']}文" in e for e in s["last"]["events"]))
     self.assertEqual(states["h2"]["hero"]["hp"], 1)  # 倒れていても、勝てば HP 1 で帰る
     self.assertEqual(guild["areas"]["bando"]["elites"], 1)  # 組で 1 体
     self.assertEqual([e["status"] for e in board_of(guild, "elite")], ["done"])
-
-  def test_party_uses_food_in_battle(self):
-    """組の戦いでも、めいめい持っている食料を戦いの中で使い、依頼の戦いの行動のときに減る（#594）。"""
-    battle = {"win": True, "time": 80.0, "timeout": False, "hp": {"h1": 30, "h2": 20}, "used": {"h1": {"gan": 2}}}
-    _, states, _ = self.play_party(battle, food={"gan": 2})
-    ev = states["h1"]["last"]["events"]
-    self.assertTrue(any("店で💊丸薬2つを買った" in e for e in ev))  # 2 つとも使ったので、町に戻って買い足した
-    self.assertFalse(any("店で💊" in e for e in states["h2"]["last"]["events"]))  # 使っていなければ買わない
-    self.assertTrue(any("討ち取った！（80秒。💊丸薬を2つ使った。生命 " in e for e in states["h1"]["last"]["events"]))
-    self.assertFalse(any("使った" in e for e in states["h2"]["last"]["events"]))
-
-  def test_party_ignores_broken_used(self):
-    """状態に残った使った食料が壊れている・今はない食料なら、捨てて進める（#594）。"""
-    for used in ([1], {"yasou": 1, "gan": "x"}, {"gan": -1}):
-      battle = {"win": True, "time": 80.0, "timeout": False, "hp": {"h1": 30, "h2": 20}, "used": {"h1": used}}
-      _, states, _ = self.play_party(battle, food={"gan": 2})
-      self.assertTrue(any("討ち取った！（80秒。生命 " in e for e in states["h1"]["last"]["events"]), used)
-      self.assertEqual(states["h1"]["hero"]["food"], {"gan": 2})
-
-  def test_party_battle_arms_each_member(self):
-    """party_battle: 持っている食料を fighter に持たせ、使った数を返す（状態の食料は減らさない。#594）。"""
-    world = party_world()
-    members = [hero(h) for h in ("h1", "h2")]
-    members[0]["hero"]["food"] = {"gan": 2}
-    seen = []
-
-    def fight(party, foe, rng, coef):
-      seen.extend(list(f.get("meds", [])) for f in party)
-      party[0]["meds"].pop(0)
-      return {"win": True, "time": 50.0, "timeout": False}
-
-    foe = game.foe_of(world, {"type": "elite", "foe": "rock_golem"})
-    with mock.patch.object(B, "fight_party", side_effect=fight):
-      got = game.party_battle(world, foe, members, random.Random(1))
-    heal = world["season"]["food"]["items"]["gan"]["heal"]
-    self.assertEqual(seen, [[heal, heal], []])
-    self.assertEqual(got["used"], {"h1": {"gan": 1}, "h2": {}})
-    self.assertEqual(members[0]["hero"]["food"], {"gan": 2})
 
   def test_slot_opens_only_on_the_first_kill(self):
     """戦法の枠（#574）: はじめて討った大物・主だけ。同じ相手は 2 度目から開かない。昔の依頼の reward（skill・art）も落ちない。"""
@@ -1056,8 +1034,8 @@ class PartyTest(unittest.TestCase):
     self.assertEqual(game.tactic_slots(WORLD, day.state), 1)
     self.assertEqual(day.state["skills"], [])  # 特性は授からない
 
-  def test_boss_takes_two_days(self):
-    """主は 3 人で 2 日（1 日目は霊場へ向かい、2 日目に戦って戻る）。1 日目の終わりも依頼を持ち、高札は受注中のまま。"""
+  def test_boss_takes_two_auction_periods(self):
+    """主は 3 人で糶 2 回ぶん（1 回目は霊場へ向かい、2 回目に戦って戻る）。1 回目の終わりも依頼を持ち、高札は受注中のまま。"""
     world = party_world()
     world["season"]["combat"]["party"]["elite"].update(post_chance=0.01)
     states = {h: hero(h, place=PARTY_TOWN, home_town=PARTY_TOWN) for h in ("h1", "h2", "h3")}
@@ -1070,18 +1048,18 @@ class PartyTest(unittest.TestCase):
       game.morning_auction(world, guild, DAY, states, list(states))
       (eid,) = guild["auction"]["parties"]
       self.assertTrue(eid.endswith("-boss"))
+      size = game.auction_period(world)
       for h in states:
-        game.advance(world, states[h], DAY, None, guild)
+        game.advance(world, states[h], DAY, None, guild, size)
       guild.pop("auction")
       for s in states.values():
         self.assertEqual(s["quest"]["id"], eid)  # まだ霊場へ向かっている
       self.assertEqual(game.release_orphans(guild, states), 0)
       self.assertEqual(board_of(guild, "boss")[0]["status"], "held")
-      d2 = DAY + timedelta(days=1)
-      game.morning_auction(world, guild, d2, states, list(states))
+      game.morning_auction(world, guild, DAY, states, list(states), 1)
       self.assertFalse(set(guild["auction"]["bidders"]) & set(states))  # 依頼の途中なので糶に出ない
       for h in states:
-        game.advance(world, states[h], d2, None, guild)
+        game.advance(world, states[h], DAY, None, guild, 2 * size)
     for s in states.values():
       self.assertIsNone(s["quest"])
       self.assertEqual((s["record"]["bosses_won"], s["slain"]), (1, {"den_lord": 1}))
@@ -1161,16 +1139,18 @@ class AdvanceTest(unittest.TestCase):
     self.assertNotIn("inbox", state)
 
   def test_many_heroes_many_days(self):
-    """10 人で 30 日進めても壊れず、物の怪を倒し、スキルを学ぶ。"""
+    """10 人で 8 日（96 行動。1 日 3 行動のころの 30 日ほど。#618）進めても壊れず、物の怪を倒し、スキルを学ぶ。"""
     states = {f"h{i}": hero(f"h{i}") for i in range(10)}
     guild = game.new_guild()
-    for k in range(30):
+    for k in range(8):
       d = DAY + timedelta(days=k)
       order = list(states)
       random.Random(k).shuffle(order)
       game.morning_auction(WORLD, guild, d, states, order)
       for hid in order:
         self.assertTrue(game.advance(WORLD, states[hid], d, None, guild))
+        # 出来事は 1 つずつ 1 行（改行を含むと、日誌や概要の行が崩れる。#618）
+        self.assertFalse([e for e in states[hid]["last"]["events"] if "\n" in e])
       guild.pop("auction", None)
       game.duel_ranking(WORLD, list(states.values()), d)
     for s in states.values():
@@ -1293,13 +1273,14 @@ class TemperTest(unittest.TestCase):
     local = hero(hid_of("local"))
     home = game.start_town(WORLD, local["id"])
     t = WORLD["season"]["tempers"]["local"]
+    # 町にいる長さは張り出しの回で数える（#612）
     local.update(place=home, stay={"town": home, "since": DAY.isoformat()})
-    self.assertFalse(game.stay_over(WORLD, local, DAY + timedelta(days=t["stay_days"] - 1)))
-    self.assertTrue(game.stay_over(WORLD, local, DAY + timedelta(days=t["stay_days"])))
+    self.assertFalse(game.stay_over(WORLD, local, *at(t["stay_days"] - 1)))
+    self.assertTrue(game.stay_over(WORLD, local, *at(t["stay_days"])))
     away = next(x for x in WORLD["towns"] if x != home)
     local.update(place=away, stay={"town": away, "since": DAY.isoformat()})
-    self.assertTrue(game.stay_over(WORLD, local, DAY + timedelta(days=t["away_days"])))
-    self.assertFalse(game.stay_over(WORLD, local, DAY + timedelta(days=t["away_days"] - 1)))
+    self.assertTrue(game.stay_over(WORLD, local, *at(t["away_days"])))
+    self.assertFalse(game.stay_over(WORLD, local, *at(t["away_days"] - 1)))
 
   def test_stay_in_the_goal_town_when_the_board_is_empty(self):
     local = hero(hid_of("local"))
@@ -1317,75 +1298,6 @@ class TemperTest(unittest.TestCase):
     day = day_of(bold, guild=guild)
     day.take_quest(home)
     self.assertEqual(bold["quest"]["type"], "patrol")
-
-
-class TeamBattleTest(unittest.TestCase):
-  """団体戦（#560）。"""
-
-  def states(self, n: int) -> list[dict]:
-    return [hero(f"h{i}") for i in range(1, n + 1)]
-
-  def test_teams_are_even_and_fixed_by_date(self):
-    states = self.states(35)
-    teams = game.make_teams(WORLD, states, DAY)
-    self.assertEqual(sorted(len(t) for t in teams), [8, 9, 9, 9])
-    self.assertEqual(sorted(s["id"] for t in teams for s in t), sorted(s["id"] for s in states))
-    ids = [[s["id"] for s in t] for t in teams]
-    self.assertEqual(ids, [[s["id"] for s in t] for t in game.make_teams(WORLD, list(reversed(states)), DAY)])
-    self.assertNotEqual(ids, [[s["id"] for s in t] for t in game.make_teams(WORLD, states, DAY + timedelta(days=1))])
-    self.assertEqual(len(game.make_teams(WORLD, self.states(20), DAY)), 2)
-    self.assertEqual(sorted(len(t) for t in game.make_teams(WORLD, self.states(11), DAY)), [5, 6])
-    self.assertEqual(game.make_teams(WORLD, self.states(10), DAY), [])  # 組が 2 つにならない
-
-  def test_round_robin_and_records(self):
-    states = self.states(30)
-    for s in states:
-      s["last"] = {"date": DAY.isoformat(), "events": ["江戸に着いた"]}
-      s["journal"] = [{"date": DAY.isoformat(), "text": "江戸に着いた"}]
-    hp = [s["hero"]["hp"] for s in states]
-    table = game.team_battle(WORLD, states, DAY)
-    self.assertEqual([r["name"] for r in table], ["一の組", "二の組", "三の組"])
-    self.assertEqual(sum(r["wins"] for r in table), 3)  # 3 組の総当たりは 3 戦
-    self.assertTrue(all(r["wins"] + r["losses"] == 2 for r in table))
-    self.assertEqual(hp, [s["hero"]["hp"] for s in states])  # 冒険の HP には響かない
-    for s in states:
-      row = next(r for r in table if s["id"] in r["members"])
-      self.assertEqual(
-        s["team"],
-        {"date": DAY.isoformat(), "name": row["name"], "size": 10, "wins": row["wins"], "losses": row["losses"]},
-      )
-      self.assertEqual((s["record"]["team_wins"], s["record"]["team_losses"]), (row["wins"], row["losses"]))
-      self.assertIn(f"団体戦: {row['name']}（10 人）で", s["journal"][0]["text"])
-    again = self.states(30)
-    self.assertEqual(table, game.team_battle(WORLD, again, DAY))  # 同じ日なら同じ結果
-    totals = [(s["record"]["team_wins"], s["record"]["team_losses"]) for s in states]
-    game.team_battle(WORLD, states, DAY)  # 同じ日をもう一度しても、通算は二重にならない
-    self.assertEqual(totals, [(s["record"]["team_wins"], s["record"]["team_losses"]) for s in states])
-    game.team_battle(WORLD, states, DAY + timedelta(days=1))
-    self.assertTrue(all(s["record"]["team_wins"] + s["record"]["team_losses"] == 4 for s in states))  # 通算
-
-  def test_no_team_battle_for_ten_or_fewer(self):
-    states = self.states(10)
-    self.assertEqual(game.team_battle(WORLD, states, DAY), [])
-    self.assertTrue(all(s["team"] is None for s in states))
-
-  def test_team_names(self):
-    self.assertEqual(game.team_name(0), "一の組")
-    self.assertEqual(game.team_name(9), "十の組")
-    self.assertEqual(game.team_name(10), "11の組")
-
-  def test_old_state_has_no_team(self):
-    old = hero("h2")
-    del old["team"]
-    old["record"].pop("team_wins")
-    with tempfile.TemporaryDirectory() as d:
-      path = Path(d) / "h2.json"
-      path.write_text(json.dumps(old), encoding="utf-8")
-      state = game.load_state(WORLD, path, "h2")
-      self.assertIsNone(state["team"])
-      self.assertEqual(state["record"]["team_wins"], 0)
-      path.write_text(json.dumps({**old, "team": {"name": "x"}}), encoding="utf-8")
-      self.assertIsNone(game.load_state(WORLD, path, "h2")["team"])
 
 
 class DuelTest(unittest.TestCase):
@@ -1422,6 +1334,34 @@ class DuelTest(unittest.TestCase):
       self.assertIn(f"総当たりの番付: {d['rank']} 位", s["last"]["events"][-1])
       self.assertIn("総当たりの番付", s["journal"][0]["text"])
     self.assertEqual(rows, game.duel_ranking(WORLD, copy.deepcopy(states), DAY))  # 日付で決まる
+
+  def test_ranking_adds_up_the_record(self):
+    """総当たりの勝敗を、成績の通算（duel_wins・duel_losses）に毎日足す。同じ日をもう一度しても二重にならない（#597）。"""
+    states = [hero(f"h{i}") for i in range(4)]
+    bouts = WORLD["season"]["combat"]["duel_bouts"]
+    game.duel_ranking(WORLD, states, DAY)
+    for s in states:
+      self.assertEqual((s["record"]["duel_wins"], s["record"]["duel_losses"]), (s["duel"]["wins"], s["duel"]["losses"]))
+    totals = [(s["record"]["duel_wins"], s["record"]["duel_losses"]) for s in states]
+    game.duel_ranking(WORLD, states, DAY)
+    self.assertEqual(totals, [(s["record"]["duel_wins"], s["record"]["duel_losses"]) for s in states])
+    game.duel_ranking(WORLD, states, DAY + timedelta(days=1))
+    self.assertTrue(all(s["record"]["duel_wins"] + s["record"]["duel_losses"] == 2 * 3 * bouts for s in states))
+
+  def test_old_state_loses_the_team_battle(self):
+    """団体戦（#560）の記録と成績は、読み込むときに捨てる。通算の勝敗はないところから数える（#597）。"""
+    old = hero("h2")
+    old["team"] = {"date": "2026-12-01", "name": "一の組", "size": 10, "wins": 2, "losses": 1}
+    old["record"] |= {"team_wins": 5, "team_losses": 3}
+    del old["record"]["duel_wins"], old["record"]["duel_losses"]
+    with tempfile.TemporaryDirectory() as d:
+      path = Path(d) / "h2.json"
+      path.write_text(json.dumps(old), encoding="utf-8")
+      state = game.load_state(WORLD, path, "h2")
+    self.assertNotIn("team", state)
+    self.assertNotIn("team_wins", state["record"])
+    self.assertNotIn("team_losses", state["record"])
+    self.assertEqual((state["record"]["duel_wins"], state["record"]["duel_losses"]), (0, 0))
 
   def test_best_rank_keeps_the_best(self):
     states = [hero("h1"), hero("h2")]

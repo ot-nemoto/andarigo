@@ -4,12 +4,13 @@ import json
 import sys
 import tempfile
 import unittest
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+import battle  # noqa: E402
 import common  # noqa: E402
 import game  # noqa: E402
 import rpg  # noqa: E402
@@ -28,13 +29,42 @@ def play(days, hero_id="h1"):
   return state
 
 
+def full_state():
+  """いろいろ持っているもののふ: 特性も戦法（〔禁呪〕を含む）も枠がいっぱいで、配達の依頼を受けて道の途中、番付があり、
+  その日の出来事がいくつもある（ゲームは回さずに作る。#618）。"""
+  state = game.new_state(WORLD, "h9", "い" * 8)
+  size = game.skill_size(WORLD)
+  state["skills"] = [
+    {"stat": stat, "kind": ("flat", "rate")[i % 2], "value": 20} for i, stat in enumerate(battle.STATS[:size])
+  ]
+  table = game.tactics(WORLD)
+  forbidden = next(t for t in table if game.tactic_label(WORLD, t) == game.FORBIDDEN)
+  usual = next(t for t in table if game.tactic_label(WORLD, t) != game.FORBIDDEN)
+  state["tactics"] = [usual, forbidden]
+  state["slain"] = {table[t]["foe"]: 1 for t in state["tactics"]}  # 覚えた戦法の元の相手だけ: 枠もいっぱい
+  t = next(x for x in WORLD["quests"] if x["type"] == "deliver")
+  state["quest"] = game.make_quest(WORLD, t, "edo", game.random.Random(0))
+  state["place"] = "edo"
+  state["road"] = {"to": next(b if a == "edo" else a for a, b in WORLD["roads"] if "edo" in (a, b)), "left": 1}
+  state.update(
+    day=90, last_date="2026-12-01", duel={"date": "2026-12-01", "rank": 3, "wins": 20, "losses": 9, "of": 30}
+  )
+  state["last"] = {
+    "date": "2026-12-01",
+    "actions": 12,
+    "events": ["口入れ屋で依頼を受けた", "物の怪を倒した", "依頼を達成した", "特性に付けた", "旅籠で休んだ"],
+  }
+  return state
+
+
 def load(hero_id):
   return game.load_state(WORLD, store.hero_state_path(hero_id))
 
 
 class DisplayTest(unittest.TestCase):
   def test_text_starts_with_five_summary_lines(self):
-    states = [game.new_state(WORLD, "h1", "あ" * 8)] + [play(n, f"h{n}") for n in (1, 10, 40, 90)]
+    """概要の 5 行は、もののふの状態によらず同じ形（状態は直接作る。ゲームは回さない。#618）。"""
+    states = [game.new_state(WORLD, "h1", "あ" * 8), full_state()]
     for state in states:
       lines = view.build_text(WORLD, state).splitlines()
       self.assertEqual(lines[5], "")  # 概要の 5 行のあとに詳細が続く
@@ -43,6 +73,37 @@ class DisplayTest(unittest.TestCase):
       self.assertTrue(lines[3].startswith("特性: "))
       self.assertIn("  戦法: ", lines[3])
       self.assertTrue(lines[4].startswith("今日: "))
+    full = view.build_text(WORLD, states[1]).splitlines()
+    self.assertIn("→", full[1])  # 道の途中で
+    self.assertIn("へ配達", full[1])  # 依頼を受けている
+    self.assertIn(f"（{game.skill_size(WORLD)}/{game.skill_size(WORLD)}）", full[3])  # 特性の枠がいっぱい
+    self.assertIn("（2/2 枠）", full[3])  # 戦法の枠もいっぱい
+    self.assertIn(f"〔{game.FORBIDDEN}〕", full[3])
+
+  def test_location_shows_each_quest_and_its_step(self):
+    """居場所の行に、依頼の種類と段取りを出す（状態は直接作る。#618）。"""
+    state = game.new_state(WORLD, "h1", "アリス")
+    state["place"] = "edo"
+    elite, boss = next(iter(WORLD["elites"])), next(iter(WORLD["bosses"]))
+    hunt = next(x for x in WORLD["quests"] if x["type"] == "hunt")
+    hunt = game.make_quest(WORLD, hunt, "edo", game.random.Random(0))
+    monster = WORLD["monsters"][hunt["monster"]]["name"]
+    cases = [
+      ({**hunt, "steps": [["go", 1]]}, f"{monster} 0/{hunt['count']}（狩り場へ）"),
+      ({**hunt, "steps": [["hunt", 1]]}, f"{monster} 0/{hunt['count']}"),
+      ({**hunt, "steps": [["back", 1]], "progress": hunt["count"]}, "（帰り道）（報告へ）"),
+      ({"type": "patrol", "place": "odawara", "report": None, "progress": 0, "count": 1}, "小田原へ旅"),
+    ]
+    for kind, foe in (("elite", elite), ("boss", boss)):
+      name = WORLD["elites" if kind == "elite" else "bosses"][foe]["name"]
+      quest = {"type": kind, "foe": foe, "report": "edo", "progress": 0, "count": 1}
+      for step, phase in (("go", "（向かう）"), ("fight", ""), ("back", "（帰り道）")):
+        cases.append(({**quest, "steps": [[step, 1]]}, f"🎯 {name}討伐{phase}"))
+    for quest, text in cases:
+      state["quest"] = quest
+      line = view.location(WORLD, state)
+      self.assertIn(text, line, quest)
+      self.assertNotIn("\n", line)
 
   def test_detail_shows_the_current_quest(self):
     state = play(1)
@@ -95,21 +156,33 @@ class DisplayTest(unittest.TestCase):
       ["力尽きた…", "総当たりの番付: 1 位（4 勝 0 敗）"],
     )
 
-  def test_highlights_skip_food_only_purchases(self):
-    """食料だけを買った行は目立つ出来事にしない（#382・#594）。"""
-    events = ["小田原の店で💊丸薬2つを買った（-20文）", "小田原の口入れ屋で依頼を受けた: 手紙の配達", "景色"]
-    self.assertEqual(view.highlights(events, 1), ["小田原の口入れ屋で依頼を受けた: 手紙の配達"])
-    self.assertEqual(view.highlight_rank("小田原の店で💊丸薬1つを買った（-10文）"), len(view.HIGHLIGHTS))
-
   def test_pending_days(self):
+    full = WORLD["season"]["actions_per_day"]
     state = game.new_state(WORLD)
-    self.assertEqual(rpg.pending_days(state, DAY), [DAY])
-    state["last_date"] = (DAY - timedelta(days=3)).isoformat()
-    self.assertEqual(rpg.pending_days(state, DAY), [DAY - timedelta(days=2), DAY - timedelta(days=1), DAY])
+    self.assertEqual(rpg.pending_days(WORLD, state, DAY), {DAY: full})
+    self.assertEqual(rpg.pending_days(WORLD, state, DAY, 4), {DAY: 4})
+    self.assertEqual(rpg.pending_days(WORLD, state, DAY, 0), {})
+    state.update(last_date=(DAY - timedelta(days=3)).isoformat(), slots=full)
+    self.assertEqual(
+      rpg.pending_days(WORLD, state, DAY, 4),
+      {DAY - timedelta(days=2): full, DAY - timedelta(days=1): full, DAY: 4},
+    )
+    state["slots"] = 5  # 3 日前の行動が残っている
+    self.assertEqual(len(rpg.pending_days(WORLD, state, DAY)), 4)
     state["last_date"] = (DAY - timedelta(days=30)).isoformat()
-    self.assertEqual(len(rpg.pending_days(state, DAY)), rpg.CATCH_UP_DAYS)
-    state["last_date"] = DAY.isoformat()
-    self.assertEqual(rpg.pending_days(state, DAY), [])
+    self.assertEqual(len(rpg.pending_days(WORLD, state, DAY)), rpg.CATCH_UP_DAYS)
+    state.update(last_date=DAY.isoformat(), slots=4)
+    self.assertEqual(rpg.pending_days(WORLD, state, DAY, 4), {})
+    self.assertEqual(rpg.pending_days(WORLD, state, DAY, 5), {DAY: 5})
+
+  def test_slots_follow_the_clock(self):
+    """行動は 7 時から 2 時間ごと（1 日 12 回）。糶は 6・12・18・0 時（#611）。"""
+    hours = lambda h: (h - rpg.DAY_START_HOUR) % 24  # noqa: E731
+    self.assertEqual(
+      [rpg.due_slots(WORLD, hours(h)) for h in (6, 7, 8, 9, 11, 13, 23, 1, 3, 5)], [0, 1, 1, 2, 3, 4, 9, 10, 11, 12]
+    )
+    self.assertEqual([rpg.posting_at(WORLD, hours(h)) for h in (6, 12, 18, 0)], [0, 1, 2, 3])
+    self.assertEqual(game.postings_per_day(WORLD), 4)
 
 
 def row(n, name, title=""):
@@ -372,14 +445,14 @@ class HeroesTest(unittest.TestCase):
 
     with mock.patch.object(game, "advance", side_effect=take_then_fail):
       errors = rpg.advance_heroes(
-        rpg.load_world(), {"h1": ({"id": "h1"}, state, [date(2026, 12, 1)])}, date(2026, 12, 1), None, guild
+        rpg.load_world(), {"h1": ({"id": "h1"}, state, {date(2026, 12, 1): 12})}, date(2026, 12, 1), None, guild
       )
     self.assertIn("h1", errors)
     # 高札は、朝の糶のために貼った朝の高札のまま（もののふが受けた変更は取り消す。#426）
     entries = [e for es in guild["towns"].values() for e in es]
     self.assertTrue(entries)
     self.assertTrue(all(e["status"] == "open" and e["holder"] is None for e in entries))
-    self.assertNotIn("auction", guild)  # 朝の糶の結果は保存しない
+    self.assertEqual(guild["auction"]["date"], "2026-12-01")  # 糶の結果は日付つきで残す（#610）
 
   def test_heroes_still_move_when_the_auction_fails(self):
     world = rpg.load_world()
@@ -390,13 +463,187 @@ class HeroesTest(unittest.TestCase):
       mock.patch.object(common, "warn") as warn,
     ):
       errors = rpg.advance_heroes(
-        world, {"h1": ({"id": "h1"}, state, [date(2026, 12, 1)])}, date(2026, 12, 1), None, guild
+        world, {"h1": ({"id": "h1"}, state, {date(2026, 12, 1): 3})}, date(2026, 12, 1), None, guild
       )
     self.assertEqual(errors, {})
     self.assertEqual(state["day"], 1)  # 糶ができなくても、その日は早い者勝ちで進める
     self.assertFalse(any(t.endswith("-wait") for t in state["taken"]))  # 糶を待たずに受けた
-    self.assertTrue(state["taken"])
-    self.assertIn("朝の糶ができませんでした", warn.call_args.args[0])
+    self.assertIn("の糶ができませんでした", warn.call_args.args[0])
+
+  def batch(self, name, day="2026-12-01", hour=None):
+    return self.run_main(["--date", day, "--batch", name, *(["--hour", str(hour)] if hour is not None else [])])
+
+  def saved(self):
+    """保存した状態（もののふごとの状態と高札。糶の結果は除く）。"""
+    guild = json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))
+    guild.pop("auction", None)
+    heroes = {p.name: json.loads(p.read_text(encoding="utf-8")) for p in sorted(store.HERO_DIR.glob("*.json"))}
+    return heroes, guild
+
+  # 1 日の実行（JST の時刻）。番付は、まとめたときと日誌の並びをそろえるため、最後にする
+  SCHEDULE = [("board", 6), *[("act", h) for h in (7, 9, 11)], ("board", 12), *[("act", h) for h in (13, 15, 17)]]
+  SCHEDULE += [("board", 18), *[("act", h) for h in (19, 21, 23)], ("board", 0), *[("act", h) for h in (1, 3, 5)]]
+
+  def test_batches_give_the_same_result_as_all(self):
+    """張り出し（6・12・18・0 時）・行動（2 時間ごと 1 行動。行動の前に糶）・番付と別々に動かしても、まとめて動かしたのと同じになる（#610〜#612）。"""
+    for i in range(8):
+      self.new_game(f"者{i}")
+    days = [(DAY + timedelta(days=i)).isoformat() for i in range(3)]
+    for day in days:
+      self.assertEqual(self.daily(day), 0)
+    together = self.saved()
+    for path in [*store.HERO_DIR.glob("*.json"), store.GUILD_PATH, store.MEMBERS_PATH]:
+      path.unlink()
+    for day in days:
+      for name, hour in [*self.SCHEDULE, ("duel", 5)]:
+        self.assertEqual(self.batch(name, day, hour), 0, (name, hour))
+    self.assertEqual(self.saved(), together)
+    heroes = together[0].values()
+    self.assertTrue(any(h["duel"]["date"] == days[-1] for h in heroes))
+    self.assertTrue(all(h["slots"] == 12 and h["journal"][0]["actions"] == 12 for h in heroes))
+    # 依頼は行動ごとの糶で受ける（1 日に 2 つ以上受けたもののふがいる。#611・#612）
+    self.assertTrue(any(h["journal"][0]["text"].count("口入れ屋で依頼を受けた") >= 2 for h in heroes))
+
+  def test_the_duel_at_two_goes_into_the_middle_of_the_journal(self):
+    for i in range(3):
+      self.new_game(f"者{i}")
+    for name, hour in self.SCHEDULE[:-2]:  # 1 時の行動まで
+      self.batch(name, "2026-12-01", hour)
+    self.assertEqual(self.batch("duel", "2026-12-01", 2), 0)
+    self.assertEqual(load("h1")["duel"]["date"], "2026-12-01")
+    for hour in (3, 5):
+      self.batch("act", "2026-12-01", hour)
+    h1 = load("h1")
+    self.assertEqual(h1["slots"], 12)
+    self.assertIn("総当たりの番付", h1["journal"][0]["text"])
+
+  def test_batches_with_a_hero_behind_give_the_same_result_as_all(self):
+    """遅れているもののふがいれば、張り出しのバッチは何もせず、行動のバッチがまとめてさかのぼる（前の日は前の日の高札で進む）。"""
+    for i in range(4):
+      self.new_game(f"者{i}")
+    self.daily("2026-12-01")
+    first = {p: p.read_bytes() for p in [*store.HERO_DIR.glob("*.json"), store.GUILD_PATH, store.MEMBERS_PATH]}
+    self.daily("2026-12-03")
+    together = self.saved()
+    for path, data in first.items():
+      path.write_bytes(data)
+    guild = json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))
+    with mock.patch.object(game, "refresh_guild", side_effect=AssertionError("先に貼り替えた")):
+      self.assertEqual(self.batch("board", "2026-12-03", 6), 0)
+      self.assertEqual(self.batch("board", "2026-12-03", 12), 0)
+    self.assertEqual(json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))["towns"], guild["towns"])
+    for name in ("act", "duel"):
+      self.assertEqual(self.batch(name, "2026-12-03"), 0)
+    self.assertEqual(self.saved(), together)
+
+  def test_the_board_batch_posts_without_an_auction(self):
+    for i in range(4):
+      self.new_game(f"者{i}")
+    self.batch("board", hour=6)
+    guild = json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))
+    self.assertNotIn("auction", guild)  # 糶は行動のバッチでする（#612）
+    self.assertEqual(set(guild["refreshed"].values()), {"2026-12-01#0"})
+    self.assertTrue(all(load(p.stem)["day"] == 0 for p in store.HERO_DIR.glob("*.json")))  # 張り出しでは進めない
+    self.batch("act", hour=11)  # 7・9・11 時の 3 行動
+    with mock.patch.object(game, "draw_quests", wraps=game.draw_quests) as draw:
+      self.assertEqual(self.batch("board", hour=12), 0)
+    self.assertTrue(draw.called)  # 12 時に、空いた枠に貼る
+    guild = json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))
+    self.assertEqual(set(guild["refreshed"].values()), {"2026-12-01#1"})
+
+  def test_the_act_batch_holds_an_auction_before_each_action(self):
+    for i in range(4):
+      self.new_game(f"者{i}")
+    self.batch("board", hour=6)
+    with mock.patch.object(game, "morning_auction", wraps=game.morning_auction) as auction:
+      self.assertEqual(self.batch("act", hour=11), 0)
+    self.assertEqual([c.args[-1] for c in auction.call_args_list], [0, 1, 2])  # 行動ごとに糶をした
+    self.assertEqual(json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))["auction"]["slot"], 2)
+
+  def test_the_act_batch_holds_the_auction_when_the_board_did_not_run(self):
+    for i in range(4):
+      self.new_game(f"者{i}")
+    self.assertEqual(self.batch("act", hour=7), 0)
+    states = [load(f"h{i}") for i in range(1, 5)]
+    self.assertTrue(all(s["day"] == 1 for s in states))
+    self.assertFalse(any(t.endswith("-wait") for s in states for t in s["taken"]))  # 糶を済ませてから進めた
+    self.assertTrue(all(s.get("duel") is None for s in states))  # 今日の番付は番付のバッチで決める
+
+  def test_heroes_back_in_town_take_a_quest_at_the_next_action(self):
+    """町に戻ったもののふは、次の行動の前の糶で、また依頼を受ける（張り出しの回ごとに 1 回ではない。#612）。"""
+    self.new_game("アリス")
+    self.batch("board", hour=6)
+    self.batch("act", hour=7)
+    h1 = load("h1")
+    self.assertIsNotNone(h1["quest"])  # 7 時の行動の前の糶で受けた
+    # 依頼を終えて、町に戻ったことにする
+    h1.update(quest=None, road=None)
+    (store.HERO_DIR / "h1.json").write_text(json.dumps(h1, ensure_ascii=False), encoding="utf-8")
+    self.assertEqual(self.batch("act", hour=9), 0)  # 同じ張り出しの回の、次の行動
+    h1 = load("h1")
+    self.assertIsNotNone(h1["quest"])
+    self.assertEqual(h1["journal"][0]["text"].count("口入れ屋で依頼を受けた"), 2)
+
+  def test_the_duel_batch_ranks_only_heroes_who_moved_that_day(self):
+    for i in range(3):
+      self.new_game(f"者{i}")
+    self.batch("act")
+    self.assertEqual(self.batch("duel", "2026-11-30"), 0)  # 前の日に進めたもののふはいない
+    self.assertIsNone(load("h1").get("duel"))
+    self.assertEqual(self.batch("duel"), 0)
+    self.assertEqual([load(f"h{i}")["duel"]["of"] for i in (1, 2, 3)], [3, 3, 3])
+    self.assertIn("総当たりの番付", load("h1")["journal"][0]["text"])
+
+  def test_missed_runs_are_caught_up_by_the_next_run(self):
+    """9・11 時と 12 時の張り出し・13 時が動かなかったら、15 時の実行で 4 行動ぶん進む（#611）。"""
+    self.new_game("アリス")
+    self.batch("act", hour=7)
+    self.assertEqual(load("h1")["slots"], 1)
+    self.assertEqual(self.batch("act", hour=15), 0)
+    h1 = load("h1")
+    self.assertEqual((h1["slots"], h1["journal"][0]["actions"], len(h1["journal"])), (5, 5, 1))
+    guild = json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))
+    self.assertEqual(guild["auction"]["slot"], 4)  # 行動ごとに糶をした（最後は 5 回目の行動の前）
+    self.assertEqual(set(guild["refreshed"].values()), {"2026-12-01#1"})  # 12 時の張り出しもした
+
+  def test_the_act_batch_does_not_rank_a_day_twice(self):
+    """2 時の番付のあとに残った行動を、次の朝にさかのぼって進めても、その日の番付はやり直さない。"""
+    for i in range(3):
+      self.new_game(f"者{i}")
+    self.batch("act", hour=1)
+    self.batch("duel", hour=2)
+    self.batch("act", "2026-12-02", 7)  # 3・5 時が動かなかった
+    h1 = load("h1")
+    self.assertEqual(h1["journal"][1]["date"], "2026-12-01")
+    self.assertEqual(h1["journal"][1]["actions"], 12)
+    self.assertEqual(h1["journal"][1]["text"].count("総当たりの番付"), 1)
+
+  def test_the_act_batch_ranks_the_days_it_catches_up(self):
+    for i in range(3):
+      self.new_game(f"者{i}")
+    self.batch("act")
+    self.batch("act", "2026-12-03")  # 12-02 の分もさかのぼって進める
+    self.assertEqual(load("h1")["day"], 3)
+    self.assertEqual(load("h1")["duel"]["date"], "2026-12-02")  # さかのぼった日の番付は行動のバッチで決める
+
+  def test_actions_only_with_the_act_batch(self):
+    with self.assertRaises(SystemExit), mock.patch("sys.stderr"):
+      self.run_main(["--batch", "duel", "--actions", "2"])
+
+  def test_game_today_starts_at_six(self):
+    jst = common.JST
+    self.assertEqual(rpg.game_today(datetime(2026, 12, 2, 5, 59, tzinfo=jst)), date(2026, 12, 1))
+    self.assertEqual(rpg.game_today(datetime(2026, 12, 2, 6, 0, tzinfo=jst)), date(2026, 12, 2))
+    self.assertEqual(rpg.game_today(datetime(2026, 12, 1, 17, 17, tzinfo=UTC)), date(2026, 12, 1))  # 2:17 JST
+
+  def test_a_broken_auction_is_dropped(self):
+    bad = {"date": "2026-12-01", "slot": 0, "bidders": [], "won": {}, "notes": {"h1": "x"}, "parties": {}}
+    for value in ("x", {**bad, "date": "x", "notes": {}}, {"date": "2026-12-01"}, bad):
+      store.GUILD_PATH.write_text(json.dumps({"towns": {}, "auction": value}), encoding="utf-8")
+      self.assertNotIn("auction", store.load_guild())
+    ok = {"date": "2026-12-01", "slot": 0, "bidders": [], "won": {}, "notes": {}, "parties": {}}
+    store.GUILD_PATH.write_text(json.dumps({"towns": {}, "auction": ok}), encoding="utf-8")
+    self.assertEqual(store.load_guild()["auction"], ok)
 
   def test_broken_guild_file(self):
     store.GUILD_PATH.write_text("[]", encoding="utf-8")
@@ -475,8 +722,8 @@ class HeroesTest(unittest.TestCase):
       return next(e for es in towns.values() for e in es if e["id"] == entry["id"])
 
     self.assertEqual(find()["status"], "failed")
-    self.daily("2026-12-03")
-    self.assertTrue(find()["returned"])  # 翌日、受付中に戻る（誰かがすぐ受けることもある）
+    self.batch("board", "2026-12-03", 6)
+    self.assertTrue(find()["returned"])  # 次の張り出しで、受付中に戻る
 
   def test_no_heroes_is_a_noop(self):
     self.write_roster([])

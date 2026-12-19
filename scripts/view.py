@@ -4,7 +4,6 @@ rpg.py（毎日の実行）と website.py（サイト）の両方から使う。
 from __future__ import annotations
 
 import random
-import re
 
 import battle as B
 import common
@@ -21,9 +20,7 @@ HIGHLIGHTS = (
   "総当たりの番付",
   "目標を果たした",
   "依頼を受けた",
-  "買った",
 )
-POTIONS_ONLY = re.compile(r"の店で.+を買った（-\d+文）$")  # 食料だけを買った日は、目立つ出来事にしない（#382・#594）
 TEASERS = ("新しい依頼を探している…", "次の町を目指している…", "腕が鳴る…")
 RANKING_TOP = 10  # 記録の番付に出す人数（同じ順位でも 10 人で切る。並びは登録の早い順）
 STAT_SHORT = {
@@ -54,8 +51,6 @@ RANKINGS = (  # 記録の番付 (見出し, 並べる値, 単位)。総当たり
 
 def highlight_rank(event: str) -> int:
   """目立つ出来事の順（HIGHLIGHTS の前ほど小さい。当たらなければ len(HIGHLIGHTS)）。"""
-  if POTIONS_ONLY.search(event):
-    return len(HIGHLIGHTS)
   return next((r for r, key in enumerate(HIGHLIGHTS) if key in event), len(HIGHLIGHTS))
 
 
@@ -143,17 +138,30 @@ def slain_breakdown(world: dict, state: dict) -> tuple[list[tuple[str, int]], li
   return list(by_type.items()), [(p, by_place[p]) for p in order if by_place.get(p)]
 
 
+def slain_rankings(world: dict, entries: list[tuple[dict, dict]]) -> tuple[list[tuple], list[tuple]]:
+  """討伐数の番付（#598）: 物の怪の型ごとと、地方・海域ごとの (見出し, 並べる値, 単位) の一覧。
+  数え方は討伐の内訳（slain_breakdown）と同じ。地方・海域は、だれかが倒したところだけ（map.json の並び）。"""
+  counts = {}
+  for _, s in entries:
+    by_type, by_place = slain_breakdown(world, s)
+    counts[s["id"]] = dict(by_type) | dict(by_place)
+  types, places = world["season"]["types"], world["areas"] | world.get("seas", {})
+  slain = {p for c in counts.values() for p, n in c.items() if n and p in places}
+
+  def key(k: str):
+    return lambda s: counts.get(s["id"], {}).get(k, 0)
+
+  by_type = [(types[t]["monster_name"], key(t), "体") for t in types]
+  by_place = [(places[p]["name"], key(p), "体") for p in [*world["areas"], *world.get("seas", {})] if p in slain]
+  return by_type, by_place
+
+
 def today_text(state: dict) -> str:
   if state["last"] is None:
     return "新たなもののふが旅立とうとしている…"
   if state["last"]["events"]:
     return "、".join(highlights(state["last"]["events"]))
   return random.Random(f"teaser-{state['last_date']}").choice(TEASERS)
-
-
-def food_text(world: dict, hero: dict) -> str:
-  """持っている食料の文（例「💊丸薬 2」。なければ「なし」。#590・#594）。"""
-  return "・".join(f"{game.food_label(world, f)} {n}" for f, n in hero["food"].items()) or "なし"
 
 
 def build_text(world: dict, state: dict) -> str:
@@ -172,7 +180,7 @@ def build_text(world: dict, state: dict) -> str:
   detail = [
     "",
     "── 能力（もと ＋ 特性）──",
-    f"最大生命 {s['max_hp']}  食料: {food_text(world, hero)}  お金: {hero['gold']}文",
+    f"最大生命 {s['max_hp']}  お金: {hero['gold']}文",
     f"気質: {game.temper(world, state)['name']}（{game.temper(world, state)['text']}）",
     "  ".join(
       f"{B.STAT_NAMES[k]} {W.half_up(s[k])}"

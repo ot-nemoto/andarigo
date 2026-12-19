@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import math
 import random
-from itertools import zip_longest
 
 STATS = ("spi", "guard", "might", "art", "vit", "mob", "wit", "sight")
 STAT_NAMES = {
@@ -46,7 +45,7 @@ FADE = ("guard", "might", "art", "mob", "wit", "sight")  # 疲れで落ちる能
 #   barrier    結界   組の全員の防御・見切が (1 + value×(防御＋見切)÷2) 倍（禁呪）
 #   nectar     甘露   組の全員の疲れ方が value×(気力＋体力)÷2 の割合だけゆるく、1 秒ごとに最大 HP の
 #                     value÷75×(気力＋体力)÷2 の割合だけ戻る（禁呪）
-# 禁呪（AURA_ARTS）は、大物・主や団体戦では組の全員にも効く。持ち主の能力で数に直し、組の中で一番大きい効きだけ（重ならない）。
+# 禁呪（AURA_ARTS）は、大物・主との戦いでは組の全員にも効く。持ち主の能力で数に直し、組の中で一番大きい効きだけ（重ならない）。
 ARTS = ("undying", "charge", "focus", "parry", "afterimage", "insight", "combo", "wall", "barrier", "nectar")
 AURA_ARTS = ("barrier", "nectar")  # 組の全員に効く効き方
 # 同じ効き方の戦法を 2 つ以上持つときは足し合わせ、この上限で止める（#574）
@@ -230,21 +229,12 @@ def _refresh(f: dict, t: float, c: dict, k: float = 1.0) -> None:
 
 def _hurt(f: dict, dmg: float, rng: random.Random) -> None:
   """f が dmg を受ける。倒れる一撃でも、不屈が残っていれば、その割合で最大 HP の GUTS_HP で踏みとどまる
-  （耐えても耐えなくても、戦いに 1 度）。そのあと、薬を持っていれば使う（_medicate）。"""
+  （耐えても耐えなくても、戦いに 1 度）。"""
   f["hp"] -= dmg
   if f["hp"] <= 0 and f.get("guts"):
     if rng.random() < f["guts"]:
       f["hp"] = f["hp_max"] * GUTS_HP
     f["guts"] = 0
-  _medicate(f)
-
-
-def _medicate(f: dict) -> None:
-  """薬（f["meds"]: 戻る割合の一覧。先頭から使う）を持っていて、倒れておらず、HP が最大 HP の f["med_below"] を
-  下回っていたら、1 つ使って最大 HP のその割合だけ戻す（#594。持たせるのはゲームの側）。"""
-  meds = f.get("meds")
-  if meds and 0 < f["hp"] < f["hp_max"] * f["med_below"]:
-    f["hp"] = min(f["hp_max"], f["hp"] + f["hp_max"] * meds.pop(0))
 
 
 def _tick(f: dict, dt: float) -> None:
@@ -399,77 +389,6 @@ def fight_party(party: list[dict], foe: dict, rng: random.Random, coef: dict | N
       return done(False)
     t += dt
   return done(False, timeout=True)
-
-
-def fight_teams(a: list[dict], b: list[dict], rng: random.Random, coef: dict | None = None) -> dict:
-  """2 つの組（a・b。fighter の一覧）が同時に戦う（団体戦。#560）。HP は書き換える。
-  それぞれが相手の組の生きている 1 人を狙いに抽選し、狙いが倒れたら選び直す。approach 秒で全員が近間に入る
-  （近間に入ったあとに狙いを選び直したら、最初の一撃までの時間をとり直す）。疲れ方は一騎打ちと同じ。
-  同じ 0.1 秒の中では、両方の組を交互に並べて動き、先に動く組は毎回入れ替える。
-  party_time_limit 秒で決着がつかなければ、残り HP の割合（組の合計）が多いほうの勝ち（同じなら抽選）。
-  戻り値: {"winner": 0（a）か 1（b）, "time": 決着の秒, "timeout": 時間切れか, "down": [a の倒れた人数, b の倒れた人数]}。"""
-  c = coef or DEFAULT_COEF
-  dt = c["dt"]
-  teams = (a, b)
-  everyone = [*a, *b]
-  for f in everyone:
-    f["cm"] = 0.0
-  side = {id(f): 0 for f in a} | {id(f): 1 for f in b}
-  target: dict[int, dict] = {}
-  near = False
-
-  def aim(f: dict) -> dict | None:
-    """f の狙い（倒れていれば、相手の組の生きている人から選び直す）。"""
-    o = target.get(id(f))
-    if o is None or o["hp"] <= 0:
-      left = [x for x in teams[1 - side[id(f)]] if x["hp"] > 0]
-      if not left:
-        return None
-      o = target[id(f)] = rng.choice(left)
-      if near:
-        f["cm"] = _first_wait(f, o, c)
-    return o
-
-  def done(winner: int, timeout: bool = False) -> dict:
-    for f in everyone:
-      f.pop("cm", None)
-      f["hp"] = max(0.0, f["hp"])
-    return {
-      "winner": winner,
-      "time": round(t, 1),
-      "timeout": timeout,
-      "down": [sum(f["hp"] <= 0 for f in team) for team in teams],
-    }
-
-  for f in everyone:
-    aim(f)
-  t, turn = 0.0, 0
-  while t < c["party_time_limit"]:
-    first, second = (a, b) if turn % 2 == 0 else (b, a)
-    turn += 1
-    order = [f for pair in zip_longest(first, second) for f in pair if f is not None]
-    for f in everyone:
-      _refresh(f, t, c)
-    if not near and t >= c["approach"] - 1e-9:
-      near = True
-      for f in order:
-        if f["hp"] > 0 and (o := aim(f)) is not None:
-          f["cm"] = _first_wait(f, o, c)
-    for f in order:
-      if f["hp"] <= 0:
-        continue
-      o = aim(f)
-      if o is None:
-        break
-      _tick(f, dt)
-      if near:
-        _strike(f, o, rng, c)
-    alive = [any(f["hp"] > 0 for f in team) for team in teams]
-    if not all(alive):
-      return done(0 if alive[0] else 1) if any(alive) else done(rng.randrange(2))
-    t += dt
-  ra, rb = (sum(max(0.0, f["hp"]) for f in team) / sum(f["hp_max"] for f in team) for team in teams)
-  return done(rng.randrange(2) if ra == rb else (0 if ra > rb else 1), timeout=True)
 
 
 def scaled(stats: dict, k: float) -> dict:

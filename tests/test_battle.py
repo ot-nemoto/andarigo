@@ -196,45 +196,6 @@ class BattleTest(unittest.TestCase):
       self.assertTrue(0.4 <= wins / (40 * len(names)) <= 0.6, (a, wins))
 
 
-class TeamTest(unittest.TestCase):
-  """団体戦の同時戦（fight_teams。#560）。"""
-
-  def team(self, *names: str) -> list[dict]:
-    return [B.fighter(TYPES[n]) for n in names]
-
-  def test_result_shape_and_hp(self):
-    a, b = self.team("剣豪", "僧兵", "名将"), self.team("侍大将", "忍び")
-    r = B.fight_teams(a, b, random.Random(0))
-    self.assertIn(r["winner"], (0, 1))
-    self.assertEqual(set(r), {"winner", "time", "timeout", "down"})
-    loser = (a, b)[1 - r["winner"]]
-    if not r["timeout"]:
-      self.assertTrue(all(f["hp"] == 0 for f in loser))
-      self.assertEqual(r["down"][1 - r["winner"]], len(loser))
-    for f in (*a, *b):
-      self.assertGreaterEqual(f["hp"], 0)
-      self.assertNotIn("cm", f)
-
-  def test_same_seed_same_result(self):
-    def run():
-      return B.fight_teams(self.team("剣豪", "猛将"), self.team("軍師", "忍び"), random.Random(5))
-
-    self.assertEqual(run(), run())
-
-  def test_bigger_team_wins_more(self):
-    wins = sum(
-      B.fight_teams(self.team("名将", "名将", "名将"), self.team("名将"), random.Random(s))["winner"] == 0
-      for s in range(20)
-    )
-    self.assertGreaterEqual(wins, 18)
-
-  def test_mirror_match_is_fair(self):
-    """同じ組どうしなら、先に並べた組が勝ちやすくはならない（動く順を毎回入れ替える）。"""
-    names = ("剣豪", "僧兵", "名将", "猛将")
-    wins = sum(B.fight_teams(self.team(*names), self.team(*names), random.Random(s))["winner"] == 0 for s in range(200))
-    self.assertTrue(70 <= wins <= 130, wins)
-
-
 class ArtTest(unittest.TestCase):
   """戦法の効き方（#566 の技。#574 で戦法に。#584 で型の要の能力に合わせて作り直し）。"""
 

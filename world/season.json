@@ -23,7 +23,6 @@
  "combat": {
   "coef": {"hp0": 600, "hp": 5.98, "approach": 4.0, "mel_cd0": 2.4, "mel_cd": 0.00519, "mel_cd_mob": 0.00731, "mel_cd_min": 0.6, "first_k": 0.00556, "art_share": 0.287, "dmg0": 90, "dmg": 2.44, "mel_guard": 0.00547, "crit": 0.00547, "crit_mul": 2.0, "ev_max": 0.821, "ev_tau": 157, "ev_mob_w": 0.535, "ev_pt": 191, "counter": 1.75, "ctr_mob": 0.00253, "gd_max": 0.87, "gd_tau": 39.8, "gd_pt": 85.7, "gd_through": 0.173, "read_mul": 1.36, "fade_rate": 0.0686, "fade_tau": 64.6, "fade_min": 0.185, "fade_start": 4.0, "time_limit": 90, "party_time_limit": 180, "foe_hp": 1.0, "taunt": 0.0, "party_fade": 1.0, "dt": 0.1},
   "duel_bouts": 2,
-  "team": {"size": 10},
   "standards": {
    "monster": {"name": "物の怪", "size": 1, "total": 160, "measure": "hp", "target": 0.8},
    "elite": {"name": "大物", "size": 2, "total": 730, "stat_max": 250, "key_min": 130, "other_max": 115, "measure": "win", "best": 0.5},
@@ -31,7 +30,7 @@
   },
   "standard_fights": 8400,
   "party": {
-   "elite": {"post_chance": 0.14, "bid_rate": 0.5, "steps": [["go", 1], ["fight", 1], ["back", 1]], "reward": {"gold": 60}},
+   "elite": {"post_chance": 0.14, "bid_rate": 0.75, "steps": [["go", 1], ["fight", 1], ["back", 1]], "reward": {"gold": 60}},
    "boss": {"wake_after": 3, "open_days": 7, "bid_rate": 0.5, "steps": [["go", 3], ["fight", 1], ["back", 1]], "reward": {"gold": 120}}
   },
   "timeout_flee": true
@@ -64,21 +63,16 @@
    "charge": {"name": "猛進", "foe": "tenryu_serpent", "effect": "charge", "value": 0.008, "text": "一撃が ((体力＋機動)÷2 − 40) × 0.8% 重い"},
    "combo": {"name": "連撃", "foe": "giant_centipede", "effect": "combo", "value": 0.003, "text": "一撃が当たったら、武芸 × 0.3% の割合でもう一撃（80% まで）"},
    "wall": {"name": "鉄壁", "foe": "ushi_oni", "effect": "wall", "value": 0.008, "text": "受ける一撃のダメージが ((防御＋見切)÷2 − 40) × 0.8% 減る（60% まで。反撃で受ける分は変わらない）"},
-   "barrier": {"name": "結界", "foe": "den_lord", "effect": "barrier", "value": 0.008, "text": "防御・見切が (防御＋見切)÷2 × 0.8% 上がる。大物・主や団体戦では、組の全員にも効く"},
-   "nectar": {"name": "甘露", "foe": "akiba_sanjakubo", "effect": "nectar", "value": 0.006, "text": "疲れ方が (気力＋体力)÷2 × 0.6% ゆるく（80% まで）、1 秒ごとに最大 HP の (気力＋体力)÷2 × 0.008% が戻る。大物・主や団体戦では、組の全員にも効く"}
+   "barrier": {"name": "結界", "foe": "den_lord", "effect": "barrier", "value": 0.008, "text": "防御・見切が (防御＋見切)÷2 × 0.8% 上がる。大物・主との戦いでは、組の全員にも効く"},
+   "nectar": {"name": "甘露", "foe": "akiba_sanjakubo", "effect": "nectar", "value": 0.006, "text": "疲れ方が (気力＋体力)÷2 × 0.6% ゆるく（80% まで）、1 秒ごとに最大 HP の (気力＋体力)÷2 × 0.008% が戻る。大物・主との戦いでは、組の全員にも効く"}
   }
  },
  "strong_power": 1.3,
- "food": {
-  "keep": 2,
-  "use_below": 0.4,
-  "items": {
-   "gan": {"name": "丸薬", "icon": "💊", "price": 10, "heal": 0.3, "stock": 2}
-  }
- },
  "prep": {"inn_below": 0.5},
  "rest_heal_rate": 0.25,
- "actions_per_day": 3,
+ "actions_per_day": 12,
+ "actions_per_auction": 3,
+ "fall_rest": 2,
  "quest_open_days": 3,
  "deliver_range": 6,
  "road_events": {"battle": 40, "nothing": 60},

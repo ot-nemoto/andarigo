@@ -26,7 +26,7 @@
   - github-pages environment のデプロイ用ブランチは、名前で `master` を許可している（デフォルトブランチには関係しない）
 - `Closes #番号` は、デフォルトブランチ（develop）へのマージで Issue を閉じる。master へのリリース PR の `Closes` では閉じない。
   本番で確かめてから閉じたい Issue は、develop 宛ての PR に `Refs #番号` を書き、本番で確かめてから手で閉じる
-- 開発用は本番と同じく JST 7:17 に 1 日 1 回起動する。実行されなかった日は、次の実行で最大 7 日分さかのぼって進める（#299）。
+- 開発用は、張り出し 6:17・12:17・18:17・0:17・行動 7:17 から 2 時間ごと・番付 2:17（JST）のバッチに分けて起動する（#610〜#612。[DATA_FLOW.md](DATA_FLOW.md) の「開発のゲームのバッチ」）。実行されなかった日は、次の実行で最大 7 日分さかのぼって進める（#299）。
 - 本番へは、develop から master への PR でリリースする（release ブランチは作らない。#313）。
   1. develop から `master` への PR を作り、公開対象の Issue を書く（`Closes` では閉じないが、どの Issue を出すかが分かる）。CI（release-check）は、PR のマージ結果に `.state/` がないことと、リリースの版を決められることを確かめる（版は PR のチェックの Summary に出る）
   2. 版を自分で決めるとき（メジャーを上げるときなど）は、PR の本文に `バージョン: v1.0.0` の 1 行を書く
@@ -48,11 +48,11 @@
 
 ## 3. Cloudflare Pages への公開
 
-Cloudflare Pages で Direct Upload のプロジェクトを作成し、本番ブランチを `master` にする。同じプロジェクトに本番・開発・本番 PR の生成済み HTML を公開する。API トークンは Cloudflare の対象アカウントに絞り、**Account / Cloudflare Pages / Edit** 権限を付ける。
+Cloudflare Pages で Direct Upload のプロジェクトを作成し、本番ブランチを `master` にする。同じプロジェクトに本番・開発・本番 PR の生成済み HTML を公開する。API トークンは Cloudflare の対象アカウントに絞り、**Account / Cloudflare Pages / Edit** 権限を付ける（R2 と Worker のデプロイにも使う。要る権限は「4.」「5.」）。
 
 | GitHub Actions の種類 | 名前 | 値 |
 |---|---|---|
-| Secret | `CLOUDFLARE_API_TOKEN` | Cloudflare の API トークン |
+| Secret | `CLOUDFLARE_API_TOKEN` | Cloudflare の API トークン（R2 と Worker のデプロイにも使う。「4.」「5.」） |
 | Variable または Secret | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare のアカウント ID |
 | Variable | `CLOUDFLARE_PAGES_PROJECT` | Direct Upload プロジェクトの実際の名前 |
 | Variable | `PRODUCTION_SITE_URL` | 切り替え確認後に設定する Cloudflare の本番 HTTPS URL |
@@ -135,13 +135,19 @@ npx wrangler r2 object put warriors-road-state/develop/latest.tar.gz --file stat
 本番と開発の毎日の実行は、Cloudflare Workers の Cron Trigger から動かす（`cloudflare/scheduler`）。GitHub Actions の `schedule` は使わない。
 `schedule` は、公開リポジトリに 60 日動きがないと止まり、開始もいつも数時間遅れていたため。
 
-- 毎日 JST 7:17（`17 22 * * *` UTC）に、`master-adventure.yml` と `develop-adventure.yml` を `workflow_dispatch`（ref は `develop`）で動かす。片方が失敗しても、もう片方は動かす
+- Cron は毎時 17 分の 1 つ（`17 * * * *`）。動かすものは時刻で決める（`src/scheduler.js` の `jobsAt`。#610〜#612）
+  - JST 7:17 に、`master-adventure.yml` と `develop-adventure.yml`（行動のバッチ）を `workflow_dispatch`（ref は `develop`）で動かす。片方が失敗しても、もう片方は動かす
+  - ほかの時刻は `develop-adventure.yml` だけ。行動は JST の奇数時（9:17〜5:17）、張り出しは 6:17・12:17・18:17・0:17、番付は 2:17。偶数時のほかの時刻（4・8・10・14・16・20・22 時）は何もしない
 - 本番は、呼んだ先の `master-adventure.yml` が master の `update-game-state.yml` で動かす（「2. 開発と本番リリース」）
 - 設定は `cloudflare/scheduler/wrangler.toml`（リポジトリ・ref・Cron）。URL では呼べない（`workers_dev = false`）
 - GitHub のトークンは fine-grained PAT。権限は、このリポジトリの Actions の Read and write だけ。Worker の Secret `GITHUB_TOKEN` に置き、リポジトリには置かない
 - トークンの期限まで 30 日を切ると、Worker が `token-expiry.yml` を動かし、Issue「毎日の実行を動かす Worker の GitHub のトークンを作り直す」を作らせる（開いていれば作らない。Issue は `GITHUB_TOKEN` で作るので、PAT に Issues の権限は要らない）
-- 費用は無料プランの範囲（Cron Trigger はアカウントごとに 5 つまで。この Worker は 1 つ使う。リクエストは 1 日 2〜3 回）
-- Worker は自動ではデプロイされない。`cloudflare/scheduler` を変えたら、develop にマージしたあとで手元からデプロイする（下の 3）
+- 費用は無料プランの範囲（Cron Trigger はアカウントごとに 5 つまで。この Worker は 1 つ使う。呼び出しは 1 日 24 回で、ワークフローを動かすのは 1 日 18〜19 回）
+- Worker は、develop に `cloudflare/scheduler/` の変更が入ると、*Deploy scheduler Worker*（`deploy-scheduler.yml`）がテスト（`npm test`）のあとでデプロイする（#616）。Actions から手で動かすこともできる（develop だけ）
+  - master への push ではデプロイしない（Worker は 1 つで develop の内容を出す。リリースのマージで古い Worker に戻さないため）
+  - デプロイには、Secret `CLOUDFLARE_API_TOKEN`（「3. Cloudflare Pages への公開」と同じトークン）を使う。**Workers Scripts / Edit** が要る。今のトークンには、ほかに **Account Settings / Read**・**Workers Observability / Edit** も付いている（この 2 つが要るかは確かめていない）
+  - develop 以外のブランチから手で動かすと、ジョブは skipped になり、デプロイしない（実行は成功の表示になる）
+  - Worker の Secret `GITHUB_TOKEN` はデプロイでは変わらない。初めてのデプロイと Secret を置くのは、手元で行う（下の「初めてデプロイする」）
 - ワークフローのファイル名を変えたら `src/scheduler.js` の `DAILY`、リポジトリの名前を変えたら `wrangler.toml` の `REPOSITORY` とトークンの対象を直す
 
 ### 初めてデプロイする

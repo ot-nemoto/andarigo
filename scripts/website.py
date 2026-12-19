@@ -3,9 +3,9 @@
 
 ページ:
   index.html          諸国絵図（拡大・移動ができる。町や霊場にマウスを乗せると説明が出る）
-  ranking.html        総当たりの番付（毎日、全員がほかの全員と戦った勝ち数の順。団体戦の通算も並べる）、その日の団体戦、これまでの記録の番付
+  ranking.html        総当たりの番付（毎日、全員がほかの全員と戦った勝ち数の順。その日と通算の勝敗・勝率も並べる）、これまでの記録の番付、型ごと・地方ごとの討伐数の番付
   heroes.html         旅をしているもののふの一覧（居場所・能力・スキル・番付・今日の出来事）
-  towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・店・旅籠・道。開放していない町は「-」）
+  towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・旅籠・道。開放していない町は「-」）
   monsters.html       物の怪（地方・海域ごとのタブ。街道の地形の割合・生息地・型・能力。地形で絞り込める）
   training.html       調練（型どうしの勝率と、物の怪と戦ったあとの残り生命。training.py）
   guide.html          手引き（能力・型・スキル・戦いの決まり・依頼・旅の説明）
@@ -213,9 +213,6 @@ h2.hp-name{font-size:30px;line-height:1.2;margin:0 0 8px;border:0;padding:0;font
 .hp-facts{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:14px}
 .hp-facts b{font-size:17px;font-variant-numeric:tabular-nums}
 .hp-facts>span{display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px 6px}
-.hp-pips{display:inline-flex;gap:1px;font-size:16px;line-height:1}
-.hp-pips i{font-style:normal}
-.hp-pips .off{filter:grayscale(1);opacity:.25}
 .hp-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px;margin:14px 0}
 .hp-stack{display:grid;gap:14px;align-content:start}
 .hp-sec{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:14px 0}
@@ -464,49 +461,9 @@ def build_map(world: dict, today: date) -> str:
 
 
 # ---- 番付 ---------------------------------------------------------------------------
-def team_record(state: dict) -> str:
-  """団体戦の通算の勝敗と勝率（例「12 勝 8 敗 60%」。まだなければ「—」。#560）。"""
-  r = state["record"]
-  wins, losses = r.get("team_wins", 0), r.get("team_losses", 0)
-  return f"{wins} 勝 {losses} 敗 {wins / (wins + losses):.0%}" if wins + losses else "—"
-
-
-def team_order(name: str) -> int:
-  """組の名前の並び（一の組・二の組…の順）。"""
-  return next((i for i in range(100) if game.team_name(i) == name), 100)
-
-
-def build_team_section(world: dict, entries: list[tuple[dict, dict]], today: date) -> str:
-  """その日の団体戦の組と勝敗（もののふの状態の team から組み立てる。#560）。"""
-  size = world["season"]["combat"]["team"]["size"]
-  teams: dict[str, dict] = {}
-  for h, s in entries:
-    t = s.get("team")
-    if t and t["date"] == today.isoformat():
-      row = teams.setdefault(t["name"], {"wins": t["wins"], "losses": t["losses"], "members": []})
-      row["members"].append(f'<a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a>')
-  note = (
-    f'<p class="note">毎日、もののふを {size} 人ほどの組に分け（日ごとにくじで組み直す。人数はなるべくそろえる）、'
-    "組どうしが総当たりで 1 回ずつ、全員同時に戦う（生命は満タンから。冒険の生命には響かない）。"
-    "組の勝ち負けは、組の全員の団体戦の成績になる。</p>"
-  )
-  if not teams:
-    return (
-      f"<h2>団体戦</h2>{note}" + '<p class="note">この日の団体戦はありません（組が 2 つにならないときはしない）。</p>'
-    )
-  rows = "".join(
-    f'<tr><td>{escape(name)}</td><td class="num">{r["wins"]} 勝 {r["losses"]} 敗</td>'
-    f'<td class="num">{len(r["members"])} 人</td><td>{"・".join(r["members"])}</td></tr>'
-    for name, r in sorted(teams.items(), key=lambda kv: (-kv[1]["wins"], team_order(kv[0])))
-  )
-  return (
-    f"<h2>団体戦</h2>{note}"
-    '<div class="card"><div class="scroll"><table class="wide-table"><colgroup><col style="width:5em">'
-    '<col style="width:7em"><col style="width:4em"><col></colgroup>'
-    '<tr><th>組</th><th class="num">勝敗</th><th class="num">人数</th><th>もののふ</th></tr>'
-    + rows
-    + "</table></div></div>"
-  )
+def win_loss(wins: int, losses: int) -> tuple[str, str]:
+  """勝敗と勝率（例「12 勝 8 敗」「60%」。1 度も戦っていなければ「—」）。"""
+  return (f"{wins} 勝 {losses} 敗", f"{wins / (wins + losses):.0%}") if wins + losses else ("—", "—")
 
 
 def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date) -> str:
@@ -516,43 +473,65 @@ def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date) ->
   rows = []
   for h, s in view.duel_table(entries):
     d = s.get("duel")
-    rank, record = (f"{d['rank']}", f"{d['wins']} 勝 {d['losses']} 敗") if d else ("—", "—")
-    rate = f"{d['wins'] / (d['wins'] + d['losses']):.0%}" if d and d["wins"] + d["losses"] else "—"
+    record, rate = win_loss(d["wins"], d["losses"]) if d else ("—", "—")
+    total, total_rate = win_loss(s["record"]["duel_wins"], s["record"]["duel_losses"])  # 通算（#597）
     rows.append(
-      f'<tr><td class="num">{rank}</td><td><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a></td>'
+      f'<tr><td class="num">{d["rank"] if d else "—"}</td>'
+      f'<td><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a></td>'
       f'<td class="num">{record}</td><td class="num">{rate}</td>'
-      f'<td class="num">{s.get("best_rank") or "—"}</td>'
-      f'<td class="num">{escape(team_record(s))}</td><td>{skill_badges(world, s)}</td></tr>'
+      f'<td class="num">{total}</td><td class="num">{total_rate}</td>'
+      f'<td class="num">{s.get("best_rank") or "—"}</td><td>{skill_badges(world, s)}</td></tr>'
     )
   body.append(
     f'<p class="note">毎日の冒険のあと、もののふ全員がほかの全員と {bouts} 回ずつ一騎打ちをする（生命は満タンから。'
-    "冒険の生命には響かない）。勝ち数の多い順で、同じ勝ち数は同じ順位。</p>"
+    "冒険の生命には響かない）。勝ち数の多い順で、同じ勝ち数は同じ順位。"
+    "勝敗・勝率はその日の分と、毎日の分を足した通算（通算は 2026-12-19 から数えている）。</p>"
     + (
       '<div class="card"><div class="scroll"><table class="wide-table"><colgroup><col style="width:3.5em"><col style="width:12em">'
-      '<col style="width:8em"><col style="width:4.5em"><col style="width:4.5em"><col style="width:9em"><col></colgroup>'
+      '<col style="width:8em"><col style="width:4.5em"><col style="width:10em"><col style="width:4.5em">'
+      '<col style="width:4.5em"><col></colgroup>'
       '<tr><th class="num">順位</th><th>もののふ</th><th class="num">勝敗</th><th class="num">勝率</th>'
-      '<th class="num">最高</th><th class="num">団体戦（通算）</th><th>スキル</th></tr>'
+      '<th class="num">通算の勝敗</th><th class="num">通算の勝率</th><th class="num">最高</th><th>スキル</th></tr>'
       + "".join(rows)
       + "</table></div></div>"
       if rows
       else '<p class="note">まだもののふがいません。</p>'
     )
   )
-  body.append(build_team_section(world, entries, today))
+  body.append('<h2>これまでの記録</h2><div class="grid">' + ranking_cards(entries, view.RANKINGS) + "</div>")
+  by_type, by_place = view.slain_rankings(world, entries)
+  note = (
+    '<p class="note">倒した物の怪と、討った大物・主の数（もののふのページの「討伐の内訳」と同じ数え方。'
+    f"物の怪は {SLAIN_SINCE} から数えている）。0 体のもののふは出さない。</p>"
+  )
+  cards = ranking_cards(entries, by_type, hide_zero=True)
+  body.append(
+    f"<h2>型ごとの討伐数</h2>{note}"
+    + (f'<div class="grid">{cards}</div>' if cards else '<p class="note">まだいない</p>')
+  )
+  if cards := ranking_cards(entries, by_place, hide_zero=True):
+    body.append(f'<h2>地方ごとの討伐数</h2>{note}<div class="grid">{cards}</div>')
+  return page("番付", "".join(body), "ranking.html")
+
+
+def ranking_cards(entries: list[tuple[dict, dict]], rankings, hide_zero: bool = False) -> str:
+  """記録の番付のカード（見出しごとに上位 RANKING_TOP 人）。hide_zero なら 0 の人は出さず、1 人もいなければカードも出さない（#598）。"""
   cards = []
-  for title, key, unit in view.RANKINGS:
+  for title, key, unit in rankings:
+    rows = [(r, h, s) for r, h, s in view.ranked(entries, key) if not hide_zero or key(s) > 0][: view.RANKING_TOP]
+    if hide_zero and not rows:
+      continue
     lines = "".join(
       f'<tr><td class="num">{r}</td><td><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a></td>'
       f'<td class="num">{key(s)}{unit}</td></tr>'
-      for r, h, s in view.ranked(entries, key)[: view.RANKING_TOP]
+      for r, h, s in rows
     )
     cards.append(
       f'<div class="card"><h3>{escape(title)}</h3>'
       + (f"<table>{lines}</table>" if lines else '<div class="note">まだいない</div>')
       + "</div>"
     )
-  body.append('<h2>これまでの記録</h2><div class="grid">' + "".join(cards) + "</div>")
-  return page("番付", "".join(body), "ranking.html")
+  return "".join(cards)
 
 
 # ---- もののふ ---------------------------------------------------------------------------------
@@ -676,28 +655,32 @@ def name_html(name: str, en: str | None) -> str:
 
 
 # ---- 口入れ屋 -------------------------------------------------------------------------------
-def guild_status(world: dict, e: dict, today: date) -> str:
-  """高札の依頼の状態。誰かが受けた依頼は、名前を出さずに「引受済」と赤字（.taken）で出す（#389）。
-  受付中なら、受けられる残りの日数。"""
+def guild_status(world: dict, e: dict, today: date, period: int | None = None) -> str:
+  """高札の依頼の状態（today の period 回目の張り出しの高札として。省くと、その日の最後の回）。
+  誰かが受けた依頼は、名前を出さずに「引受済」と赤字（.taken）で出す（#389）。
+  受付中なら、受付が終わる張り出しの時刻（張り出しは 6・12・18・0 時。#612）。"""
+  now = game.tick(world, today, game.postings_per_day(world) - 1 if period is None else period)
+  last = game.last_open_tick(world, e)
   if e["status"] in ("held", "done", "failed"):
-    note = {"done": "明日入れ替え", "failed": "明日また受付"}.get(e["status"])
-    if e["status"] == "failed" and game.last_open_day(world, e) <= today:  # 主は、受付の終わりを過ぎれば眠る
-      note = "受付終了（明日はがす）" if e.get("type") == "boss" else note
+    note = {"done": "次の張り出しで入れ替え", "failed": "次の張り出しでまた受付"}.get(e["status"])
+    if e["status"] == "failed" and last <= now:  # 主は、受付の終わりを過ぎれば眠る（次の張り出しで、はがす）
+      note = "受付終了（次の張り出しではがす）" if e.get("type") == "boss" else note
     return '<span class="taken">引受済</span>' + (f'<div class="note">{note}</div>' if note else "")
-  last = game.last_open_day(world, e)
-  left = (last - today).days
-  if left < 0:
+  if last < now:
     return '<span class="free">受付終了</span>'
-  when = f"あと {left} 日（{last.month}/{last.day} まで）" if left > 0 else "今日まで（明日入れ替え）"
-  return f'<span class="open">受付中</span><div class="note">{when}</div>'
+  end, hour = game.posting_time(world, game.last_open_tick(world, e) + 1)  # この張り出しで、はがす
+  return f'<span class="open">受付中</span><div class="note">{end.month}/{end.day} {hour} 時まで</div>'
 
 
 def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guild: dict) -> str:
-  """町ごとの口入れ屋の高札（日をまたいで残る。依頼は毎朝の糶で決まる。#426）。地方ごとのタブで、依頼の種類で絞り込める。"""
+  """町ごとの口入れ屋の高札（日をまたいで残る。依頼は糶で決まる。#426。張り出しは 1 日 4 回。#612）。地方ごとのタブで、依頼の種類で絞り込める。"""
   if not guild.get("towns") or any(guild.get("refreshed", {}).get(t, "") < today.isoformat() for t in world["towns"]):
     # まだ誰も進めていない・その日の高札になっていない: その日の朝の高札を見せる（保存はしない）
     guild = copy.deepcopy(guild)
     game.refresh_guild(world, guild, today)
+  # 今の高札が、その日の何回目の張り出しか（いちばん進んだ町の回）
+  marks = [v for v in guild.get("refreshed", {}).values() if v.startswith(f"{today.isoformat()}#")]
+  period = max((int(v.split("#")[1]) for v in marks), default=0)
   places = world["places"]
 
   def card(town: str) -> str:
@@ -714,7 +697,7 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
         + "".join(f'<div class="note">{n}</div>' for n in notes)
         + "</td>"
         f'<td class="num">{e["reward"]["gold"]}文</td>'
-        f"<td>{guild_status(world, e, today)}</td></tr>"
+        f"<td>{guild_status(world, e, today, period)}</td></tr>"
       )
     return (
       f'<div class="card board" id="{escape(town)}"><h3>{escape(p.get("emoji", ""))} {name_html(p["name"], p.get("en"))}'
@@ -737,24 +720,12 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
 
 # ---- 町 ---------------------------------------------------------------------------------
 def build_towns(world: dict) -> str:
-  """町の情報（説明・口入れ屋の規模・道場・店・旅籠・道）。全部の町を地方ごとに出し
+  """町の情報（説明・口入れ屋の規模・道場・旅籠・道）。全部の町を地方ごとに出し
   （開放した町のある地方が先）、開放していない町は、道などを「-」にする。"""
   cfg = world["season"]
   places = world["places"]
   opened = set(world["towns"])
   towns = [t for t, p in places.items() if p["type"] == "town"]
-  items = game.food_items(world)
-
-  def shop(town: str) -> str:
-    """店の行: 食料（どの町も同じ品。値段・戻る生命。#590・#594）。"""
-    return (
-      "<br>".join(
-        f"{escape(game.food_label(world, f))}"
-        f'<span class="note">（{items[f]["price"]}文。戦いの中で生命 +{items[f]["heal"]:.0%}）</span>'
-        for f in items
-      )
-      or "-"
-    )
 
   def dojo(town: str) -> str:
     """道場の行: 学べる特性のバッジ（能力は地方ごと。種類と値は表のどれか）。"""
@@ -766,10 +737,10 @@ def build_towns(world: dict) -> str:
     )
     return (
       f'<span class="dojo">{badges}</span>'
-      f'<span class="note nowrap">（{cfg["skills"]["price"]:,}文で 1 つ。1 日 1 回）</span>'
+      f'<span class="note nowrap">（{cfg["skills"]["price"]:,}文で 1 つ。張り出しの回ごとに 1 回）</span>'
       + "".join(
         f'<br>{tactic_badge(world, tid)}<span class="note">（{escape(foe["name"])}の{game.tactic_label(world, tid)}。'
-        f"{escape(cfg['types'][foe['type']]['monster_name'])}の物の怪を {game.tactic_need(world, tid)} 体倒すと）</span>"
+        f"{escape(cfg['types'][foe['type']]['monster_name'])}の物の怪を {game.tactic_need(world, tid)} 体倒すと。{escape(foe['name'])}を討ったことがあれば）</span>"
         for tid in game.tactics(world)
         if (foe := game.tactic_foe(world, tid))["town"] == town
       )
@@ -800,7 +771,6 @@ def build_towns(world: dict) -> str:
     return [
       ("口入れ屋の規模", size),
       ("道場", dojo(town)),
-      ("店（食料）", shop(town)),
       ("旅籠", inn),
       ("道（行き先と行動回数）", "・".join(roads) or "-"),
     ]
@@ -1103,7 +1073,7 @@ def build_guide(world: dict) -> str:
   cards.append(
     (
       "特性",
-      f"<p>特性は、能力を底上げするスキル。町の道場で、{sk['price']:,}文で 1 つ学ぶ（1 日 1 回。払っても旅籠 1 泊分のお金が残るときだけ。行動回数は使わない）。"
+      f"<p>特性は、能力を底上げするスキル。町の道場で、{sk['price']:,}文で 1 つ学ぶ（張り出しの回ごと（3 行動ごと）に 1 回。払っても旅籠 1 泊分のお金が残るときだけ。行動回数は使わない）。"
       "学べる特性の能力は地方ごとに決まっていて（町の情報）、種類と値は運しだい。"
       f"特性は {sk['size']} つまで持てる（同じ能力が重なってもよい）。{sk['size']} つに満たなければ、そのまま付ける。"
       f"埋まっていれば、今の自分と、今の特性 1 つずつと入れ替えた自分を、"
@@ -1136,7 +1106,8 @@ def build_guide(world: dict) -> str:
       "（主なら、その主の依頼を貼る町）の道場で覚える。戦法の枠は、大物・主をはじめて討つたびに 1 つ開く"
       "（同じ相手は何度討っても 1 つ。何人かで討てば、1 人ずつ開く）。"
       f"その大物・主と同じ型の物の怪（どの地方・海域でもよい。大物・主は数えない）を、大物の戦法なら {tac['kills']['elite']} 体、"
-      f"主の戦法なら {tac['kills']['boss']} 体倒していて、枠に空きがあるときに、その町の道場で覚えられる。"
+      f"主の戦法なら {tac['kills']['boss']} 体倒していて、その大物・主を討ったことがあり、枠に空きがあるときに、"
+      "その町の道場で覚えられる。"
       "お金は使わない。1 日 1 つまで。覚えた戦法は忘れない（付け替えない）。"
       f"どの討伐で開いた枠に覚えてもよい。主の戦法は{game.FORBIDDEN}と呼ばれ、大物の戦法より強い。</p>"
       + table(
@@ -1154,7 +1125,7 @@ def build_guide(world: dict) -> str:
           if (foe := game.tactic_foe(world, tid))
         ],
       )
-      + '<p class="note">効きは、持ち主の能力（元の大物・主の型の要の能力）で決まる。禁呪（結界・甘露）は、大物・主との戦いや団体戦では組の全員にも効く（持ち主の能力で決まる効きのうち、組の中で一番大きいものだけ。重ならない）。'
+      + '<p class="note">効きは、持ち主の能力（元の大物・主の型の要の能力）で決まる。禁呪（結界・甘露）は、大物・主との戦いでは組の全員にも効く（持ち主の能力で決まる効きのうち、組の中で一番大きいものだけ。重ならない）。'
       f"物の怪の討伐数は {SLAIN_SINCE} から数えている。</p>",
     )
   )
@@ -1190,7 +1161,7 @@ def build_guide(world: dict) -> str:
       "近間の攻撃",
       "相手が かわす（反撃）→ ガード → 読み打ち → 命中 の順に決まる。命中したら、軍略で会心の一撃になることがある",
     ),
-    ("生命", "戦いのあとも減ったまま。旅籠か野宿で休むか、食料を食べると戻る"),
+    ("生命", "戦いのあとも減ったまま。旅籠か野宿で休むと戻る"),
     (
       "番付の一騎打ち",
       "総当たりの番付では、生命が満タンから戦う（冒険の生命には響かない）。時間切れなら、残り生命の割合が多いほうの勝ち",
@@ -1202,8 +1173,10 @@ def build_guide(world: dict) -> str:
   qr = world["quest_reward"]
   quest_rows = [
     (
-      "朝の糶",
-      "依頼は、毎朝、町にいて依頼を持たないもののふが一斉に選ぶ（糶）。どのもののふも高札から 1 つ希望を出し、"
+      "糶",
+      f"高札は 1 日 {game.postings_per_day(world)} 回（6・12・18・0 時）張り出す（はがす・失敗した依頼を戻す・空いた枠に貼る）。"
+      "依頼は、行動のたびに、その前の糶で、町にいて依頼を持たないもののふが一斉に選ぶ（町に戻ったら、次の行動で受けられる）。"
+      "どのもののふも高札から 1 つ希望を出し、"
       "重なった依頼はくじで決める。外れたもののふは、残りの依頼から選び直す。最後まで外れたもののふは、となりの町へ旅に出る",
     ),
     (
@@ -1232,11 +1205,12 @@ def build_guide(world: dict) -> str:
     (
       escape(t["name"]),
       escape(t["text"]),
-      f"{t['stay_days']} 日" + (f"（よそでは {t['away_days']} 日）" if t["away_days"] != t["stay_days"] else ""),
+      f"張り出し {t['stay_days']} 回"
+      + (f"（よそでは {t['away_days']} 回）" if t["away_days"] != t["stay_days"] else ""),
     )
     for t in game.tempers(world).values()
   ]
-  cards.append(("気質", table(("気質", "依頼の選び方", "町にいる日数"), temper_rows)))
+  cards.append(("気質", table(("気質", "依頼の選び方", "町にいる長さ"), temper_rows)))
 
   def shares(table_: dict, names: dict) -> str:
     total = sum(table_.values())
@@ -1248,7 +1222,8 @@ def build_guide(world: dict) -> str:
     "nothing": "何もない",
   }
   travel_rows = [
-    ("1 日", f"{cfg['actions_per_day']} 回行動する"),
+    ("1 日", f"{cfg['actions_per_day']} 回行動する（7 時から 2 時間ごとに 1 回）"),
+    ("力尽きたら", f"最後に寄った町で生命 1 で目を覚まし、{cfg['fall_rest']} 回ぶん休む"),
     (
       "道を進む",
       escape(shares(cfg["road_events"], event_names)) + "。宝箱やお金は落ちていない",
@@ -1259,7 +1234,7 @@ def build_guide(world: dict) -> str:
     ),
     (
       "お金",
-      "単位は文。どの町でも使える。依頼の報酬で入り、道場・旅籠・食料に使うと減る。物の怪を倒しても、お金は入らない",
+      "単位は文。どの町でも使える。依頼の報酬で入り、道場・旅籠に使うと減る。物の怪を倒しても、お金は入らない",
     ),
     (
       "旅籠",
@@ -1268,21 +1243,8 @@ def build_guide(world: dict) -> str:
       f"お金が足りなければ野宿で、1 行動で最大生命の {cfg['rest_heal_rate']:.0%} 回復",
     ),
     (
-      "食料",
-      "どの町の店でも、"
-      + "・".join(
-        f"{game.food_label(world, f)}（{v['price']}文。最大生命の {v['heal']:.0%} 戻る）"
-        for f, v in cfg["food"]["items"].items()
-      )
-      + f"を売っている。合わせて {cfg['food']['keep']} 個まで持ち歩ける。町に着くと、"
-      + "・".join(f"{game.food_label(world, f)}を {v['stock']} 個" for f, v in cfg["food"]["items"].items())
-      + "持つまで、値段の高いものから買い足す（旅籠 1 泊分のお金は残す。行動は使わない）。"
-      + f"戦いの中（一騎打ちでも大物・主でも）で、生命が最大生命の {cfg['food']['use_below']:.0%} を下回ったら、"
-      "生命のよく戻るものから 1 つずつ使う",
-    ),
-    (
       "力尽きた",
-      "最後に寄った町で、生命 1 で目を覚ます（お金・食料・特性・戦法は減らない）。受けていた依頼は失敗になり、その日はもう行動しない",
+      "最後に寄った町で、生命 1 で目を覚ます（お金・特性・戦法は減らない）。受けていた依頼は失敗になり、その日はもう行動しない",
     ),
   ]
   cards.append(("旅", table(("場面", "どうなるか"), travel_rows)))
@@ -1435,15 +1397,6 @@ def build_training(world: dict, report: dict | None) -> str:
 JOURNAL_OPEN_DAYS = 7  # 冒険の記録のうち、開いて出す日数（それより前は「もっと見る」で開く）
 
 
-def food_pips(world: dict, hero: dict) -> str:
-  """持っている食料を品ごとの絵文字で並べ、持てる数（food.keep）に満たない分は空きの印（店の最初の品の絵文字を薄く）で出す（#594）。"""
-  items = game.food_items(world)
-  icons = "".join(f"<i>{escape(items[f]['icon'])}</i>" * n for f, n in hero["food"].items())
-  slots = max(0, world["season"]["food"]["keep"] - game.food_count(hero))
-  blank = f'<i class="off">{escape(next(iter(items.values()))["icon"])}</i>'
-  return f'<span class="hp-pips" aria-hidden="true">{icons}' + blank * slots + "</span>"
-
-
 def hp_meter(label: str, value: int, top: int, cls: str = "") -> str:
   pct = 0 if top <= 0 else max(0, min(100, round(value * 100 / top)))
   return (
@@ -1453,13 +1406,11 @@ def hp_meter(label: str, value: int, top: int, cls: str = "") -> str:
 
 
 def hero_head(world: dict, hero: dict, state: dict) -> str:
-  """見出し: 立ち絵・二つ名と名前・チップ（気質・日数・番付）・居場所・生命・食料・お金。"""
+  """見出し: 立ち絵・二つ名と名前・チップ（気質・日数・番付）・居場所・生命・お金。"""
   h, st, tp = state["hero"], game.stats(world, state), game.temper(world, state)
   por = portrait(hero, "l", depth=1)
   d = state.get("duel")
   duel = f"番付 {d['rank']} 位 / {d['of']} 人" if d else "番付 —"
-  n_food = game.food_count(h)
-  food_names = "・".join(f"{game.food_label(world, f)} {n}" for f, n in h["food"].items())
   return (
     ('<div class="hp-head">' if por else '<div class="hp-head no-por">')
     + por
@@ -1475,8 +1426,6 @@ def hero_head(world: dict, hero: dict, state: dict) -> str:
     + f'<div class="hp-loc">{escape(view.location(world, state))}</div>'
     + hp_meter("生命", h["hp"], st["max_hp"], "low" if h["hp"] * 3 < st["max_hp"] else "")
     + '<div class="hp-facts">'
-    + f'<span title="{escape(food_names or "食料なし")}">食料{food_pips(world, h)}'
-    + f"<b>{n_food}</b></span>"
     + f'<span title="お金（どの町でも使える）">お金 <b>{h["gold"]}</b>文</span>'
     + "</div></div></div>"
   )

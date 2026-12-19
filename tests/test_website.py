@@ -425,6 +425,35 @@ class PagesTest(unittest.TestCase):
       self.assertNotIn(t["name"], html)
       self.assertNotIn(t["name"], website.build_heroes(WORLD, entries, today))
 
+  def test_ranking_shows_slain_rankings(self):
+    """型ごと・地方ごとの討伐数の番付（#598）: 討伐の内訳と同じ数え方。0 体の人と、だれも倒していない地方は出さない。"""
+    entries = [({"id": f"h{i}", "name": f"も{i}"}, game.new_state(WORLD, f"h{i}", f"も{i}")) for i in range(1, 4)]
+    entries[0][1]["slain"] = {"wild_boar": 5, "sea_monk": 1}
+    entries[1][1]["slain"] = {"wild_boar": 2}
+    html = website.build_ranking(WORLD, entries, DAY)
+    types, places = WORLD["season"]["types"], WORLD["areas"] | WORLD.get("seas", {})
+    by_type, by_place = view.slain_rankings(WORLD, entries)
+    self.assertEqual([t for t, *_ in by_type], [t["monster_name"] for t in types.values()])
+    breakdown = {s["id"]: view.slain_breakdown(WORLD, s) for _, s in entries}
+    seen = [p for p in places if any(dict(bp).get(p) for _, bp in breakdown.values())]
+    self.assertEqual([t for t, *_ in by_place], [places[p]["name"] for p in seen])  # 倒したところだけ
+    section = html.split("<h2>型ごとの討伐数</h2>")[1]
+    for (title, key, _), k in zip(by_type + by_place, [*types, *seen], strict=True):
+      for _, s in entries:  # 討伐の内訳と同じ数
+        bt, bp = breakdown[s["id"]]
+        self.assertEqual(key(s), (dict(bt) | dict(bp)).get(k, 0))
+      self.assertEqual(f"<h3>{title}</h3>" in section, any(key(s) for _, s in entries))
+    boar = types[WORLD["monsters"]["wild_boar"]["type"]]["monster_name"]
+    card = section.split(f"<h3>{boar}</h3>")[1].split("</div>")[0]
+    self.assertIn('href="heroes/h1.html"', card)
+    self.assertIn('href="heroes/h2.html"', card)
+    self.assertNotIn('href="heroes/h3.html"', card)  # 0 体は出さない
+    self.assertLess(card.index("heroes/h1.html"), card.index("heroes/h2.html"))
+    empty = [({"id": "h1", "name": "も1"}, game.new_state(WORLD, "h1", "も1"))]
+    quiet = website.build_ranking(WORLD, empty, DAY)
+    self.assertIn("<h2>型ごとの討伐数</h2>", quiet)
+    self.assertNotIn("<h2>地方ごとの討伐数</h2>", quiet)
+
   def test_ranking_shows_the_total_record(self):
     """番付の表に、その日と通算の勝敗・勝率を出す。団体戦は出さない（#597）。"""
     entries = [({"id": f"h{i}", "name": f"も{i}"}, game.new_state(WORLD, f"h{i}", f"も{i}")) for i in range(1, 4)]

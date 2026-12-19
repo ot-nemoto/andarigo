@@ -202,8 +202,10 @@ def advance_heroes(
           errors[hid] = e
           guild.clear()
           guild.update(before)
-    if batch == "all" or day < today:
-      moved = [st for hid, (_, st, _) in loaded.items() if hid not in errors and st["last_date"] == day.isoformat()]
+    moved = [st for hid, (_, st, _) in loaded.items() if hid not in errors and st["last_date"] == day.isoformat()]
+    # 今日より前の日の番付は、番付のバッチ（2 時）で済んでいなければ決める（日誌に番付の行を 2 つ書かない）
+    ranked = any((st.get("duel") or {}).get("date") == day.isoformat() for st in moved)
+    if batch == "all" or (day < today and not ranked):
       rank_day(world, moved, day)
   return errors
 

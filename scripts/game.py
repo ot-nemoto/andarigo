@@ -532,6 +532,8 @@ def migrate(world: dict, old: dict, hero_id: str, name: str) -> dict:
   for key in ("day", "last_date"):
     if old.get(key) is not None:
       state[key] = old[key]
+  if state["last_date"]:  # 最後に進めた日は済んだものとする（#611）
+    state["slots"] = world["season"]["actions_per_day"]
   if isinstance(old.get("journal"), list):
     state["journal"] = old["journal"][:JOURNAL_DAYS]
   state["inbox"] = ["決まりが改まった。レベルと武具は捨て、生まれ持った力と、道場で学ぶ技で道を行く"]
@@ -1062,7 +1064,7 @@ def morning_auction(
 ) -> None:
   """日付 d の period 回目（0 から。1 日に actions_per_day ÷ actions_per_auction 回。#611）の糶（#426）。町ごとに、糶に出るもののふが 1 つずつ希望を出し、重なった依頼はくじで決める。
   外れたもののふは、残りの依頼から選び直す（受けられる依頼がなくなるまで）。決まった依頼は guild["auction"] に日付つきで入れ、
-  そのもののふの番に受ける（高札と一緒に保存し、あとの行動のバッチで受ける。#610）。糶に出なかったもののふは、その日は依頼を受けない。"""
+  そのもののふの番に受ける（高札と一緒に保存し、あとの行動のバッチで受ける。#610）。糶に出なかったもののふは、その糶の回は依頼を受けない。"""
   towns: dict[str, list[str]] = {}
   for hid in order:
     try:
@@ -1390,7 +1392,7 @@ class Day:
       auction = None  # 今の糶の回の結果ではない（その回の糶ができなかった）: 早い者勝ち（#611）
     if auction is None:  # 糶をしないとき（もののふを 1 人ずつ動かすテストなど）は、早い者勝ち
       entry = pick_quest(board_, self.state, self.rng, self.state["taken"], self.world)
-    else:  # 依頼は毎朝の糶で決まる（#426）
+    else:  # 依頼は糶で決まる（#426。糶の回ごと。#611）
       hid = self.state["id"]
       if hid not in auction["bidders"]:  # 糶に出ていない（糶の回の途中で帰ってきた、など）: 次の糶まで受けない
         self.state["taken"].append(f"{self.today.isoformat()}-wait")

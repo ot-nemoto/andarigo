@@ -533,6 +533,18 @@ class HeroesTest(unittest.TestCase):
       json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))["auction"]["period"], 1
     )  # 12 時の糶もした
 
+  def test_the_act_batch_does_not_rank_a_day_twice(self):
+    """2 時の番付のあとに残った行動を、次の朝にさかのぼって進めても、その日の番付はやり直さない。"""
+    for i in range(3):
+      self.new_game(f"者{i}")
+    self.batch("act", hour=1)
+    self.batch("duel", hour=2)
+    self.batch("act", "2026-12-02", 7)  # 3・5 時が動かなかった
+    h1 = load("h1")
+    self.assertEqual(h1["journal"][1]["date"], "2026-12-01")
+    self.assertEqual(h1["journal"][1]["actions"], 12)
+    self.assertEqual(h1["journal"][1]["text"].count("総当たりの番付"), 1)
+
   def test_the_act_batch_ranks_the_days_it_catches_up(self):
     for i in range(3):
       self.new_game(f"者{i}")

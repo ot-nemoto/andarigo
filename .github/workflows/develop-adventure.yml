@@ -1,7 +1,7 @@
 name: Advance development game
 
 # 本番と同じく Cloudflare の Worker（cloudflare/scheduler）が workflow_dispatch で動かす（#299・#325）。
-# バッチごとに時刻が決まっている（JST。高札 6 時・行動 7 時・糶 12・18・0 時・番付 2 時。どれも 17 分。#610）
+# バッチごとに時刻が決まっている（JST。高札 6 時・行動 7 時から 2 時間ごと・糶 12・18・0 時・番付 2 時。どれも 17 分。#610・#611）
 on:
   workflow_dispatch:
     inputs:

@@ -1,17 +1,17 @@
 name: Advance development game
 
 # 本番と同じく Cloudflare の Worker（cloudflare/scheduler）が workflow_dispatch で動かす（#299・#325）。
-# バッチごとに時刻が決まっている（JST。高札 6 時・行動 7 時から 2 時間ごと・糶 12・18・0 時・番付 2 時。どれも 17 分。#610・#611）
+# バッチごとに時刻が決まっている（JST。高札の張り出し 6・12・18・0 時・行動 7 時から 2 時間ごと（行動の前に糶）・番付 2 時。どれも 17 分。#610〜#612）
 on:
   workflow_dispatch:
     inputs:
       batch:
         description: "動かすバッチ（all は全部をまとめて）"
         type: choice
-        options: [all, board, auction, act, duel]
+        options: [all, board, act, duel]
         default: all
 
-# 実行の名前にバッチを入れる（pages.yml が、高札・糶のバッチのあとは公開しないために読む）
+# 実行の名前にバッチを入れる（pages.yml が、張り出しのバッチのあとは公開しないために読む）
 run-name: Advance development game (${{ inputs.batch || 'all' }})
 
 permissions:

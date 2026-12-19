@@ -138,6 +138,24 @@ def slain_breakdown(world: dict, state: dict) -> tuple[list[tuple[str, int]], li
   return list(by_type.items()), [(p, by_place[p]) for p in order if by_place.get(p)]
 
 
+def slain_rankings(world: dict, entries: list[tuple[dict, dict]]) -> tuple[list[tuple], list[tuple]]:
+  """討伐数の番付（#598）: 物の怪の型ごとと、地方・海域ごとの (見出し, 並べる値, 単位) の一覧。
+  数え方は討伐の内訳（slain_breakdown）と同じ。地方・海域は、だれかが倒したところだけ（map.json の並び）。"""
+  counts = {}
+  for _, s in entries:
+    by_type, by_place = slain_breakdown(world, s)
+    counts[s["id"]] = dict(by_type) | dict(by_place)
+  types, places = world["season"]["types"], world["areas"] | world.get("seas", {})
+  slain = {p for c in counts.values() for p, n in c.items() if n and p in places}
+
+  def key(k: str):
+    return lambda s: counts.get(s["id"], {}).get(k, 0)
+
+  by_type = [(types[t]["monster_name"], key(t), "体") for t in types]
+  by_place = [(places[p]["name"], key(p), "体") for p in [*world["areas"], *world.get("seas", {})] if p in slain]
+  return by_type, by_place
+
+
 def today_text(state: dict) -> str:
   if state["last"] is None:
     return "新たなもののふが旅立とうとしている…"

@@ -3,7 +3,7 @@
 
 ページ:
   index.html          諸国絵図（拡大・移動ができる。町や霊場にマウスを乗せると説明が出る）
-  ranking.html        総当たりの番付（毎日、全員がほかの全員と戦った勝ち数の順。その日と通算の勝敗・勝率も並べる）、これまでの記録の番付
+  ranking.html        総当たりの番付（毎日、全員がほかの全員と戦った勝ち数の順。その日と通算の勝敗・勝率も並べる）、これまでの記録の番付、型ごと・地方ごとの討伐数の番付
   heroes.html         旅をしているもののふの一覧（居場所・能力・スキル・番付・今日の出来事）
   towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・旅籠・道。開放していない町は「-」）
   monsters.html       物の怪（地方・海域ごとのタブ。街道の地形の割合・生息地・型・能力。地形で絞り込める）
@@ -498,20 +498,40 @@ def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date) ->
       else '<p class="note">まだもののふがいません。</p>'
     )
   )
+  body.append('<h2>これまでの記録</h2><div class="grid">' + ranking_cards(entries, view.RANKINGS) + "</div>")
+  by_type, by_place = view.slain_rankings(world, entries)
+  note = (
+    '<p class="note">倒した物の怪と、討った大物・主の数（もののふのページの「討伐の内訳」と同じ数え方。'
+    f"物の怪は {SLAIN_SINCE} から数えている）。0 体のもののふは出さない。</p>"
+  )
+  cards = ranking_cards(entries, by_type, hide_zero=True)
+  body.append(
+    f"<h2>型ごとの討伐数</h2>{note}"
+    + (f'<div class="grid">{cards}</div>' if cards else '<p class="note">まだいない</p>')
+  )
+  if cards := ranking_cards(entries, by_place, hide_zero=True):
+    body.append(f'<h2>地方ごとの討伐数</h2>{note}<div class="grid">{cards}</div>')
+  return page("番付", "".join(body), "ranking.html")
+
+
+def ranking_cards(entries: list[tuple[dict, dict]], rankings, hide_zero: bool = False) -> str:
+  """記録の番付のカード（見出しごとに上位 RANKING_TOP 人）。hide_zero なら 0 の人は出さず、1 人もいなければカードも出さない（#598）。"""
   cards = []
-  for title, key, unit in view.RANKINGS:
+  for title, key, unit in rankings:
+    rows = [(r, h, s) for r, h, s in view.ranked(entries, key) if not hide_zero or key(s) > 0][: view.RANKING_TOP]
+    if hide_zero and not rows:
+      continue
     lines = "".join(
       f'<tr><td class="num">{r}</td><td><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a></td>'
       f'<td class="num">{key(s)}{unit}</td></tr>'
-      for r, h, s in view.ranked(entries, key)[: view.RANKING_TOP]
+      for r, h, s in rows
     )
     cards.append(
       f'<div class="card"><h3>{escape(title)}</h3>'
       + (f"<table>{lines}</table>" if lines else '<div class="note">まだいない</div>')
       + "</div>"
     )
-  body.append('<h2>これまでの記録</h2><div class="grid">' + "".join(cards) + "</div>")
-  return page("番付", "".join(body), "ranking.html")
+  return "".join(cards)
 
 
 # ---- もののふ ---------------------------------------------------------------------------------

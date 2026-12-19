@@ -269,7 +269,12 @@ def advance_all(
   if batch == "board":
     failed += not open_board(world, loaded, today, guild, period)
   elif batch == "duel":
-    failed += not rank_day(world, [st for _, st, _ in loaded.values() if st["last_date"] == today.isoformat()], today)
+    moved = [st for _, st, _ in loaded.values() if st["last_date"] == today.isoformat()]
+    # その日の番付が済んでいれば決め直さない（日誌に番付の行を 2 つ書かない。#622）
+    if any((st.get("duel") or {}).get("date") == today.isoformat() for st in moved):
+      print(f"{today} の番付は決めてあります")
+    else:
+      failed += not rank_day(world, moved, today)
   else:
     errors = advance_heroes(world, loaded, today, actions, guild, batch)
   # 読めなかった・進められなかったもののふの依頼は残す（名簿にない ID が持っていた依頼は、翌日の朝に受付中に戻す）

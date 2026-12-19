@@ -436,7 +436,7 @@ def with_zoom(body: str) -> tuple[str, str]:
 
 
 def updated(today: date) -> str:
-  return f'<p class="note">{today.isoformat()} の冒険を終えた状態（毎朝 7 時すぎに更新）</p>'
+  return f'<p class="note">{today.isoformat()} のゲームの日の状態（ゲームを進めるたびに更新）</p>'
 
 
 # ---- 絵図（最初のページ） ------------------------------------------------------------------

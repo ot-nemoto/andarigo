@@ -752,8 +752,8 @@ def build_towns(world: dict) -> str:
   )
   potion = cfg["potion"]
   shop = (
-    f'💊丸薬 {potion["price"]}文<span class="note">（{potion["keep"]} つまで持てる。戦いのあと生命が減っていたら使い、'
-    f"最大生命の {potion['heal_rate']:.0%} 戻る）</span>"
+    f'💊丸薬 {potion["price"]}文<span class="note">（{potion["keep"]} つまで持てる。戦いのあと生命が最大生命の '
+    f"{cfg['prep']['potion_below']:.0%} を下回っていたら使い、最大生命の {potion['heal_rate']:.0%} 戻る）</span>"
   )
 
   def rows_of(town: str) -> list[tuple[str, str]]:

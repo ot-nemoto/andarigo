@@ -1161,9 +1161,7 @@ def _check_party_foes(c: _Check):
       town = m.get("town")
       if places.get(town, {}).get("type") != "town":
         err(f"{where}: town（依頼を出す町）は町の ID にしてください")
-      allowed = {"id", "name", "quest", "text", "type", "town", "deal"}
-      if "deal" in m and (type(m["deal"]) is not int or not 0 <= m["deal"] <= DEAL_MAX):
-        err(f"{where}: deal（能力を配る乱数の種の番号）は 0〜{DEAL_MAX} の整数にしてください")
+      allowed = {"id", "name", "quest", "text", "type", "town"}
       if key == "elites":
         if town in towns:
           err(f"{where}: 大物は 1 つの町に 1 体までです（{town}）")
@@ -1324,7 +1322,6 @@ def half_up(x: float) -> int:
   return math.floor(x + 0.5)
 
 
-DEAL_MAX = 100_000  # 大物・主の deal（能力を配る乱数の種の番号）の上限
 DEAL_TRIES = 1000  # 敵の能力を、型の条件に合うまで配り直す回数の上限（合わなければ、型の基準値をのばしたもの）
 
 
@@ -1413,17 +1410,17 @@ def foe_stats(season: dict, tid: str, total: float, seed: str, kind: str | None 
   return battle.scaled(base, total / sum(base.values()))
 
 
-def deal_seed(kind: str, mid: str, deal: int = 0) -> str:
-  """敵の能力を配る乱数の種。大物・主は monsters.json の deal で種を選べる（0 なら ID だけで決まる）。"""
-  return f"{kind}-{mid}" if not deal else f"{kind}-{mid}-deal{deal}"
+def deal_seed(kind: str, mid: str) -> str:
+  """敵の能力を配る乱数の種（敵の種類と ID で決まる）。"""
+  return f"{kind}-{mid}"
 
 
 def monster_stats(season: dict, monster: dict, kind: str = "monster") -> dict:
-  """敵の 8 つの能力: 敵の種類 kind（物の怪・大物・主）の一律の合計 total（combat.standards）を、敵の ID（と、大物・主は
-  deal）で決まる乱数で配り、その敵の型が当てはまるまで配り直したもの（foe_stats）。同じ型でも、敵ごとに能力は違う。
-  大物・主の deal は、いちばん勝てる組の勝つ割合が目安（standards の best）に近くなる種を、tools/battle_sim.py --deal で選ぶ。"""
+  """敵の 8 つの能力: 敵の種類 kind（物の怪・大物・主）の一律の合計 total（combat.standards）を、敵の種類と ID で
+  決まる乱数で配り、その敵の型の条件に合うまで配り直したもの（foe_stats）。同じ型でも、敵ごとに能力は違う。
+  大物・主の強さは合わせない（型の条件に合う配分を、ID で決まる乱数で選ぶだけ）。"""
   total = season["combat"]["standards"][kind]["total"]
-  return foe_stats(season, monster["type"], total, deal_seed(kind, monster["id"], monster.get("deal", 0)), kind)
+  return foe_stats(season, monster["type"], total, deal_seed(kind, monster["id"]), kind)
 
 
 def party_foe(season: dict, places: dict, m: dict, kind: str) -> dict:

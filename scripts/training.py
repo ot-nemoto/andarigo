@@ -12,12 +12,9 @@
   3. 型の重なりを許すすべての組み合わせで挑み、組み合わせごとの値（measure: 残り HP か勝つ割合）を出す
   4. 基準の値（score）を目安（goal）と比べる。
      物の怪は、全部の型・全部の組み合わせ（型）をならした平均（目安は target。合わせ直すなら calibrate で total を探す）。
-     大物・主は、型ごとのいちばん勝てる組の値（表の「最高」）を、型どうしで平均したもの（目安は best）。大物・主の合計は
-     変えず、実際の 1 体ごとに deal で目安に合わせる（下の pick_deal）ので、見本の値は参考
+     大物・主は、型ごとのいちばん勝てる組の値（表の「最高」）を、型どうしで平均したもの（目安は best）。大物・主の強さは
+     合わせない（実際の 1 体ごとの能力は、型の条件に合う配分を ID で決まる乱数で選ぶだけ）ので、この値は参考
   5. 戦う回数は、敵の型ごとに、全組み合わせ合わせて combat.standard_fights 戦（組み合わせごとに割る）
-- 大物・主 1 体ごと: 実際の大物・主の能力で、すべての組み合わせで挑み、いちばん勝てる組の勝つ割合（foe_values）。
-  これが目安（standards の best）±BEST_TOLERANCE に入るよう、能力を配る乱数の種を 1 体ごとに選ぶ（pick_deal。monsters.json の deal）。
-  町や霊場を開いて大物・主が増えたら、その 1 体の deal も探す
 """
 
 from __future__ import annotations
@@ -38,10 +35,6 @@ import world as W
 TRIALS = 1000  # 型どうし: 組み合わせごとに戦う回数
 CALIBRATE_STEPS = 12  # 合計の二分探索の回数
 SAMPLES = 28  # 大物・主の強さを測るときの、型ごとの見本の数（物の怪の 1 つの型の数にそろえる）
-BEST_TRIALS = 1000  # 大物・主 1 体ごと: 組み合わせごとに戦う回数
-BEST_TOLERANCE = 0.05  # 大物・主 1 体ごと: いちばん勝てる組の勝つ割合と、目安（best）との差の許し
-SCREEN_TRIALS = 200  # pick_deal で、種の候補をふるいにかけるときの、組み合わせごとに戦う回数
-DEAL_SEARCH = 500  # pick_deal で試す deal の数（見つからなければ、目安か合計を見直す）
 
 
 def win_rate(world: dict, a: dict, b: dict, n: int, seed: str) -> float:
@@ -132,45 +125,6 @@ def measure(world: dict, kind: str, ft: str, total: float | None = None, n: int 
     combo: trial(world, kind, [types[h]["stats"] for h in combo.split("+")], foe, n, f"{kind}-{ft}-{combo}")
     for combo in combos(world, kind)
   }
-
-
-def foe_value(world: dict, kind: str, foe: dict, combo: str, n: int = BEST_TRIALS, salt: str = "") -> float:
-  """大物・主 foe（id・stats）1 体に、型の組み合わせ combo で n 回挑んだ値（salt で乱数を変える）。"""
-  types = world["season"]["types"]
-  party = [types[h]["stats"] for h in combo.split("+")]
-  return trial(world, kind, party, [foe["stats"]], n, f"foe-{foe['id']}-{combo}{salt}")
-
-
-def foe_values(world: dict, kind: str, foe: dict, n: int = BEST_TRIALS) -> dict[str, float]:
-  """大物・主 foe 1 体に、型の組み合わせごとに n 回挑んだ値 {組: 値}。"""
-  return {combo: foe_value(world, kind, foe, combo, n) for combo in combos(world, kind)}
-
-
-def pick_deal(world: dict, kind: str, foe: dict, n: int = BEST_TRIALS, start: int = 0) -> dict:
-  """大物・主 foe（monsters.json の 1 体）の deal を start から順に試し、いちばん勝てる組の勝つ割合が
-  目安（standards の best）±BEST_TOLERANCE に入った最初のもの {deal, stats, best, best_combo, mean}。
-  n が SCREEN_TRIALS より多ければ、先に SCREEN_TRIALS 回ずつで測り、目安から遠い候補は n 回で測らない。
-  いちばん勝てる組は、組み合わせごとの値の最大なので高めに出る。その組だけ別の乱数で n 回測り直し、それも目安に
-  入れば決める（best はこの測り直しの値）。DEAL_SEARCH 個試して見つからなければ ValueError。"""
-  season = world["season"]
-  target, total = standard(world, kind)["best"], standard(world, kind)["total"]
-  for deal in range(start, min(start + DEAL_SEARCH, W.DEAL_MAX + 1)):
-    cand = {"id": foe["id"]}
-    cand["stats"] = W.foe_stats(season, foe["type"], total, W.deal_seed(kind, foe["id"], deal), kind)
-    if (
-      n > SCREEN_TRIALS
-      and abs(max(foe_values(world, kind, cand, SCREEN_TRIALS).values()) - target) > 3 * BEST_TOLERANCE
-    ):
-      continue
-    values = foe_values(world, kind, cand, n)
-    best = max(values, key=values.get)
-    if abs(values[best] - target) > BEST_TOLERANCE:
-      continue
-    again = foe_value(world, kind, cand, best, n, "-again")
-    if abs(again - target) <= BEST_TOLERANCE:
-      mean = sum(values.values()) / len(values)
-      return {"deal": deal, "stats": cand["stats"], "best": again, "best_combo": best, "mean": mean}
-  raise ValueError(f"{foe['id']}: deal を {start} から {DEAL_SEARCH} 個試しても、目安に近い配り方が見つからない")
 
 
 def summary(values: dict[str, float], total: float) -> dict:

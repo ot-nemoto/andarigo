@@ -708,9 +708,8 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: r["elites"][0].update(town="fuji"), ["elites", "town"])
     self.assertError(lambda r: r["elites"][1].update(town=r["elites"][0]["town"]), ["elites", "1 つの町に 1 体"])
     self.assertError(lambda r: r["elites"][0].update(level=3), ["elites", "level", "書けません"])
-    self.assertError(lambda r: r["elites"][0].update(deal=-1), ["elites", "deal"])
-    self.assertError(lambda r: r["bosses"][0].update(deal="2"), ["bosses", "deal"])
-    self.assertError(lambda r: r["elites"][0].update(deal=W.DEAL_MAX + 1), ["elites", "deal"])
+    self.assertError(lambda r: r["elites"][0].update(deal=3), ["elites", "deal", "書けません"])  # 種は選ばない
+    self.assertError(lambda r: r["bosses"][0].update(deal=3), ["bosses", "deal", "書けません"])
     self.assertError(lambda r: r["bosses"][0].update(dungeon="edo"), ["bosses", "dungeon"])
     self.assertError(lambda r: r["bosses"][0].update(town="hamamatsu"), ["bosses", "同じ地方"])
     self.assertError(
@@ -796,18 +795,16 @@ class BattleDataTest(unittest.TestCase):
     monks = [m["stats"] for m in WORLD["monsters"].values() if m["type"] == "monk"]
     self.assertEqual(len({tuple(s.values()) for s in monks}), len(monks))  # 同じ型でも能力は違う
 
-  def test_party_foe_deal_picks_the_seed(self):
-    """大物・主の能力は deal（乱数の種の番号）で選べる。0 か省けば ID だけで決まる。型と合計は変わらない。"""
+  def test_party_foe_stats_come_from_the_id(self):
+    """大物・主の能力は、種類と ID で決まる乱数で配り、型の条件に合うもの（強さは合わせない）。"""
     season = WORLD["season"]
     foe = {"id": "x", "type": "ninja"}
-    plain = W.monster_stats(season, foe, "elite")
-    self.assertEqual(W.monster_stats(season, foe | {"deal": 0}, "elite"), plain)
-    other = W.monster_stats(season, foe | {"deal": 3}, "elite")
-    self.assertNotEqual(other, plain)
+    stats = W.monster_stats(season, foe, "elite")
     total = season["combat"]["standards"]["elite"]["total"]
-    self.assertEqual(other, W.foe_stats(season, "ninja", total, "elite-x-deal3", "elite"))
-    self.assertIn("ninja", W.types_of(season, other))
-    self.assertEqual(sum(other.values()), total)
+    self.assertEqual(stats, W.foe_stats(season, "ninja", total, "elite-x", "elite"))
+    self.assertNotEqual(stats, W.monster_stats(season, foe | {"id": "y"}, "elite"))  # ID が違えば能力も違う
+    self.assertTrue(W.fits_type(season, "ninja", stats, "elite"))
+    self.assertEqual(sum(stats.values()), total)
 
   def test_foe_stats_falls_back_to_the_type_base(self):
     """型の条件に合うまで DEAL_TRIES 回配り直し、合わなければ型の基準値を合計にのばしたもの。"""

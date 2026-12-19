@@ -21,7 +21,7 @@
  },
  "type_rule": {"top": 2},
  "combat": {
-  "coef": {"hp0": 600, "hp": 5.98, "approach": 4.0, "mel_cd0": 2.4, "mel_cd": 0.00519, "mel_cd_mob": 0.00731, "mel_cd_min": 0.6, "first_k": 0.00556, "art_share": 0.289, "dmg0": 90, "dmg": 2.44, "mel_guard": 0.00533, "crit": 0.006, "crit_mul": 2.0, "ev_max": 0.821, "ev_tau": 161, "ev_mob_w": 0.535, "ev_pt": 190, "counter": 1.67, "ctr_mob": 0.00239, "gd_max": 0.87, "gd_tau": 38.6, "gd_pt": 88.1, "gd_through": 0.169, "read_mul": 1.36, "fade_rate": 0.0686, "fade_tau": 71.8, "fade_min": 0.185, "fade_start": 4.0, "time_limit": 90, "party_time_limit": 180, "foe_hp": 1.0, "taunt": 0.0, "party_fade": 1.0, "dt": 0.1},
+  "coef": {"hp0": 600, "hp": 5.98, "approach": 4.0, "mel_cd0": 2.4, "mel_cd": 0.00519, "mel_cd_mob": 0.00731, "mel_cd_min": 0.6, "first_k": 0.00556, "art_share": 0.287, "dmg0": 90, "dmg": 2.44, "mel_guard": 0.00547, "crit": 0.00547, "crit_mul": 2.0, "ev_max": 0.821, "ev_tau": 157, "ev_mob_w": 0.535, "ev_pt": 191, "counter": 1.75, "ctr_mob": 0.00253, "gd_max": 0.87, "gd_tau": 39.8, "gd_pt": 85.7, "gd_through": 0.173, "read_mul": 1.36, "fade_rate": 0.0686, "fade_tau": 64.6, "fade_min": 0.185, "fade_start": 4.0, "time_limit": 90, "party_time_limit": 180, "foe_hp": 1.0, "taunt": 0.0, "party_fade": 1.0, "dt": 0.1},
   "duel_bouts": 2,
   "team": {"size": 10},
   "standards": {
@@ -37,13 +37,14 @@
   "timeout_flee": true
  },
  "types": {
-  "monk": {"name": "僧兵", "monster_name": "法力", "text": "気力と体力。長い戦いに強い", "stats": {"spi": 130, "guard": 55, "might": 20, "art": 25, "vit": 75, "mob": 30, "wit": 10, "sight": 55}},
-  "general": {"name": "侍大将", "monster_name": "剛力", "text": "ガードと重い一撃", "stats": {"spi": 15, "guard": 85, "might": 90, "art": 50, "vit": 60, "mob": 10, "wit": 35, "sight": 55}},
-  "swordsman": {"name": "剣豪", "monster_name": "爪牙", "text": "手数と回避潰し", "stats": {"spi": 5, "guard": 40, "might": 70, "art": 110, "vit": 35, "mob": 65, "wit": 35, "sight": 40}},
-  "commander": {"name": "名将", "monster_name": "古老", "text": "守りと見切り。崩れにくい", "stats": {"spi": 65, "guard": 80, "might": 65, "art": 30, "vit": 5, "mob": 20, "wit": 65, "sight": 70}},
-  "berserker": {"name": "猛将", "monster_name": "荒魂", "text": "突進と耐久", "stats": {"spi": 60, "guard": 55, "might": 20, "art": 25, "vit": 85, "mob": 76, "wit": 5, "sight": 74}},
-  "ninja": {"name": "忍び", "monster_name": "隠形", "text": "見切と速さ", "stats": {"spi": 35, "guard": 5, "might": 50, "art": 55, "vit": 40, "mob": 66, "wit": 64, "sight": 85}},
-  "strategist": {"name": "軍師", "monster_name": "呪詛", "text": "軍略と気力。読み打ち", "stats": {"spi": 65, "guard": 15, "might": 60, "art": 20, "vit": 30, "mob": 50, "wit": 115, "sight": 45}}
+  "monk": {"name": "僧兵", "monster_name": "法力", "text": "気力と体力。長い戦いに強い", "stats": {"spi": 115, "guard": 50, "might": 40, "art": 30, "vit": 85, "mob": 30, "wit": 5, "sight": 45}},
+  "general": {"name": "侍大将", "monster_name": "剛力", "text": "ガードと重い一撃", "stats": {"spi": 15, "guard": 70, "might": 85, "art": 35, "vit": 60, "mob": 40, "wit": 40, "sight": 55}},
+  "swordsman": {"name": "剣豪", "monster_name": "爪牙", "text": "手数と回避潰し", "stats": {"spi": 15, "guard": 35, "might": 75, "art": 110, "vit": 40, "mob": 55, "wit": 35, "sight": 35}},
+  "commander": {"name": "名将", "monster_name": "古老", "text": "守りと見切り。崩れにくい", "stats": {"spi": 65, "guard": 85, "might": 45, "art": 25, "vit": 5, "mob": 40, "wit": 65, "sight": 70}},
+  "berserker": {"name": "猛将", "monster_name": "荒魂", "text": "突進と耐久", "stats": {"spi": 55, "guard": 65, "might": 20, "art": 15, "vit": 90, "mob": 85, "wit": 15, "sight": 55}},
+  "ninja": {"name": "忍び", "monster_name": "隠形", "text": "見切と速さ", "stats": {"spi": 35, "guard": 10, "might": 50, "art": 55, "vit": 30, "mob": 75, "wit": 65, "sight": 80}},
+  "strategist": {"name": "軍師", "monster_name": "呪詛", "text": "軍略と気力。読み打ち", "stats": {"spi": 70, "guard": 30, "might": 65, "art": 5, "vit": 40, "mob": 50, "wit": 95, "sight": 45}},
+  "tactician": {"name": "兵法者", "monster_name": "狡知", "text": "武芸と軍略。技と読みで崩す", "stats": {"spi": 30, "guard": 20, "might": 60, "art": 105, "vit": 35, "mob": 40, "wit": 105, "sight": 5}}
  },
  "skills": {
   "price": 200,

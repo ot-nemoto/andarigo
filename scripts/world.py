@@ -4,7 +4,7 @@ world/
   season.json   はじめの持ち物・戦いの係数・能力の配分の例（型）・スキル・1 日の行動回数など
   map.json      地方（areas）、場所（町・霊場）と道（陸路・航路・霊場への道）、開放した町（open）
   map-base.svg  ベースの地図（地形の絵。map.json の layout.background）
-  monsters.json 物の怪（生息地（地方・海域 × 地形）ごとに、型の違う 7 種）と、出番待ちの大物・主（drafts）
+  monsters.json 物の怪（生息地（地方・海域 × 地形）ごとに、型の違う 8 種）と、出番待ちの大物・主（drafts）
   quests.json   口入れ屋の依頼（レアリティ・共通のひな形・町ごとの依頼）
 
 参照はすべて ID で行う。データに誤りがあれば validate() がその一覧を返し、load_world() は止まる。
@@ -41,7 +41,7 @@ TERRAIN_NAMES = {
   "sea": "海",
 }
 HERO_STATS = battle.STATS  # もののふと物の怪の 8 つの能力（気力・防御・武力・武芸・体力・機動・軍略・見切）
-TYPE_COUNT = 7  # 生息地ごとの物の怪の種類（型の数）
+TYPE_COUNT = 8  # 生息地ごとの物の怪の種類（型の数）
 ENEMY_KINDS = (
   "monster",
   "elite",
@@ -887,7 +887,7 @@ def _check_monster_drafts(c: _Check, area_ids: set | None):
 
 
 def _check_monsters(c: _Check, area_ids: set | None):
-  """monsters.json の物の怪（名前・型・地形・地方か海域）。生息地（地方・海域 × 地形）ごとに、型の違う 7 種にする。
+  """monsters.json の物の怪（名前・型・地形・地方か海域）。生息地（地方・海域 × 地形）ごとに、型の違う 8 種にする。
   area_ids が None（map.json に areas がない）なら、地方は調べない。"""
   err, places, monsters, types = c.err, c.places, c.monsters, c.types
   area_terrains: dict = {}  # 地方ごとの、町につながる陸路・航路の地形（開放していない道も入れる）

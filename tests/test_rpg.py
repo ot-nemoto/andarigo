@@ -517,6 +517,19 @@ class HeroesTest(unittest.TestCase):
     self.assertEqual(h1["slots"], 12)
     self.assertIn("総当たりの番付", h1["journal"][0]["text"])
 
+  def test_the_duel_batch_twice_on_a_day_ranks_once(self):
+    for i in range(3):
+      self.new_game(f"者{i}")
+    for name, hour in self.SCHEDULE[:-2]:  # 1 時の行動まで
+      self.batch(name, "2026-12-01", hour)
+    self.assertEqual(self.batch("duel", "2026-12-01", 2), 0)
+    before = load("h1")
+    self.assertEqual(self.batch("duel", "2026-12-01", 2), 0)  # もう一度動いても決め直さない（#622）
+    after = load("h1")
+    self.assertEqual(after["journal"][0]["text"].count("総当たりの番付"), 1)
+    self.assertEqual(after["duel"], before["duel"])
+    self.assertEqual(after["record"]["duel_wins"], before["record"]["duel_wins"])
+
   def test_batches_with_a_hero_behind_give_the_same_result_as_all(self):
     """遅れているもののふがいれば、張り出しのバッチは何もせず、行動のバッチがまとめてさかのぼる（前の日は前の日の高札で進む）。"""
     for i in range(4):

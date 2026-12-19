@@ -793,8 +793,12 @@ def refresh_guild(world: dict, guild: dict, d: date, towns: list[str] | None = N
     del boards[town]
     refreshed.pop(town, None)
   for town in towns or world["towns"]:
-    now = stamp(d, period)
-    if refreshed.get(town, "") >= now:
+    now, done = stamp(d, period), refreshed.get(town, "")
+    if (
+      done and "#" not in done
+    ):  # 前の形式（#612 より前。日付だけ）: その日の 0 回目を済ませたものとする（同じ ID で貼り直さない）
+      done = stamp(date.fromisoformat(done), 0)
+    if done >= now:
       continue
     kept = []
     for e in boards.get(town, []):

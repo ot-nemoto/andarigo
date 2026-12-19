@@ -164,6 +164,11 @@ class SiteTest(unittest.TestCase):
     last = game.last_open_day(WORLD, boss)
     self.assertIn("次の張り出しでまた受付", website.guild_status(WORLD, boss, last - timedelta(days=1)))
     self.assertIn("受付終了", website.guild_status(WORLD, boss, last))
+    # 受付の最後が今日のあとの回なら、次の張り出しで受付中に戻る（日付ではなく、張り出しの回で比べる。#612）
+    end, p = game.tick_date(WORLD, game.last_open_tick(WORLD, boss))
+    if p > 0:
+      self.assertIn("次の張り出しでまた受付", website.guild_status(WORLD, boss, end, p - 1))
+    self.assertIn("受付終了", website.guild_status(WORLD, boss, end, p))
 
   def test_guild_shows_who_took_todays_quests(self):
     entries, guild, today = party(4, 3)

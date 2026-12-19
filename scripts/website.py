@@ -655,26 +655,32 @@ def name_html(name: str, en: str | None) -> str:
 
 
 # ---- 口入れ屋 -------------------------------------------------------------------------------
-def guild_status(world: dict, e: dict, today: date) -> str:
-  """高札の依頼の状態。誰かが受けた依頼は、名前を出さずに「引受済」と赤字（.taken）で出す（#389）。
+def guild_status(world: dict, e: dict, today: date, period: int | None = None) -> str:
+  """高札の依頼の状態（today の period 回目の張り出しの高札として。省くと、その日の最後の回）。
+  誰かが受けた依頼は、名前を出さずに「引受済」と赤字（.taken）で出す（#389）。
   受付中なら、受付が終わる張り出しの時刻（張り出しは 6・12・18・0 時。#612）。"""
+  now = game.tick(world, today, game.postings_per_day(world) - 1 if period is None else period)
+  last = game.last_open_tick(world, e)
   if e["status"] in ("held", "done", "failed"):
     note = {"done": "次の張り出しで入れ替え", "failed": "次の張り出しでまた受付"}.get(e["status"])
-    if e["status"] == "failed" and game.last_open_day(world, e) <= today:  # 主は、受付の終わりを過ぎれば眠る
+    if e["status"] == "failed" and last <= now:  # 主は、受付の終わりを過ぎれば眠る（次の張り出しで、はがす）
       note = "受付終了（次の張り出しではがす）" if e.get("type") == "boss" else note
     return '<span class="taken">引受済</span>' + (f'<div class="note">{note}</div>' if note else "")
-  if game.last_open_day(world, e) < today:
+  if last < now:
     return '<span class="free">受付終了</span>'
   end, hour = game.posting_time(world, game.last_open_tick(world, e) + 1)  # この張り出しで、はがす
   return f'<span class="open">受付中</span><div class="note">{end.month}/{end.day} {hour} 時まで</div>'
 
 
 def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guild: dict) -> str:
-  """町ごとの口入れ屋の高札（日をまたいで残る。依頼は毎朝の糶で決まる。#426）。地方ごとのタブで、依頼の種類で絞り込める。"""
+  """町ごとの口入れ屋の高札（日をまたいで残る。依頼は糶で決まる。#426。張り出しは 1 日 4 回。#612）。地方ごとのタブで、依頼の種類で絞り込める。"""
   if not guild.get("towns") or any(guild.get("refreshed", {}).get(t, "") < today.isoformat() for t in world["towns"]):
     # まだ誰も進めていない・その日の高札になっていない: その日の朝の高札を見せる（保存はしない）
     guild = copy.deepcopy(guild)
     game.refresh_guild(world, guild, today)
+  # 今の高札が、その日の何回目の張り出しか（いちばん進んだ町の回）
+  marks = [v for v in guild.get("refreshed", {}).values() if v.startswith(f"{today.isoformat()}#")]
+  period = max((int(v.split("#")[1]) for v in marks), default=0)
   places = world["places"]
 
   def card(town: str) -> str:
@@ -691,7 +697,7 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
         + "".join(f'<div class="note">{n}</div>' for n in notes)
         + "</td>"
         f'<td class="num">{e["reward"]["gold"]}文</td>'
-        f"<td>{guild_status(world, e, today)}</td></tr>"
+        f"<td>{guild_status(world, e, today, period)}</td></tr>"
       )
     return (
       f'<div class="card board" id="{escape(town)}"><h3>{escape(p.get("emoji", ""))} {name_html(p["name"], p.get("en"))}'

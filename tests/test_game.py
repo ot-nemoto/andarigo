@@ -814,6 +814,21 @@ class QuestTest(unittest.TestCase):
         self.assertEqual(e["status"], "open")
         self.assertNotIn("★", game.quest_text(WORLD, e))
 
+  def test_old_refreshed_date_counts_as_the_first_posting(self):
+    """前の形式の refreshed（日付だけ）は、その日の 0 回目を済ませたものとする（同じ ID で貼り直さない。#612）。"""
+    guild = game.new_guild()
+    game.refresh_guild(WORLD, guild, DAY)
+    guild["refreshed"] = dict.fromkeys(guild["refreshed"], DAY.isoformat())
+    town = WORLD["towns"][0]
+    guild["towns"][town][0]["status"] = "done"
+    before = [e["id"] for e in guild["towns"][town]]
+    game.refresh_guild(WORLD, guild, DAY)
+    self.assertEqual([e["id"] for e in guild["towns"][town]], before)  # 貼り直さない
+    game.refresh_guild(WORLD, guild, DAY, None, 1)
+    ids = [e["id"] for e in guild["towns"][town]]
+    self.assertNotIn(before[0], ids)  # 次の回で、達成した依頼をはがす
+    self.assertEqual(len(ids), len(set(ids)))
+
   def test_morning_auction_gives_different_quests(self):
     states = {f"h{i}": hero(f"h{i}", place=TOWN, home_town=TOWN) for i in range(3)}
     guild = game.new_guild()

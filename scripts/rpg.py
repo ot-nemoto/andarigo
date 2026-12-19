@@ -5,7 +5,7 @@
 1 日分の進め方は game.py にある。もののふは毎日、決まった回数だけ行動し、町の口入れ屋の依頼をこなしてお金を貯め、道場でスキルを学ぶ。
 workflow が動かなかった日があれば、次の実行で最大 CATCH_UP_DAYS 日分までさかのぼって進める。
 
-毎日の実行は、高札（6 時）・糶（12・18・0 時）・行動（7 時から 2 時間ごと）・番付（2 時）の別々のバッチで動く（--batch。#609〜#611）。
+毎日の実行は、高札の張り出し（6・12・18・0 時）・行動（7 時から 2 時間ごと。行動の前に糶をする）・番付（2 時）の別々のバッチで動く（--batch。#609〜#612）。
 ゲームの 1 日は 6 時の高札で始まるので、0〜5 時の実行は前の日付の 1 日に入る（game_today）。
 行動は 1 日 actions_per_day 回（7・9・…・5 時）で、行動のバッチは、その時刻までに済ませるはずの回まで進める（due_slots）。
 
@@ -16,7 +16,7 @@ workflow が動かなかった日があれば、次の実行で最大 CATCH_UP_D
 
 使い方:
   python scripts/rpg.py                          # 高札・糶・行動・番付をまとめて、名簿のもののふを全員 1 日分進める
-  python scripts/rpg.py --batch board            # 高札の貼り替えと糶だけ（ほかに auction・act・duel）
+  python scripts/rpg.py --batch board            # 高札の張り出しだけ（ほかに act・duel）
   python scripts/rpg.py --batch act --date 2026-12-01 --hour 13   # その日の 13 時の行動のバッチを試す
   python scripts/rpg.py --dry-run --actions 4    # 記録せずに 1 日分を試す
 """
@@ -40,14 +40,13 @@ import view  # noqa: E402
 import world as W  # noqa: E402
 
 CATCH_UP_DAYS = 7  # 実行されなかった日をさかのぼって進める最大の日数
-DAY_START_HOUR = 6  # ゲームの 1 日が始まる時刻（JST。高札を貼り替える時刻。#609）
-SLOT_HOURS = 2  # 行動の間の時間（1 回目は DAY_START_HOUR の 1 時間後。#611）
+DAY_START_HOUR = game.DAY_START_HOUR  # ゲームの 1 日が始まる時刻（JST。1 回目の張り出し。#609）
+SLOT_HOURS = game.SLOT_HOURS  # 行動の間の時間（#611）
 # 毎日の実行のバッチ（#610）。all は全部をまとめて動かす（試すとき・手で動かすとき）
 BATCHES = {
   "all": "高札・糶・行動・番付をまとめて",
-  "board": "高札の貼り替えと糶（6 時）",
-  "auction": "残っている依頼の糶（12・18・0 時）",
-  "act": "行動（その時刻までの回まで。糶が済んでいなければ、先に糶をする）",
+  "board": "高札の張り出し（6・12・18・0 時）",
+  "act": "行動（その時刻までの回まで。行動ごとに、先に糶をする）",
   "duel": "総当たりの番付（2 時）",
 }
 
@@ -99,15 +98,10 @@ def due_slots(world: dict, hours: int) -> int:
   return max(0, min(world["season"]["actions_per_day"], (hours - 1) // SLOT_HOURS + 1))
 
 
-def auction_at(world: dict, hours: int) -> int:
-  """1 日の始まりから hours 時間目の糶が、その日の何回目（0 から）か。糶は 1 回目の行動の前と、そのあと
-  actions_per_auction 回の行動ごと（6・12・18・0 時）。"""
-  return min(hours // (SLOT_HOURS * game.auction_period(world)), periods(world) - 1)
-
-
-def periods(world: dict) -> int:
-  """1 日の糶の回数。"""
-  return -(-world["season"]["actions_per_day"] // game.auction_period(world))
+def posting_at(world: dict, hours: int) -> int:
+  """1 日の始まりから hours 時間目の張り出しが、その日の何回目（0 から）か。張り出しは 1 回目の行動の前と、そのあと
+  actions_per_auction 回の行動ごと（6・12・18・0 時。#612）。"""
+  return min(hours // (SLOT_HOURS * game.auction_period(world)), game.postings_per_day(world) - 1)
 
 
 def game_today(now: datetime) -> date:
@@ -123,35 +117,34 @@ def day_order(loaded: dict, day: date) -> list[str]:
   return order
 
 
-def hold_auction(world: dict, loaded: dict, day: date, guild: dict, order: list[str], period: int = 0) -> bool:
-  """糶: 町にいるもののふが、依頼をくじで決める（#426）。結果は guild["auction"] に日付と回つきで残す（#610・#611）。
-  できなければ結果を消して False（その回は早い者勝ちで進める）。"""
+def hold_auction(world: dict, loaded: dict, day: date, guild: dict, order: list[str], slot: int = 0) -> bool:
+  """糶: 町にいるもののふが、依頼をくじで決める（#426。行動ごと。#612）。結果は guild["auction"] に日付と行動の回つきで残す。
+  できなければ結果を消して False（その行動は早い者勝ちで進める）。"""
   try:
-    game.morning_auction(world, guild, day, {hid: loaded[hid][1] for hid in order}, order, period)
+    game.morning_auction(world, guild, day, {hid: loaded[hid][1] for hid in order}, order, slot)
     return True
   except Exception as e:  # noqa: BLE001  失敗はもののふごとに扱う（糶に出られなかったもののふは、自分の番で失敗する）
     guild.pop("auction", None)
-    common.warn(f"{day.isoformat()} の {period + 1} 回目の糶ができませんでした（その回は早い者勝ち）: {e}")
+    common.warn(f"{day.isoformat()} の {slot + 1} 回目の行動の前の糶ができませんでした（その行動は早い者勝ち）: {e}")
     return False
 
 
-def auction_done(guild: dict, day: date, period: int = 0) -> bool:
-  """日付 day の period 回目の糶が済んでいるか（高札・糶のバッチで済ませた結果が残っている）。"""
+def auction_done(guild: dict, day: date, slot: int = 0) -> bool:
+  """日付 day の slot 回目の行動の前の糶が済んでいるか。"""
   auction = guild.get("auction")
-  return isinstance(auction, dict) and auction.get("date") == day.isoformat() and auction.get("period", 0) == period
+  return isinstance(auction, dict) and auction.get("date") == day.isoformat() and auction.get("slot") == slot
 
 
 def open_board(world: dict, loaded: dict, today: date, guild: dict, period: int) -> bool:
-  """高札・糶のバッチ。その日の 1 回目（6 時）は全部の町の高札を貼り替えてから、ほかは残っている依頼で糶をする
-  （loaded の進める日は、この糶の回の始めまで）。糶に出るのは、この糶の回の始めまで行動を済ませた、町にいるもののふ。
-  糶ができなければ False。この糶の回より前の行動が残るもののふがいれば、何もしない（行動のバッチが、前の回から順に
-  糶と行動をまとめて行う。前の回を、あとの回の高札・糶で進めないため）。"""
+  """張り出しのバッチ（6・12・18・0 時。#612）。全部の町の高札を、その日の period 回目の張り出しにする
+  （loaded の進める日は、この張り出しの回の始めまで）。糶は行動のバッチでする。
+  この回より前の行動が残るもののふがいれば、何もしない（行動のバッチが、前の回から順に張り出しと行動をまとめて行う。
+  前の回を、あとの回の高札で進めないため）。"""
   if any(ds for _, _, ds in loaded.values()):
-    print("前の行動が残っているもののふがいるので、高札・糶は行動のバッチでまとめて行います")
+    print("前の行動が残っているもののふがいるので、張り出しは行動のバッチでまとめて行います")
     return True
-  if period == 0:
-    game.refresh_guild(world, guild, today)
-  return hold_auction(world, loaded, today, guild, day_order(loaded, today), period)
+  game.refresh_guild(world, guild, today, None, period)
+  return True
 
 
 def rank_day(world: dict, states: list[dict], day: date) -> bool:
@@ -167,8 +160,8 @@ def rank_day(world: dict, states: list[dict], day: date) -> bool:
 def advance_heroes(
   world: dict, loaded: dict, today: date, actions: int | None, guild: dict, batch: str = "all"
 ) -> dict:
-  """もののふたちを、日と糶の回ごとにそろえて進める（loaded はもののふの ID → (名簿の行, 状態, {進める日: その日の何回目まで})）。
-  糶の回ごとに、先に糶で依頼を決める（#426。高札・糶のバッチで済んでいれば、その結果を使う。#610）。
+  """もののふたちを、日と行動の回ごとにそろえて進める（loaded はもののふの ID → (名簿の行, 状態, {進める日: その日の何回目まで})）。
+  行動の回ごとに、先に糶で依頼を決める（#426。行動ごと。#612）。
   進めた日の総当たりの番付は、batch が all なら毎日、act なら今日より前の日（さかのぼって進めた日）だけ決める
   （今日の番付は番付のバッチ）。進められなかったもののふは、そのあとは進めない。戻り値は失敗したもののふの ID → エラー。"""
   errors: dict = {}
@@ -177,11 +170,10 @@ def advance_heroes(
   if trial:  # 試すとき: 今日の分だけ、指定した回数で進める
     days = [today] if days else []
   total = world["season"]["actions_per_day"] if actions is None else actions
-  size = game.auction_period(world)
   for day in days:
     target = {hid: (total if trial else ds.get(day, 0)) for hid, (_, _, ds) in loaded.items()}
-    for period, start in enumerate(range(0, max(total, 1), size)):
-      end = min(start + size, total)
+    for slot in range(max(total, 1)):
+      end = min(slot + 1, total)
       order = [
         hid
         for hid in day_order(loaded, day)
@@ -191,8 +183,10 @@ def advance_heroes(
       ]
       if not order:
         continue
-      if not auction_done(guild, day, period):
-        hold_auction(world, loaded, day, guild, order, period)
+      if total and not auction_done(guild, day, slot):
+        # 糶の前に、その回の張り出しにする
+        game.refresh_guild(world, guild, day, None, slot // game.auction_period(world))
+        hold_auction(world, loaded, day, guild, order, slot)
       for hid in order:
         _, state, _ = loaded[hid]
         before = copy.deepcopy(guild)  # 失敗したら、そのもののふが高札に加えた変更も取り消す
@@ -227,12 +221,11 @@ def advance_all(
     print("名簿にもののふがいません（world/roster.json に書きます）")
     return 0
   failed, loaded = 0, {}
-  period = auction_at(world, hours)
-  upto = {  # 進める日の、その日の何回目まで（高札・糶は、その糶の回の始めまでに済ませているはずの回）
+  period = posting_at(world, hours)
+  upto = {  # 進める日の、その日の何回目まで（張り出しは、その回の始めまでに済ませているはずの行動）
     "all": None,
     "act": due_slots(world, hours),
-    "board": 0,
-    "auction": period * game.auction_period(world),
+    "board": period * game.auction_period(world),
     "duel": None,
   }[batch]
 
@@ -273,8 +266,8 @@ def advance_all(
   game.deal_tempers(world, [st for _, st, _ in loaded.values()])
   guild = store.load_guild()
   errors: dict = {}
-  if batch in ("board", "auction"):
-    failed += not open_board(world, loaded, today, guild, 0 if batch == "board" else period)
+  if batch == "board":
+    failed += not open_board(world, loaded, today, guild, period)
   elif batch == "duel":
     failed += not rank_day(world, [st for _, st, _ in loaded.values() if st["last_date"] == today.isoformat()], today)
   else:
@@ -319,7 +312,7 @@ def main() -> int:
     type=int,
     choices=range(24),
     metavar="0-23",
-    help="--date の日の何時（JST）の実行として動かすか（既定は、その日の終わりまで。高札は 6 時。糶は指定する）",
+    help="--date の日の何時（JST）の実行として動かすか（既定は、その日の終わりまで。張り出しは指定する）",
   )
   ap.add_argument(
     "--batch",
@@ -344,16 +337,14 @@ def main() -> int:
     return write_map_grid(world, a.map_grid)
   if a.hour is not None and not a.date:
     ap.error("--hour は --date と一緒に指定します")
-  if a.date and a.hour is None and a.batch == "auction":
-    ap.error("--batch auction で --date を指定するときは、--hour（12・18・0 など）も指定します")
+  if a.date and a.hour is None and a.batch == "board":
+    ap.error("--batch board で --date を指定するときは、--hour（6・12・18・0）も指定します")
   if a.date:
     today = date.fromisoformat(a.date)
-    hours = (a.hour - DAY_START_HOUR) % 24 if a.hour is not None else (0 if a.batch == "board" else 23)
+    hours = (a.hour - DAY_START_HOUR) % 24 if a.hour is not None else 23
   else:
     now = datetime.now(UTC)
     today, hours = game_today(now), hours_into_day(now)
-  if a.batch == "board":
-    hours = 0  # 高札は、その日の 1 回目の糶
   return advance_all(world, today, a.actions, a.dry_run, a.batch, hours)
 
 

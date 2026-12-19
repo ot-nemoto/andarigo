@@ -42,7 +42,7 @@ describe("jobsAt", () => {
       jst[(utc + 9) % 24] = jobs.map((j) => (j.inputs ? j.inputs.batch : j.workflow));
     }
     assert.deepEqual(jst, {
-      0: ["auction"],
+      0: ["board"],
       1: ["act"],
       2: ["duel"],
       3: ["act"],
@@ -54,13 +54,13 @@ describe("jobsAt", () => {
       9: ["act"],
       10: [],
       11: ["act"],
-      12: ["auction"],
+      12: ["board"],
       13: ["act"],
       14: [],
       15: ["act"],
       16: [],
       17: ["act"],
-      18: ["auction"],
+      18: ["board"],
       19: ["act"],
       20: [],
       21: ["act"],

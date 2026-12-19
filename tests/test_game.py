@@ -34,6 +34,11 @@ def day_of(state: dict, seed: int = 0, guild: dict | None = None) -> game.Day:
   return game.Day(WORLD, state, DAY, random.Random(seed), guild)
 
 
+def at(n: int) -> tuple[date, int]:
+  """DAY の 1 回目の張り出しから n 回あとの張り出しの (日付, その日の何回目)（#612）。"""
+  return game.tick_date(WORLD, game.tick(WORLD, DAY) + n)
+
+
 def monster(mtype: str = "swordsman") -> dict:
   return next(m for m in WORLD["monsters"].values() if m["type"] == mtype)
 
@@ -809,6 +814,21 @@ class QuestTest(unittest.TestCase):
         self.assertEqual(e["status"], "open")
         self.assertNotIn("★", game.quest_text(WORLD, e))
 
+  def test_old_refreshed_date_counts_as_the_first_posting(self):
+    """前の形式の refreshed（日付だけ）は、その日の 0 回目を済ませたものとする（同じ ID で貼り直さない。#612）。"""
+    guild = game.new_guild()
+    game.refresh_guild(WORLD, guild, DAY)
+    guild["refreshed"] = dict.fromkeys(guild["refreshed"], DAY.isoformat())
+    town = WORLD["towns"][0]
+    guild["towns"][town][0]["status"] = "done"
+    before = [e["id"] for e in guild["towns"][town]]
+    game.refresh_guild(WORLD, guild, DAY)
+    self.assertEqual([e["id"] for e in guild["towns"][town]], before)  # 貼り直さない
+    game.refresh_guild(WORLD, guild, DAY, None, 1)
+    ids = [e["id"] for e in guild["towns"][town]]
+    self.assertNotIn(before[0], ids)  # 次の回で、達成した依頼をはがす
+    self.assertEqual(len(ids), len(set(ids)))
+
   def test_morning_auction_gives_different_quests(self):
     states = {f"h{i}": hero(f"h{i}", place=TOWN, home_town=TOWN) for i in range(3)}
     guild = game.new_guild()
@@ -856,7 +876,8 @@ class SlotTest(unittest.TestCase):
     state.update(last_date=DAY.isoformat(), slots=2, turn={"learned": True, "reported": True}, taken=["q"])
     with mock.patch.object(game.Day, "act", return_value=True):
       game.advance(WORLD, state, DAY, None, None, 3)
-      self.assertEqual((state["turn"], state["taken"]), ({"learned": True, "reported": True}, ["q"]))  # 同じ回
+      # 同じ張り出しの回: 道場の目印は残る。依頼は行動ごとに受けられる（#612）
+      self.assertEqual((state["turn"], state["taken"]), ({"learned": True, "reported": True}, []))
       game.advance(WORLD, state, DAY, None, None, 4)
     self.assertEqual((state["turn"], state["taken"]), ({}, []))  # 次の糶の回で、もう 1 回できる
 
@@ -900,7 +921,7 @@ class PartyTest(unittest.TestCase):
     self.assertTrue(game.quest_ok(world, e, steps=False))
     self.assertTrue(game.quest_text(world, e).startswith("【大物】 "))
     self.assertEqual(e["foe"], "rock_golem")
-    game.refresh_guild(world, guild, DAY + timedelta(days=1))
+    game.refresh_guild(world, guild, DAY, None, 1)  # 次の張り出し
     self.assertEqual([x["id"] for x in board_of(guild, "elite")], [e["id"]])  # 貼られている間は、もう 1 枚貼らない
 
   def test_elite_post_chance(self):
@@ -921,14 +942,14 @@ class PartyTest(unittest.TestCase):
     self.assertEqual(boss["foe"], "den_lord")
     self.assertTrue(game.quest_text(WORLD, boss).startswith("【主】 "))
     self.assertEqual(guild["areas"]["bando"], {"elites": 0, "woke": DAY.isoformat()})
-    days = WORLD["season"]["combat"]["party"]["boss"]["open_days"]
-    self.assertEqual(game.last_open_day(WORLD, boss), DAY + timedelta(days=days - 1))
+    n = WORLD["season"]["combat"]["party"]["boss"]["open_days"]  # 張り出しの回で数える（#612）
+    self.assertEqual(game.last_open_tick(WORLD, boss), game.tick(WORLD, DAY) + n - 1)
     boss.update(status="failed", holder=["h1", "h2", "h3"])  # 負けても、受付の終わりは延びない
-    game.refresh_guild(WORLD, guild, DAY + timedelta(days=2))
+    game.refresh_guild(WORLD, guild, at(2)[0], None, at(2)[1])
     (boss,) = board_of(guild, "boss")
     self.assertEqual((boss["status"], boss["returned"], boss["woke"]), ("open", True, DAY.isoformat()))
-    self.assertEqual(game.last_open_day(WORLD, boss), DAY + timedelta(days=days - 1))
-    game.refresh_guild(WORLD, guild, DAY + timedelta(days=days))
+    self.assertEqual(game.last_open_tick(WORLD, boss), game.tick(WORLD, DAY) + n - 1)
+    game.refresh_guild(WORLD, guild, at(n)[0], None, at(n)[1])
     self.assertEqual(board_of(guild, "boss"), [])  # 討たれないまま眠った
     self.assertEqual(guild["areas"]["bando"]["elites"], 0)
 
@@ -1250,13 +1271,14 @@ class TemperTest(unittest.TestCase):
     local = hero(hid_of("local"))
     home = game.start_town(WORLD, local["id"])
     t = WORLD["season"]["tempers"]["local"]
+    # 町にいる長さは張り出しの回で数える（#612）
     local.update(place=home, stay={"town": home, "since": DAY.isoformat()})
-    self.assertFalse(game.stay_over(WORLD, local, DAY + timedelta(days=t["stay_days"] - 1)))
-    self.assertTrue(game.stay_over(WORLD, local, DAY + timedelta(days=t["stay_days"])))
+    self.assertFalse(game.stay_over(WORLD, local, *at(t["stay_days"] - 1)))
+    self.assertTrue(game.stay_over(WORLD, local, *at(t["stay_days"])))
     away = next(x for x in WORLD["towns"] if x != home)
     local.update(place=away, stay={"town": away, "since": DAY.isoformat()})
-    self.assertTrue(game.stay_over(WORLD, local, DAY + timedelta(days=t["away_days"])))
-    self.assertFalse(game.stay_over(WORLD, local, DAY + timedelta(days=t["away_days"] - 1)))
+    self.assertTrue(game.stay_over(WORLD, local, *at(t["away_days"])))
+    self.assertFalse(game.stay_over(WORLD, local, *at(t["away_days"] - 1)))
 
   def test_stay_in_the_goal_town_when_the_board_is_empty(self):
     local = hero(hid_of("local"))

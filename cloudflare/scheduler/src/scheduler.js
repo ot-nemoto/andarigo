@@ -1,4 +1,4 @@
-// 毎日の実行（本番と開発）を workflow_dispatch で動かす（#325）。開発は、高札・行動・糶・番付のバッチごとに時刻を分ける（#610・#611）。
+// 毎日の実行（本番と開発）を workflow_dispatch で動かす（#325）。開発は、高札の張り出し・行動（糶を含む）・番付のバッチごとに時刻を分ける（#610〜#612）。
 // GitHub Actions の schedule は、公開リポジトリに 60 日動きがないと止まり、開始も数時間遅れることがあるので、Cloudflare の Cron Trigger から動かす。
 // トークンの期限が近いと、token-expiry.yml を動かして「トークンを作り直す」Issue を作らせる（PAT に Issues の権限を持たせないため）。
 
@@ -15,7 +15,7 @@ export function jobsAt(hour) {
   const batch =
     hour % 2 === 0
       ? "act" // JST の奇数時（7・9・…・5 時）: 行動
-      : { 21: "board", 3: "auction", 9: "auction", 15: "auction", 17: "duel" }[hour]; // 6 時 高札・12・18・0 時 糶・2 時 番付
+      : { 21: "board", 3: "board", 9: "board", 15: "board", 17: "duel" }[hour]; // 6・12・18・0 時 高札の張り出し・2 時 番付（#612）
   if (batch) jobs.push({ workflow: DAILY[1], inputs: { batch } });
   return jobs;
 }

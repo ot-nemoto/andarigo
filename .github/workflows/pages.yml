@@ -4,7 +4,7 @@ name: Publish site (GitHub Pages)
 # - PR を作った・更新したとき（本文の編集も）: CI。同じリポジトリから master 宛ての PR（本番 PR）なら、Cloudflare Pages に
 #   プレビュー（pr-<番号>）も公開する（GitHub Pages には公開しない）
 # - master・develop に push されたとき（世界やプログラムを変えたとき）: CI が通ったら公開する
-# - 毎日の実行・もののふの登録・引退のあと: CI が通ったら公開する（開発の高札・糶のバッチのあとは公開しない。#610）（毎日の公開は、テストが通れば公開する。リンター・フォーマットの失敗では止めない）。
+# - 毎日の実行・もののふの登録・引退のあと: CI が通ったら公開する（開発の高札の張り出しのバッチのあとは公開しない。#610・#612）（毎日の公開は、テストが通れば公開する。リンター・フォーマットの失敗では止めない）。
 #   状態は R2 に保存してコミットしない。R2 に置いていないゲームはコミットするが、GITHUB_TOKEN による push なので push では動かない。
 #   そのため workflow_run で受ける
 #   workflow_run はデフォルトブランチ（develop）の pages.yml で動くので、本番のゲームの公開は master の pages.yml に引き継ぐ
@@ -83,9 +83,9 @@ jobs:
           elif [ "$EVENT" = workflow_run ]; then
             branch=master
             case "$STATE_WORKFLOW:$STATE_TITLE" in
-              # 高札・糶のバッチのあとは公開しない（見える変わりは、次の行動のバッチのあとに公開する。#610）
-              'Advance development game:'*'(board)' | 'Advance development game:'*'(auction)')
-                echo "高札・糶のバッチのあとは公開しません。"
+              # 高札の張り出しのバッチのあとは公開しない（見える変わりは、次の行動のバッチのあとに公開する。#610・#612）
+              'Advance development game:'*'(board)')
+                echo "張り出しのバッチのあとは公開しません。"
                 echo "sha=" >> "$GITHUB_OUTPUT"
                 echo "branch=" >> "$GITHUB_OUTPUT"
                 exit 0

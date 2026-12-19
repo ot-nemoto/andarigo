@@ -265,7 +265,7 @@ def auction_ok(auction) -> bool:
   except ValueError:
     return False
   return (
-    type(auction.get("period", 0)) is int
+    type(auction.get("slot")) is int
     and isinstance(auction.get("bidders"), list)
     and all(isinstance(auction.get(k), dict) for k in ("won", "notes", "parties"))
     and all(isinstance(v, list) for v in auction["notes"].values())

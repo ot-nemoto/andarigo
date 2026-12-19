@@ -29,6 +29,8 @@ def hero(hid: str = "h1", **change) -> dict:
 
 
 def day_of(state: dict, seed: int = 0, guild: dict | None = None) -> game.Day:
+  """新しい糶の回の Day（依頼を受けた・道場で学んだなどの目印を消す。#611）。"""
+  state["turn"] = {}
   return game.Day(WORLD, state, DAY, random.Random(seed), guild)
 
 
@@ -437,7 +439,7 @@ class DojoTest(unittest.TestCase):
     self.assertIn("武力 +10", d.events[-1])
     self.assertIn("特性に付けた（1/4）", d.events[-1])
     self.assertIn(f"-{price}文", d.events[-1])
-    d.learn_skill(TOWN)  # 1 日 1 回
+    d.learn_skill(TOWN)  # 糶の回ごとに 1 回
     self.assertEqual(state["hero"]["gold"], 2000 - price)
 
   def test_same_skill_can_stack_up_to_the_size(self):
@@ -612,7 +614,7 @@ class TacticTest(unittest.TestCase):
     d = day_of(state)
     d.learn_tactic("kofu")
     d.learn_tactic("kofu")
-    self.assertEqual(state["tactics"], ["parry"])  # 1 日 1 つ。season.json の並びで先のもの
+    self.assertEqual(state["tactics"], ["parry"])  # 糶の回ごとに 1 つ。season.json の並びで先のもの
     day_of(state).learn_tactic("kofu")
     self.assertEqual(state["tactics"], ["parry", "barrier"])  # 甲府では大物と主の 2 つを覚えられる
     state["slain"]["great_eagle"] = 1
@@ -832,6 +834,59 @@ def board_of(guild: dict, kind: str, town: str = PARTY_TOWN) -> list[dict]:
   return [e for e in guild["towns"][town] if e.get("type") == kind]
 
 
+class SlotTest(unittest.TestCase):
+  """1 日 12 回の行動を、2 時間ごとに 1 回ずつ進める（#611）。"""
+
+  def test_one_action_at_a_time_is_the_same_as_the_whole_day(self):
+    whole, split = game.new_state(WORLD, "h1"), game.new_state(WORLD, "h1")
+    g1, g2 = game.new_guild(), game.new_guild()
+    for k in range(3):
+      d = DAY + timedelta(days=k)
+      game.advance(WORLD, whole, d, None, g1)
+      for n in range(1, WORLD["season"]["actions_per_day"] + 1):
+        self.assertTrue(game.advance(WORLD, split, d, None, g2, n))
+      self.assertFalse(game.advance(WORLD, split, d, None, g2))  # その日は済んだ
+    self.assertEqual(split, whole)
+    self.assertEqual(g2, g1)
+    self.assertEqual(len(whole["journal"]), 3)  # 日誌は 1 日 1 行
+    self.assertEqual(whole["journal"][0]["actions"], 12)
+
+  def test_rules_reset_every_auction_period(self):
+    state = hero()
+    state.update(last_date=DAY.isoformat(), slots=2, turn={"learned": True, "reported": True}, taken=["q"])
+    with mock.patch.object(game.Day, "act", return_value=True):
+      game.advance(WORLD, state, DAY, None, None, 3)
+      self.assertEqual((state["turn"], state["taken"]), ({"learned": True, "reported": True}, ["q"]))  # 同じ回
+      game.advance(WORLD, state, DAY, None, None, 4)
+    self.assertEqual((state["turn"], state["taken"]), ({}, []))  # 次の糶の回で、もう 1 回できる
+
+  def test_rest_after_falling(self):
+    state = hero()
+    rest = WORLD["season"]["fall_rest"]
+    acts = []
+
+    def act(day):
+      acts.append(day.state["slots"])
+      return len(acts) != 1  # 最初の行動で力尽きる
+
+    with mock.patch.object(game.Day, "act", act):
+      game.advance(WORLD, state, DAY, None, None, 3 + rest)
+    self.assertEqual(state["record"]["deaths"], 1)
+    self.assertEqual(acts, [0, *range(1 + rest, 3 + rest)])  # 力尽きたあと rest 回休む
+    self.assertEqual(state["rest"], 0)
+
+  def test_old_states_count_the_last_day_as_done(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      path = Path(tmp) / "h1.json"
+      old = game.new_state(WORLD, "h1")
+      old["last_date"] = DAY.isoformat()
+      for k in ("slots", "turn", "rest"):
+        del old[k]
+      path.write_text(json.dumps(old), encoding="utf-8")
+      state = game.load_state(WORLD, path, "h1")
+    self.assertEqual((state["slots"], state["turn"], state["rest"]), (12, {}, 0))
+
+
 class PartyTest(unittest.TestCase):
   """大物（2 人）・主（3 人）の依頼: 貼り方・朝の糶で組になる・戦いの結果・報酬。"""
 
@@ -915,8 +970,8 @@ class PartyTest(unittest.TestCase):
       for k in range(days):
         d = DAY + timedelta(days=k)
         game.morning_auction(world, guild, d, states, list(states))
-        for h in states:
-          game.advance(world, states[h], d, None, guild)
+        for h in states:  # 糶 1 回ぶん（3 行動）
+          game.advance(world, states[h], d, None, guild, game.auction_period(world))
         guild.pop("auction", None)
     return world, states, guild
 
@@ -958,8 +1013,8 @@ class PartyTest(unittest.TestCase):
     self.assertEqual(game.tactic_slots(WORLD, day.state), 1)
     self.assertEqual(day.state["skills"], [])  # 特性は授からない
 
-  def test_boss_takes_two_days(self):
-    """主は 3 人で 2 日（1 日目は霊場へ向かい、2 日目に戦って戻る）。1 日目の終わりも依頼を持ち、高札は受注中のまま。"""
+  def test_boss_takes_two_auction_periods(self):
+    """主は 3 人で糶 2 回ぶん（1 回目は霊場へ向かい、2 回目に戦って戻る）。1 回目の終わりも依頼を持ち、高札は受注中のまま。"""
     world = party_world()
     world["season"]["combat"]["party"]["elite"].update(post_chance=0.01)
     states = {h: hero(h, place=PARTY_TOWN, home_town=PARTY_TOWN) for h in ("h1", "h2", "h3")}
@@ -972,18 +1027,18 @@ class PartyTest(unittest.TestCase):
       game.morning_auction(world, guild, DAY, states, list(states))
       (eid,) = guild["auction"]["parties"]
       self.assertTrue(eid.endswith("-boss"))
+      size = game.auction_period(world)
       for h in states:
-        game.advance(world, states[h], DAY, None, guild)
+        game.advance(world, states[h], DAY, None, guild, size)
       guild.pop("auction")
       for s in states.values():
         self.assertEqual(s["quest"]["id"], eid)  # まだ霊場へ向かっている
       self.assertEqual(game.release_orphans(guild, states), 0)
       self.assertEqual(board_of(guild, "boss")[0]["status"], "held")
-      d2 = DAY + timedelta(days=1)
-      game.morning_auction(world, guild, d2, states, list(states))
+      game.morning_auction(world, guild, DAY, states, list(states), 1)
       self.assertFalse(set(guild["auction"]["bidders"]) & set(states))  # 依頼の途中なので糶に出ない
       for h in states:
-        game.advance(world, states[h], d2, None, guild)
+        game.advance(world, states[h], DAY, None, guild, 2 * size)
     for s in states.values():
       self.assertIsNone(s["quest"])
       self.assertEqual((s["record"]["bosses_won"], s["slain"]), (1, {"den_lord": 1}))

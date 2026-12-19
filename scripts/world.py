@@ -64,7 +64,9 @@ BACKGROUND_MAX_BYTES = 1024 * 1024
 BIG = 10**9
 # season.json の必須項目: 名前 → (型, 最小, 最大)
 SEASON_KEYS = {
-  "actions_per_day": (int, 1, 50),
+  "actions_per_day": (int, 1, 12),  # 1 日の行動の数（7 時から 2 時間ごと。#611）
+  "actions_per_auction": (int, 1, 12),  # 糶 1 回ぶんの行動の数（依頼を受ける・道場で学ぶのは、この間に 1 回。#611）
+  "fall_rest": (int, 0, 50),  # 力尽きたあと休む行動の数（#611）
   "rest_heal_rate": (float, 0, 1),
   "quest_open_days": (int, 1, 30),
   "deliver_range": (int, 1, BIG),

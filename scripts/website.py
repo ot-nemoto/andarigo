@@ -733,7 +733,7 @@ def build_towns(world: dict) -> str:
     )
     return (
       f'<span class="dojo">{badges}</span>'
-      f'<span class="note nowrap">（{cfg["skills"]["price"]:,}文で 1 つ。1 日 1 回）</span>'
+      f'<span class="note nowrap">（{cfg["skills"]["price"]:,}文で 1 つ。糶の回ごとに 1 回）</span>'
       + "".join(
         f'<br>{tactic_badge(world, tid)}<span class="note">（{escape(foe["name"])}の{game.tactic_label(world, tid)}。'
         f"{escape(cfg['types'][foe['type']]['monster_name'])}の物の怪を {game.tactic_need(world, tid)} 体倒すと。{escape(foe['name'])}を討ったことがあれば）</span>"
@@ -1069,7 +1069,7 @@ def build_guide(world: dict) -> str:
   cards.append(
     (
       "特性",
-      f"<p>特性は、能力を底上げするスキル。町の道場で、{sk['price']:,}文で 1 つ学ぶ（1 日 1 回。払っても旅籠 1 泊分のお金が残るときだけ。行動回数は使わない）。"
+      f"<p>特性は、能力を底上げするスキル。町の道場で、{sk['price']:,}文で 1 つ学ぶ（糶の回ごとに 1 回。払っても旅籠 1 泊分のお金が残るときだけ。行動回数は使わない）。"
       "学べる特性の能力は地方ごとに決まっていて（町の情報）、種類と値は運しだい。"
       f"特性は {sk['size']} つまで持てる（同じ能力が重なってもよい）。{sk['size']} つに満たなければ、そのまま付ける。"
       f"埋まっていれば、今の自分と、今の特性 1 つずつと入れ替えた自分を、"
@@ -1169,8 +1169,10 @@ def build_guide(world: dict) -> str:
   qr = world["quest_reward"]
   quest_rows = [
     (
-      "朝の糶",
-      "依頼は、毎朝、町にいて依頼を持たないもののふが一斉に選ぶ（糶）。どのもののふも高札から 1 つ希望を出し、"
+      "糶",
+      f"依頼は、1 日 {-(-cfg['actions_per_day'] // cfg['actions_per_auction'])} 回（6・12・18・0 時）の糶で、町にいて依頼を持たないもののふが一斉に選ぶ。"
+      f"依頼を受けるのは糶の回ごと（{cfg['actions_per_auction']} 行動ごと）に 1 回で、糶のあとに町へ戻ったもののふは、次の糶を待つ。"
+      "どのもののふも高札から 1 つ希望を出し、どのもののふも高札から 1 つ希望を出し、"
       "重なった依頼はくじで決める。外れたもののふは、残りの依頼から選び直す。最後まで外れたもののふは、となりの町へ旅に出る",
     ),
     (
@@ -1215,7 +1217,8 @@ def build_guide(world: dict) -> str:
     "nothing": "何もない",
   }
   travel_rows = [
-    ("1 日", f"{cfg['actions_per_day']} 回行動する"),
+    ("1 日", f"{cfg['actions_per_day']} 回行動する（7 時から 2 時間ごとに 1 回）"),
+    ("力尽きたら", f"最後に寄った町で生命 1 で目を覚まし、{cfg['fall_rest']} 回ぶん休む"),
     (
       "道を進む",
       escape(shares(cfg["road_events"], event_names)) + "。宝箱やお金は落ちていない",

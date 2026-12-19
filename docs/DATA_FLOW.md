@@ -8,10 +8,9 @@
 flowchart LR
     subgraph daily["master-adventure.yml（毎日 JST 7:17。Cloudflare の Worker が動かす）"]
         direction TB
-        test["Test<br/>（unittest）"]
         rpg["rpg.py（world.py・game.py・store.py・view.py）<br/>現役のもののふを全員 1 日進める"]
         commit["Save state to R2<br/>（R2 の最新を置き換える。コミットしない）"]
-        test ==> rpg ==> commit
+        rpg ==> commit
     end
 
     roster[("world/roster.json<br/>名簿（名前・絵）")]
@@ -62,8 +61,7 @@ sequenceDiagram
     participant S as .state/*
     participant M as R2
 
-    WF->>WF: Test（unittest）
-    Note over WF,RP: Test が失敗したら rpg.py はスキップ。もののふがいなければ何もしない
+    Note over WF,RP: テストは流さない（push・PR のときの CI で確かめ、develop・master はルールセットでその成功を要する。#607）。もののふがいなければ何もしない
     WF->>RP: 実行
     RP->>S: 名簿（world/roster.json）のもののふの状態を読む（ないもののふは作る。名前は名簿のもの、能力はもののふの ID で決まる）
     loop 現役のもののふごと（失敗はもののふごとに隔離）

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date
 from pathlib import Path
 
 import common
@@ -255,6 +256,24 @@ def current_entries(world: dict, roster: list[dict] | None = None) -> list[tuple
   return entries
 
 
+def auction_ok(auction) -> bool:
+  """保存した糶の結果（game.morning_auction の guild["auction"]）の形が正しいか。"""
+  if not isinstance(auction, dict) or not isinstance(auction.get("date"), str):
+    return False
+  try:
+    date.fromisoformat(auction["date"])
+  except ValueError:
+    return False
+  return (
+    isinstance(auction.get("bidders"), list)
+    and all(isinstance(auction.get(k), dict) for k in ("won", "notes", "parties"))
+    and all(
+      isinstance(p, dict) and isinstance(p.get("members"), list) and isinstance(p.get("battle"), dict)
+      for p in auction["parties"].values()
+    )
+  )
+
+
 def load_guild(path: Path | None = None) -> dict:
   """町ごとの口入れ屋の高札（日をまたいで持ち越す）。前の形式（受けられた依頼の一覧だけ）なら、新しく貼り直す。
   シーズン・大物・主の項目（前の形式）は捨てる。"""
@@ -276,6 +295,9 @@ def load_guild(path: Path | None = None) -> dict:
     for e in entries if isinstance(entries, list) else []:
       if isinstance(e, dict):
         game.renew_reward(e)
+  # 糶の結果（#610）。形が崩れていたら捨てる（行動のバッチが糶をやり直す）
+  if not auction_ok(guild.get("auction")):
+    guild.pop("auction", None)
   # 地方ごとの討たれた大物の数（主が目覚める数）。形が崩れていたら、その地方は 0 から数え直す
   areas = guild.get("areas") if isinstance(guild.get("areas"), dict) else {}
   guild["areas"] = {

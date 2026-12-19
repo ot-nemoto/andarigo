@@ -655,8 +655,12 @@ class BattleDataTest(unittest.TestCase):
     )
     self.assertError(lambda r: r["season"]["combat"]["standards"]["boss"].update(total=0), ["combat.standards.boss"])
     self.assertError(lambda r: r["season"]["combat"]["standards"]["boss"].pop("total"), ["combat.standards.boss"])
-    self.assertError(lambda r: r["season"]["combat"]["standards"]["boss"].update(stat_max=100), ["combat.standards.boss"])
-    self.assertError(lambda r: r["season"]["combat"]["standards"]["boss"].update(stat_max=300.5), ["combat.standards.boss"])
+    self.assertError(
+      lambda r: r["season"]["combat"]["standards"]["boss"].update(stat_max=100), ["combat.standards.boss"]
+    )
+    self.assertError(
+      lambda r: r["season"]["combat"]["standards"]["boss"].update(stat_max=300.5), ["combat.standards.boss"]
+    )
     self.assertEqual(errors_after(lambda r: r["season"]["combat"]["standards"]["boss"].pop("stat_max")), [])
     self.assertError(
       lambda r: r["season"]["combat"]["standards"]["boss"].pop("best"), ["combat.standards.boss", "best"]
@@ -760,7 +764,9 @@ class BattleDataTest(unittest.TestCase):
     self.assertTrue(W.fits_type(season, "monk", loose))  # 種類がなければ上位 2 つだけを見る
 
   def test_key_rule_is_checked(self):
-    std = lambda r: r["season"]["combat"]["standards"]["boss"]
+    def std(r):
+      return r["season"]["combat"]["standards"]["boss"]
+
     self.assertError(lambda r: std(r).pop("key_min"), ["combat.standards.boss"])  # 2 つそろえて書く
     self.assertError(lambda r: std(r).update(key_min=100, other_max=120), ["combat.standards.boss"])
     self.assertError(lambda r: std(r).update(key_min=500), ["combat.standards.boss"])  # 合計 920 に 2 つ入らない
@@ -775,7 +781,9 @@ class BattleDataTest(unittest.TestCase):
     self.assertEqual(W.stat_cap(season, 160, "monster"), season["hero"]["stat_max"] * 160 / season["hero"]["total"])
     self.assertEqual(W.stat_cap(season, 730), season["hero"]["stat_max"] * 730 / season["hero"]["total"])
     for kind, cap in (("elite", 250), ("boss", 300)):
-      self.assertLessEqual(max(W.foe_stats(season, "swordsman", season["combat"]["standards"][kind]["total"], "x", kind).values()), cap)
+      self.assertLessEqual(
+        max(W.foe_stats(season, "swordsman", season["combat"]["standards"][kind]["total"], "x", kind).values()), cap
+      )
 
   def test_enemy_stats_are_dealt_within_the_type(self):
     """物の怪・大物・主の能力は、種類ごとに一律の合計を ID で決まる乱数で配り、その型が当てはまるもの。

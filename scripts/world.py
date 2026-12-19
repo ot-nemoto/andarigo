@@ -1056,7 +1056,9 @@ def _check_combat(c: _Check):
             type(v["key_min"]) is int
             and type(v["other_max"]) is int
             and 0 <= v["other_max"] < v["key_min"] <= v.get("stat_max", v["total"])
-            and 2 * v["key_min"] <= v["total"] <= 2 * v.get("stat_max", v["total"]) + (len(battle.STATS) - 2) * v["other_max"]
+            and 2 * v["key_min"]
+            <= v["total"]
+            <= 2 * v.get("stat_max", v["total"]) + (len(battle.STATS) - 2) * v["other_max"]
           )
         )
         and _num_ok(v["total"])

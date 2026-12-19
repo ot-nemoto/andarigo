@@ -132,9 +132,7 @@ def main() -> int:
     "-n",
     type=int,
     default=None,
-    help=(
-      f"組み合わせごとに戦う回数（既定: 型どうしは {training.TRIALS}、敵は standard_fights を割った数）"
-    ),
+    help=(f"組み合わせごとに戦う回数（既定: 型どうしは {training.TRIALS}、敵は standard_fights を割った数）"),
   )
   ap.add_argument("-j", type=int, default=1, help="--enemy・--calibrate で、並べて動かすプロセスの数（既定 1）")
   a = ap.parse_args()

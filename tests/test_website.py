@@ -1,7 +1,7 @@
 import ast
 import copy
-import re
 import math
+import re
 import sys
 import tempfile
 import unittest

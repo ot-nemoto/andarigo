@@ -7,9 +7,9 @@ workers_dev = false
 preview_urls = false
 
 [triggers]
-# 日本時間（UTC+9）で 6:17 高札・7:17 行動（と本番）・12:17・18:17・0:17 糶・2:17 番付（#610）。
-# src/scheduler.js の SCHEDULE とそろえる（テストで確かめる）
-crons = ["17 21 * * *", "17 22 * * *", "17 3,9,15 * * *", "17 17 * * *"]
+# 毎時 17 分。動かすものは src/scheduler.js の jobsAt が時刻で決める（JST で 6:17 高札・7:17 から 2 時間ごと行動・
+# 12:17・18:17・0:17 糶・2:17 番付・7:17 本番。#610・#611）。Cron Trigger はアカウントで 5 つまでなので、1 つにする
+crons = ["17 * * * *"]
 
 [vars]
 REPOSITORY = "ot-nemoto/warriors-road"

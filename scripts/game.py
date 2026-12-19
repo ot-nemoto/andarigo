@@ -355,6 +355,9 @@ def new_state(world: dict, hero_id: str = "h1", name: str = "もののふ") -> d
     "tactics": [],  # 覚えた戦法の ID（覚えた順。#574）
     "day": 0,
     "last_date": None,
+    "slots": 0,  # last_date の日に済ませた行動の数（1 日 actions_per_day 回。2 時間ごとに 1 回ずつ進める。#611）
+    "turn": {},  # 糶 1 回ぶん（actions_per_auction 回）ごとの決まりの目印（学んだ・戦法を覚えた・報告した・散策した。#611）
+    "rest": 0,  # 力尽きたあと、休む残りの行動の数（#611）
     "hero": {"hp": 0, "gold": 0},  # gold はお金（文。依頼で入り、旅籠と道場に使う。#588・#599）
     "place": town,
     "home_town": town,
@@ -416,6 +419,14 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
     state["temper"] = temper_of(world, state["id"])
     state["temper_dealt"] = False  # 名簿で配り直す（#564）
   state["temper_dealt"] = state.get("temper_dealt") is True
+  # 1 日の行動の進み（#611）。前の形式（1 日分をまとめて進めていた）は、last_date の日を済ませたことにする
+  slots = state.get("slots") if "slots" in loaded else None
+  total = world["season"]["actions_per_day"]
+  state["slots"] = slots if type(slots) is int and 0 <= slots <= total else (total if state["last_date"] else 0)
+  turn = state.get("turn")
+  state["turn"] = {k: v for k, v in turn.items() if k in TURN_FLAGS and v is True} if isinstance(turn, dict) else {}
+  rest = state.get("rest")
+  state["rest"] = rest if type(rest) is int and rest >= 0 else 0
   skills = state.get("skills")
   if isinstance(skills, dict):  # 枠ごとの特性（#576 より前）: 武器・頭・胴・御守の順に並べる
     skills = [skills.get(k) for k in OLD_SLOTS] + [v for k, v in skills.items() if k not in OLD_SLOTS]
@@ -521,6 +532,8 @@ def migrate(world: dict, old: dict, hero_id: str, name: str) -> dict:
   for key in ("day", "last_date"):
     if old.get(key) is not None:
       state[key] = old[key]
+  if state["last_date"]:  # 最後に進めた日は済んだものとする（#611）
+    state["slots"] = world["season"]["actions_per_day"]
   if isinstance(old.get("journal"), list):
     state["journal"] = old["journal"][:JOURNAL_DAYS]
   state["inbox"] = ["決まりが改まった。レベルと武具は捨て、生まれ持った力と、道場で学ぶ技で道を行く"]
@@ -654,6 +667,20 @@ def quests_per_day(world: dict, town: str) -> int:
 #   held（受注中）: もののふが受けて、こなしている（ほかのもののふは受けられない。期限はない）
 #   done（達成）/ failed（失敗）: 翌日の朝、達成なら新しい依頼に入れ替わり、失敗なら同じ依頼が受付中に戻る
 GUILD_FIELDS = ("posted", "status", "holder", "returned")
+TURN_FLAGS = ("learned", "tactic_learned", "reported", "strolled")  # 糶 1 回ぶんごとの目印（state の turn。#611）
+
+
+def auction_period(world: dict) -> int:
+  """糶 1 回ぶんの行動の数（この数ごとに糶があり、依頼を受ける・道場で学ぶのは、その間に 1 回。#611）。"""
+  return world["season"]["actions_per_auction"]
+
+
+def slots_done(state: dict, d: date) -> int:
+  """日付 d の行動を、いくつ済ませたか（d より後まで進んでいれば、その日は全部済んだものとして大きな数）。"""
+  last = state["last_date"]
+  if not last or last < d.isoformat():
+    return 0
+  return state["slots"] if last == d.isoformat() else 10**9
 
 
 def new_guild() -> dict:
@@ -1008,9 +1035,19 @@ def stay_over(world: dict, state: dict, d: date) -> bool:
   return bool(limit) and since is not None and (d - since).days >= limit
 
 
-def auction_bidder(state: dict, d: date, world: dict) -> bool:
-  """朝の糶に出るか。町にいて、道の途中でなく、依頼を持たず、その日に力尽きて休むのでなく、同じ町に長くいて旅に出るのでない。"""
-  if state["last_date"] and d.isoformat() <= state["last_date"]:  # もう進めた日
+def auction_bidder(state: dict, d: date, world: dict, period: int = 0) -> bool:
+  """日付 d の period 回目（0 から）の糶に出るか。その糶の回の始めまで行動を済ませていて（#611）、町にいて、道の途中でなく、
+  依頼を持たず、力尽きて休んでいるのでなく、同じ町に長くいて旅に出るのでない。"""
+  start = period * auction_period(world)
+  last = state["last_date"]
+  if last == d.isoformat():
+    if state["slots"] != start:  # この糶の回より前か後にいる
+      return False
+  elif (last and last > d.isoformat()) or start != 0:
+    return False
+  elif last and state["slots"] < world["season"]["actions_per_day"]:  # 前の日の行動が残っている
+    return False
+  if state.get("rest"):
     return False
   quest = state["quest"]
   trip_done = bool(quest) and quest.get("report") is None and quest.get("progress", 0) >= quest.get("count", 1)
@@ -1022,20 +1059,23 @@ def auction_bidder(state: dict, d: date, world: dict) -> bool:
   )
 
 
-def morning_auction(world: dict, guild: dict, d: date, states: dict[str, dict], order: list[str]) -> None:
-  """毎朝の糶（#426）。町ごとに、糶に出るもののふが 1 つずつ希望を出し、重なった依頼はくじで決める。
+def morning_auction(
+  world: dict, guild: dict, d: date, states: dict[str, dict], order: list[str], period: int = 0
+) -> None:
+  """日付 d の period 回目（0 から。1 日に actions_per_day ÷ actions_per_auction 回。#611）の糶（#426）。町ごとに、糶に出るもののふが 1 つずつ希望を出し、重なった依頼はくじで決める。
   外れたもののふは、残りの依頼から選び直す（受けられる依頼がなくなるまで）。決まった依頼は guild["auction"] に日付つきで入れ、
-  そのもののふの番に受ける（高札と一緒に保存し、あとの行動のバッチで受ける。#610）。糶に出なかったもののふは、その日は依頼を受けない。"""
+  そのもののふの番に受ける（高札と一緒に保存し、あとの行動のバッチで受ける。#610）。糶に出なかったもののふは、その糶の回は依頼を受けない。"""
   towns: dict[str, list[str]] = {}
   for hid in order:
     try:
-      ok = auction_bidder(states[hid], d, world)
+      ok = auction_bidder(states[hid], d, world, period)
     except Exception:  # noqa: BLE001  そのもののふは、自分の番で失敗として扱う（ほかのもののふの糶は続ける）
       ok = False
     if ok:
       towns.setdefault(states[hid]["place"], []).append(hid)
   auction: dict = {
     "date": d.isoformat(),
+    "period": period,
     "bidders": [hid for hids in towns.values() for hid in hids],
     "won": {},
     "notes": {},
@@ -1058,7 +1098,7 @@ def morning_auction(world: dict, guild: dict, d: date, states: dict[str, dict], 
       rnd += 1
       bids: dict[str, list[str]] = {}
       for hid in left:
-        rng = random.Random(f"auction-{d.isoformat()}-{hid}-{rnd}")
+        rng = random.Random(f"auction-{d.isoformat()}-{period}-{hid}-{rnd}")
         # 大物・主を望むのは最初の回だけ（回をまたいで希望者を合わせないので、あとの回は 1 人で受ける依頼から選ぶ）
         e = pick_bid(world, [e for e in board_ if e["id"] in free], states[hid], rng, rnd == 1)
         if e is not None:
@@ -1066,7 +1106,7 @@ def morning_auction(world: dict, guild: dict, d: date, states: dict[str, dict], 
         elif hid in lost:
           note(hid, f"{name}の糶で、くじに外れ続け、受けられる依頼がなくなった")
       left = []
-      rng = random.Random(f"auction-{d.isoformat()}-{town}-{rnd}")
+      rng = random.Random(f"auction-{d.isoformat()}-{period}-{town}-{rnd}")
       for eid, bidders in bids.items():
         e = next(x for x in board_ if x["id"] == eid)
         rng.shuffle(bidders)
@@ -1123,14 +1163,25 @@ class Day:
     self.hero = state["hero"]
     self.events: list[str] = []
     self.fallen = False
-    self.strolled = False
-    self.learned = False  # 今日、道場で特性を学んだか（1 日 1 回）
-    self.tactic_learned = False  # 今日、道場で戦法を覚えたか（1 日 1 回。#574）
-    self.reported = False  # 今日、依頼を報告したか（長くいた町から旅に出るのは、次の日の朝にする）
+    # 糶 1 回ぶん（actions_per_auction 回の行動）ごとの目印は、状態の turn に置く（2 時間ごとの実行をまたぐ。#611）:
+    # learned（道場で特性を学んだ）・tactic_learned（戦法を覚えた。#574）・reported（依頼を報告した。長くいた町から
+    # 旅に出るのは次の糶の回にする）・strolled（散策した）
     self.guild = guild if guild is not None else new_guild()  # 全員で共有する高札（None なら、このもののふだけの高札）
 
   def log(self, text: str) -> None:
     self.events.append(text)
+
+  def _flag(name: str):  # noqa: N805  turn の目印を属性として読み書きする
+    return property(
+      lambda self: self.state["turn"].get(name, False),
+      lambda self, v: self.state["turn"].__setitem__(name, bool(v)),
+    )
+
+  learned = _flag("learned")
+  tactic_learned = _flag("tactic_learned")
+  reported = _flag("reported")
+  strolled = _flag("strolled")
+  del _flag
 
   @property
   def stats(self) -> dict:
@@ -1182,7 +1233,7 @@ class Day:
     return {"stat": dojo_stat(self.world, town), "kind": kind, "value": rng.choices(values, weights)[0]}
 
   def learn_skill(self, town: str) -> None:
-    """町の道場でスキルを学ぶ（1 日 1 回。行動回数は使わない）。代金（skills.price）はお金で払い、
+    """町の道場でスキルを学ぶ（糶 1 回ぶんごとに 1 回。行動回数は使わない）。代金（skills.price）はお金で払い、
     払っても旅籠 1 泊分のお金が残るときだけ学ぶ。
     学んだ特性は、空きがあれば付け、埋まっていれば、付け替えて強くなるときだけ付け替える（attach_skill）。"""
     price = self.cfg["skills"]["price"]
@@ -1232,7 +1283,7 @@ class Day:
       self.log(f"{head}が、どれと替えても強くならないので、付けなかった（調練の型に勝つ割合 {before:.0%}）")
 
   def learn_tactic(self, town: str) -> None:
-    """町の道場で戦法を覚える（1 日 1 回。お金は使わない。#574・#578）。町で覚えられるのは、その町の大物の戦法と、
+    """町の道場で戦法を覚える（糶 1 回ぶんごとに 1 回。お金は使わない。#574・#578）。町で覚えられるのは、その町の大物の戦法と、
     その町に依頼を貼る主の戦法。その大物・主を討ったことがあり（#596）、その大物・主の型の物の怪を
     tactics.kills（大物 40・主 50）体倒していて、戦法の枠（討ったことのある大物・主の種類の数）に空きがあるとき覚える。
     どの相手を討って開いた枠でもよい。2 つ覚えられれば、season.json の並びで先のもの。"""
@@ -1326,7 +1377,7 @@ class Day:
     self.mark_stay(town)
     places = self.world["places"]
     if stay_over(self.world, self.state, self.today):  # 居ついたので、依頼を受けずに旅に出る
-      if self.reported:  # 今日、依頼から帰ってきたばかり: 今日は残りの行動をして、旅は次の日の朝
+      if self.reported:  # この糶の回に依頼から帰ってきたばかり: 残りの行動をして、旅は次の糶の回
         self.state["taken"].append(f"{self.today.isoformat()}-back")
         return
       quest = patrol(self.world, self.state, self.rng)
@@ -1336,13 +1387,16 @@ class Day:
       return
     refresh_guild(self.world, self.guild, self.today, [town])
     board_, auction, name = self.guild["towns"].get(town, []), self.guild.get("auction"), places[town]["name"]
+    period = self.state["slots"] // auction_period(self.world)
+    if auction is not None and (auction.get("date"), auction.get("period", 0)) != (self.today.isoformat(), period):
+      auction = None  # 今の糶の回の結果ではない（その回の糶ができなかった）: 早い者勝ち（#611）
     if auction is None:  # 糶をしないとき（もののふを 1 人ずつ動かすテストなど）は、早い者勝ち
       entry = pick_quest(board_, self.state, self.rng, self.state["taken"], self.world)
-    else:  # 依頼は毎朝の糶で決まる（#426）
+    else:  # 依頼は糶で決まる（#426。糶の回ごと。#611）
       hid = self.state["id"]
-      if hid not in auction["bidders"]:  # 朝の糶に出ていない（1 日の途中で帰ってきた、など）: 次の朝まで受けない
+      if hid not in auction["bidders"]:  # 糶に出ていない（糶の回の途中で帰ってきた、など）: 次の糶まで受けない
         self.state["taken"].append(f"{self.today.isoformat()}-wait")
-        self.log(f"{name}の口入れ屋の糶は朝のうちに終わっていた。次の朝の糶を待つ")
+        self.log(f"{name}の口入れ屋の糶はもう終わっていた。次の糶を待つ")
         return
       for note in auction["notes"].get(hid, []):
         self.log(note)
@@ -1563,7 +1617,7 @@ class Day:
     return True
 
   def act(self) -> bool:
-    """1 行動。力尽きたら False。依頼を受けるのは 1 日 1 回で、受けるのに行動回数は使わない。"""
+    """1 行動。力尽きたら False。依頼を受けるのは糶 1 回ぶんごとに 1 回で、受けるのに行動回数は使わない。"""
     state = self.state
     for _ in range(5):  # 町での受注・報告は行動回数を使わない
       if state["road"]:  # 道の途中は、生命が減っても引き返さずに進む
@@ -1572,7 +1626,7 @@ class Day:
       if quest is None:
         if self.wants_inn():  # 依頼を持っていないときだけ、旅籠で休む
           return self.rest_at_inn(place)
-        if state["taken"]:  # 今日はもう依頼を受けた（旅に出た）
+        if state["taken"]:  # この糶の回は、もう依頼を受けた（旅に出た）
           return self.stroll(place)
         self.take_quest(place)
         continue
@@ -1595,35 +1649,57 @@ class Day:
     return True
 
 
-def advance(world: dict, state: dict, today: date, actions: int | None = None, guild: dict | None = None) -> bool:
-  """today の分を進める（actions を省くと season.json の actions_per_day）。処理済み（last_date 以前の日付）なら何もせず False。"""
-  if state["last_date"] and today.isoformat() <= state["last_date"]:
+def advance(
+  world: dict,
+  state: dict,
+  today: date,
+  actions: int | None = None,
+  guild: dict | None = None,
+  upto: int | None = None,
+) -> bool:
+  """today の行動を、その日の upto 回目まで進める（upto を省くと、その日の終わりまで。#611）。
+  actions はその日の行動回数（省くと season.json の actions_per_day。試すとき用）。
+  1 行動ごとに乱数の種を変えるので、2 時間ごとに 1 行動ずつ進めても、まとめて進めても同じになる。
+  糶 1 回ぶん（actions_per_auction 回）の始めに、依頼を受けた・道場で学んだなどの目印を消す。
+  進めることがなければ（今日の upto 回目まで済んでいる・もっと後の日まで進んでいる）何もせず False。"""
+  total = world["season"]["actions_per_day"] if actions is None else actions
+  upto = total if upto is None else min(upto, total)
+  iso = today.isoformat()
+  if state["last_date"] and (iso < state["last_date"] or (iso == state["last_date"] and state["slots"] >= upto)):
     return False
-  rng = random.Random(f"{today.isoformat()}-{state['id']}")
-  state["day"] += 1
-  state["last_date"] = today.isoformat()
-  state["taken"] = []
+  new_day = state["last_date"] != iso
+  if new_day:
+    state.update(day=state["day"] + 1, last_date=iso, slots=0)
+    state["last"] = {"date": iso, "actions": 0, "events": list(state.pop("inbox", None) or [])}
+    state["journal"] = ([{"date": iso, "actions": 0, "text": ""}] + state["journal"])[:JOURNAL_DAYS]
+  elif (
+    not isinstance(state.get("last"), dict) or state["last"].get("date") != iso
+  ):  # その日の記録がない（壊れた状態など）
+    state["last"] = {"date": iso, "actions": state["slots"], "events": []}
   if guild is not None:  # 朝の高札にする（前の日の達成・失敗は、ここで入れ替わる・受付中に戻る）
     refresh_guild(world, guild, today)
-  day = Day(world, state, today, rng, guild)
-  day.events.extend(state.pop("inbox", None) or [])
-  if actions is None:
-    actions = world["season"]["actions_per_day"]
-  town = state["place"]
-  if state["day"] == 1 and not state["road"]:
-    day.visit_town(town)  # 旅立ちの日は最初の町で支度する
-  if actions == 0:
+  day = Day(world, state, today, random.Random(f"{iso}-{state['id']}"), guild)
+  day.events = state["last"]["events"]
+  if new_day and state["day"] == 1 and not state["road"]:
+    day.visit_town(state["place"])  # 旅立ちの日は最初の町で支度する
+  if new_day and total == 0:
     hero = state["hero"]
     hero["hp"] = min(day.stats["max_hp"], hero["hp"] + int(day.stats["max_hp"] * world["season"]["rest_heal_rate"]))
-    day.log(rng.choice(world["season"]["rest"]))
-  for _ in range(actions):
-    if not day.act():
+    day.log(day.rng.choice(world["season"]["rest"]))
+  period = auction_period(world)
+  for slot in range(state["slots"], upto):
+    if slot % period == 0:  # 糶の回の始め: 依頼を受ける・道場で学ぶのは、この回にもう 1 回できる
+      state["taken"], state["turn"] = [], {}
+    day.rng = random.Random(f"{iso}-{state['id']}-{slot}")
+    if state["rest"] > 0:  # 力尽きたあとは、決まった回数だけ休む（#611）
+      state["rest"] -= 1
+    elif not day.act():
       day.fall()
-      break
-  state["last"] = {"date": today.isoformat(), "actions": actions, "events": day.events}
-  state["journal"] = (
-    [{"date": today.isoformat(), "actions": actions, "text": " / ".join(day.events)}] + state["journal"]
-  )[:JOURNAL_DAYS]
+      state["rest"] = world["season"]["fall_rest"]
+    state["slots"] = slot + 1
+  state["last"]["actions"] = state["slots"]
+  if state["journal"] and state["journal"][0].get("date") == iso:
+    state["journal"][0].update(actions=state["slots"], text=" / ".join(day.events))
   return True
 
 

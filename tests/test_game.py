@@ -1221,75 +1221,6 @@ class TemperTest(unittest.TestCase):
     self.assertEqual(bold["quest"]["type"], "patrol")
 
 
-class TeamBattleTest(unittest.TestCase):
-  """団体戦（#560）。"""
-
-  def states(self, n: int) -> list[dict]:
-    return [hero(f"h{i}") for i in range(1, n + 1)]
-
-  def test_teams_are_even_and_fixed_by_date(self):
-    states = self.states(35)
-    teams = game.make_teams(WORLD, states, DAY)
-    self.assertEqual(sorted(len(t) for t in teams), [8, 9, 9, 9])
-    self.assertEqual(sorted(s["id"] for t in teams for s in t), sorted(s["id"] for s in states))
-    ids = [[s["id"] for s in t] for t in teams]
-    self.assertEqual(ids, [[s["id"] for s in t] for t in game.make_teams(WORLD, list(reversed(states)), DAY)])
-    self.assertNotEqual(ids, [[s["id"] for s in t] for t in game.make_teams(WORLD, states, DAY + timedelta(days=1))])
-    self.assertEqual(len(game.make_teams(WORLD, self.states(20), DAY)), 2)
-    self.assertEqual(sorted(len(t) for t in game.make_teams(WORLD, self.states(11), DAY)), [5, 6])
-    self.assertEqual(game.make_teams(WORLD, self.states(10), DAY), [])  # 組が 2 つにならない
-
-  def test_round_robin_and_records(self):
-    states = self.states(30)
-    for s in states:
-      s["last"] = {"date": DAY.isoformat(), "events": ["江戸に着いた"]}
-      s["journal"] = [{"date": DAY.isoformat(), "text": "江戸に着いた"}]
-    hp = [s["hero"]["hp"] for s in states]
-    table = game.team_battle(WORLD, states, DAY)
-    self.assertEqual([r["name"] for r in table], ["一の組", "二の組", "三の組"])
-    self.assertEqual(sum(r["wins"] for r in table), 3)  # 3 組の総当たりは 3 戦
-    self.assertTrue(all(r["wins"] + r["losses"] == 2 for r in table))
-    self.assertEqual(hp, [s["hero"]["hp"] for s in states])  # 冒険の HP には響かない
-    for s in states:
-      row = next(r for r in table if s["id"] in r["members"])
-      self.assertEqual(
-        s["team"],
-        {"date": DAY.isoformat(), "name": row["name"], "size": 10, "wins": row["wins"], "losses": row["losses"]},
-      )
-      self.assertEqual((s["record"]["team_wins"], s["record"]["team_losses"]), (row["wins"], row["losses"]))
-      self.assertIn(f"団体戦: {row['name']}（10 人）で", s["journal"][0]["text"])
-    again = self.states(30)
-    self.assertEqual(table, game.team_battle(WORLD, again, DAY))  # 同じ日なら同じ結果
-    totals = [(s["record"]["team_wins"], s["record"]["team_losses"]) for s in states]
-    game.team_battle(WORLD, states, DAY)  # 同じ日をもう一度しても、通算は二重にならない
-    self.assertEqual(totals, [(s["record"]["team_wins"], s["record"]["team_losses"]) for s in states])
-    game.team_battle(WORLD, states, DAY + timedelta(days=1))
-    self.assertTrue(all(s["record"]["team_wins"] + s["record"]["team_losses"] == 4 for s in states))  # 通算
-
-  def test_no_team_battle_for_ten_or_fewer(self):
-    states = self.states(10)
-    self.assertEqual(game.team_battle(WORLD, states, DAY), [])
-    self.assertTrue(all(s["team"] is None for s in states))
-
-  def test_team_names(self):
-    self.assertEqual(game.team_name(0), "一の組")
-    self.assertEqual(game.team_name(9), "十の組")
-    self.assertEqual(game.team_name(10), "11の組")
-
-  def test_old_state_has_no_team(self):
-    old = hero("h2")
-    del old["team"]
-    old["record"].pop("team_wins")
-    with tempfile.TemporaryDirectory() as d:
-      path = Path(d) / "h2.json"
-      path.write_text(json.dumps(old), encoding="utf-8")
-      state = game.load_state(WORLD, path, "h2")
-      self.assertIsNone(state["team"])
-      self.assertEqual(state["record"]["team_wins"], 0)
-      path.write_text(json.dumps({**old, "team": {"name": "x"}}), encoding="utf-8")
-      self.assertIsNone(game.load_state(WORLD, path, "h2")["team"])
-
-
 class DuelTest(unittest.TestCase):
   def test_duel_uses_full_hp_and_leaves_state_alone(self):
     a, b = hero("h1"), hero("h2")
@@ -1324,6 +1255,34 @@ class DuelTest(unittest.TestCase):
       self.assertIn(f"総当たりの番付: {d['rank']} 位", s["last"]["events"][-1])
       self.assertIn("総当たりの番付", s["journal"][0]["text"])
     self.assertEqual(rows, game.duel_ranking(WORLD, copy.deepcopy(states), DAY))  # 日付で決まる
+
+  def test_ranking_adds_up_the_record(self):
+    """総当たりの勝敗を、成績の通算（duel_wins・duel_losses）に毎日足す。同じ日をもう一度しても二重にならない（#597）。"""
+    states = [hero(f"h{i}") for i in range(4)]
+    bouts = WORLD["season"]["combat"]["duel_bouts"]
+    game.duel_ranking(WORLD, states, DAY)
+    for s in states:
+      self.assertEqual((s["record"]["duel_wins"], s["record"]["duel_losses"]), (s["duel"]["wins"], s["duel"]["losses"]))
+    totals = [(s["record"]["duel_wins"], s["record"]["duel_losses"]) for s in states]
+    game.duel_ranking(WORLD, states, DAY)
+    self.assertEqual(totals, [(s["record"]["duel_wins"], s["record"]["duel_losses"]) for s in states])
+    game.duel_ranking(WORLD, states, DAY + timedelta(days=1))
+    self.assertTrue(all(s["record"]["duel_wins"] + s["record"]["duel_losses"] == 2 * 3 * bouts for s in states))
+
+  def test_old_state_loses_the_team_battle(self):
+    """団体戦（#560）の記録と成績は、読み込むときに捨てる。通算の勝敗はないところから数える（#597）。"""
+    old = hero("h2")
+    old["team"] = {"date": "2026-12-01", "name": "一の組", "size": 10, "wins": 2, "losses": 1}
+    old["record"] |= {"team_wins": 5, "team_losses": 3}
+    del old["record"]["duel_wins"], old["record"]["duel_losses"]
+    with tempfile.TemporaryDirectory() as d:
+      path = Path(d) / "h2.json"
+      path.write_text(json.dumps(old), encoding="utf-8")
+      state = game.load_state(WORLD, path, "h2")
+    self.assertNotIn("team", state)
+    self.assertNotIn("team_wins", state["record"])
+    self.assertNotIn("team_losses", state["record"])
+    self.assertEqual((state["record"]["duel_wins"], state["record"]["duel_losses"]), (0, 0))
 
   def test_best_rank_keeps_the_best(self):
     states = [hero("h1"), hero("h2")]

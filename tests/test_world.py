@@ -363,9 +363,9 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: r["season"].update(hunger={"max": 100}), ["hunger は書けません"])
     self.assertError(lambda r: r["season"]["inn"].update(full=100), ["inn の full は書けません"])
 
-  def test_team_is_checked(self):
-    self.assertError(lambda r: r["season"]["combat"].pop("team"), ["combat.team"])
-    self.assertError(lambda r: r["season"]["combat"]["team"].update(size=1), ["combat.team"])
+  def test_team_is_rejected(self):
+    """団体戦はなくなった（#597）。combat.team が残っていれば弾く。"""
+    self.assertError(lambda r: r["season"]["combat"].update(team={"size": 10}), ["combat.team"])
 
   def test_tempers_are_checked(self):
     """気質（#559）。stay_days_max は気質ごとの stay_days に移った。"""

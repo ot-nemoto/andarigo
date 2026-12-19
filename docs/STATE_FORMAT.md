@@ -98,10 +98,9 @@
   "taken": ["2027-04-09-edo-1"],
   "stay": {"town": "edo", "since": "2027-04-05"},
   "record": {"kills": 152, "quests_done": 48, "quests_failed": 6, "hunts_done": 28, "delivers_done": 20,
-             "deaths": 7, "skills_learned": 10, "elites_won": 3, "bosses_won": 1, "team_wins": 31, "team_losses": 27},
+             "deaths": 7, "skills_learned": 10, "elites_won": 3, "bosses_won": 1, "duel_wins": 520, "duel_losses": 380},
   "slain": {"wild_boar": 30, "wild_dog": 12, "rock_golem": 2, "nue": 1, "den_lord": 1},
   "duel": {"date": "2027-04-09", "rank": 3, "wins": 40, "losses": 18, "of": 30},
-  "team": {"date": "2027-04-09", "name": "二の組", "size": 10, "wins": 1, "losses": 1},
   "best_rank": 1,
   "last": {"date": "2027-04-09", "actions": 3, "events": ["鎧猪を倒した（8秒）", "…"]},
   "journal": [{"date": "2027-04-09", "actions": 3, "text": "鎧猪を倒した（8秒） / …"}]
@@ -125,13 +124,12 @@
 | `quest` | 受けている依頼（なければ `null`）。`type` は `hunt`（討伐）/ `deliver`（配達）/ `patrol`（となりの町への旅。報酬なし）/ `elite`（大物）/ `boss`（主）。`place` が目的地、`report` が報告する町（旅は `null`）、`progress` / `count` が進み具合、`cost` が必要な行動回数、`reward` が報酬 `{"gold": 値}`（お金。`town` は依頼を出した町）。討伐は `steps`（残りの段取り）と `away`（町から何行動離れているか。絵図に描く位置）、配達は `danger`（危なさ。道の物の怪の能力の倍率）と `cargo`（荷）。大物・主は `foe`（相手）、`members`（組の全員の ID）、`allies`（ほかのメンバーの名前）、`battle`（朝に決まった戦いの結果 `{"win", "time", "timeout", "hp": このもののふの戦いのあとの生命}`）、`steps`（`go`・`fight`・`back` の残りの段取り）と `away`。報酬はお金（`reward` が `{"gold": 値}`。#574 より前に受けた依頼の `skill`・`art` は使わない）。はじめて討った相手なら、戦法の枠が 1 つ開く |
 | `taken` | その日に受けた依頼の ID（1 日 1 回の受注に使う） |
 | `stay` | 今の町に着いた日 `{"town": 町, "since": 日付}`。着いた日から、気質の `stay_days` 日（目指す町の外では `away_days` 日）たったら旅に出る |
-| `record` | これまでの成績（倒した物の怪・依頼の達成と失敗・討伐と配達ごとの達成・力尽きた回数・道場で学んだ特性の回数 `skills_learned`・大物と主を討った数 `elites_won`・`bosses_won`・団体戦で組が勝った・負けた回数 `team_wins`・`team_losses`（#560）） |
+| `record` | これまでの成績（倒した物の怪・依頼の達成と失敗・討伐と配達ごとの達成・力尽きた回数・道場で学んだ特性の回数 `skills_learned`・大物と主を討った数 `elites_won`・`bosses_won`・総当たりの番付で勝った・負けた回数の通算 `duel_wins`・`duel_losses`（#597 から数える。団体戦の `team_wins`・`team_losses`（#560）は、読み込むときに捨てる）） |
 | `slain` | 倒した物の怪と、討った大物・主（`monsters.json` の `monsters`・`elites`・`bosses` の ID → 回数）。物の怪は勝った回数（強い物の怪も同じ ID。逃げられたら数えない）で、#556 より前の討伐は数えていないので、合計は `record.kills` より少ないことがある。物の怪と大物・主の ID は重ならない（world のチェック） |
 | `duel` | 最後の総当たりの番付 `{"date", "rank", "wins", "losses", "of"（その日の人数）}`（まだなければ `null`） |
-| `team` | 最後の団体戦の組と勝敗 `{"date", "name"（組の名前）, "size"（組の人数）, "wins", "losses"（組の勝ち負け）}`（まだなければ `null`。#560） |
 | `best_rank` | これまでの最高の番付の順位（まだなければ `null`） |
 | `inbox` | 次に進めるときに、その日の出来事の最初に入れて消すお知らせ（決まりが変わった、など） |
-| `last` | 最後に進めた日の結果（`date` は進めた日、`actions` はその日の行動回数、`events` は出来事。最後に総当たりの番付の順位と、団体戦の結果が入る） |
+| `last` | 最後に進めた日の結果（`date` は進めた日、`actions` はその日の行動回数、`events` は出来事。最後に総当たりの番付の順位が入る） |
 | `journal` | 日誌。新しい順に直近 30 日分（`JOURNAL_DAYS`） |
 
 - workflow が動かなかった日は、次の実行で `last_date` の翌日から 1 日ずつ進めます（最大 7 日分。`CATCH_UP_DAYS`）。

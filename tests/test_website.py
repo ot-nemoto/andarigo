@@ -425,24 +425,23 @@ class PagesTest(unittest.TestCase):
       self.assertNotIn(t["name"], html)
       self.assertNotIn(t["name"], website.build_heroes(WORLD, entries, today))
 
-  def test_ranking_shows_the_team_battle(self):
-    """団体戦（#560）: その日の組と勝敗の表と、個人の番付の表に通算の成績を出す。"""
-    entries = [({"id": f"h{i}", "name": f"も{i}"}, game.new_state(WORLD, f"h{i}", f"も{i}")) for i in range(1, 22)]
-    table = game.team_battle(WORLD, [s for _, s in entries], DAY)
-    html = website.build_ranking(WORLD, entries, DAY)
-    section = html.split("<h2>団体戦</h2>")[1].split("<h2>")[0]
-    for row in table:
-      self.assertIn(f"<td>{row['name']}</td>", section)
-      self.assertIn(f"{row['wins']} 勝 {row['losses']} 敗", section)
-      self.assertIn(f"{len(row['members'])} 人", section)
-    self.assertEqual(section.count('href="heroes/'), 21)
-    self.assertIn('<th class="num">団体戦（通算）</th>', html)
-    s = entries[0][1]
-    self.assertIn(website.team_record(s), html)
-    self.assertRegex(website.team_record(s), r"^\d+ 勝 \d+ 敗 \d+%$")
-    quiet = website.build_ranking(WORLD, entries, DAY + timedelta(days=1))  # その日の団体戦がない
-    self.assertIn("この日の団体戦はありません", quiet)
-    self.assertEqual(website.team_record(game.new_state(WORLD, "x", "x")), "—")
+  def test_ranking_shows_the_total_record(self):
+    """番付の表に、その日と通算の勝敗・勝率を出す。団体戦は出さない（#597）。"""
+    entries = [({"id": f"h{i}", "name": f"も{i}"}, game.new_state(WORLD, f"h{i}", f"も{i}")) for i in range(1, 4)]
+    states = [s for _, s in entries]
+    game.duel_ranking(WORLD, states, DAY)
+    game.duel_ranking(WORLD, states, DAY + timedelta(days=1))
+    html = website.build_ranking(WORLD, entries, DAY + timedelta(days=1))
+    self.assertIn('<th class="num">通算の勝敗</th><th class="num">通算の勝率</th>', html)
+    self.assertIn("通算は 2026-12-19 から数えている", html)
+    for s in states:
+      r, d = s["record"], s["duel"]
+      self.assertIn(f"{d['wins']} 勝 {d['losses']} 敗", html)
+      self.assertIn(f"{r['duel_wins']} 勝 {r['duel_losses']} 敗", html)
+      self.assertIn(f"{r['duel_wins'] / (r['duel_wins'] + r['duel_losses']):.0%}", html)
+    self.assertNotIn("団体戦", html)
+    self.assertEqual(website.win_loss(0, 0), ("—", "—"))
+    self.assertEqual(website.win_loss(3, 1), ("3 勝 1 敗", "75%"))
 
   def test_heroes_without_a_ranking_come_last(self):
     entries = [({"id": f"h{i}", "name": f"も{i}"}, game.new_state(WORLD, f"h{i}", f"も{i}")) for i in (1, 2, 3)]

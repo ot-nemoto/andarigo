@@ -549,7 +549,8 @@ class DojoTest(unittest.TestCase):
 
 
 class TacticTest(unittest.TestCase):
-  """戦法を、その大物・主の町の道場で、同じ型の物の怪の討伐数で覚える（#574・#578）。"""
+  """戦法を、その大物・主の町の道場で、同じ型の物の怪の討伐数で覚える（#574・#578）。
+  その大物・主を討ったことがあるのが前提（#596）。"""
 
   ELITE, BOSS = WORLD["season"]["tactics"]["kills"]["elite"], WORLD["season"]["tactics"]["kills"]["boss"]
 
@@ -587,7 +588,7 @@ class TacticTest(unittest.TestCase):
     self.assertEqual(game.type_kills(WORLD, state), {"general": self.ELITE - 1})
 
   def test_boss_tactic_needs_more(self):
-    state = self.trained({"earth_drake": self.BOSS - 1})  # 酒呑童子は古老
+    state = self.trained({"earth_drake": self.BOSS - 1, "den_lord": 1})  # 酒呑童子は古老
     day_of(state).learn_tactic("kofu")
     self.assertEqual(state["tactics"], [])  # 主の戦法は 50 体
     state["slain"]["iron_beetle"] = 1
@@ -607,7 +608,7 @@ class TacticTest(unittest.TestCase):
     state["slain"] = {"wild_boar": self.BOSS, "earth_drake": self.BOSS}
     day_of(state).learn_tactic("kofu")
     self.assertEqual(state["tactics"], [])  # 枠がない（条件は残る）
-    state["slain"] |= {"rock_golem": 3, "sea_monk": 1}  # 枠 2 つ
+    state["slain"] |= {"rock_golem": 3, "den_lord": 1}  # 枠 2 つ（だいだらぼっちと酒呑童子）
     d = day_of(state)
     d.learn_tactic("kofu")
     d.learn_tactic("kofu")
@@ -624,11 +625,26 @@ class TacticTest(unittest.TestCase):
     self.assertEqual(state["tactics"], ["parry"])
 
   def test_progress(self):
-    state = self.trained({"wild_boar": 20, "griffon": 20, "earth_drake": 30})
+    foes = {"ushi_oni": 1, "den_lord": 1, "great_eagle": 1, "akiba_sanjakubo": 1}
+    state = self.trained({"wild_boar": 20, "griffon": 20, "earth_drake": 30, **foes})
     state["tactics"] = ["parry"]
     got = game.tactic_progress(WORLD, state)
     # 古老（牛鬼・酒呑童子）と飛礫（大天狗・秋葉三尺坊）の戦法を、要る数に近い順に。覚えたものは出さない
     self.assertEqual(got, [("wall", 30), ("barrier", 30), ("focus", 20), ("nectar", 20)])
+    del state["slain"]["den_lord"], state["slain"]["akiba_sanjakubo"]  # 討ったことのない主の禁呪は出さない（#596）
+    self.assertEqual(game.tactic_progress(WORLD, state), [("wall", 30), ("focus", 20)])
+
+  def test_needs_the_foe_slain(self):
+    """討ったことのない大物・主の戦法は、討伐数が足りて枠が空いていても覚えない。
+    討ったことがあれば、ほかの相手を討って開いた枠でも覚える（#596）。"""
+    state = hero()
+    state["slain"] = {"sea_monk": 1, "wild_boar": self.ELITE}  # 海坊主で枠 1 つ。剛力は足りている
+    day_of(state).learn_tactic("kofu")
+    self.assertEqual(state["tactics"], [])  # だいだらぼっちを討っていない
+    state["tactics"] = ["undying"]
+    state["slain"]["rock_golem"] = 1  # 枠 2 つ（海坊主・だいだらぼっち）
+    day_of(state).learn_tactic("kofu")
+    self.assertEqual(state["tactics"], ["undying", "parry"])
 
 
 class TravelTest(unittest.TestCase):

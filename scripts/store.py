@@ -267,8 +267,12 @@ def auction_ok(auction) -> bool:
   return (
     isinstance(auction.get("bidders"), list)
     and all(isinstance(auction.get(k), dict) for k in ("won", "notes", "parties"))
+    and all(isinstance(v, list) for v in auction["notes"].values())
     and all(
-      isinstance(p, dict) and isinstance(p.get("members"), list) and isinstance(p.get("battle"), dict)
+      isinstance(p, dict)
+      and isinstance(p.get("members"), list)
+      and isinstance(p.get("names"), dict)
+      and isinstance(p.get("battle"), dict)
       for p in auction["parties"].values()
     )
   )

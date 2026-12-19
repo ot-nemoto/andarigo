@@ -418,6 +418,25 @@ class HeroesTest(unittest.TestCase):
     self.assertEqual(self.saved(), together)
     self.assertTrue(any(h["duel"]["date"] == days[-1] for h in together[0].values()))
 
+  def test_batches_with_a_hero_behind_give_the_same_result_as_all(self):
+    """遅れているもののふがいれば、高札・糶のバッチは何もせず、行動のバッチがまとめてさかのぼる（前の日は前の日の高札で進む）。"""
+    for i in range(4):
+      self.new_game(f"者{i}")
+    self.daily("2026-12-01")
+    first = {p: p.read_bytes() for p in [*store.HERO_DIR.glob("*.json"), store.GUILD_PATH, store.MEMBERS_PATH]}
+    self.daily("2026-12-03")
+    together = self.saved()
+    for path, data in first.items():
+      path.write_bytes(data)
+    guild = json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))
+    with mock.patch.object(game, "refresh_guild", side_effect=AssertionError("先に貼り替えた")):
+      self.assertEqual(self.batch("board", "2026-12-03"), 0)
+      self.assertEqual(self.batch("auction", "2026-12-03"), 0)
+    self.assertEqual(json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))["towns"], guild["towns"])
+    for name in ("act", "duel"):
+      self.assertEqual(self.batch(name, "2026-12-03"), 0)
+    self.assertEqual(self.saved(), together)
+
   def test_the_act_batch_uses_the_saved_auction(self):
     for i in range(4):
       self.new_game(f"者{i}")
@@ -480,7 +499,8 @@ class HeroesTest(unittest.TestCase):
     self.assertEqual(rpg.game_today(datetime(2026, 12, 1, 17, 17, tzinfo=UTC)), date(2026, 12, 1))  # 2:17 JST
 
   def test_a_broken_auction_is_dropped(self):
-    for value in ("x", {"date": "x", "bidders": [], "won": {}, "notes": {}, "parties": {}}, {"date": "2026-12-01"}):
+    bad = {"date": "2026-12-01", "bidders": [], "won": {}, "notes": {"h1": "x"}, "parties": {}}
+    for value in ("x", {**bad, "date": "x", "notes": {}}, {"date": "2026-12-01"}, bad):
       store.GUILD_PATH.write_text(json.dumps({"towns": {}, "auction": value}), encoding="utf-8")
       self.assertNotIn("auction", store.load_guild())
     ok = {"date": "2026-12-01", "bidders": [], "won": {}, "notes": {}, "parties": {}}

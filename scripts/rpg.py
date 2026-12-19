@@ -108,7 +108,11 @@ def auction_done(guild: dict, day: date) -> bool:
 
 def open_board(world: dict, loaded: dict, today: date, guild: dict, repost: bool) -> bool:
   """高札・糶のバッチ。repost なら全部の町の高札を貼り替えてから（6 時）、そうでなければ残っている依頼で（12・18・0 時）糶をする。
-  糶に出るのは、今日の分をまだ進めていない、町にいるもののふ。糶ができなければ False。"""
+  糶に出るのは、今日の分をまだ進めていない、町にいるもののふ。糶ができなければ False。
+  今日より前の日をさかのぼって進めるもののふがいれば、何もしない（その日を前の日の高札で進めるよう、行動のバッチに任せる）。"""
+  if any(d < today for _, _, ds in loaded.values() for d in ds):
+    print("さかのぼって進めるもののふがいるので、高札・糶は行動のバッチでまとめて行います")
+    return True
   if repost:
     game.refresh_guild(world, guild, today)
   return hold_auction(world, loaded, today, guild, day_order(loaded, today))

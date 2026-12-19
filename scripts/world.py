@@ -1092,8 +1092,19 @@ def _check_combat(c: _Check):
     for kind, v in standards.items():
       ok = (
         isinstance(v, dict)
-        and set(v) - {"stat_max"} == {"name", "size", "total", "measure", "target" if kind == "monster" else "best"}
+        and set(v) - {"stat_max", "key_min", "other_max"}
+        == {"name", "size", "total", "measure", "target" if kind == "monster" else "best"}
         and ("stat_max" not in v or (type(v["stat_max"]) is int and v["stat_max"] * len(battle.STATS) >= v["total"]))
+        and ("key_min" in v) == ("other_max" in v)
+        and (
+          "key_min" not in v
+          or (
+            type(v["key_min"]) is int
+            and type(v["other_max"]) is int
+            and 0 <= v["other_max"] < v["key_min"] <= v.get("stat_max", v["total"])
+            and 2 * v["key_min"] <= v["total"] <= 2 * v.get("stat_max", v["total"]) + (len(battle.STATS) - 2) * v["other_max"]
+          )
+        )
         and _num_ok(v["total"])
         and isinstance(v["name"], str)
         and v["name"]
@@ -1113,7 +1124,8 @@ def _check_combat(c: _Check):
         err(
           f"season.json: combat.standards.{kind} は {{name（呼び名）, size（挑む人数。{size}）, total（能力の合計。正の数）, "
           f"measure（{' か '.join(MEASURES)}）, {aim}}} にしてください（stat_max（能力 1 つの上限。整数で、"
-          f"× {len(battle.STATS)} が total に届く値）は書いても書かなくてもよい）"
+          f"× {len(battle.STATS)} が total に届く値）と、key_min・other_max（型の要の 2 つの下限と、それ以外の上限。"
+          "2 つそろえて書く整数で、その条件で total を配りきれる値）は書いても書かなくてもよい）"
         )
   fights = combat.get("standard_fights")
   if type(fights) is not int or not 100 <= fights <= 1_000_000:
@@ -1428,12 +1440,24 @@ def types_of(season: dict, stats: dict) -> list[str]:
   return [tid for tid in season["types"] if all(stats[k] > edge for k in key_stats(season, tid))]
 
 
+def fits_type(season: dict, tid: str, stats: dict, kind: str | None = None) -> bool:
+  """能力 stats が型 tid の条件に合うか: types_of に入り、敵の種類 kind の standards に key_min・other_max があれば、
+  型の要の 2 つがどちらも key_min 以上、それ以外の能力がどれも other_max 以下。"""
+  if tid not in types_of(season, stats):
+    return False
+  std = season["combat"]["standards"].get(kind, {}) if kind else {}
+  if "key_min" not in std:
+    return True
+  keys = key_stats(season, tid)
+  return all(stats[k] >= std["key_min"] if k in keys else stats[k] <= std["other_max"] for k in battle.STATS)
+
+
 def foe_stats(season: dict, tid: str, total: float, seed: str, kind: str | None = None) -> dict:
-  """型 tid の敵の能力: 合計 total を seed で決まる乱数で配り、型 tid が当てはまる（types_of に入る）まで配り直したもの。
+  """型 tid の敵の能力: 合計 total を seed で決まる乱数で配り、型 tid の条件に合う（fits_type）まで配り直したもの。
   1 つの能力の上限は、敵の種類 kind の stat_cap。DEAL_TRIES 回で合わなければ、型の基準値を合計 total にのばしたもの。"""
   for i in range(DEAL_TRIES):
     stats = deal_stats(season, total, f"{seed}-{i}", kind)
-    if tid in types_of(season, stats):
+    if fits_type(season, tid, stats, kind):
       return stats
   base = season["types"][tid]["stats"]
   return battle.scaled(base, total / sum(base.values()))

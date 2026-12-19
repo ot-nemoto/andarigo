@@ -62,9 +62,9 @@ class BattleTest(unittest.TestCase):
       (f["s"]["vit"], f["s"]["spi"]), (TYPES["剣豪"]["vit"], TYPES["剣豪"]["spi"])
     )  # 体力と気力は落ちない
     self.assertEqual(f["s0"], TYPES["剣豪"])
-    tough = B.fighter(TYPES["剣豪"], arts={"nectar": 0.006})  # 甘露: (5 + 35)÷2 × 0.6% = 12% ゆるい
+    tough = B.fighter(TYPES["剣豪"], arts={"nectar": 0.006})  # 甘露: (15 + 40)÷2 × 0.6% = 16.5% ゆるい
     B._refresh(tough, 10, c)
-    self.assertAlmostEqual(tough["s"]["art"], TYPES["剣豪"]["art"] * B.fade(TYPES["剣豪"]["spi"], 10, c, 0.88))
+    self.assertAlmostEqual(tough["s"]["art"], TYPES["剣豪"]["art"] * B.fade(TYPES["剣豪"]["spi"], 10, c, 0.835))
 
   def test_attack_interval(self):
     f = B.fighter({k: 0 for k in B.STATS} | {"art": 100, "mob": 100})
@@ -74,10 +74,10 @@ class BattleTest(unittest.TestCase):
   def test_results_are_pinned(self):
     """戦いの結果（気力版。係数や処理の順を変えたら変わる）。"""
     cases = [
-      ("僧兵", "名将", 42, 0, 13.9, 220.21),
-      ("侍大将", "猛将", 43, 0, 19.2, 559.585),
-      ("名将", "軍師", 45, 0, 5.3, 629.9),
-      ("忍び", "侍大将", 47, 1, 7.7, 896.856),
+      ("僧兵", "名将", 42, 1, 9.3, 612.381),
+      ("侍大将", "猛将", 43, 0, 20.7, 281.178),
+      ("名将", "軍師", 45, 0, 9.0, 309.865),
+      ("忍び", "侍大将", 47, 0, 15.0, 442.298),
     ]
     for a, b, seed, winner, time, left in cases:
       with self.subTest(a=a, b=b):

@@ -113,7 +113,7 @@ class DataTest(unittest.TestCase):
       if r.get("kind") == "sea":
         info = world["road_info"][(r["from"], r["to"])]
         self.assertEqual({world["monsters"][m]["sea"] for m, _ in info["monsters"]}, {r["sea"]})
-        self.assertEqual(len(info["monsters"]), 7)  # その海域の物の怪すべて
+        self.assertEqual(len(info["monsters"]), len(RAW["season"]["types"]))  # その海域の物の怪すべて
         self.assertAlmostEqual(sum(w for _, w in info["monsters"]), 1.0)
         seas.setdefault(r["sea"], []).append((r["from"], r["to"]))
     self.assertEqual(set(seas), set(world["seas"]))  # どの海域にも航路がある
@@ -612,7 +612,7 @@ class BattleDataTest(unittest.TestCase):
       lambda r: r["season"]["types"]["ninja"].update(monster_name="古老"), ["monster_name", "重なって", "古老"]
     )
     names = [t["monster_name"] for t in WORLD["season"]["types"].values()]
-    self.assertEqual(names, ["法力", "剛力", "爪牙", "古老", "荒魂", "隠形", "呪詛"])
+    self.assertEqual(names, ["法力", "剛力", "爪牙", "古老", "荒魂", "隠形", "呪詛", "狡知"])
 
   def test_stat_max_is_checked(self):
     self.assertError(lambda r: r["season"]["hero"].pop("stat_max"), ["hero", "stat_max"])
@@ -620,7 +620,7 @@ class BattleDataTest(unittest.TestCase):
     self.assertEqual(errors_after(lambda r: r["season"]["hero"].update(stat_max=50)), [])
 
   def test_types_are_checked(self):
-    self.assertError(lambda r: r["season"]["types"].pop("ninja"), ["types", "7 つ"])
+    self.assertError(lambda r: r["season"]["types"].pop("ninja"), ["types", "8 つ"])
     self.assertError(lambda r: r["season"]["types"]["ninja"]["stats"].pop("spi"), ["ninja", "stats"])
     self.assertError(lambda r: r["season"]["types"]["ninja"]["stats"].update(spi=-1), ["ninja", "stats"])
     self.assertError(
@@ -744,8 +744,8 @@ class BattleDataTest(unittest.TestCase):
     self.assertEqual(WORLD["bosses"]["den_lord"]["area"], WORLD["places"]["fuji"]["area"])
 
   def test_every_habitat_has_one_monster_of_each_type(self):
-    self.assertError(lambda r: r["monsters"][0].update(type="general"), ["生息地", "7 種"])
-    self.assertError(lambda r: r["monsters"].pop(0), ["生息地", "7 種"])
+    self.assertError(lambda r: r["monsters"][0].update(type="general"), ["生息地", "8 種"])
+    self.assertError(lambda r: r["monsters"].pop(0), ["生息地", "8 種"])
     self.assertError(lambda r: r["monsters"][0].update(level=3), ["griffon", "level", "書けません"])
     world = W.load_world()
     homes: dict = {}
@@ -753,6 +753,32 @@ class BattleDataTest(unittest.TestCase):
       homes.setdefault((m.get("area", m.get("sea")), m["terrain"]), []).append(m["type"])
     for home, kinds in homes.items():
       self.assertEqual(sorted(kinds), sorted(world["season"]["types"]), home)
+
+  def test_elites_and_bosses_meet_the_key_rule(self):
+    """大物・主の能力は、型の要の 2 つが key_min 以上、それ以外が other_max 以下（standards。大物 130・115、主 165・145）。"""
+    season = WORLD["season"]
+    for group, kind in (("elites", "elite"), ("bosses", "boss")):
+      std = season["combat"]["standards"][kind]
+      for m in WORLD[group].values():
+        keys = W.key_stats(season, m["type"])
+        for k, v in m["stats"].items():
+          if k in keys:
+            self.assertGreaterEqual(v, std["key_min"], (m["id"], k))
+          else:
+            self.assertLessEqual(v, std["other_max"], (m["id"], k))
+        self.assertTrue(W.fits_type(season, m["type"], m["stats"], kind), m["id"])
+    loose = {"spi": 300, "guard": 100, "might": 120, "art": 100, "vit": 160, "mob": 50, "wit": 40, "sight": 50}
+    self.assertIn("monk", W.types_of(season, loose))  # 上位 2 つには入る
+    self.assertFalse(W.fits_type(season, "monk", loose, "boss"))  # 体力 160 が主の下限 165 に届かない
+    self.assertTrue(W.fits_type(season, "monk", loose))  # 種類がなければ上位 2 つだけを見る
+
+  def test_key_rule_is_checked(self):
+    std = lambda r: r["season"]["combat"]["standards"]["boss"]
+    self.assertError(lambda r: std(r).pop("key_min"), ["combat.standards.boss"])  # 2 つそろえて書く
+    self.assertError(lambda r: std(r).update(key_min=100, other_max=120), ["combat.standards.boss"])
+    self.assertError(lambda r: std(r).update(key_min=500), ["combat.standards.boss"])  # 合計 920 に 2 つ入らない
+    self.assertError(lambda r: std(r).update(other_max=50), ["combat.standards.boss"])  # 配りきれない
+    self.assertEqual(errors_after(lambda r: [std(r).pop("key_min"), std(r).pop("other_max")]), [])
 
   def test_stat_cap_comes_from_standards(self):
     """能力 1 つの上限: 大物 250・主 300（standards の stat_max）。書いていない物の怪は hero.stat_max を合計の比でのばした値。"""

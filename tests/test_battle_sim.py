@@ -182,7 +182,7 @@ class BattleSimTest(unittest.TestCase):
     code, out = run("--enemy", "elite", "-n", "1")
     self.assertEqual(code, 0)
     self.assertIn(
-      "大物に 2 人で挑んだときの勝つ割合（型の組み合わせ 28 通り。各 1 戦。目安はいちばん勝てる組の、型の平均 50%）。"
+      "大物に 2 人で挑んだときの勝つ割合（型の組み合わせ 36 通り。各 1 戦。目安はいちばん勝てる組の、型の平均 50%）。"
       f"能力の合計 {training.standard(WORLD, 'elite')['total']}（一律）",
       out,
     )

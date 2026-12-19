@@ -71,7 +71,8 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          STATE_WORKFLOW: ${{ github.event.workflow_run.name }}
+          # ワークフローはファイルの path で見分ける（workflow_run.name には run-name が入り、ワークフローの name: にならない。#622）
+          STATE_WORKFLOW: ${{ github.event.workflow_run.path }}
           STATE_TITLE: ${{ github.event.workflow_run.display_title }}
         run: |
           sha="$GITHUB_SHA"
@@ -84,13 +85,13 @@ jobs:
             branch=master
             case "$STATE_WORKFLOW:$STATE_TITLE" in
               # 高札の張り出しのバッチのあとは公開しない（見える変わりは、次の行動のバッチのあとに公開する。#610・#612）
-              'Advance development game:'*'(board)')
+              '.github/workflows/develop-adventure.yml:'*'(board)')
                 echo "張り出しのバッチのあとは公開しません。"
                 echo "sha=" >> "$GITHUB_OUTPUT"
                 echo "branch=" >> "$GITHUB_OUTPUT"
                 exit 0
                 ;;
-              'Advance development game:'*) branch=develop ;;
+              '.github/workflows/develop-adventure.yml:'*) branch=develop ;;
             esac
             sha=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/$branch" \
               --jq ".[] | select(.ref == \"refs/heads/$branch\") | .object.sha")

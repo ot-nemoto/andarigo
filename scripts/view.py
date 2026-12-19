@@ -180,7 +180,7 @@ def build_text(world: dict, state: dict) -> str:
   detail = [
     "",
     "── 能力（もと ＋ 特性）──",
-    f"最大生命 {s['max_hp']}  お金: {hero['gold']}文",
+    f"最大生命 {s['max_hp']}  お金: {hero['gold']}文  丸薬: {hero['potions']}",
     f"気質: {game.temper(world, state)['name']}（{game.temper(world, state)['text']}）",
     "  ".join(
       f"{B.STAT_NAMES[k]} {W.half_up(s[k])}"

@@ -313,7 +313,7 @@ class StateTest(unittest.TestCase):
     self.assertEqual(state["stats"], game.random_stats(WORLD, "h1"))
     self.assertEqual((state["name"], state["place"], state["home_town"]), ("古株", "kofu", "kofu"))
     self.assertEqual(state["hero"]["gold"], 0)  # レベル制のころのお金は引き継がない
-    self.assertEqual(set(state["hero"]), {"hp", "gold"})  # 丸薬は引き継がない（#599）
+    self.assertEqual(state["hero"]["potions"], 0)  # 丸薬は引き継がない
     self.assertEqual(state["hero"]["hp"], game.stats(WORLD, state)["max_hp"])
     self.assertEqual((state["day"], state["last_date"]), (120, "2026-12-01"))
     self.assertEqual(state["journal"], old["journal"])
@@ -334,6 +334,35 @@ class BattleTest(unittest.TestCase):
     self.assertEqual(state["record"]["kills"], 1)
     self.assertEqual(state["slain"], {monster()["id"]: 1})  # 種類ごとの討伐数（#556）
     self.assertIn("を倒した（7秒）", d.events[-1])
+
+  def test_potion_after_the_fight_not_in_it(self):
+    """丸薬は戦いのあと、生命が最大生命の potion_below を下回っていたら使う。戦いの中では使わない（#620）。"""
+    cfg = WORLD["season"]
+    state = hero(stats={k: 50 for k in B.STATS})
+    top = game.stats(WORLD, state)["max_hp"]
+    state["hero"]["potions"] = 2
+    low = int(top * cfg["prep"]["potion_below"]) - 1
+
+    def hurt(me, foe, rng, c):
+      self.assertNotIn("meds", me)  # 戦いの中で使う丸薬は持たせない
+      me["hp"] = low
+      return {"winner": 0, "time": 5.0, "timeout": False}
+
+    d = day_of(state)
+    with mock.patch.object(B, "fight", side_effect=hurt):
+      self.assertTrue(d.battle(monster()))
+    self.assertEqual(state["hero"]["potions"], 1)
+    self.assertEqual(state["hero"]["hp"], low + int(top * cfg["potion"]["heal_rate"]))
+    self.assertIn("丸薬を使った", d.events[-1])
+    state["hero"]["hp"] = top  # 生命が減っていなければ使わない
+
+    def scratch(me, foe, rng, c):
+      me["hp"] = top * cfg["prep"]["potion_below"] + 1
+      return {"winner": 0, "time": 90.0, "timeout": True}
+
+    with mock.patch.object(B, "fight", side_effect=scratch):
+      d.battle(monster())
+    self.assertEqual(state["hero"]["potions"], 1)
 
   def test_strong_monster(self):
     state = hero()
@@ -377,11 +406,46 @@ class BattleTest(unittest.TestCase):
 
 
 class InnTest(unittest.TestCase):
-  """丸薬・食料はなく、生命は旅籠と野宿で戻す（#599）。"""
+  """食料はなく、生命は旅籠と野宿と、戦いのあとの丸薬で戻す（#599・#620）。"""
 
   def test_new_state_has_no_food(self):
     state = hero()
-    self.assertEqual(set(state["hero"]), {"hp", "gold"})
+    self.assertEqual(state["hero"]["potions"], 0)
+    self.assertEqual(set(state["hero"]), {"hp", "gold", "potions"})
+
+  def test_load_keeps_potions_up_to_the_limit(self):
+    keep = WORLD["season"]["potion"]["keep"]
+    for value, want in ((2, 2), (keep + 5, keep), (-1, 0), ("x", 0), (None, 0)):
+      state = hero()
+      state["hero"]["potions"] = value
+      with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "h1.json"
+        path.write_text(json.dumps(state), encoding="utf-8")
+        self.assertEqual(game.load_state(WORLD, path, "h1")["hero"]["potions"], want, value)
+    state = hero()
+    del state["hero"]["potions"]  # 丸薬のない今の状態（#620 より前）
+    with tempfile.TemporaryDirectory() as tmp:
+      path = Path(tmp) / "h1.json"
+      path.write_text(json.dumps(state), encoding="utf-8")
+      got = game.load_state(WORLD, path, "h1")
+    self.assertEqual(got["hero"]["potions"], 0)
+    self.assertFalse(got.get("inbox"))  # 知らせることはない
+
+  def test_town_visit_buys_potions_and_leaves_an_inn(self):
+    """町に着くと、旅籠 1 泊分を残して、丸薬を持てる数まで買う（#620）。"""
+    cfg = WORLD["season"]
+    price, inn, keep = cfg["potion"]["price"], cfg["inn"]["price"], cfg["potion"]["keep"]
+    self.assertEqual(inn, 20)
+    state = hero()
+    state["hero"]["gold"] = inn + price * 2 + price - 1  # 2 つ買うと、3 つ目は旅籠代を残せない
+    d = day_of(state)
+    d.visit_town(TOWN)
+    self.assertEqual((state["hero"]["potions"], state["hero"]["gold"]), (2, inn + price - 1))
+    self.assertIn("の店で丸薬を 2 つ買った", d.events[-1])
+    state["hero"].update(gold=1000, potions=keep - 1)
+    d = day_of(state)
+    d.visit_town(TOWN)
+    self.assertEqual(state["hero"]["potions"], keep)  # 持てる数まで
 
   def test_inn_heals_and_camp_heals_a_quarter(self):
     state = hero()
@@ -396,25 +460,17 @@ class InnTest(unittest.TestCase):
     d.rest_at_inn(TOWN)  # お金がないので野宿
     self.assertEqual(state["hero"]["hp"], 1 + int(top * cfg["rest_heal_rate"]))
 
-  def test_town_visit_spends_nothing_but_dojo(self):
-    """町に着いても、お金は道場（と旅籠）にしか使わない（#599）。"""
-    state = hero()
-    state["hero"]["gold"] = WORLD["season"]["skills"]["price"] - 1  # 道場代に足りない
-    d = day_of(state)
-    d.visit_town(TOWN)
-    self.assertEqual(state["hero"]["gold"], WORLD["season"]["skills"]["price"] - 1)
-
-  def test_load_drops_food_potions_and_full(self):
-    """食料・丸薬・満腹（#590〜#599）は読み込むときに捨て、日誌で知らせる（2 度目は知らせない）。"""
-    for old in ({"food": {"gan": 2}}, {"potions": 3}, {"full": 50}, {"food": "x", "full": "y"}):
+  def test_load_drops_food_and_full(self):
+    """食料・満腹（#590〜#599）は読み込むときに捨て、日誌で知らせる（2 度目は知らせない）。丸薬は残す（#620）。"""
+    for old in ({"food": {"gan": 2}}, {"full": 50}, {"food": "x", "full": "y"}):
       state = hero()
       state["hero"].update(old)
       with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "h1.json"
         path.write_text(json.dumps(state), encoding="utf-8")
         got = game.load_state(WORLD, path, "h1")
-        self.assertEqual(set(got["hero"]), {"hp", "gold"}, old)
-        self.assertIn("丸薬と食料はなくなり", got["inbox"][-1])
+        self.assertEqual(set(got["hero"]), {"hp", "gold", "potions"}, old)
+        self.assertIn("食料はなくなり", got["inbox"][-1])
         game.save_state(got, path)
         again = game.load_state(WORLD, path, "h1")
       self.assertEqual(again["inbox"], got["inbox"])

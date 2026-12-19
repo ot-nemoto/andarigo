@@ -10,6 +10,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+import battle  # noqa: E402
 import common  # noqa: E402
 import game  # noqa: E402
 import rpg  # noqa: E402
@@ -28,13 +29,41 @@ def play(days, hero_id="h1"):
   return state
 
 
+def full_state():
+  """いろいろ持っているもののふ: 特性も戦法（〔禁呪〕を含む）も枠がいっぱいで、討伐の依頼を受けて道の途中、番付があり、
+  その日の出来事がいくつもある。"""
+  state = game.new_state(WORLD, "h9", "い" * 8)
+  size = game.skill_size(WORLD)
+  state["skills"] = [
+    {"stat": stat, "kind": ("flat", "rate")[i % 2], "value": 20} for i, stat in enumerate(battle.STATS[:size])
+  ]
+  state["slain"] = dict.fromkeys([*WORLD["elites"], *WORLD["bosses"]], 1)
+  forbidden = [t for t in game.tactics(WORLD) if game.tactic_label(WORLD, t) == game.FORBIDDEN]
+  usual = [t for t in game.tactics(WORLD) if t not in forbidden]
+  state["tactics"] = [usual[0], forbidden[0]]
+  t = next(x for x in WORLD["quests"] if x["type"] == "hunt")
+  state["quest"] = game.finish_quest(WORLD, game.make_quest(WORLD, t, "edo", game.random.Random(0)), "edo")
+  state["place"] = "edo"
+  state["road"] = {"to": next(b if a == "edo" else a for a, b in WORLD["roads"] if "edo" in (a, b)), "left": 1}
+  state.update(
+    day=90, last_date="2026-12-01", duel={"date": "2026-12-01", "rank": 3, "wins": 20, "losses": 9, "of": 30}
+  )
+  state["last"] = {
+    "date": "2026-12-01",
+    "actions": 12,
+    "events": ["口入れ屋で依頼を受けた", "物の怪を倒した", "依頼を達成した", "特性に付けた", "力尽きた"],
+  }
+  return state
+
+
 def load(hero_id):
   return game.load_state(WORLD, store.hero_state_path(hero_id))
 
 
 class DisplayTest(unittest.TestCase):
   def test_text_starts_with_five_summary_lines(self):
-    states = [game.new_state(WORLD, "h1", "あ" * 8)] + [play(n, f"h{n}") for n in (1, 10, 40, 90)]
+    """概要の 5 行は、もののふの状態によらず同じ形（状態は直接作る。ゲームは回さない。#618）。"""
+    states = [game.new_state(WORLD, "h1", "あ" * 8), full_state()]
     for state in states:
       lines = view.build_text(WORLD, state).splitlines()
       self.assertEqual(lines[5], "")  # 概要の 5 行のあとに詳細が続く
@@ -43,6 +72,10 @@ class DisplayTest(unittest.TestCase):
       self.assertTrue(lines[3].startswith("特性: "))
       self.assertIn("  戦法: ", lines[3])
       self.assertTrue(lines[4].startswith("今日: "))
+    full = view.build_text(WORLD, states[1]).splitlines()
+    self.assertIn("→", full[1])  # 道の途中で、依頼を受けている
+    self.assertIn(f"（{game.skill_size(WORLD)}/{game.skill_size(WORLD)}）", full[3])  # 特性の枠がいっぱい
+    self.assertIn(f"〔{game.FORBIDDEN}〕", full[3])
 
   def test_detail_shows_the_current_quest(self):
     state = play(1)

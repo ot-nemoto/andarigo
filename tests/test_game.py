@@ -1139,16 +1139,18 @@ class AdvanceTest(unittest.TestCase):
     self.assertNotIn("inbox", state)
 
   def test_many_heroes_many_days(self):
-    """10 人で 30 日進めても壊れず、物の怪を倒し、スキルを学ぶ。"""
+    """10 人で 8 日（96 行動。1 日 3 行動のころの 30 日ほど。#618）進めても壊れず、物の怪を倒し、スキルを学ぶ。"""
     states = {f"h{i}": hero(f"h{i}") for i in range(10)}
     guild = game.new_guild()
-    for k in range(30):
+    for k in range(8):
       d = DAY + timedelta(days=k)
       order = list(states)
       random.Random(k).shuffle(order)
       game.morning_auction(WORLD, guild, d, states, order)
       for hid in order:
         self.assertTrue(game.advance(WORLD, states[hid], d, None, guild))
+        # 出来事は 1 つずつ 1 行（改行を含むと、日誌や概要の行が崩れる。#618）
+        self.assertFalse([e for e in states[hid]["last"]["events"] if "\n" in e])
       guild.pop("auction", None)
       game.duel_ranking(WORLD, list(states.values()), d)
     for s in states.values():

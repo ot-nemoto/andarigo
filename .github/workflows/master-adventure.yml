@@ -2,6 +2,8 @@ name: Advance hero adventure (text RPG)
 
 # 毎日 7:17 JST に、Cloudflare の Worker（cloudflare/scheduler）が workflow_dispatch で動かす（#325）。
 # schedule は使わない（公開リポジトリに 60 日動きがないと止まり、開始も遅れるため）
+# 本番は、まだバッチに分けない（全部をまとめて 7:17 に動かす）。呼ぶ先の master の update-game-state.yml に
+# batch の入力がないため。リリースして master に入ってから、開発と同じバッチに分ける（#609）
 on:
   workflow_dispatch:
 

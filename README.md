@@ -135,6 +135,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 | `.state/heroes/<id>.json`（R2） | もののふごとの状態・スキル・日誌・番付（形式は [docs/STATE_FORMAT.md](docs/STATE_FORMAT.md)） |
 | `.github/workflows/adventure.yml` | rpg.py を動かし、起動したブランチ（develop・master）のゲームを進めて状態を R2 に保存する。開発のゲームは Worker がバッチごとに develop で動かす |
 | `.github/workflows/master-adventure.yml` | 本番のゲームを毎日 JST 7:17 に進める。リリースで master に `adventure.yml` が入ったら、本番もそちらに切り替えて消す（#636） |
+| `.github/workflows/develop-adventure.yml` | #636 より前の開発のゲームのワークフロー。Worker はもう動かさない（切り替えの途中に古い Worker が動かしても失敗しないように残している）。#637 で消す |
 | `cloudflare/scheduler/` | 本番と開発の毎日の実行を `workflow_dispatch` で動かす Cloudflare の Worker（Cron ごとに動かすバッチを決める）。GitHub のトークンの期限が近いと `token-expiry.yml` を動かす |
 | `.github/workflows/deploy-scheduler.yml` | develop に `cloudflare/scheduler/` の変更が入ると、Worker をテストしてデプロイする |
 | `.github/workflows/token-expiry.yml` | Worker の GitHub のトークンの期限が近いと、作り直す Issue を作る |

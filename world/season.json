@@ -71,7 +71,8 @@
   "size": 2,
   "rate": 8,
   "top": 3,
-  "list": {"ou": "berserker", "bando": "general", "tokai": "ninja", "hokuriku": "commander", "kinai": "swordsman", "saigoku": "tactician", "kyushu": "monk", "pacific": "strategist"}
+  "list": {"ou": "berserker", "bando": "general", "tokai": "ninja", "hokuriku": "commander", "kinai": "swordsman", "saigoku": "tactician", "kyushu": "monk", "pacific": "strategist"},
+  "shrines": {"bando": "odawara", "tokai": "ujiyamada", "pacific": "oshima"}
  },
  "strong_power": 1.3,
  "prep": {"inn_below": 0.5, "potion_below": 0.3},

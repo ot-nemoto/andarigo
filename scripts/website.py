@@ -5,7 +5,7 @@
   index.html          諸国絵図（拡大・移動ができる。町や霊場にマウスを乗せると説明が出る）
   ranking.html        総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順。その日と通算の勝敗・勝率も並べる）、これまでの記録の番付、型ごと・地方ごとの討伐数の番付
   heroes.html         旅をしているもののふの一覧（居場所・能力・スキル・番付・今日の出来事）
-  towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・旅籠・道。開放していない町は「-」）
+  towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・護摩堂・祠・旅籠・道。開放していない町は「-」）
   monsters.html       物の怪（地方・海域ごとのタブ。街道の地形の割合・生息地・型・能力。地形で絞り込める）
   training.html       調練（型どうしの勝率と、物の怪と戦ったあとの残り生命。training.py）
   guide.html          手引き（能力・型・スキル・戦いの決まり・依頼・旅の説明）
@@ -721,7 +721,7 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
 
 # ---- 町 ---------------------------------------------------------------------------------
 def build_towns(world: dict) -> str:
-  """町の情報（説明・口入れ屋の規模・道場・旅籠・道）。全部の町を地方ごとに出し
+  """町の情報（説明・口入れ屋の規模・道場・護摩堂・祠・旅籠・道）。全部の町を地方ごとに出し
   （開放した町のある地方が先）、開放していない町は、道などを「-」にする。"""
   cfg = world["season"]
   places = world["places"]
@@ -739,13 +739,31 @@ def build_towns(world: dict) -> str:
     return (
       f'<span class="dojo">{badges}</span>'
       f'<span class="note nowrap">（{cfg["skills"]["price"]:,}文で 1 つ。張り出しの回ごとに 1 回）</span>'
-      + "".join(
-        f'<br>{tactic_badge(world, tid)}<span class="note">（{escape(foe["name"])}の{game.tactic_label(world, tid)}。'
-        f"{escape(cfg['types'][foe['type']]['monster_name'])}の物の怪を {game.tactic_need(world, tid)} 体倒すと。{escape(foe['name'])}を討ったことがあれば）</span>"
-        for tid in game.tactics(world)
-        if (foe := game.tactic_foe(world, tid))["town"] == town
-      )
+      + "".join(f"<br>{tactic}" for tactic in town_tactics(town, forbidden=False))
     )
+
+  def town_tactics(town: str, forbidden: bool) -> list[str]:
+    """町で覚える戦法（道場）か、授かる禁呪（護摩堂。#665）のバッジと条件。"""
+    return [
+      f'{tactic_badge(world, tid)}<span class="note">（{escape(foe["name"])}の{game.tactic_label(world, tid)}。'
+      f"{escape(cfg['types'][foe['type']]['monster_name'])}の物の怪を {game.tactic_need(world, tid)} 体倒し、"
+      "戦法/禁呪の枠に空きがあれば）</span>"
+      for tid in game.tactics(world)
+      if (foe := game.tactic_foe(world, tid))["town"] == town
+      and (game.tactic_label(world, tid) == game.FORBIDDEN) == forbidden
+    ]
+
+  def shrine(town: str) -> list[str]:
+    """町の祠で受ける加護のバッジと条件（#665）。"""
+    need = cfg["blessings"]["kills"]
+    return [
+      f'<span class="sk bless" title="{escape(game.blessing_name(world, b))}"><b>加護</b><s> </s>'
+      f"<i>{escape(game.region_name(world, b))}</i></span>"
+      f'<span class="note">（{escape(cfg["types"][game.blessings(world)[b]]["name"])}: '
+      f"{escape('・'.join(B.STAT_NAMES[k] for k in game.blessing_stats(world, b)))}。"
+      f"{escape(game.region_name(world, b))}の物の怪を {need} 体倒すと）</span>"
+      for b in game.shrine_blessings(world, town)
+    ]
 
   inn = (
     f'{cfg["inn"]["price"]}文<span class="note">（1 行動で生命が全回復する。足りなければ野宿で、'
@@ -777,6 +795,8 @@ def build_towns(world: dict) -> str:
     return [
       ("口入れ屋の規模", size),
       ("道場", dojo(town)),
+      *([(game.GOMADO, "<br>".join(gomado))] if (gomado := town_tactics(town, forbidden=True)) else []),
+      *([("祠", "<br>".join(sh))] if (sh := shrine(town)) else []),
       ("旅籠", inn),
       ("店", shop),
       ("道（行き先と行動回数）", "・".join(roads) or "-"),
@@ -1056,7 +1076,7 @@ def build_guide(world: dict) -> str:
     (
       "能力",
       f"<p>もののふの能力は 8 つ。旅立つときに、合計 {cfg['hero']['total']} をランダムに配る（もののふごとに決まり、変わらない）。"
-      "強くなるのは、町の道場で特性や戦法を身につけたときだけ。</p>"
+      "強くなるのは、町の道場で特性や戦法を、護摩堂で禁呪を、祠で加護を身につけたときだけ。</p>"
       + table(("能力", "効き目"), [(escape(B.STAT_NAMES[k]), escape(STAT_TEXTS[k].format(**values))) for k in B.STATS]),
     )
   )
@@ -1131,13 +1151,13 @@ def build_guide(world: dict) -> str:
   cards.append(
     (
       "戦法/禁呪",
-      "<p>戦法は、能力を上げず、戦い方を変えるスキル。大物・主ごとに 1 つ決まっていて、その大物のいる町"
-      f"（主なら、その主の依頼を貼る町）の道場で覚える。主の戦法は{game.FORBIDDEN}と呼ばれ、大物の戦法より強い。"
+      "<p>戦法は、能力を上げず、戦い方を変えるスキル。大物・主ごとに 1 つ決まっていて、その大物のいる町の道場で覚える。"
+      f"主の戦法は{game.FORBIDDEN}と呼ばれ、大物の戦法より強い。{game.FORBIDDEN}は、その主の依頼を貼る町の{game.GOMADO}で授かる。"
       "戦法と禁呪は同じ枠を使う。戦法/禁呪の枠は、大物・主をはじめて討つたびに 1 つ開く"
       "（同じ相手は何度討っても 1 つ。何人かで討てば、1 人ずつ開く）。"
       f"その大物・主と同じ型の物の怪（どの地方・海域でもよい。大物・主は数えない）を、大物の戦法なら {tac['kills']['elite']} 体、"
       f"主の禁呪なら {tac['kills']['boss']} 体倒していて、枠に空きがあるときに、"
-      "その町の道場で覚えられる（その大物・主を討っていなくてもよい。枠はどの大物・主を討って開いたものでもよい）。"
+      f"その町の道場（{game.FORBIDDEN}なら{game.GOMADO}）で覚えられる（その大物・主を討っていなくてもよい。枠はどの大物・主を討って開いたものでもよい）。"
       f"お金は使わない。高札の張り出しの回（{game.auction_period(world)} 行動）ごとに 1 つまで。"
       "覚えた戦法/禁呪は忘れない（付け替えない）。</p>"
       + table(
@@ -1166,20 +1186,19 @@ def build_guide(world: dict) -> str:
       "<p>加護は、地方・海域ごとに 1 つ決まっていて、その地方・海域の型の要の能力 2 つを、もとの能力の "
       f"{bl['rate']}% 上げるスキル。もののふのもとの能力の上位 {bl['top']} つに、その 2 つの能力がどちらも入っていれば"
       f"（型が合えば）、効きが倍の {bl['rate'] * 2}% になる。"
-      f"その地方・海域の物の怪を {bl['kills']} 体倒していれば、その地方の町（海域なら、その海域の航路のある町）に着いたときに受ける。"
+      f"その地方・海域の物の怪を {bl['kills']} 体倒していれば、その加護の祠のある町に着いたときに受ける"
+      "（祠は地方・海域ごとに 1 つ。祠のない地方・海域の加護は、まだ受けられない）。"
       f"お金は使わない。高札の張り出しの回ごとに 1 つまで。持てるのは {bl['size']} つまでで、枠は最初から空いている。"
       "埋まっていれば、特性と同じく、調練の型と戦わせて、勝つ割合がいちばん高くなる 1 つと入れ替える。"
       "どれと替えても強くならなければ受けない（特性・戦法/禁呪・加護が変わるまでは、もう一度は試さない。入れ替えて外した加護も同じ）。</p>"
       + table(
-        ("加護", "型", "上がる能力", "受ける町"),
+        ("加護", "型", "上がる能力", "祠のある町"),
         [
           (
             f'<span class="nowrap">{escape(game.blessing_name(world, b))}</span>',
             f'<span class="nowrap">{escape(cfg["types"][tid]["name"])}</span>',
             "・".join(B.STAT_NAMES[k] for k in game.blessing_stats(world, b)),
-            escape(
-              "・".join(world["places"][t]["name"] for t in world["towns"] if t in game.blessing_towns(world, b)) or "—"
-            ),
+            escape(world["places"][town]["name"] if (town := game.blessing_shrine(world, b)) else "—"),
           )
           for b, tid in bl["list"].items()
         ],
@@ -1358,8 +1377,8 @@ def build_guide(world: dict) -> str:
     f"大物と同じ型の物の怪を {tac['kills']['elite']} 体倒していれば、大物のいる町の道場で、その大物の戦法を覚える（枠に空きがあれば。その大物を討っていなくてもよい）",
     f"主のいる地方で大物が {party['boss']['wake_after']} 体討たれる（組で討って 1 体と数える）と、主が目覚めて、主の依頼が貼られる",
     f"主の依頼に {game.party_size(world, 'boss')} 人で挑む。主と同じ型の物の怪を {tac['kills']['boss']} 体倒していれば（主を討っていなくてもよい）、"
-    f"主の依頼を貼る町の道場で、主の{game.FORBIDDEN}を覚える",
-    f"地方・海域の物の怪を {cfg['blessings']['kills']} 体倒していれば、その地方の町（海域なら航路のある町）で、加護を受ける"
+    f"主の依頼を貼る町の{game.GOMADO}で、主の{game.FORBIDDEN}を授かる",
+    f"地方・海域の物の怪を {cfg['blessings']['kills']} 体倒していれば、その加護の祠のある町で、加護を受ける"
     f"（{cfg['blessings']['size']} つまで）",
   ]
   cards.insert(
@@ -1371,7 +1390,7 @@ def build_guide(world: dict) -> str:
       + "<ol>"
       + "".join(f"<li>{escape(t)}</li>" for t in act_steps)
       + "</ol>"
-      + "<p>町に着いたら、依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 戦法/禁呪を覚える → 加護を受ける、の順にする（どれも行動回数は使わない）。</p>"
+      + "<p>町に着いたら、依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 道場で戦法を覚える・護摩堂で禁呪を授かる → 祠で加護を受ける、の順にする（どれも行動回数は使わない）。</p>"
       + "<p>育ち方（能力は旅立ちのときに決まり、強くなるのはスキルを身につけたときだけ）:</p>"
       + "<ol>"
       + "".join(f"<li>{escape(t)}</li>" for t in grow_steps)

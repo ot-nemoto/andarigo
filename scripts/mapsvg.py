@@ -32,11 +32,11 @@ BADGE_R = 7  # 行動回数の札の半径（短い山道にも収まるよう�
 
 
 def badge(x: float, y: float, actions: int, kind: str = "land", cls: str = "road-cost") -> str:
-  """道の上に置く、移動にかかる行動回数の札（凡例の見本は cls を変える）。"""
+  """道の上に置く、移動にかかる行動回数の札（凡例の見本は cls を変える）。2 桁は字を小さくして札に収める（#673）。"""
   fill, stroke = BADGE_COLORS[kind]
   return (
     f'<g class="{cls}"><circle cx="{x:.0f}" cy="{y:.0f}" r="{BADGE_R}" fill="{fill}" stroke="{stroke}" '
-    f'stroke-width="1.5"/><text x="{x:.0f}" y="{y + 3.5:.0f}" text-anchor="middle" font-size="10" '
+    f'stroke-width="1.5"/><text x="{x:.0f}" y="{y + 3.5:.0f}" text-anchor="middle" font-size="{8 if actions >= 10 else 10}" '
     f'font-weight="bold" fill="{stroke}">{actions}</text></g>'
   )
 

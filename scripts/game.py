@@ -74,11 +74,6 @@ def tactic_foe(world: dict, tid: str) -> dict:
   return (world["elites"] | world["bosses"])[tactics(world)[tid]["foe"]]
 
 
-def tactic_slain(world: dict, state: dict, tid: str) -> bool:
-  """戦法の元になった大物・主を、討ったことがあるか（覚える前提。#596）。"""
-  return tactics(world)[tid]["foe"] in state["slain"]
-
-
 def tactic_kind(world: dict, tid: str) -> str:
   """戦法が大物（elite）のものか主（boss）のものか。"""
   return "boss" if tactics(world)[tid]["foe"] in world["bosses"] else "elite"
@@ -93,7 +88,7 @@ def tactic_label(world: dict, tid: str) -> str:
 
 
 def tactic_need(world: dict, tid: str) -> int:
-  """戦法を覚えるのに要る、その型の物の怪の討伐数（tactics.kills。大物 40・主 50）。"""
+  """戦法を覚えるのに要る、その型の物の怪の討伐数（tactics.kills。大物 40・主 60。#659）。"""
   return world["season"]["tactics"]["kills"][tactic_kind(world, tid)]
 
 
@@ -107,19 +102,15 @@ def type_kills(world: dict, state: dict) -> dict[str, int]:
 
 
 def tactic_slots(world: dict, state: dict) -> int:
-  """戦法の枠の数（討ったことのある大物・主の種類の数。同じ相手は何度討っても 1 つ）。"""
+  """戦法/禁呪の枠の数（討ったことのある大物・主の種類の数。同じ相手は何度討っても 1 つ）。"""
   return sum(1 for f in world["elites"] | world["bosses"] if f in state["slain"])
 
 
 def tactic_progress(world: dict, state: dict) -> list[tuple[str, int]]:
-  """まだ覚えていない戦法のうち、元の大物・主を討ったことのあるものと、その型の討伐数
-  （[(戦法の ID, 数)]。要る数に近い順。数が 0 のものは出さない。#596）。"""
+  """まだ覚えていない戦法/禁呪と、その型の討伐数（[(戦法の ID, 数)]。要る数に近い順。数が 0 のものは出さない。
+  元の大物・主を討っていなくてもよい。#659）。"""
   kills = type_kills(world, state)
-  rows = [
-    (tid, kills.get(tactic_foe(world, tid)["type"], 0))
-    for tid in tactics(world)
-    if tid not in state["tactics"] and tactic_slain(world, state, tid)
-  ]
+  rows = [(tid, kills.get(tactic_foe(world, tid)["type"], 0)) for tid in tactics(world) if tid not in state["tactics"]]
   return sorted((r for r in rows if r[1] > 0), key=lambda r: -r[1] / tactic_need(world, r[0]))
 
 
@@ -659,7 +650,7 @@ def last_open_day(world: dict, entry: dict) -> date:
 
 
 def party_entry(world: dict, kind: str, foe: dict, d: date, period: int = 0) -> dict:
-  """高札に貼る大物・主の依頼（町の決まった枠とは別に貼る）。報酬（お金と戦法の枠）は勝った 1 人ごと。"""
+  """高札に貼る大物・主の依頼（町の決まった枠とは別に貼る）。報酬（お金と戦法/禁呪の枠）は勝った 1 人ごと。"""
   cfg = party_cfg(world, kind)
   entry = {
     "id": f"{d.isoformat()}{f'-{period}' if period else ''}-{foe['town']}-{kind}",
@@ -1349,8 +1340,8 @@ class Day:
 
   def learn_tactic(self, town: str) -> None:
     """町の道場で戦法を覚える（糶 1 回ぶんごとに 1 回。お金は使わない。#574・#578）。町で覚えられるのは、その町の大物の戦法と、
-    その町に依頼を貼る主の戦法。その大物・主を討ったことがあり（#596）、その大物・主の型の物の怪を
-    tactics.kills（大物 40・主 50）体倒していて、戦法の枠（討ったことのある大物・主の種類の数）に空きがあるとき覚える。
+    その町に依頼を貼る主の禁呪。その大物・主の型の物の怪を tactics.kills（大物 40・主 60）体倒していて、
+    戦法/禁呪の枠（討ったことのある大物・主の種類の数）に空きがあるとき覚える（その大物・主を討っていなくてもよい。#659）。
     どの相手を討って開いた枠でもよい。2 つ覚えられれば、season.json の並びで先のもの。"""
     state = self.state
     if self.tactic_learned or len(state["tactics"]) >= tactic_slots(self.world, state):
@@ -1358,12 +1349,7 @@ class Day:
     kills = type_kills(self.world, state)
     for tid, t in tactics(self.world).items():
       foe = tactic_foe(self.world, tid)
-      if (
-        tid in state["tactics"]
-        or foe["town"] != town
-        or not tactic_slain(self.world, state, tid)
-        or kills.get(foe["type"], 0) < tactic_need(self.world, tid)
-      ):
+      if tid in state["tactics"] or foe["town"] != town or kills.get(foe["type"], 0) < tactic_need(self.world, tid):
         continue
       self.tactic_learned = True
       state["tactics"].append(tid)
@@ -1426,7 +1412,7 @@ class Day:
 
   def credit_party(self, quest: dict) -> None:
     """大物・主を討った（勝った時点。帰り道で力尽きても取り上げない。#606）: 1 人ごとに、お金を受け取る。
-    はじめて討った相手なら、戦法の枠が 1 つ開く（#574）。大物を討つと、その地方の討たれた大物の数が 1 つ増える
+    はじめて討った相手なら、戦法/禁呪の枠が 1 つ開く（#574）。大物を討つと、その地方の討たれた大物の数が 1 つ増える
     （組の最初の 1 人が数える。主が目覚める数）。"""
     quest["credited"] = True
     foe = foe_of(self.world, quest)
@@ -1441,7 +1427,7 @@ class Day:
     self.state["slain"][foe["id"]] = self.state["slain"].get(foe["id"], 0) + 1
     self.log(f"依頼達成！{quest_text(self.world, quest)}（+{reward['gold']}文）")
     if first:
-      self.log(f"はじめて{foe['name']}を討ち、戦法の枠が 1 つ開いた（{tactic_slots(self.world, self.state)} 枠）")
+      self.log(f"はじめて{foe['name']}を討ち、戦法/禁呪の枠が 1 つ開いた（{tactic_slots(self.world, self.state)} 枠）")
 
   def mark_stay(self, town: str) -> None:
     """町にいる長さ（張り出しの回）を数え始める（別の町に着いたときだけ。同じ町に戻っても数え直さない）。"""
@@ -1555,7 +1541,7 @@ class Day:
         if not quest.get("credited"):  # 段取りが壊れて戦いの段が 2 度来ても、二重に受け取らない
           self.credit_party(
             quest
-          )  # 勝った時点で討った扱い（帰り道で力尽きても、報酬・討伐の記録・戦法の枠は残る。#606）
+          )  # 勝った時点で討った扱い（帰り道で力尽きても、報酬・討伐の記録・戦法/禁呪の枠は残る。#606）
       elif battle["hp"] <= 0:
         self.log(f"{with_text(allies)}{foe['name']}に挑んだが、敗れた")
         return False

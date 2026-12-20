@@ -52,7 +52,7 @@
   "rate": [[5, 60], [10, 30], [20, 10]]
  },
  "tactics": {
-  "kills": {"elite": 40, "boss": 50},
+  "kills": {"elite": 40, "boss": 60},
   "list": {
    "undying": {"name": "不屈", "foe": "sea_monk", "effect": "undying", "value": 0.008, "text": "戦いに 1 度、倒れる一撃を (体力＋機動)÷2 × 0.8% の割合で耐え、最大 HP の 30% で踏みとどまる"},
    "focus": {"name": "調息", "foe": "great_eagle", "effect": "focus", "value": 0.00008, "text": "戦いの中で、1 秒ごとに最大 HP の 気力 × 0.008% が戻る"},

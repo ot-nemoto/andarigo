@@ -1119,7 +1119,7 @@ def _check_party(c: _Check, party) -> None:
       or type(reward.get("gold")) is not int
       or reward["gold"] < 0
     ):
-      err(f"{where}.reward は {{gold（お金。0 以上の整数）}} にしてください（褒美はお金と戦法の枠だけ。#574）")
+      err(f"{where}.reward は {{gold（お金。0 以上の整数）}} にしてください（褒美はお金と戦法/禁呪の枠だけ。#574）")
 
 
 def _check_party_foes(c: _Check):

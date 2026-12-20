@@ -505,18 +505,18 @@ class PagesTest(unittest.TestCase):
     self.assertIn(f"番付 {state['duel']['rank']} 位 / 2 人", html)
     self.assertNotIn("HP", html.split("<main")[1])
     self.assertIn("<h3>特性（", html)  # 特性と戦法（#574）
-    self.assertIn("<h3>戦法（0/0 枠）</h3>", html)
-    state["slain"] = {"earth_drake": 30, "wild_boar": 20, "ushi_oni": 1, "den_lord": 1}
+    self.assertIn("<h3>戦法/禁呪（0/0 枠）</h3>", html)
+    state["slain"] = {"earth_drake": 30, "wild_boar": 24, "ushi_oni": 1, "den_lord": 1}
     html = website.build_hero(WORLD, hero, state)
-    # 討ったことのある大物・主（牛鬼・酒呑童子）の戦法だけ（だいだらぼっちの受太刀は出さない。#578・#596）
+    # 討ったことのない大物・主の戦法/禁呪も、要る数に近い順に出す（#659）
     tactics, types, places = WORLD["season"]["tactics"], WORLD["season"]["types"], WORLD["places"]
     near = []
-    for tid, kind in (("wall", "elite"), ("barrier", "boss")):
+    for tid, kind, n in (("wall", "elite", 30), ("parry", "elite", 24), ("barrier", "boss", 30)):
       t = tactics["list"][tid]
       foe = WORLD["elites" if kind == "elite" else "bosses"][t["foe"]]
       need = tactics["kills"][kind]
-      near.append(f"{t['name']}（{places[foe['town']]['name']}・{types[foe['type']]['monster_name']} 30/{need}）")
-    self.assertIn(f"あと少しの戦法: {'、'.join(near)}</p>", html)
+      near.append(f"{t['name']}（{places[foe['town']]['name']}・{types[foe['type']]['monster_name']} {n}/{need}）")
+    self.assertIn(f"あと少しの戦法/禁呪: {'、'.join(near)}</p>", html)
 
   def test_gold_is_shown(self):
     """お金（#588）: 詳細の見出しと一覧のカードに所持金を出す。"""
@@ -637,7 +637,8 @@ class PagesTest(unittest.TestCase):
       self.assertIn(f"<i>{escape(t['name'])}</i>", html)
       self.assertIn(escape(t["text"]), html)
     kills = WORLD["season"]["tactics"]["kills"]
-    self.assertIn(f"大物の戦法なら {kills['elite']} 体、主の戦法なら {kills['boss']} 体倒して", html)
+    self.assertIn(f"大物の戦法なら {kills['elite']} 体、主の禁呪なら {kills['boss']} 体倒して", html)
+    self.assertIn("その大物・主を討っていなくてもよい", html)  # #659
     lord = next(iter(WORLD["bosses"].values()))
     kind = WORLD["season"]["types"][lord["type"]]["monster_name"]
     self.assertIn(
@@ -681,7 +682,7 @@ class PagesTest(unittest.TestCase):
     self.assertEqual([acts.index(w) for w in order], sorted(acts.index(w) for w in order))
     self.assertIn(f"休む（{cfg['fall_rest']} 回ぶん）", flow)
     self.assertIn(f"最大生命の {cfg['prep']['inn_below']:.0%} を下回っていたら", flow)
-    self.assertIn("依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 戦法を覚える", flow)  # game.Day.visit_town の順
+    self.assertIn("依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 戦法/禁呪を覚える", flow)  # game.Day.visit_town の順
     self.assertIn(f"大物が {party['boss']['wake_after']} 体討たれる（組で討って 1 体と数える）と、主が目覚めて", flow)
     self.assertIn(f"{cfg['skills']['price']:,}文で特性を学ぶ（持てるのは {cfg['skills']['size']} つまで", flow)
     kills = cfg["tactics"]["kills"]

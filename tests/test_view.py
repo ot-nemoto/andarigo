@@ -157,6 +157,7 @@ class DisplayTest(unittest.TestCase):
     shinanjo = "江戸の指南所で、海坊主の戦法〔不屈〕を覚えた（…）"  # 戦法は特性より目立たせる（#671）
     self.assertEqual(view.highlights([events[1], shinanjo, gomado], 2), [shinanjo, gomado])
     self.assertEqual(view.highlights([events[1], shinanjo], 1), [shinanjo])
+    self.assertEqual(view.highlights([shinanjo, gomado], 1), [gomado])  # 禁呪は戦法より目立たせる
 
   def test_long_names(self):
     # 表示幅 32 の名前でも、もののふの文章は詰めないので、名前も型・日も全部出る

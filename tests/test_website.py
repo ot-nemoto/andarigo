@@ -697,6 +697,23 @@ class PagesTest(unittest.TestCase):
     edo_shinanjo = re.search(r"<th>指南所</th><td>(.*?)</td>", card).group(1)
     self.assertEqual(edo_shinanjo.count('class="sk art"'), 1)  # 江戸は海坊主の不屈だけ
 
+  def test_area_groups_order(self):
+    """町のタブの並び: 陸の地方（開いた町のある地方が先）→ 海域（seas の順。開いているかは見ない）→ その他（#671）。"""
+    world = {
+      "areas": {"a1": {"name": "一"}, "a2": {"name": "二"}},
+      "seas": {"s1": {"name": "東"}, "s2": {"name": "西"}},
+      "places": {
+        "t1": {"area": "a1"},
+        "t2": {"area": "a2"},
+        "t3": {"area": "s1"},
+        "t4": {"area": "s2"},
+        "t5": {"area": "x"},
+      },
+      "towns": ["t2", "t4"],  # 開いた町は、後ろの地方と後ろの海域だけ
+    }
+    got = [g[0] for g in website.area_groups(world, ["t1", "t2", "t3", "t4", "t5"])]
+    self.assertEqual(got, ["a2", "a1", "s1", "s2", website.OTHER_AREA])
+
   def test_guide_page(self):
     html = website.build_guide(WORLD)
     for t in WORLD["season"]["types"].values():  # もののふの型と、物の怪の型の対応
@@ -726,6 +743,13 @@ class PagesTest(unittest.TestCase):
       name = escape(game.blessing_name(WORLD, b))
       self.assertRegex(html, rf'<span class="nowrap">{name}</span></td><td>.*?</td><td>[^<]*</td><td>{want}</td>')
     self.assertIn("主の依頼を貼る町の護摩堂で授かる", html)
+    # 戦法は指南所（#671）。手引きに、戦法を道場で覚えるという文を残さない
+    self.assertIn("その大物のいる町の指南所で覚える", html)
+    self.assertIn("その町の指南所（禁呪なら護摩堂）で覚えられる", html)
+    self.assertIn("大物のいる町の指南所で、その大物の戦法を覚える", html)
+    self.assertIn("指南所で戦法を", html)
+    for stale in ("道場で戦法", "道場（禁呪", "道場で特性や戦法"):
+      self.assertNotIn(stale, html)
     lord = next(iter(WORLD["bosses"].values()))
     kind = WORLD["season"]["types"][lord["type"]]["monster_name"]
     self.assertIn(

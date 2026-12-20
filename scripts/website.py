@@ -647,7 +647,14 @@ def area_groups(world: dict, towns: list[str]) -> list[tuple[str, dict, list[str
   groups.append((OTHER_AREA, {"name": "その他"}, [t for t in towns if places[t].get("area") not in regions]))
   groups = [g for g in groups if g[2]]
   # 安定ソート: 陸の地方（開いた町のある地方が先）→ 海域 → その他
-  groups.sort(key=lambda g: (g[0] not in world["areas"], g[0] == OTHER_AREA, not any(t in opened for t in g[2])))
+  # 開いた町のある順は、陸の地方の中だけ（海域は seas の順のまま。物の怪のページと同じ）
+  groups.sort(
+    key=lambda g: (
+      g[0] not in world["areas"],
+      g[0] == OTHER_AREA,
+      g[0] in world["areas"] and not any(t in opened for t in g[2]),
+    )
+  )
   return groups
 
 
@@ -726,7 +733,7 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
 # ---- 町 ---------------------------------------------------------------------------------
 def build_towns(world: dict) -> str:
   """町の情報（説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・道）。全部の町を地方ごとに出し
-  （開放した町のある地方が先）、開放していない町は、道などを「-」にする。指南所・護摩堂・祠は開放した町すべてに行を出し、ない町は「なし」。"""
+  （陸の地方（開放した町のある地方が先）→ 海域 → その他。area_groups）、開放していない町は、道などを「-」にする。指南所・護摩堂・祠は開放した町すべてに行を出し、ない町は「なし」。"""
   cfg = world["season"]
   places = world["places"]
   opened = set(world["towns"])
@@ -1166,7 +1173,7 @@ def build_guide(world: dict) -> str:
       "（同じ相手は何度討っても 1 つ。何人かで討てば、1 人ずつ開く）。"
       f"その大物・主と同じ型の物の怪（どの地方・海域でもよい。大物・主は数えない）を、大物の戦法なら {tac['kills']['elite']} 体、"
       f"主の禁呪なら {tac['kills']['boss']} 体倒していて、枠に空きがあるときに、"
-      f"その町の道場（{game.FORBIDDEN}なら{game.GOMADO}）で覚えられる（その大物・主を討っていなくてもよい。枠はどの大物・主を討って開いたものでもよい）。"
+      f"その町の{game.SHINANJO}（{game.FORBIDDEN}なら{game.GOMADO}）で覚えられる（その大物・主を討っていなくてもよい。枠はどの大物・主を討って開いたものでもよい）。"
       f"お金は使わない。高札の張り出しの回（{game.auction_period(world)} 行動）ごとに 1 つまで。"
       "覚えた戦法/禁呪は忘れない（付け替えない）。</p>"
       + table(

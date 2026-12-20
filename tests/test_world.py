@@ -18,16 +18,6 @@ RAW_MONSTERS = {m["id"]: m for m in RAW["monsters"]}
 WORLD = W.build(copy.deepcopy(RAW))
 
 
-def road_monster(raw: dict, mid: str) -> dict:
-  """読み込む前のデータの、道の物の怪。"""
-  return next(m for m in raw["monsters"] if m["id"] == mid)
-
-
-def den_lord(raw: dict) -> dict:
-  """読み込む前のデータの、酒呑童子（主）。"""
-  return next(m for m in raw["monsters"] if m["id"] == "den_lord")
-
-
 def errors_after(change) -> list[str]:
   raw = copy.deepcopy(RAW)
   change(raw)
@@ -284,7 +274,6 @@ class ValidateTest(unittest.TestCase):
       lambda r: r["monster_drafts"][0].update(home="sea_of_japan", terrain="forest"), ["drafts", "terrain"]
     )
     self.assertError(lambda r: r["monster_drafts"][0].update(home="ou", terrain="sea"), ["drafts", "terrain"])
-    self.assertError(lambda r: r["monster_drafts"][0].update(level=3), ["drafts", "level", "書けません"])
     self.assertError(lambda r: r.update(monster_drafts={}), ["drafts"])
 
   def test_every_terrain_has_a_japanese_name(self):
@@ -341,36 +330,90 @@ class ValidateTest(unittest.TestCase):
     world = W.build(raw)
     self.assertEqual(set(world["towns"]), {p["id"] for p in RAW["map"]["places"] if p["type"] == "town"})
 
-  def test_money_keys_are_rejected(self):
-    """お金をやめたので、お金の項目は書けない（#558）。"""
-    for key in ("road_treasure", "stroll_treasure", "treasure_gold", "monster_reward"):
-      self.assertError(lambda r, key=key: r["season"].update({key: {}}), [key, "書けません"])
-    self.assertError(lambda r: r["season"]["hero"].update(gold=60), ["hero の gold", "書けません"])
+  def test_unknown_keys_are_rejected(self):
+    """どのオブジェクトも、書けるキー（W.KNOWN_KEYS）のほかは、キーの名前と場所を添えて弾く（#629）。"""
+    for get, where in (
+      (lambda r: r["season"], "season.json"),
+      (lambda r: r["season"]["hero"], "season.json の hero"),
+      (lambda r: r["season"]["prep"], "season.json の prep"),
+      (lambda r: r["season"]["inn"], "season.json の inn"),
+      (lambda r: r["season"]["potion"], "season.json の potion"),
+      (lambda r: r["season"]["type_rule"], "season.json の type_rule"),
+      (lambda r: r["season"]["road_events"], "season.json の road_events"),
+      (lambda r: r["season"]["stroll_events"], "season.json の stroll_events"),
+      (lambda r: r["season"]["skills"], "season.json の skills"),
+      (lambda r: r["season"]["skills"]["kinds"], "season.json の skills の kinds"),
+      (lambda r: r["season"]["dojo"], "season.json の dojo"),
+      (lambda r: r["season"]["combat"], "season.json の combat"),
+      (lambda r: r["season"]["types"]["ninja"], "season.json の types の ninja"),
+      (lambda r: r["map"], "map.json"),
+      (lambda r: r["map"]["layout"], "map.json の layout"),
+      (lambda r: r["map"]["areas"][0], "map.json の areas[0]"),
+      (lambda r: r["map"]["seas"][0], "map.json の seas[0]"),
+      (lambda r: r["map"]["places"][0], "map.json の places の tosaminato"),
+      (lambda r: r["map"]["roads"][0], "map.json の roads[0]"),
+      (lambda r: r["monsters"][0], "monsters.json の monsters の griffon"),
+      (lambda r: r["monster_drafts"][0], "monsters.json の drafts"),
+      (lambda r: r["elites"][0], "monsters.json の elites"),
+      (lambda r: r["bosses"][0], "monsters.json の bosses"),
+      (lambda r: r["quests"][0], "quests.json の templates の hunt"),
+      (lambda r: r["quest_reward"], "quests.json の reward"),
+      (lambda r: r["deliveries"], "quests.json の deliveries"),
+      (lambda r: r["deliveries"]["dangers"][0], "quests.json の deliveries の dangers[0]"),
+      (lambda r: r["hunts"], "quests.json の hunts"),
+    ):
+      with self.subTest(where):
+        self.assertError(lambda r, get=get: get(r).update(zzz=1), [where, "zzz は書けません"])
+    self.assertError(lambda r: r["file_keys"]["quests.json"].append("hunt"), ["quests.json: hunt は書けません"])
+    self.assertError(lambda r: r["file_keys"]["monsters.json"].append("boss"), ["monsters.json: boss は書けません"])
 
-  def test_potion_and_treasure_are_rejected(self):
-    """宝箱はなくなった（#590）。採取もなくなった（#594）。古い設定は書けない。丸薬は potion に書く（#620）。"""
+    def town_quest(r):
+      town = r["map"]["open"][0]
+      r["town_quests"][town] = [{"id": "q", "name": "x", "type": "deliver", "to": r["map"]["open"][1], "zzz": 1}]
+
+    self.assertError(town_quest, ["quests.json の towns の", "zzz は書けません"])
+
+  def test_removed_keys_are_rejected(self):
+    """消した項目（お金 #558・宝箱 #590・採取と満腹 #594・食料 #599・団体戦 #597・★・射手 #580 など）も、
+    知らないキーとして弾く。"""
+    for get, key in (
+      (lambda r: r["season"], "road_treasure"),
+      (lambda r: r["season"], "monster_reward"),
+      (lambda r: r["season"], "gather_events"),
+      (lambda r: r["season"], "food"),
+      (lambda r: r["season"], "hunger"),
+      (lambda r: r["season"], "stay_days_max"),
+      (lambda r: r["season"]["hero"], "gold"),
+      (lambda r: r["season"]["hero"], "potions"),
+      (lambda r: r["season"]["inn"], "full"),
+      (lambda r: r["season"]["road_events"], "treasure"),
+      (lambda r: r["season"]["type_rule"], "balanced"),
+      (lambda r: r["season"]["types"]["ninja"], "monster_total"),
+      (lambda r: r["season"]["types"]["ninja"], "ranged"),
+      (lambda r: r["season"]["skills"], "slots"),
+      (lambda r: r["season"]["skills"], "secret"),
+      (lambda r: r["season"]["dojo"], "slots"),
+      (lambda r: r["season"]["combat"], "team"),
+      (lambda r: r["quest_reward"], "deliver_share"),
+      (lambda r: r["quests"][0], "rank"),
+      (lambda r: r["deliveries"], "ranks"),
+      (lambda r: r["monsters"][0], "level"),
+      (lambda r: r["elites"][0], "deal"),
+      (lambda r: r["bosses"][0], "deal"),
+      (lambda r: r["monster_drafts"][0], "stars"),
+    ):
+      with self.subTest(key):
+        self.assertError(lambda r, get=get, key=key: get(r).update({key: 1}), [f"{key} は書けません"])
+
+  def test_potion_is_checked(self):
+    """丸薬は potion に書く（#620）。"""
     self.assertError(lambda r: r["season"]["potion"].update(keep=11), ["potion: keep"])
     self.assertError(lambda r: r["season"]["potion"].pop("heal_rate"), ["potion: heal_rate"])
     self.assertError(lambda r: r["season"]["prep"].pop("potion_below"), ["prep: potion_below"])
-    self.assertError(lambda r: r["season"]["hero"].update(potions=1), ["hero の potions", "書けません"])
-    self.assertError(lambda r: r["season"]["road_events"].update(treasure=5), ["road_events の treasure"])
-    self.assertError(lambda r: r["season"]["stroll_events"].update(treasure=5), ["stroll_events の treasure"])
-    self.assertError(lambda r: r["season"].update(gather_events={"battle": 1}), ["gather_events は書けません"])
     self.assertError(lambda r: r["season"]["road_events"].update(gather=5), ["road_events"])
 
-  def test_food_and_hunger_are_rejected(self):
-    """食料（#599）と満腹（#594）はなくなった。古い設定は書けない。"""
-    self.assertError(lambda r: r["season"].update(food={"keep": 2}), ["food は書けません"])
-    self.assertError(lambda r: r["season"].update(hunger={"max": 100}), ["hunger は書けません"])
-    self.assertError(lambda r: r["season"]["inn"].update(full=100), ["inn の full は書けません"])
-
-  def test_team_is_rejected(self):
-    """団体戦はなくなった（#597）。combat.team が残っていれば弾く。"""
-    self.assertError(lambda r: r["season"]["combat"].update(team={"size": 10}), ["combat.team"])
-
   def test_tempers_are_checked(self):
-    """気質（#559）。stay_days_max は気質ごとの stay_days に移った。"""
-    self.assertError(lambda r: r["season"].update(stay_days_max=7), ["stay_days_max", "書けません"])
+    """気質（#559）。"""
     self.assertError(lambda r: r["season"].update(tempers={}), ["tempers"])
     self.assertError(lambda r: r["season"]["tempers"]["local"].pop("hunt"), ["local", "hunt"])
     self.assertError(lambda r: r["season"]["tempers"]["local"].update(goal="sea"), ["local", "goal"])
@@ -386,8 +429,6 @@ class ValidateTest(unittest.TestCase):
   def test_quest_reward_is_checked(self):
     self.assertError(lambda r: r["quest_reward"].pop("kill"), ["reward", "kill"])
     self.assertError(lambda r: r["quest_reward"].update(gold=8), ["reward"])
-    self.assertError(lambda r: r["quest_reward"].update(deliver_share=0.25), ["deliver_share"])  # なくなった（#588）
-    self.assertError(lambda r: r["quest_reward"].update(action=-1), ["action"])
     self.assertError(lambda r: r["quest_reward"].update(action=-1), ["action"])
 
   def test_tactics_are_checked(self):
@@ -409,17 +450,8 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: tl(r)["focus"].pop("text"), ["focus"])
     self.assertError(lambda r: tl(r)["focus"].update(type="monk"), ["focus"])  # 型・場所は書かない（大物・主で決まる）
 
-  def test_old_reward_skills_are_refused(self):
-    """大物・主の褒美はお金と戦法の枠だけ（#574）。技（arts）・秘伝（secret）・報酬の skill・art は書けない。"""
-    self.assertError(lambda r: r["season"]["skills"].update(secret={}), ["skills", "secret"])
-    self.assertError(lambda r: r["season"]["skills"].update(arts={}), ["skills", "arts"])
-    self.assertError(lambda r: r["season"]["combat"]["party"]["elite"]["reward"].update(art=0.05), ["reward"])
-    self.assertError(lambda r: r["season"]["combat"]["party"]["boss"]["reward"].update(skill="secret"), ["reward"])
-
-  def test_stars_are_gone(self):
-    """★ をやめたので、依頼に rank は書けない（#558）。共通の依頼が 1 つもなくてもいけない。"""
-    self.assertError(lambda r: r["quests"][0].update(rank=2), ["hunt", "rank は書けません"])
-    self.assertError(lambda r: r["deliveries"].update(ranks=[4, 8]), ["deliveries の ranks"])
+  def test_templates_are_needed(self):
+    """共通の依頼が 1 つもなくてはいけない。"""
     self.assertError(lambda r: r["quests"].clear(), ["共通の依頼"])
 
   def test_season_keys_are_checked(self):
@@ -480,7 +512,6 @@ class ValidateTest(unittest.TestCase):
       del r["deliveries"]["cargo"]["_any"]
 
     self.assertError(no_any, ["_any"])
-    self.assertError(lambda r: r["deliveries"].update(ranks=[8, 4]), ["deliveries の ranks"])
     self.assertError(lambda r: r["deliveries"]["dangers"][0].update(texts=["{cargo}を運ぶ"]), ["texts"])
     self.assertError(lambda r: r["deliveries"]["cargo"].update(nowhere=[[], [], []]), ["nowhere"])
     self.assertError(lambda r: r["deliveries"]["cargo"].update(edo=[["塩"]]), ["edo"])
@@ -612,15 +643,10 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: r["season"]["types"].pop("ninja"), ["types", "8 つ"])
     self.assertError(lambda r: r["season"]["types"]["ninja"]["stats"].pop("spi"), ["ninja", "stats"])
     self.assertError(lambda r: r["season"]["types"]["ninja"]["stats"].update(spi=-1), ["ninja", "stats"])
-    self.assertError(
-      lambda r: r["season"]["types"]["ninja"].update(monster_total=180), ["ninja", "monster_total", "一律"]
-    )
-    self.assertError(lambda r: r["season"]["types"]["ninja"].update(ranged="yes"), ["ninja", "ranged"])
     self.assertError(lambda r: r["season"]["types"]["ninja"].pop("name"), ["ninja", "name"])
 
   def test_skills_are_checked(self):
     self.assertError(lambda r: r["season"]["skills"].update(price=-1), ["skills", "price"])
-    self.assertError(lambda r: r["season"]["skills"].update(slots={"weapon": "武器"}), ["skills", "slots"])
     self.assertError(lambda r: r["season"]["skills"].update(size=0), ["skills", "size"])
     self.assertError(lambda r: r["season"]["skills"].update(size=4.0), ["skills", "size"])
     self.assertError(lambda r: r["season"]["skills"].pop("size"), ["skills", "size"])
@@ -681,7 +707,6 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: r["season"].pop("dojo"), ["dojo"])
     self.assertError(lambda r: dojo(r)["stats"].pop("kyushu"), ["dojo", "stats", "kyushu"])
     self.assertError(lambda r: dojo(r)["stats"].update(bando="luck"), ["dojo", "stats"])
-    self.assertError(lambda r: dojo(r).update(slots={"edo": "head"}), ["dojo", "slots"])  # 道場ごとの枠はない（#576）
 
   def test_dojo_needs_the_area_of_open_towns(self):
     def no_areas(r):
@@ -705,6 +730,7 @@ class BattleDataTest(unittest.TestCase):
     )
     self.assertError(lambda r: party(r)["elite"]["reward"].update(skill="gold"), ["combat.party.elite.reward"])
     self.assertError(lambda r: party(r)["boss"].update(reward={"trust": 120}), ["combat.party.boss.reward"])  # #588
+    self.assertError(lambda r: party(r)["elite"]["reward"].update(art=0.05), ["combat.party.elite.reward"])  # #574
 
   def test_elites_and_bosses_are_checked(self):
     self.assertError(lambda r: r["elites"][0].update(id="griffon"), ["elites", "id"])
@@ -712,9 +738,6 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: r["elites"][0].update(type="laser"), ["elites", "type"])
     self.assertError(lambda r: r["elites"][0].update(town="fuji"), ["elites", "town"])
     self.assertError(lambda r: r["elites"][1].update(town=r["elites"][0]["town"]), ["elites", "1 つの町に 1 体"])
-    self.assertError(lambda r: r["elites"][0].update(level=3), ["elites", "level", "書けません"])
-    self.assertError(lambda r: r["elites"][0].update(deal=3), ["elites", "deal", "書けません"])  # 種は選ばない
-    self.assertError(lambda r: r["bosses"][0].update(deal=3), ["bosses", "deal", "書けません"])
     self.assertError(lambda r: r["bosses"][0].update(dungeon="edo"), ["bosses", "dungeon"])
     self.assertError(lambda r: r["bosses"][0].update(town="hamamatsu"), ["bosses", "同じ地方"])
     self.assertError(
@@ -738,7 +761,6 @@ class BattleDataTest(unittest.TestCase):
   def test_every_habitat_has_one_monster_of_each_type(self):
     self.assertError(lambda r: r["monsters"][0].update(type="general"), ["生息地", "8 種"])
     self.assertError(lambda r: r["monsters"].pop(0), ["生息地", "8 種"])
-    self.assertError(lambda r: r["monsters"][0].update(level=3), ["griffon", "level", "書けません"])
     world = W.load_world()
     homes: dict = {}
     for m in world["monsters"].values():
@@ -872,7 +894,7 @@ class BattleDataTest(unittest.TestCase):
 
   def test_type_rule_keys_are_checked(self):
     """型は、配分の 2 番目と 3 番目が同じ値ではいけない。上位 top に 3 つの型が同時に入ってもいけない。
-    type_rule がなければ、その誤りを知らせる。balanced（偏りの小さい名将の決まり）はもう書けない（#580）。"""
+    type_rule がなければ、その誤りを知らせる。"""
     tie = {"spi": 90, "guard": 80, "might": 80, "art": 10, "vit": 10, "mob": 10, "wit": 10, "sight": 10}
     self.assertError(lambda r: r["season"]["types"]["general"].update(stats=tie), ["general", "2 番目と 3 番目"])
 
@@ -884,8 +906,8 @@ class BattleDataTest(unittest.TestCase):
 
     self.assertError(triangle, ["3 つ以上", "top を小さく"])
     # top が誤っていても、ほかの誤りもまとめて知らせる
-    errors = errors_after(lambda r: r["season"]["type_rule"].update(top=9, balanced="x", balanced_type="nope"))
-    for word in ("top", "balanced は", "balanced_type"):
+    errors = errors_after(lambda r: r["season"]["type_rule"].update(top=9, balanced="x"))
+    for word in ("top", "balanced は"):
       self.assertTrue([e for e in errors if word in e], (word, errors))
     self.assertError(lambda r: r["season"].pop("type_rule"), ["type_rule の top"])
 

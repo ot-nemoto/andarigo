@@ -672,7 +672,11 @@ class PagesTest(unittest.TestCase):
     html = website.build_guide(WORLD)
     cfg, coef, period = WORLD["season"], WORLD["season"]["combat"]["coef"], game.auction_period(WORLD)
     posts = game.postings_per_day(WORLD)
-    hours = [(game.DAY_START_HOUR + i * game.SLOT_HOURS * period) % 24 for i in range(posts)]
+    hours = website.posting_hours(WORLD)
+    for i, h in enumerate(hours):  # 書いた時刻は、張り出しのバッチがその回になる時刻（その 1 時間前は前の回）
+      self.assertEqual(rpg.posting_at(WORLD, (h - game.DAY_START_HOUR) % 24), i)
+      if i:
+        self.assertEqual(rpg.posting_at(WORLD, (h - 1 - game.DAY_START_HOUR) % 24), i - 1)
     self.assertIn(f"高札は 1 日 {posts} 回（{'・'.join(map(str, hours))} 時）張り出す", html)
     first = website.FIRST_ACTION_HOUR
     self.assertEqual(rpg.due_slots(WORLD, first - game.DAY_START_HOUR), 1)  # 1 回目の行動は、この時刻のバッチ
@@ -681,7 +685,7 @@ class PagesTest(unittest.TestCase):
     self.assertIn(f"{coef['dt']:g} 秒ごとに両者が同時に動く。{coef['time_limit']:g} 秒たっても", html)
     self.assertIn(f"高札の張り出しの回（{period} 行動）ごとに 1 つまで", html)  # 戦法（tactic_learned は turn の目印）
     self.assertIn(f"受けていた依頼は失敗になる。{cfg['fall_rest']} 回ぶん休んでから、また行動する", html)
-    self.assertIn("高札の依頼は次の張り出しで、受付中に戻る", html)
+    self.assertIn("高札の依頼は次の張り出しで、受付中に戻る（主は受付の期限までなら）", html)
     self.assertIn("気質ごとの回数だけ高札が張り出されたら", html)
     for word in ("翌朝", "日数", "その日はもう行動しない", "1 日 1 つ", "依頼が終わって行動が残ったら"):
       self.assertNotIn(word, html)

@@ -459,7 +459,7 @@ class HeroesTest(unittest.TestCase):
     state = game.new_state(world, "h1", "アリス")
     guild = game.new_guild()
     with (
-      mock.patch.object(game, "morning_auction", side_effect=RuntimeError("壊れた")),
+      mock.patch.object(game, "auction_for_slot", side_effect=RuntimeError("壊れた")),
       mock.patch.object(common, "warn") as warn,
     ):
       errors = rpg.advance_heroes(
@@ -568,7 +568,7 @@ class HeroesTest(unittest.TestCase):
     for i in range(4):
       self.new_game(f"者{i}")
     self.batch("board", hour=6)
-    with mock.patch.object(game, "morning_auction", wraps=game.morning_auction) as auction:
+    with mock.patch.object(game, "auction_for_slot", wraps=game.auction_for_slot) as auction:
       self.assertEqual(self.batch("act", hour=11), 0)
     self.assertEqual([c.args[-1] for c in auction.call_args_list], [0, 1, 2])  # 行動ごとに糶をした
     self.assertEqual(json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))["auction"]["slot"], 2)

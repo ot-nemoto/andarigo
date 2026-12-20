@@ -837,10 +837,10 @@ class QuestTest(unittest.TestCase):
     self.assertNotIn(before[0], ids)  # 次の回で、達成した依頼をはがす
     self.assertEqual(len(ids), len(set(ids)))
 
-  def test_morning_auction_gives_different_quests(self):
+  def test_auction_for_slot_gives_different_quests(self):
     states = {f"h{i}": hero(f"h{i}", place=TOWN, home_town=TOWN) for i in range(3)}
     guild = game.new_guild()
-    game.morning_auction(WORLD, guild, DAY, states, list(states))
+    game.auction_for_slot(WORLD, guild, DAY, states, list(states))
     won = guild["auction"]["won"]
     self.assertEqual(len(set(won.values())), len(won))  # 同じ依頼は 1 人だけ
     self.assertEqual(len(won), min(3, game.quests_per_day(WORLD, TOWN)))
@@ -965,7 +965,7 @@ class PartyTest(unittest.TestCase):
     world = party_world()
     states = {h: hero(h, place=PARTY_TOWN, home_town=PARTY_TOWN) for h in ("h1", "h2", "h3")}
     guild = game.new_guild()
-    game.morning_auction(world, guild, DAY, states, list(states))
+    game.auction_for_slot(world, guild, DAY, states, list(states))
     auction = guild["auction"]
     (eid,) = auction["parties"]
     party = auction["parties"][eid]
@@ -982,7 +982,7 @@ class PartyTest(unittest.TestCase):
     world = party_world()
     states = {"h1": hero("h1", place=PARTY_TOWN, home_town=PARTY_TOWN)}
     guild = game.new_guild()
-    game.morning_auction(world, guild, DAY, states, list(states))
+    game.auction_for_slot(world, guild, DAY, states, list(states))
     auction = guild["auction"]
     self.assertEqual(auction["parties"], {})
     self.assertTrue(any("そろわなかった" in n for n in auction["notes"]["h1"]))
@@ -998,7 +998,7 @@ class PartyTest(unittest.TestCase):
     with mock.patch.object(game, "party_battle", return_value=battle):
       for k in range(days):
         d = DAY + timedelta(days=k)
-        game.morning_auction(world, guild, d, states, list(states))
+        game.auction_for_slot(world, guild, d, states, list(states))
         for h in states:  # 糶 1 回ぶん（3 行動）
           game.advance(world, states[h], d, None, guild, game.auction_period(world))
         guild.pop("auction", None)
@@ -1053,7 +1053,7 @@ class PartyTest(unittest.TestCase):
     guild["areas"] = {"bando": {"elites": world["season"]["combat"]["party"]["boss"]["wake_after"]}}
     battle = {"win": True, "time": 150.0, "timeout": False, "hp": {"h1": 200, "h2": 0, "h3": 90}}
     with mock.patch.object(game, "party_battle", return_value=battle):
-      game.morning_auction(world, guild, DAY, states, list(states))
+      game.auction_for_slot(world, guild, DAY, states, list(states))
       (eid,) = guild["auction"]["parties"]
       self.assertTrue(eid.endswith("-boss"))
       size = game.auction_period(world)
@@ -1064,7 +1064,7 @@ class PartyTest(unittest.TestCase):
         self.assertEqual(s["quest"]["id"], eid)  # まだ霊場へ向かっている
       self.assertEqual(game.release_orphans(guild, states), 0)
       self.assertEqual(board_of(guild, "boss")[0]["status"], "held")
-      game.morning_auction(world, guild, DAY, states, list(states), 1)
+      game.auction_for_slot(world, guild, DAY, states, list(states), 1)
       self.assertFalse(set(guild["auction"]["bidders"]) & set(states))  # 依頼の途中なので糶に出ない
       for h in states:
         game.advance(world, states[h], DAY, None, guild, 2 * size)
@@ -1111,7 +1111,7 @@ class PartyTest(unittest.TestCase):
     (e,) = board_of(guild, "elite")
     self.assertEqual(e["status"], "failed")
     game.refresh_guild(party_world(), guild, DAY + timedelta(days=1))
-    self.assertEqual((e["status"], e["returned"]), ("open", True))  # 翌朝、受付中に戻る
+    self.assertEqual((e["status"], e["returned"]), ("open", True))  # 次の張り出しで、受付中に戻る
 
   def test_release_orphans_with_a_party(self):
     guild = {"towns": {PARTY_TOWN: [{"id": "x", "status": "held", "holder": ["h1", "h2"]}]}}
@@ -1148,7 +1148,7 @@ class AdvanceTest(unittest.TestCase):
       d = DAY + timedelta(days=k)
       order = list(states)
       random.Random(k).shuffle(order)
-      game.morning_auction(WORLD, guild, d, states, order)
+      game.auction_for_slot(WORLD, guild, d, states, order)
       for hid in order:
         self.assertTrue(game.advance(WORLD, states[hid], d, None, guild))
         # 出来事は 1 つずつ 1 行（改行を含むと、日誌や概要の行が崩れる。#618）

@@ -121,7 +121,7 @@ def hold_auction(world: dict, loaded: dict, day: date, guild: dict, order: list[
   """糶: 町にいるもののふが、依頼をくじで決める（#426。行動ごと。#612）。結果は guild["auction"] に日付と行動の回つきで残す。
   できなければ結果を消して False（その行動は早い者勝ちで進める）。"""
   try:
-    game.morning_auction(world, guild, day, {hid: loaded[hid][1] for hid in order}, order, slot)
+    game.auction_for_slot(world, guild, day, {hid: loaded[hid][1] for hid in order}, order, slot)
     return True
   except Exception as e:  # noqa: BLE001  失敗はもののふごとに扱う（糶に出られなかったもののふは、自分の番で失敗する）
     guild.pop("auction", None)
@@ -277,7 +277,7 @@ def advance_all(
       failed += not rank_day(world, moved, today)
   else:
     errors = advance_heroes(world, loaded, today, actions, guild, batch)
-  # 読めなかった・進められなかったもののふの依頼は残す（名簿にない ID が持っていた依頼は、翌日の朝に受付中に戻す）
+  # 読めなかった・進められなかったもののふの依頼は残す（名簿にない ID が持っていた依頼は、次の張り出しで受付中に戻す）
   game.release_orphans(
     guild,
     {hid: st for hid, (_, st, _) in loaded.items()},

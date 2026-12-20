@@ -17,7 +17,8 @@ import world as W
 
 ROSTER_PATH = common.ROOT / "world" / "roster.json"
 HERO_DIR = common.ROOT / ".state" / "heroes"
-GUILD_PATH = common.ROOT / ".state" / "guild.json"  # 全員で共有する、町ごとの口入れ屋の高札（依頼は毎朝の糶で決まる）
+# 全員で共有する、町ごとの口入れ屋の高札（依頼は行動の前の糶で決まる）
+GUILD_PATH = common.ROOT / ".state" / "guild.json"
 # 加わったもののふと、これまでの名前（ID → 名前の一覧。最後が今の名前）。状態のファイルが消えたもののふを
 # 新しく加わったと取り違えないためと、名前を変えたあとも日誌に残る前の名前を今の名前で出すため
 MEMBERS_PATH = common.ROOT / ".state" / "members.json"
@@ -257,7 +258,7 @@ def current_entries(world: dict, roster: list[dict] | None = None) -> list[tuple
 
 
 def auction_ok(auction) -> bool:
-  """保存した糶の結果（game.morning_auction の guild["auction"]）の形が正しいか。"""
+  """保存した糶の結果（game.auction_for_slot の guild["auction"]）の形が正しいか。"""
   if not isinstance(auction, dict) or not isinstance(auction.get("date"), str):
     return False
   try:

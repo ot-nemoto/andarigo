@@ -102,7 +102,7 @@ QUEST_REWARD_KEYS = ("action", "kill")  # 依頼のお金（#558・#588）
 KNOWN_KEYS = {
   "season": (
     *SEASON_KEYS,
-    *("hero", "prep", "inn", "potion", "type_rule", "titles", "rest", "scenery", "road_events", "stroll_events"),
+    *("hero", "prep", "inn", "potion", "type_rule", "titles", "scenery", "road_events", "stroll_events"),
     *("terrain_scenery", "types", "skills", "tactics", "tempers", "dojo", "combat"),
   ),
   "hero": tuple(HERO_KEYS),
@@ -115,7 +115,7 @@ KNOWN_KEYS = {
   "skills": ("price", "size", "kinds", *SKILL_KINDS),
   "skills.kinds": SKILL_KINDS,
   "dojo": ("stats",),
-  "combat": ("coef", "standards", "standard_fights", "party", "duel_bouts", "timeout_flee"),
+  "combat": ("coef", "standards", "standard_fights", "party", "duel_bouts"),
   "type": ("name", "monster_name", "text", "stats"),
   "map.json": ("areas", "seas", "layout", "places", "roads", "open", "starts"),
   "layout": ("size", "background"),
@@ -364,10 +364,9 @@ def _check_season(c: _Check):
   if isinstance(hero, dict) and type(hero.get("total")) is int and type(hero.get("stat_max")) is int:
     if hero["stat_max"] * len(HERO_STATS) < hero["total"]:
       err(f"season.json: hero の stat_max（もとの能力の上限）× {len(HERO_STATS)} が total に届かず、配りきれません")
-  for key in ("rest", "scenery"):
-    texts = season.get(key)
-    if not isinstance(texts, list) or not texts or not all(isinstance(t, str) and t for t in texts):
-      err(f"season.json: {key} は文字列の一覧（1 つ以上）にしてください")
+  texts = season.get("scenery")
+  if not isinstance(texts, list) or not texts or not all(isinstance(t, str) and t for t in texts):
+    err("season.json: scenery は文字列の一覧（1 つ以上）にしてください")
   for key, kinds in (("road_events", ROAD_EVENTS), ("stroll_events", STROLL_EVENTS)):
     if not _weights_dict_ok(season.get(key), kinds):
       err(f"season.json: {key} は {'/'.join(kinds)} の重み（0 以上、合計が正）にしてください")

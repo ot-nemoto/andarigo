@@ -50,16 +50,13 @@ def random_stats(world: dict, hero_id: str) -> dict[str, int]:
 
 
 def stats_ok(world: dict, value) -> bool:
-  """状態の能力が、8 つの能力の 0 以上の整数で、合計が hero.total か（上限 hero.stat_max は見ない。超えたときは load_state が配り直す）。"""
+  """状態の能力が、8 つの能力の 0 以上の整数で、合計が hero.total か（上限 hero.stat_max は見ない）。"""
   return (
     isinstance(value, dict)
     and set(value) == set(B.STATS)
     and all(type(v) is int and v >= 0 for v in value.values())
     and sum(value.values()) == world["season"]["hero"]["total"]
   )
-
-
-OLD_SLOTS = ("weapon", "head", "body", "charm")  # #576 より前の特性の枠（古い状態を読むときの並び）
 
 
 def skill_size(world: dict) -> int:
@@ -349,7 +346,7 @@ def new_state(world: dict, hero_id: str = "h1", name: str = "もののふ") -> d
     "stats": random_stats(world, hero_id),
     "temper": temper_of(
       world, hero_id
-    ),  # 気質（依頼の選び方と町にいる日数が変わる。#559）。名簿では deal_tempers で配り直す
+    ),  # 気質（依頼の選び方と町にいる長さ（張り出しの回の数）が変わる。#559）。名簿では deal_tempers で配り直す
     "temper_dealt": False,  # 名簿のもののふの間で気質を配ったか（配ったら変えない。#564）
     "skills": [],  # 特性（{"stat", "kind", "value"} の一覧。skills.size まで。#576）
     "tactics": [],  # 覚えた戦法の ID（覚えた順。#574）
@@ -365,7 +362,8 @@ def new_state(world: dict, hero_id: str = "h1", name: str = "もののふ") -> d
     "road": None,
     "quest": None,
     "taken": [],
-    "stay": None,  # 今の町に着いた日 {"town": 町, "since": 日付}（同じ町に気質の stay_days 日いたら旅に出る）
+    # 今の町に着いた日と張り出しの回 {"town": 町, "since": 日付, "since_tick": 回}（気質の stay_days 回の張り出しがたったら旅に出る）
+    "stay": None,
     "record": new_record(),
     "slain": {},  # 倒した物の怪・討った大物・主 {ID: 回数}（物の怪は #556 から数える）
     "duel": None,  # 最後の総当たりの番付 {"date", "rank", "wins", "losses", "of"}
@@ -388,34 +386,12 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
     raise SystemExit(f"{path} が JSON として読めません（マージ衝突などを確認してください）: {e}") from e
   if not isinstance(loaded, dict):
     return new_state(world, hero_id, name)
-  if bow_era(loaded):  # 弓術のあったころの状態（#580）: 弓術を気力に、連射を不撓に読み替える（値はそのまま）
-    inbox = loaded.get("inbox") if isinstance(loaded.get("inbox"), list) else []
-    loaded["inbox"] = [
-      *inbox,
-      "決まりが改まった。弓術は気力になり、矢を射る者はいなくなった。長く戦うほど、気力の差が出る",
-    ]
-  if renamed := rename_tactics(loaded):  # 戦法を作り直す前の状態（#584）
-    inbox = loaded.get("inbox") if isinstance(loaded.get("inbox"), list) else []
-    pairs = "、".join(f"{old}は{tactics(world)[new]['name']}" for old, new in renamed if new in tactics(world))
-    loaded["inbox"] = [*inbox, f"決まりが改まり、戦法が作り直された。覚えていた{pairs}になった"]
-  if not stats_ok(world, loaded.get("stats")):  # 前の形式（レベル制）
+  if not stats_ok(world, loaded.get("stats")):  # 前の形式（レベル制。master の v0.6.0 の状態）
     return migrate(world, loaded, hero_id, name)
-  if max(loaded["stats"].values()) > world["season"]["hero"]["stat_max"]:  # 上限を入れる前に配った能力
-    loaded["stats"] = random_stats(world, loaded.get("id", hero_id))
-    inbox = loaded.get("inbox") if isinstance(loaded.get("inbox"), list) else []
-    loaded["inbox"] = [*inbox, f"能力の上限が {world['season']['hero']['stat_max']} になり、生まれ持った力を配り直した"]
   state = {**new_state(world, hero_id, name), **loaded}
   state["hero"] = {**new_state(world, hero_id, name)["hero"], **state["hero"]}
   gold = state["hero"].get("gold")
   state["hero"]["gold"] = gold if type(gold) is int and gold >= 0 else 0
-  if "trust" in state:  # 町ごとの信頼のあったころの状態（#558〜#588）: 信頼を合わせて、お金にする
-    trust = state.pop("trust")
-    total = sum(v for v in trust.values() if type(v) is int and v > 0) if isinstance(trust, dict) else 0
-    state["hero"]["gold"] += total
-    state.setdefault("inbox", []).append(
-      f"決まりが改まった。町ごとの信頼はなくなり、どこでも使えるお金になった（信頼を合わせて {total} 文）"
-    )
-  state.pop("team", None)  # 団体戦（#560〜#597）はなくなった。成績の team_wins・team_losses も下で捨てる
   if state.get("temper") not in tempers(world):  # 気質のなかったころの状態（#559）・world/ から消えた気質
     state["temper"] = temper_of(world, state["id"])
     state["temper_dealt"] = False  # 名簿で配り直す（#564）
@@ -429,8 +405,6 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
   rest = state.get("rest")
   state["rest"] = rest if type(rest) is int and rest >= 0 else 0
   skills = state.get("skills")
-  if isinstance(skills, dict):  # 枠ごとの特性（#576 より前）: 武器・頭・胴・御守の順に並べる
-    skills = [skills.get(k) for k in OLD_SLOTS] + [v for k, v in skills.items() if k not in OLD_SLOTS]
   state["skills"] = [sk for sk in (skills if isinstance(skills, list) else []) if skill_ok(sk)][: skill_size(world)]
   held = state.get("tactics") if isinstance(state.get("tactics"), list) else []
   state["tactics"] = [t for t in dict.fromkeys(x for x in held if isinstance(x, str)) if t in tactics(world)]
@@ -445,19 +419,14 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
   if state["home_town"] not in world["towns"]:  # 開放していない町も、戻る町にはしない
     state["home_town"] = fallback
   hero = state["hero"]
-  old = [hero.pop(k, None) for k in ("full", "food")]  # 満腹・食料（#590〜#599）はなくなった
-  if any(v is not None for v in old):
-    state.setdefault("inbox", []).append("決まりが改まった。食料はなくなり、生命は旅籠と野宿と丸薬で戻す")
   potions = hero.get("potions")  # 丸薬（#620）。数が壊れていたら 0、持てる数を超えたら持てる数まで
   hero["potions"] = min(potions, world["season"]["potion"]["keep"]) if type(potions) is int and potions >= 0 else 0
-  if isinstance(state.get("quest"), dict) and isinstance(state["quest"].get("battle"), dict):
-    state["quest"]["battle"].pop("used", None)  # 大物・主の戦いで使った丸薬（#594〜#599）
   road = state["road"]
   if road and (road.get("to") not in places or (state["place"], road["to"]) not in world["roads"]):
     state["road"] = None
   quest = state["quest"]
   if quest:
-    renew_reward(quest)
+    drop_rank(quest)
   if quest and not quest_ok(world, quest):
     state["quest"] = None
     if quest.get("name"):  # 黙って消さず、次に進めた日の日誌に残す
@@ -472,53 +441,6 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
   hp_max = stats(world, state)["max_hp"]
   state["hero"]["hp"] = max(0, min(state["hero"]["hp"], hp_max))
   return state
-
-
-RENAMED_STAT = ("bow", "spi")  # 弓術 → 気力（#580）
-RENAMED_TACTIC = ("rapid", "tenacity")  # 連射 → 不撓（#580）
-# 作り直す前の戦法（#584）: {前の ID: (前の名前, 新しい ID)}
-OLD_TACTICS = {
-  "tenacity": ("不撓", "focus"),
-  "awe": ("威圧", "parry"),
-  "swift": ("先駆け", "afterimage"),
-  "dazzle": ("目くらまし", "insight"),
-  "breath": ("息吹", "charge"),
-  "riposte": ("返し刃", "combo"),
-  "rally": ("鼓舞", "barrier"),
-  "command": ("采配", "nectar"),
-}
-
-
-def bow_era(loaded: dict) -> bool:
-  """弓術のあったころの状態なら、能力・特性の弓術を気力に、戦法の連射を不撓に読み替えて True（値はそのまま。loaded を書き換える）。"""
-  old, new = RENAMED_STAT
-  st = loaded.get("stats")
-  if not (isinstance(st, dict) and old in st and new not in st):
-    return False
-  loaded["stats"] = {(new if k == old else k): v for k, v in st.items()}
-  if isinstance(loaded.get("skills"), list):
-    loaded["skills"] = [
-      sk | {"stat": new} if isinstance(sk, dict) and sk.get("stat") == old else sk for sk in loaded["skills"]
-    ]
-  elif isinstance(loaded.get("skills"), dict):  # 枠ごとの特性（#576 より前）
-    loaded["skills"] = {
-      k: sk | {"stat": new} if isinstance(sk, dict) and sk.get("stat") == old else sk
-      for k, sk in loaded["skills"].items()
-    }
-  if isinstance(loaded.get("tactics"), list):
-    loaded["tactics"] = [RENAMED_TACTIC[1] if t == RENAMED_TACTIC[0] else t for t in loaded["tactics"]]
-  return True
-
-
-def rename_tactics(loaded: dict) -> list[tuple[str, str]]:
-  """覚えている戦法のうち、作り直す前の戦法を新しい戦法に読み替える（loaded を書き換える。#584）。
-  戻り値は読み替えた [(前の名前, 新しい ID)]（なければ空）。"""
-  held = loaded.get("tactics")
-  if not isinstance(held, list):
-    return []
-  renamed = [OLD_TACTICS[t] for t in held if isinstance(t, str) and t in OLD_TACTICS]
-  loaded["tactics"] = [OLD_TACTICS[t][1] if isinstance(t, str) and t in OLD_TACTICS else t for t in held]
-  return renamed
 
 
 def migrate(world: dict, old: dict, hero_id: str, name: str) -> dict:
@@ -568,7 +490,7 @@ def foe_of(world: dict, quest: dict) -> dict | None:
 
 def party_quest_ok(world: dict, quest: dict, steps: bool = True) -> bool:
   """大物・主の依頼の参照先（相手・町）が今の world/ にあるか。steps が True なら、もののふが持つ形
-  （組の顔ぶれ・段取り・朝に決まった戦いの結果）も確かめる。"""
+  （組の顔ぶれ・段取り・組ができた糶で決まった戦いの結果）も確かめる。"""
   foe = foe_of(world, quest)
   if foe is None or foe["town"] != quest.get("town") or quest.get("place") != quest["town"]:
     return False
@@ -632,11 +554,6 @@ def quest_ok(world: dict, quest: dict, steps: bool = True) -> bool:
   return True
 
 
-def board(world: dict, town: str, d: date) -> list[dict]:
-  """町 town に、日付 d に新しく出る依頼（枠をすべて埋めるとき）。"""
-  return draw_quests(world, town, d, quests_per_day(world, town))
-
-
 def draw_quests(world: dict, town: str, d: date, n: int, exclude: set | None = None, period: int = 0) -> list[dict]:
   """町 town に、日付 d に新しく出す依頼を n 件まで作る（全員共通。日付と町で決まる）。
   町の依頼は高札に 1 度に 1 つだけ出て（exclude は高札に残っている町の依頼の ID）、枠ごとに 8 割で町の依頼を優先する。
@@ -664,9 +581,9 @@ def quests_per_day(world: dict, town: str) -> int:
 
 # ---- 口入れ屋の高札（全員で共有。.state/guild.json に保存して、日をまたいで持ち越す）----------------------
 # 高札の依頼は、町ごとの枠（quests_per_day）に貼られ、次のどれかの状態になる:
-#   open（受付中）: 誰でも受けられる。誰も受けないまま quest_open_days 日たつと、新しい依頼に入れ替わる
+#   open（受付中）: 誰でも受けられる。誰も受けないまま quest_open_days 回の張り出しがたつと、新しい依頼に入れ替わる
 #   held（受注中）: もののふが受けて、こなしている（ほかのもののふは受けられない。期限はない）
-#   done（達成）/ failed（失敗）: 翌日の朝、達成なら新しい依頼に入れ替わり、失敗なら同じ依頼が受付中に戻る
+#   done（達成）/ failed（失敗）: 次の張り出しで、達成なら新しい依頼に入れ替わり、失敗なら同じ依頼が受付中に戻る
 GUILD_FIELDS = ("posted", "posted_tick", "status", "holder", "returned")
 TURN_FLAGS = ("learned", "tactic_learned", "reported", "strolled")  # 糶 1 回ぶんごとの目印（state の turn。#611）
 
@@ -803,7 +720,7 @@ def refresh_guild(world: dict, guild: dict, d: date, towns: list[str] | None = N
       continue
     kept = []
     for e in boards.get(town, []):
-      renew_reward(e)  # 信頼のあったころの依頼は、同じ額のお金にする（#588）
+      drop_rank(e)  # レベル制のころ（master の v0.6.0）の依頼の ★ は捨てる
       if e.get("status") == "open" and e.get("type") not in PARTY_TYPES and quest_ok(world, e, steps=False):
         finish_quest(world, e, e["town"])  # 受付中の依頼の報酬は、今の式で作り直す
       elif e.get("status") == "open" and e.get("type") in PARTY_TYPES:
@@ -838,7 +755,7 @@ def guild_entry(guild: dict, quest: dict) -> dict | None:
 
 
 def release_orphans(guild: dict, states: dict[str, dict], keep: set | frozenset = frozenset()) -> int:
-  """受注中なのに、受けたもののふがもうその依頼を持っていない依頼を失敗にする（翌日、受付中に戻る）。
+  """受注中なのに、受けたもののふがもうその依頼を持っていない依頼を失敗にする（次の張り出しで、受付中に戻る）。
   states はもののふの ID → 状態。keep のもののふ（状態を読めなかったなど）の依頼はそのまま。戻した件数を返す。"""
   n = 0
   for entries in guild.get("towns", {}).values():
@@ -894,11 +811,8 @@ def finish_quest(world: dict, quest: dict, town: str) -> dict:
   return quest
 
 
-def renew_reward(quest: dict) -> None:
-  """信頼のあったころの依頼（#558〜#588）の報酬を、同じ額のお金に読み替える（★ も捨てる）。"""
-  reward = quest.get("reward")
-  if isinstance(reward, dict) and "trust" in reward:
-    reward["gold"] = reward.pop("trust")
+def drop_rank(quest: dict) -> None:
+  """レベル制のころ（master の v0.6.0）の依頼の ★（rank）を捨てる。"""
   quest.pop("rank", None)
 
 
@@ -1043,8 +957,8 @@ def quest_weight(world: dict, state: dict, quest: dict) -> float:
 
 
 def pick_quest(board: list, state: dict, rng: random.Random, taken=(), world: dict | None = None) -> dict | None:
-  """高札（board）から、もののふが選ぶ、ひとりで受ける依頼（なければ None）。受付中で、その日にまだ受けていない依頼から
-  気質の重み（quest_weight）で選ぶ（world を省くと均等）。大物・主は何人かそろわないと受けられないので、朝の糶（pick_bid）でだけ選ぶ。"""
+  """高札（board）から、もののふが選ぶ、ひとりで受ける依頼（なければ None）。受付中で、この行動でまだ受けていない依頼から
+  気質の重み（quest_weight）で選ぶ（world を省くと均等）。大物・主は何人かそろわないと受けられないので、糶（pick_bid）でだけ選ぶ。"""
   entries = [e for e in board if e["status"] == "open" and e["id"] not in taken and e.get("type") not in PARTY_TYPES]
   if not entries:
     return None
@@ -1054,7 +968,7 @@ def pick_quest(board: list, state: dict, rng: random.Random, taken=(), world: di
 
 
 def pick_bid(world: dict, board: list, state: dict, rng: random.Random, party: bool) -> dict | None:
-  """朝の糶で、もののふが希望する依頼。受付中の大物・主があれば、bid_rate の割合でそれを望む（party が False なら望まない）。"""
+  """糶で、もののふが希望する依頼。受付中の大物・主があれば、bid_rate の割合でそれを望む（party が False なら望まない）。"""
   if party:
     foes = [e for e in board if e["status"] == "open" and e.get("type") in PARTY_TYPES]
     for e in foes:
@@ -1109,7 +1023,7 @@ def auction_bidder(state: dict, d: date, world: dict, slot: int = 0) -> bool:
   )
 
 
-def morning_auction(
+def auction_for_slot(
   world: dict, guild: dict, d: date, states: dict[str, dict], order: list[str], slot: int = 0
 ) -> None:
   """日付 d の slot 回目（0 から）の行動の前の糶（#426。行動ごと。#612）。町ごとに、糶に出るもののふが 1 つずつ希望を出し、重なった依頼はくじで決める。
@@ -1181,7 +1095,7 @@ def morning_auction(
 
 def form_party(world: dict, auction: dict, e: dict, bidders: list[str], states: dict, d: date, town: str) -> list[str]:
   """大物・主の依頼の組を作る。希望者（くじの順）が人数に届けば、先頭から人数分で組になり、その場で戦いの結果を決める
-  （挑むときは全員生命が満タンなので、朝の能力で決まる）。届かなければ組にならない。
+  （挑むときは全員生命が満タンなので、組ができたときの能力で決まる）。届かなければ組にならない。
   組に入れなかったもののふを返す（ひとりで受ける依頼を選び直す）。"""
   size = party_size(world, e["type"])
   foe = foe_of(world, e)
@@ -1212,7 +1126,6 @@ class Day:
     self.cfg = world["season"]
     self.hero = state["hero"]
     self.events: list[str] = []
-    self.fallen = False
     # 糶 1 回ぶん（actions_per_auction 回の行動）ごとの目印は、状態の turn に置く（2 時間ごとの実行をまたぐ。#611）:
     # learned（道場で特性を学んだ）・tactic_learned（戦法を覚えた。#574）・reported（依頼を報告した。長くいた町から
     # 旅に出るのは次の糶の回にする）・strolled（散策した）
@@ -1398,7 +1311,7 @@ class Day:
     self.learn_tactic(town)
 
   def settle(self, quest: dict, status: str) -> bool:
-    """高札の依頼を、達成（done）か失敗（failed）にする（翌日の朝に入れ替わる・受付中に戻る）。
+    """高札の依頼を、達成（done）か失敗（failed）にする（次の張り出しで入れ替わる・受付中に戻る）。
     変えたら True（大物・主は、組のうち最初に報告した 1 人だけが変える）。"""
     entry = guild_entry(self.guild, quest)
     if entry and entry["status"] == "held" and self.state["id"] in holders_of(entry):
@@ -1441,11 +1354,11 @@ class Day:
       self.log(f"はじめて{foe['name']}を討ち、戦法の枠が 1 つ開いた（{tactic_slots(self.world, self.state)} 枠）")
 
   def mark_stay(self, town: str) -> None:
-    """町にいる日を数え始める（別の町に着いたときだけ。同じ町に戻っても数え直さない）。"""
+    """町にいる長さ（張り出しの回）を数え始める（別の町に着いたときだけ。同じ町に戻っても数え直さない）。"""
     stay = self.state.get("stay")
     try:
       ok = isinstance(stay, dict) and stay.get("town") == town and bool(date.fromisoformat(stay["since"]))
-    except (KeyError, TypeError, ValueError):  # 着いた日が壊れていたら、今日から数え直す
+    except (KeyError, TypeError, ValueError):  # 着いた日が壊れていたら、今の張り出しの回から数え直す
       ok = False
     if not ok:
       self.state["stay"] = {
@@ -1501,12 +1414,12 @@ class Day:
       return
     else:  # 受けられる依頼がない（ほかのもののふに取られた）ので、旅に出る
       quest = patrol(self.world, self.state, self.rng)
-      self.state["taken"].append(f"{self.today.isoformat()}-patrol")  # 旅もその日の 1 回に数える
+      self.state["taken"].append(f"{self.today.isoformat()}-patrol")  # 旅もこの行動で受けた 1 回に数える
       self.log(f"{name}の口入れ屋には受けられる依頼がない。{places[quest['place']]['name']}へ旅に出る")
     self.state["quest"] = quest
 
   def join_party(self, entry: dict, party: dict, town: str) -> None:
-    """朝の糶で組になった大物・主の依頼を受ける。戦いの結果は、組ができたときに決まっている（朝の能力で、全員生命が満タン）。"""
+    """糶で組になった大物・主の依頼を受ける。戦いの結果は、組ができたときに決まっている（そのときの能力で、全員生命が満タン）。"""
     hid = self.state["id"]
     # 組のうち最初に受けた 1 人が、高札を受注中にする（ほかの人が先に戦い終え、高札が片づいていることもある）
     if entry["status"] == "open":
@@ -1524,7 +1437,7 @@ class Day:
     self.log(f"{self.world['places'][town]['name']}の口入れ屋で依頼を受けた: {quest_text(self.world, quest)}")
 
   def party_step(self, quest: dict) -> bool:
-    """大物・主の依頼を 1 行動ぶん進める（行き → 戦い → 帰り。道の出来事は起きない）。戦いは朝に決まった結果のとおり。
+    """大物・主の依頼を 1 行動ぶん進める（行き → 戦い → 帰り。道の出来事は起きない）。戦いは組ができた糶で決まった結果のとおり。
     負けて倒れたら False（力尽きる）。負けても倒れなかった（時間切れで逃げられたときも）なら、依頼は失敗で、生命はそのまま。"""
     foe, places = foe_of(self.world, quest), self.world["places"]
     allies = "・".join(quest["allies"])
@@ -1604,7 +1517,6 @@ class Day:
     self.log(f"力尽きた… {town}で目を覚ました")
     self.fail_quest("力尽きた")
     hero["hp"] = 1  # 生命 1 で目を覚ます（旅籠か野宿で戻す。#558）
-    self.fallen = True
 
   # 行動 --------------------------------------------------------------------------------
   def step(self, road: dict) -> bool:
@@ -1674,7 +1586,7 @@ class Day:
     return True
 
   def stroll(self, town: str) -> bool:
-    """その日はもう依頼を受けたので、町の周りを散策する（道の出来事だけが起きる。町からは動かない）。"""
+    """この行動ではもう依頼を受けた（旅に出た・糶を待つなど）ので、町の周りを散策する（道の出来事だけが起きる。町からは動かない）。"""
     if not self.strolled:
       self.strolled = True
       self.log(f"{self.world['places'][town]['name']}の周りを散策した")
@@ -1698,7 +1610,7 @@ class Day:
     return True
 
   def act(self) -> bool:
-    """1 行動。力尽きたら False。依頼を受けるのは糶 1 回ぶんごとに 1 回で、受けるのに行動回数は使わない。"""
+    """1 行動。力尽きたら False。依頼は行動の前の糶で決まり、受けるのに行動回数は使わない（#612）。"""
     state = self.state
     for _ in range(5):  # 町での受注・報告は行動回数を使わない
       if state["road"]:  # 道の途中は、生命が減っても引き返さずに進む
@@ -1707,7 +1619,7 @@ class Day:
       if quest is None:
         if self.wants_inn():  # 依頼を持っていないときだけ、旅籠で休む
           return self.rest_at_inn(place)
-        if state["taken"]:  # この糶の回は、もう依頼を受けた（旅に出た）
+        if state["taken"]:  # この行動で、もう依頼を受けた（旅に出た・糶を待つなど）
           return self.stroll(place)
         self.take_quest(place)
         continue
@@ -1761,10 +1673,6 @@ def advance(
   day.events = state["last"]["events"]
   if new_day and state["day"] == 1 and not state["road"]:
     day.visit_town(state["place"])  # 旅立ちの日は最初の町で支度する
-  if new_day and total == 0:
-    hero = state["hero"]
-    hero["hp"] = min(day.stats["max_hp"], hero["hp"] + int(day.stats["max_hp"] * world["season"]["rest_heal_rate"]))
-    day.log(day.rng.choice(world["season"]["rest"]))
   period = auction_period(world)
   for slot in range(state["slots"], upto):
     # 張り出しの回の高札にする（済んでいれば何もしない。前の回の達成・失敗は、ここで入れ替わる・受付中に戻る）

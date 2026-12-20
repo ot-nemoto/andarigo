@@ -448,7 +448,7 @@ class HeroesTest(unittest.TestCase):
         rpg.load_world(), {"h1": ({"id": "h1"}, state, {date(2026, 12, 1): 12})}, date(2026, 12, 1), None, guild
       )
     self.assertIn("h1", errors)
-    # 高札は、朝の糶のために貼った朝の高札のまま（もののふが受けた変更は取り消す。#426）
+    # 高札は、糶のために貼った張り出しの高札のまま（もののふが受けた変更は取り消す。#426）
     entries = [e for es in guild["towns"].values() for e in es]
     self.assertTrue(entries)
     self.assertTrue(all(e["status"] == "open" and e["holder"] is None for e in entries))
@@ -459,7 +459,7 @@ class HeroesTest(unittest.TestCase):
     state = game.new_state(world, "h1", "アリス")
     guild = game.new_guild()
     with (
-      mock.patch.object(game, "morning_auction", side_effect=RuntimeError("壊れた")),
+      mock.patch.object(game, "auction_for_slot", side_effect=RuntimeError("壊れた")),
       mock.patch.object(common, "warn") as warn,
     ):
       errors = rpg.advance_heroes(
@@ -568,7 +568,7 @@ class HeroesTest(unittest.TestCase):
     for i in range(4):
       self.new_game(f"者{i}")
     self.batch("board", hour=6)
-    with mock.patch.object(game, "morning_auction", wraps=game.morning_auction) as auction:
+    with mock.patch.object(game, "auction_for_slot", wraps=game.auction_for_slot) as auction:
       self.assertEqual(self.batch("act", hour=11), 0)
     self.assertEqual([c.args[-1] for c in auction.call_args_list], [0, 1, 2])  # 行動ごとに糶をした
     self.assertEqual(json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))["auction"]["slot"], 2)
@@ -642,6 +642,8 @@ class HeroesTest(unittest.TestCase):
   def test_actions_only_with_the_act_batch(self):
     with self.assertRaises(SystemExit), mock.patch("sys.stderr"):
       self.run_main(["--batch", "duel", "--actions", "2"])
+    with self.assertRaises(SystemExit), mock.patch("sys.stderr"):  # 行動 0 回（休養日）はない
+      self.run_main(["--dry-run", "--actions", "0"])
 
   def test_game_today_starts_at_six(self):
     jst = common.JST
@@ -691,31 +693,29 @@ class HeroesTest(unittest.TestCase):
     store.GUILD_PATH.write_text(json.dumps({"towns": {}, "areas": 3}), encoding="utf-8")
     self.assertEqual(store.load_guild()["areas"], {})
 
-  def test_guild_from_the_trust_days_still_builds_the_site(self):
-    """信頼のあったころの高札（reward が trust、★ の rank）を読んでも、お金に読み替えてサイトが作れる（#572・#588）。"""
+  def test_guild_from_the_level_days_still_builds_the_site(self):
+    """レベル制のころ（master の v0.6.0）の高札（season・★ の rank・日付だけの refreshed）を読んでも、
+    ★ とシーズンを捨ててサイトが作れる（#572）。"""
     for name in ("アリス", "ボブ"):
       self.new_game(name)
     self.daily("2026-12-01")
     raw = json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))
-    old = 0
+    raw |= {"season": 4, "elite_kills": {"bando": 2}, "awake": {}, "levels": {}}
+    raw["refreshed"] = dict.fromkeys(raw["refreshed"], "2026-12-01")
     for es in raw["towns"].values():
       for e in es:
-        if isinstance(e.get("reward"), dict) and "gold" in e["reward"]:
-          e["reward"] = {"trust": e["reward"].pop("gold"), **e["reward"]}
-          e["rank"] = 2
-          old += 1
-    self.assertTrue(old)
+        e["rank"] = 2
     store.GUILD_PATH.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
     guild = store.load_guild()
+    self.assertFalse({"season", "elite_kills", "awake", "levels"} & set(guild))
     for es in guild["towns"].values():
       for e in es:
-        self.assertNotIn("trust", e.get("reward") or {})
         self.assertNotIn("rank", e)
     world = rpg.load_world()
     entries = store.current_entries(world)
-    html = website.build_guild(world, entries, date(2026, 12, 1), guild)  # 朝の貼り直しを待たずに作る
+    html = website.build_guild(world, entries, date(2026, 12, 1), guild)  # 張り出しを待たずに作る
     self.assertIn("文", html)
-    self.assertNotIn("信頼", html)
+    self.assertNotIn("★", html)
 
   def test_old_guild_format_is_reposted(self):
     store.GUILD_PATH.write_text(json.dumps({"taken": {"2026-12-01-aurea-0": "h2"}}), encoding="utf-8")

@@ -17,7 +17,8 @@ import world as W
 
 ROSTER_PATH = common.ROOT / "world" / "roster.json"
 HERO_DIR = common.ROOT / ".state" / "heroes"
-GUILD_PATH = common.ROOT / ".state" / "guild.json"  # 全員で共有する、町ごとの口入れ屋の高札（依頼は毎朝の糶で決まる）
+# 全員で共有する、町ごとの口入れ屋の高札（依頼は行動の前の糶で決まる）
+GUILD_PATH = common.ROOT / ".state" / "guild.json"
 # 加わったもののふと、これまでの名前（ID → 名前の一覧。最後が今の名前）。状態のファイルが消えたもののふを
 # 新しく加わったと取り違えないためと、名前を変えたあとも日誌に残る前の名前を今の名前で出すため
 MEMBERS_PATH = common.ROOT / ".state" / "members.json"
@@ -257,7 +258,7 @@ def current_entries(world: dict, roster: list[dict] | None = None) -> list[tuple
 
 
 def auction_ok(auction) -> bool:
-  """保存した糶の結果（game.morning_auction の guild["auction"]）の形が正しいか。"""
+  """保存した糶の結果（game.auction_for_slot の guild["auction"]）の形が正しいか。"""
   if not isinstance(auction, dict) or not isinstance(auction.get("date"), str):
     return False
   try:
@@ -295,11 +296,11 @@ def load_guild(path: Path | None = None) -> dict:
     **game.new_guild(),
     **{k: v for k, v in data.items() if k not in ("season", "elite_kills", "awake", "levels")},
   }
-  # 信頼のあったころの依頼（#558〜#588）は、読むときにお金へ読み替える（サイトは朝の貼り直しを待たずに作るため。#572）
+  # レベル制のころ（master の v0.6.0）の依頼の ★ は、読むときに捨てる（サイトは張り出しを待たずに作るため。#572）
   for entries in guild["towns"].values():
     for e in entries if isinstance(entries, list) else []:
       if isinstance(e, dict):
-        game.renew_reward(e)
+        game.drop_rank(e)
   # 糶の結果（#610）。形が崩れていたら捨てる（行動のバッチが糶をやり直す）
   if not auction_ok(guild.get("auction")):
     guild.pop("auction", None)

@@ -121,7 +121,7 @@ def hold_auction(world: dict, loaded: dict, day: date, guild: dict, order: list[
   """糶: 町にいるもののふが、依頼をくじで決める（#426。行動ごと。#612）。結果は guild["auction"] に日付と行動の回つきで残す。
   できなければ結果を消して False（その行動は早い者勝ちで進める）。"""
   try:
-    game.morning_auction(world, guild, day, {hid: loaded[hid][1] for hid in order}, order, slot)
+    game.auction_for_slot(world, guild, day, {hid: loaded[hid][1] for hid in order}, order, slot)
     return True
   except Exception as e:  # noqa: BLE001  失敗はもののふごとに扱う（糶に出られなかったもののふは、自分の番で失敗する）
     guild.pop("auction", None)
@@ -172,18 +172,18 @@ def advance_heroes(
   total = world["season"]["actions_per_day"] if actions is None else actions
   for day in days:
     target = {hid: (total if trial else ds.get(day, 0)) for hid, (_, _, ds) in loaded.items()}
-    for slot in range(max(total, 1)):
-      end = min(slot + 1, total)
+    for slot in range(total):
+      end = slot + 1
       order = [
         hid
         for hid in day_order(loaded, day)
         if hid not in errors
         and (day in loaded[hid][2] or trial)
-        and game.slots_done(loaded[hid][1], day) < max(min(end, target[hid]), 1 if total == 0 else 0)
+        and game.slots_done(loaded[hid][1], day) < min(end, target[hid])
       ]
       if not order:
         continue
-      if total and not auction_done(guild, day, slot):
+      if not auction_done(guild, day, slot):
         # 糶の前に、その回の張り出しにする
         game.refresh_guild(world, guild, day, None, slot // game.auction_period(world))
         hold_auction(world, loaded, day, guild, order, slot)
@@ -277,7 +277,7 @@ def advance_all(
       failed += not rank_day(world, moved, today)
   else:
     errors = advance_heroes(world, loaded, today, actions, guild, batch)
-  # 読めなかった・進められなかったもののふの依頼は残す（名簿にない ID が持っていた依頼は、翌日の朝に受付中に戻す）
+  # 読めなかった・進められなかったもののふの依頼は残す（名簿にない ID が持っていた依頼は、次の張り出しで受付中に戻す）
   game.release_orphans(
     guild,
     {hid: st for hid, (_, st, _) in loaded.items()},
@@ -326,7 +326,9 @@ def main() -> int:
     help="動かすバッチ: " + "・".join(f"{k}（{v}）" for k, v in BATCHES.items()),
   )
   ap.add_argument(
-    "--actions", type=int, help="その日の行動回数を指定する（試すとき用。ふだんは season.json の actions_per_day）"
+    "--actions",
+    type=int,
+    help="その日の行動回数を指定する（1 以上。試すとき用。ふだんは season.json の actions_per_day）",
   )
   ap.add_argument(
     "--map-grid", metavar="OUT.svg", help="座標の目盛りを重ねた確認用の地図を書き出す（pos を決めるときに使う）"
@@ -336,6 +338,8 @@ def main() -> int:
     ap.error("--map-grid は --dry-run / --date / --actions / --batch と一緒に指定できません")
   if a.actions is not None and a.batch not in ("all", "act"):
     ap.error("--actions は --batch all か act のときだけ指定できます")
+  if a.actions is not None and a.actions < 1:
+    ap.error("--actions は 1 以上にしてください")
 
   world = load_world()
   if a.map_grid:

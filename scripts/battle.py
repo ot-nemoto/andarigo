@@ -45,9 +45,8 @@ FADE = ("guard", "might", "art", "mob", "wit", "sight")  # 疲れで落ちる能
 #   barrier    結界   組の全員の防御・見切が (1 + value×(防御＋見切)÷2) 倍（禁呪）
 #   nectar     甘露   組の全員の疲れ方が value×(気力＋体力)÷2 の割合だけゆるく、1 秒ごとに最大 HP の
 #                     value÷75×(気力＋体力)÷2 の割合だけ戻る（禁呪）
-# 禁呪（AURA_ARTS）は、大物・主との戦いでは組の全員にも効く。持ち主の能力で数に直し、組の中で一番大きい効きだけ（重ならない）。
+# 禁呪（barrier・nectar）は、大物・主との戦いでは組の全員にも効く。持ち主の能力で数に直し、組の中で一番大きい効きだけ（重ならない）。
 ARTS = ("undying", "charge", "focus", "parry", "afterimage", "insight", "combo", "wall", "barrier", "nectar")
-AURA_ARTS = ("barrier", "nectar")  # 組の全員に効く効き方
 # 同じ効き方の戦法を 2 つ以上持つときは足し合わせ、この上限で止める（#574）
 ART_CAPS = {
   "undying": 0.02,

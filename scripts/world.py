@@ -632,7 +632,7 @@ def _check_tempers(c: _Check) -> None:
 
 
 def _check_dojo(c: _Check, area_ids: set | None) -> None:
-  """season.json の dojo（町の道場で学べる特性）。stats は地方 → 能力（すべての地方に書く）。
+  """season.json の dojo（町の道場で学べる特性）。stats は地方 → 能力（すべての地方に書く。町のある海域も。#669）。
   道場ごとの枠（slots）はやめた（#576）。"""
   err, places = c.err, c.places
   dojo = c.season.get("dojo")
@@ -642,8 +642,11 @@ def _check_dojo(c: _Check, area_ids: set | None) -> None:
   stats = dojo["stats"]
   if not isinstance(stats, dict) or not all(isinstance(v, str) and v in HERO_STATS for v in stats.values()):
     err(f"season.json: dojo の stats は {{地方: 能力（{'・'.join(HERO_STATS)}）}} にしてください")
-  elif area_ids is not None and set(stats) != area_ids:
-    err(f"season.json: dojo の stats には、すべての地方（{'・'.join(sorted(area_ids))}）の能力を書いてください")
+  elif area_ids is not None and not area_ids <= set(stats) <= area_ids | (c.sea_ids or set()):
+    err(
+      f"season.json: dojo の stats には、すべての地方（{'・'.join(sorted(area_ids))}）の能力を書いてください"
+      "（町のある海域の能力も書ける）"
+    )
   for town in sorted(getattr(c, "opened", None) or []):
     area = places.get(town, {}).get("area")
     if isinstance(stats, dict) and (not isinstance(area, str) or area not in stats):
@@ -680,7 +683,7 @@ def _check_areas(c: _Check) -> set | None:
 
 
 def _check_seas(c: _Check, area_ids: set | None) -> None:
-  """map.json の seas（海域。#347）。航路と海の物の怪の区分で、町は持たない。ID の集合を c.sea_ids に置く。"""
+  """map.json の seas（海域。#347）。航路と海の物の怪の区分。島の町（大島）は、海域を地方にもつ（#669）。ID の集合を c.sea_ids に置く。"""
   err, mp, places = c.err, c.mp, c.places
   if "seas" not in mp:
     return
@@ -741,8 +744,10 @@ def _check_places(c: _Check, area_ids: set | None):
       err(f"{where}: type は {'/'.join(PLACE_TYPES)} のどれかにしてください")
     if not p.get("name"):
       err(f"{where}: name がありません")
-    if area_ids is not None and (not isinstance(p.get("area"), str) or p["area"] not in area_ids):
-      err(f"{where}: area（地方）は areas の ID にしてください")
+    # 町は、海域を地方にもてる（島の町。#669）。霊場は陸の地方だけ
+    allowed = (area_ids or set()) | ((c.sea_ids or set()) if p.get("type") == "town" else set())
+    if area_ids is not None and (not isinstance(p.get("area"), str) or p["area"] not in allowed):
+      err(f"{where}: area（地方）は areas の ID（町なら seas の ID も）にしてください")
     for key in ("alias", "region", "text", "en"):
       if key in p and (not isinstance(p[key], str) or not p[key]):
         err(f"{where}: {key} は空でない文字列にしてください")

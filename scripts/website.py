@@ -638,10 +638,12 @@ def chip_filter(label: str, chips: list[tuple[str, str]], empty: str) -> str:
 
 
 def area_groups(world: dict, towns: list[str]) -> list[tuple[str, dict, list[str]]]:
-  """町を地方ごとにまとめる: [(地方の ID, 地方, 町)]。開放した町のある地方を先に（同じなら areas の順）。"""
+  """町を地方ごとにまとめる: [(地方の ID, 地方, 町)]。開放した町のある地方を先に（同じなら areas、seas の順）。
+  海域を地方にもつ町（大島。#669）は、その海域のタブにまとめる。"""
   places, opened = world["places"], set(world["towns"])
-  groups = [(aid, a, [t for t in towns if places[t].get("area") == aid]) for aid, a in world["areas"].items()]
-  groups.append((OTHER_AREA, {"name": "その他"}, [t for t in towns if places[t].get("area") not in world["areas"]]))
+  regions = {**world["areas"], **world["seas"]}
+  groups = [(aid, a, [t for t in towns if places[t].get("area") == aid]) for aid, a in regions.items()]
+  groups.append((OTHER_AREA, {"name": "その他"}, [t for t in towns if places[t].get("area") not in regions]))
   groups = [g for g in groups if g[2]]
   groups.sort(key=lambda g: not any(t in opened for t in g[2]))  # 安定ソート
   return groups
@@ -1144,7 +1146,7 @@ def build_guide(world: dict) -> str:
         ("地方", "道場で学べる能力"),
         [
           (escape(a["name"]), escape(B.STAT_NAMES[stat]))
-          for aid, a in world["areas"].items()
+          for aid, a in [*world["areas"].items(), *world["seas"].items()]  # 海域の町（大島）の道場も（#669）
           if (stat := world["season"]["dojo"]["stats"].get(aid))
         ],
       ),

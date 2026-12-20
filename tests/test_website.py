@@ -675,14 +675,21 @@ class PagesTest(unittest.TestCase):
     self.assertNotIn("<th>護摩堂</th>", closed)
     self.assertNotIn("<th>祠</th>", closed)
     self.assertIn('<th>祠</th><td><span class="sk bless"', html.split('id="oshima"')[1].split('<div class="card')[0])
+    # 大島は大海（海域）の町なので、東海ではなく「大海」のタブに出る（開いた町のある地方・海域が先。#669）
+    self.assertEqual(re.findall(r'role="tab"[^>]*>([^<]+)', html)[:3], ["坂東", "東海", "大海"])
+    pacific = html.split('id="panel-pacific"')[1].split("</section>")[0]
+    self.assertEqual(re.findall(r'class="card[^"]*" id="(\w+)"', pacific), ["oshima"])
+    self.assertNotIn('id="oshima"', html.split('id="panel-tokai"')[1].split("</section>")[0])
     self.assertEqual(edo.count('class="sk art"'), 1)  # 江戸は海坊主の不屈だけ
 
   def test_guide_page(self):
     html = website.build_guide(WORLD)
     for t in WORLD["season"]["types"].values():  # もののふの型と、物の怪の型の対応
       self.assertIn(f"<td>{escape(t['name'])}</td><td>{escape(t['monster_name'])}</td>", html)
-    for area, stat in WORLD["season"]["dojo"]["stats"].items():  # 道場で学べる能力は地方ごと
-      self.assertIn(f"<td>{WORLD['areas'][area]['name']}</td><td>{website.B.STAT_NAMES[stat]}</td>", html)
+    regions = {**WORLD["areas"], **WORLD["seas"]}
+    for area, stat in WORLD["season"]["dojo"]["stats"].items():  # 道場で学べる能力は地方ごと（大島は大海。#669）
+      self.assertIn(f"<td>{regions[area]['name']}</td><td>{website.B.STAT_NAMES[stat]}</td>", html)
+    self.assertIn("<td>大海</td><td>見切</td>", html)
     for name in website.B.STAT_NAMES.values():
       self.assertIn(f"<td>{name}</td>", html)
     rate = WORLD["season"]["skills"]["rate"]

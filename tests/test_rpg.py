@@ -362,7 +362,8 @@ class HeroesTest(unittest.TestCase):
     heroes = together[0].values()
     self.assertTrue(any(h["duel"]["date"] == days[-1] for h in heroes))
     self.assertTrue(all(h["slots"] == 12 and h["journal"][0]["actions"] == 12 for h in heroes))
-    # 依頼は行動ごとの糶で受ける（1 日に 2 つ以上受けたもののふがいる。#611・#612）
+    # 依頼は行動ごとの糶で受ける（1 日に 2 つ以上受けたもののふがいる。#611・#612）。
+    # 依頼を均等に選ぶようになり（#680）、最後の日だけでは当たらないことがあるので、全部の日誌で確かめる
     self.assertTrue(any(j["text"].count("口入れ屋で依頼を受けた") >= 2 for h in heroes for j in h["journal"]))
 
   def test_the_duel_at_two_goes_into_the_middle_of_the_journal(self):

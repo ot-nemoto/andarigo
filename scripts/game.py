@@ -376,7 +376,7 @@ def new_state(world: dict, hero_id: str = "h1", name: str = "もののふ") -> d
     "road": None,
     "quest": None,
     "taken": [],
-    # 今の町に着いた日と張り出しの回 {"town": 町, "since": 日付, "since_tick": 回}（気質の stay_days 回の張り出しがたったら旅に出る）
+    # 今の町に着いた日と張り出しの回 {"town": 町, "since": 日付, "since_tick": 回}（stay_periods 回の張り出しがたったら旅に出る）
     "stay": None,
     "record": new_record(),
     "slain": {},  # 倒した物の怪・討った大物・主 {ID: 回数}（物の怪は #556 から数える）
@@ -961,7 +961,7 @@ def pick_quest(board: list, rng: random.Random, taken=()) -> dict | None:
   return rng.choice(entries) if entries else None
 
 
-def pick_bid(world: dict, board: list, state: dict, rng: random.Random, party: bool) -> dict | None:
+def pick_bid(world: dict, board: list, rng: random.Random, party: bool) -> dict | None:
   """糶で、もののふが希望する依頼。受付中の大物・主があれば、bid_rate の割合でそれを望む（party が False なら望まない）。"""
   if party:
     foes = [e for e in board if e["status"] == "open" and e.get("type") in PARTY_TYPES]
@@ -1064,7 +1064,7 @@ def auction_for_slot(
       for hid in left:
         rng = random.Random(f"auction-{d.isoformat()}-{slot}-{hid}-{rnd}")
         # 大物・主を望むのは最初の回だけ（回をまたいで希望者を合わせないので、あとの回は 1 人で受ける依頼から選ぶ）
-        e = pick_bid(world, [e for e in board_ if e["id"] in free], states[hid], rng, rnd == 1)
+        e = pick_bid(world, [e for e in board_ if e["id"] in free], rng, rnd == 1)
         if e is not None:
           bids.setdefault(e["id"], []).append(hid)
         elif hid in lost:

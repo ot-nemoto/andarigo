@@ -1480,8 +1480,8 @@ class PartyTest(unittest.TestCase):
         {"id": "q", "status": "open"},
       ],
     )
-    self.assertEqual(game.pick_bid(world, board, hero(), random.Random(0), True)["id"], "e")
-    self.assertEqual(game.pick_bid(world, board, hero(), random.Random(0), False)["id"], "q")
+    self.assertEqual(game.pick_bid(world, board, random.Random(0), True)["id"], "e")
+    self.assertEqual(game.pick_bid(world, board, random.Random(0), False)["id"], "q")
 
   def test_broken_boss_entry_is_dropped(self):
     guild = game.new_guild()

@@ -795,8 +795,8 @@ def build_towns(world: dict) -> str:
     return [
       ("口入れ屋の規模", size),
       ("道場", dojo(town)),
-      *([(game.GOMADO, "<br>".join(gomado))] if (gomado := town_tactics(town, forbidden=True)) else []),
-      *([("祠", "<br>".join(sh))] if (sh := shrine(town)) else []),
+      (game.GOMADO, "<br>".join(town_tactics(town, forbidden=True)) or "なし"),  # どの町にも出す（#667）
+      ("祠", "<br>".join(shrine(town)) or "なし"),
       ("旅籠", inn),
       ("店", shop),
       ("道（行き先と行動回数）", "・".join(roads) or "-"),

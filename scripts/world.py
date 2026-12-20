@@ -4,7 +4,7 @@ world/
   season.json   はじめの持ち物・戦いの係数・能力の配分の例（型）・スキル・1 日の行動回数など
   map.json      地方（areas）、場所（町・霊場）と道（陸路・航路・霊場への道）、開放した町（open）
   map-base.svg  ベースの地図（地形の絵。map.json の layout.background）
-  monsters.json 物の怪（生息地（地方・海域 × 地形）ごとに、型の違う 7 種）と、出番待ちの大物・主（drafts）
+  monsters.json 物の怪（生息地（地方・海域 × 地形）ごとに、型の違う 8 種）と、出番待ちの大物・主（drafts）
   quests.json   口入れ屋の依頼（レアリティ・共通のひな形・町ごとの依頼）
 
 参照はすべて ID で行う。データに誤りがあれば validate() がその一覧を返し、load_world() は止まる。
@@ -41,7 +41,7 @@ TERRAIN_NAMES = {
   "sea": "海",
 }
 HERO_STATS = battle.STATS  # もののふと物の怪の 8 つの能力（気力・防御・武力・武芸・体力・機動・軍略・見切）
-TYPE_COUNT = 7  # 生息地ごとの物の怪の種類（型の数）
+TYPE_COUNT = 8  # 生息地ごとの物の怪の種類（型の数）
 ENEMY_KINDS = (
   "monster",
   "elite",
@@ -846,7 +846,7 @@ def _check_monster_drafts(c: _Check, area_ids: set | None):
 
 
 def _check_monsters(c: _Check, area_ids: set | None):
-  """monsters.json の物の怪（名前・型・地形・地方か海域）。生息地（地方・海域 × 地形）ごとに、型の違う 7 種にする。
+  """monsters.json の物の怪（名前・型・地形・地方か海域）。生息地（地方・海域 × 地形）ごとに、型の違う 8 種にする。
   area_ids が None（map.json に areas がない）なら、地方は調べない。"""
   err, places, monsters, types = c.err, c.places, c.monsters, c.types
   area_terrains: dict = {}  # 地方ごとの、町につながる陸路・航路の地形（開放していない道も入れる）
@@ -1051,8 +1051,22 @@ def _check_combat(c: _Check):
     for kind, v in standards.items():
       ok = (
         isinstance(v, dict)
-        and set(v) == {"name", "size", "total", "measure", "target" if kind == "monster" else "best"}
+        and set(v) - {"stat_max", "key_min", "other_max"}
+        == {"name", "size", "total", "measure", "target" if kind == "monster" else "best"}
         and _num_ok(v["total"])
+        and ("stat_max" not in v or (type(v["stat_max"]) is int and v["stat_max"] * len(battle.STATS) >= v["total"]))
+        and ("key_min" in v) == ("other_max" in v)
+        and (
+          "key_min" not in v
+          or (
+            type(v["key_min"]) is int
+            and type(v["other_max"]) is int
+            and 0 <= v["other_max"] < v["key_min"] <= v.get("stat_max", v["total"])
+            and 2 * v["key_min"]
+            <= v["total"]
+            <= 2 * v.get("stat_max", v["total"]) + (len(battle.STATS) - 2) * v["other_max"]
+          )
+        )
         and isinstance(v["name"], str)
         and v["name"]
         and type(v["size"]) is int
@@ -1070,7 +1084,9 @@ def _check_combat(c: _Check):
         )
         err(
           f"season.json: combat.standards.{kind} は {{name（呼び名）, size（挑む人数。{size}）, total（能力の合計。正の数）, "
-          f"measure（{' か '.join(MEASURES)}）, {aim}}} にしてください"
+          f"measure（{' か '.join(MEASURES)}）, {aim}}} にしてください（stat_max（能力 1 つの上限。整数で、"
+          f"× {len(battle.STATS)} が total に届く値）と、key_min・other_max（型の要の 2 つの下限と、それ以外の上限。"
+          "2 つそろえて書く整数で、その条件で total を配りきれる値）は書いても書かなくてもよい）"
         )
   fights = combat.get("standard_fights")
   if type(fights) is not int or not 100 <= fights <= 1_000_000:
@@ -1152,9 +1168,7 @@ def _check_party_foes(c: _Check):
       town = m.get("town")
       if places.get(town, {}).get("type") != "town":
         err(f"{where}: town（依頼を出す町）は町の ID にしてください")
-      allowed = {"id", "name", "quest", "text", "type", "town", "deal"}
-      if "deal" in m and (type(m["deal"]) is not int or not 0 <= m["deal"] <= DEAL_MAX):
-        err(f"{where}: deal（能力を配る乱数の種の番号）は 0〜{DEAL_MAX} の整数にしてください")
+      allowed = {"id", "name", "quest", "text", "type", "town"}
       if key == "elites":
         if town in towns:
           err(f"{where}: 大物は 1 つの町に 1 体までです（{town}）")
@@ -1315,7 +1329,6 @@ def half_up(x: float) -> int:
   return math.floor(x + 0.5)
 
 
-DEAL_MAX = 100_000  # 大物・主の deal（能力を配る乱数の種の番号）の上限
 DEAL_TRIES = 1000  # 敵の能力を、型の条件に合うまで配り直す回数の上限（合わなければ、型の基準値をのばしたもの）
 
 
@@ -1346,11 +1359,21 @@ def whole_stats(shares: list[float], total: int, cap: float) -> dict[str, int]:
   return dict(zip(battle.STATS, out, strict=True))
 
 
-def deal_stats(season: dict, total: float, seed: str) -> dict:
-  """合計 total の能力を、seed で決まる乱数で配る。1 つの能力の上限は hero.stat_max を合計の比でのばした値。
-  total が整数なら整数の能力（合計はちょうど total）、そうでなければ小数（調練で合計を探すとき）。"""
+def stat_cap(season: dict, total: float, kind: str | None = None) -> float:
+  """敵の種類 kind の能力 1 つの上限: combat.standards の stat_max。書いていなければ（kind がなければ）、
+  hero.stat_max を合計 total の比でのばした値。"""
+  std = season["combat"]["standards"].get(kind, {}) if kind else {}
+  if "stat_max" in std:
+    return std["stat_max"]
   hero = season["hero"]
-  cap = hero["stat_max"] * total / hero["total"]
+  return hero["stat_max"] * total / hero["total"]
+
+
+def deal_stats(season: dict, total: float, seed: str, kind: str | None = None) -> dict:
+  """合計 total の能力を、seed で決まる乱数で配る。1 つの能力の上限は stat_cap（敵の種類 kind の stat_max か、
+  hero.stat_max を合計の比でのばした値）。
+  total が整数なら整数の能力（合計はちょうど total）、そうでなければ小数（調練で合計を探すとき）。"""
+  cap = stat_cap(season, total, kind)
   shares = deal_shares(total, cap, random.Random(seed))
   if float(total).is_integer():
     return whole_stats(shares, int(total), cap)
@@ -1371,28 +1394,74 @@ def types_of(season: dict, stats: dict) -> list[str]:
   return [tid for tid in season["types"] if all(stats[k] > edge for k in key_stats(season, tid))]
 
 
-def foe_stats(season: dict, tid: str, total: float, seed: str) -> dict:
-  """型 tid の敵の能力: 合計 total を seed で決まる乱数で配り、型 tid が当てはまる（types_of に入る）まで配り直したもの。
-  DEAL_TRIES 回で合わなければ、型の基準値を合計 total にのばしたもの。"""
+def fits_type(season: dict, tid: str, stats: dict, kind: str | None = None) -> bool:
+  """能力 stats が型 tid の条件に合うか: types_of に入り、敵の種類 kind の standards に key_min・other_max があれば、
+  型の要の 2 つがどちらも key_min 以上、それ以外の能力がどれも other_max 以下。"""
+  if tid not in types_of(season, stats):
+    return False
+  std = season["combat"]["standards"].get(kind, {}) if kind else {}
+  if "key_min" not in std:
+    return True
+  keys = key_stats(season, tid)
+  return all(stats[k] >= std["key_min"] if k in keys else stats[k] <= std["other_max"] for k in battle.STATS)
+
+
+def foe_stats(season: dict, tid: str, total: float, seed: str, kind: str | None = None) -> dict:
+  """型 tid の敵の能力: 合計 total を seed で決まる乱数で配り、型 tid の条件に合う（fits_type）まで配り直したもの。
+  1 つの能力の上限は、敵の種類 kind の stat_cap。DEAL_TRIES 回で合わなければ、型の基準値を合計 total にのばしたもの
+  （kind に key_min・other_max があれば、その条件と上限に収める。fitted_base）。"""
   for i in range(DEAL_TRIES):
-    stats = deal_stats(season, total, f"{seed}-{i}")
-    if tid in types_of(season, stats):
+    stats = deal_stats(season, total, f"{seed}-{i}", kind)
+    if fits_type(season, tid, stats, kind):
       return stats
+  return fitted_base(season, tid, total, kind)
+
+
+def fitted_base(season: dict, tid: str, total: float, kind: str | None = None) -> dict:
+  """型 tid の基準値を合計 total にのばしたもの。敵の種類 kind の standards に key_min・other_max があれば、
+  能力ごとに範囲（要の 2 つは key_min〜上限、それ以外は 0〜other_max と上限の小さいほう）に収め、合計が total に
+  なるよう、範囲に余裕のある能力へ比で配り直す（total が整数なら整数にする）。範囲で total を配りきれることは
+  season.json の検査で確かめてある。"""
   base = season["types"][tid]["stats"]
-  return battle.scaled(base, total / sum(base.values()))
+  stats = battle.scaled(base, total / sum(base.values()))
+  std = season["combat"]["standards"].get(kind, {}) if kind else {}
+  if "key_min" not in std:
+    return stats
+  cap = stat_cap(season, total, kind)
+  keys = key_stats(season, tid)
+  low = {k: std["key_min"] if k in keys else 0.0 for k in battle.STATS}
+  high = {k: cap if k in keys else min(cap, std["other_max"]) for k in battle.STATS}
+  x = {k: min(high[k], max(low[k], stats[k])) for k in battle.STATS}
+  for _ in range(len(battle.STATS) + 1):  # 足りない分（余る分）を、余裕のある能力に比で配る
+    gap = total - sum(x.values())
+    room = {k: (high[k] - x[k]) if gap > 0 else (x[k] - low[k]) for k in battle.STATS}
+    space = sum(room.values())
+    if abs(gap) < 1e-9 or space <= 0:
+      break
+    for k in battle.STATS:
+      x[k] += gap * room[k] / space if abs(gap) <= space else (room[k] if gap > 0 else -room[k])
+  if not float(total).is_integer():
+    return x
+  out = {k: math.floor(x[k] + 1e-9) for k in battle.STATS}
+  for k in sorted(battle.STATS, key=lambda k: (out[k] - x[k], battle.STATS.index(k))):  # 端数の大きい能力から 1 ずつ
+    if sum(out.values()) >= int(total):
+      break
+    if out[k] + 1 <= high[k]:
+      out[k] += 1
+  return out
 
 
-def deal_seed(kind: str, mid: str, deal: int = 0) -> str:
-  """敵の能力を配る乱数の種。大物・主は monsters.json の deal で種を選べる（0 なら ID だけで決まる）。"""
-  return f"{kind}-{mid}" if not deal else f"{kind}-{mid}-deal{deal}"
+def deal_seed(kind: str, mid: str) -> str:
+  """敵の能力を配る乱数の種（敵の種類と ID で決まる）。"""
+  return f"{kind}-{mid}"
 
 
 def monster_stats(season: dict, monster: dict, kind: str = "monster") -> dict:
-  """敵の 8 つの能力: 敵の種類 kind（物の怪・大物・主）の一律の合計 total（combat.standards）を、敵の ID（と、大物・主は
-  deal）で決まる乱数で配り、その敵の型が当てはまるまで配り直したもの（foe_stats）。同じ型でも、敵ごとに能力は違う。
-  大物・主の deal は、いちばん勝てる組の勝つ割合が目安（standards の best）に近くなる種を、tools/battle_sim.py --deal で選ぶ。"""
+  """敵の 8 つの能力: 敵の種類 kind（物の怪・大物・主）の一律の合計 total（combat.standards）を、敵の種類と ID で
+  決まる乱数で配り、その敵の型の条件に合うまで配り直したもの（foe_stats）。同じ型でも、敵ごとに能力は違う。
+  大物・主の強さは合わせない（型の条件に合う配分を、ID で決まる乱数で選ぶだけ）。"""
   total = season["combat"]["standards"][kind]["total"]
-  return foe_stats(season, monster["type"], total, deal_seed(kind, monster["id"], monster.get("deal", 0)))
+  return foe_stats(season, monster["type"], total, deal_seed(kind, monster["id"]), kind)
 
 
 def party_foe(season: dict, places: dict, m: dict, kind: str) -> dict:

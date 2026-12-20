@@ -1,5 +1,6 @@
 import ast
 import copy
+import math
 import re
 import sys
 import tempfile
@@ -693,7 +694,7 @@ class PagesTest(unittest.TestCase):
     self.assertIn(
       '<span class="nowrap">酒呑童子</span></td><td><span class="nowrap">古老</span></td><td>50 体</td>', html
     )  # 戦法の表: 町・大物・主・型・要る数（#578）
-    self.assertIn(f"7 つの型と {game.SWAP_TRIALS} 回ずつ戦わせ", html)  # 付け替えの決め方
+    self.assertIn(f"{len(WORLD['season']['types'])} つの型と {game.SWAP_TRIALS} 回ずつ戦わせ", html)  # 付け替えの決め方
     for word in ("Lv", "経験値", "属性", "技〔"):
       self.assertNotIn(word, html)
 
@@ -722,8 +723,8 @@ class PagesTest(unittest.TestCase):
     ):
       self.assertIn(text, html)
     self.assertIn(f"大物（2 人で挑む。能力の合計 {WORLD['season']['combat']['standards']['elite']['total']}）", html)
-    # 型どうし n 行 + 敵 3 種の、型ごとのまとめ n 行と全体 1 行、組み合わせごとの行（7 + 28 + 84）
-    self.assertEqual(html.count('<th scope="row">'), n + 3 * (n + 1) + 7 + 28 + 84)
+    # 型どうし n 行 + 敵 3 種の、型ごとのまとめ n 行と全体 1 行、組み合わせごとの行（物の怪 n・大物 2 人・主 3 人の組）
+    self.assertEqual(html.count('<th scope="row">'), n + 3 * (n + 1) + n + math.comb(n + 1, 2) + math.comb(n + 2, 3))
     self.assertIn("僧兵＋僧兵＋僧兵", html)  # 挑む組は、もののふの型の名前
     self.assertIn("<th>主の型</th>", html)
     for t in WORLD["season"]["types"].values():  # 敵の型は、物の怪の型の名前

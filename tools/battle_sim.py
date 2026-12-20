@@ -8,16 +8,13 @@ docs/BALANCE.md の「強さの作り方」）。
   （残り HP か勝つ割合）。型ごとの手強さと、組み合わせごとの相性が分かる
 - --calibrate monster|elite|boss: 目安になる、一律の能力の合計（standards の total）を探す（物の怪は全部の型・全部の
   組み合わせの平均が target、大物・主は型ごとのいちばん勝てる組の値の平均が best）。大物・主の合計は変えない（730・920）
-  ので、大物・主の結果は参考。大物・主は --deal で 1 体ごとに合わせる
-- --deal elite|boss: 大物・主ごとに、いちばん勝てる組の勝つ割合が目安（standards の best）±5% になる、能力を配る乱数の種
-  （monsters.json の deal）を 0 から順に探す。見つけた値は monsters.json に書く
+  ので、大物・主の結果は参考（大物・主の強さは合わせない）
 - --stats: 能力を直に書いたもののふ（「気力,防御,武力,武芸,体力,機動,軍略,見切」の 8 つの数）と、型ごとの勝率
 
 使い方:
   python tools/battle_sim.py
   python tools/battle_sim.py --enemy boss
   python tools/battle_sim.py --calibrate elite -j 4
-  python tools/battle_sim.py --deal elite -j 4
   python tools/battle_sim.py --stats 40,60,70,50,60,40,40,40
 """
 
@@ -121,35 +118,6 @@ def run_calibrate(world: dict, kind: str, n: int, jobs: int) -> None:
   print_rows(world, result["table"])
 
 
-def _pick_one(args: tuple) -> tuple[str, dict]:
-  kind, fid, n = args
-  world = W.load_world()
-  foe = world["elites" if kind == "elite" else "bosses"][fid]
-  return fid, training.pick_deal(world, kind, foe, n)
-
-
-def run_deal(world: dict, kind: str, n: int, jobs: int) -> None:
-  """大物・主ごとに、いちばん勝てる組の勝つ割合が目安に近い deal を探す（monsters.json に書く値）。"""
-  std = training.standard(world, kind)
-  foes = world["elites" if kind == "elite" else "bosses"]
-  print(
-    f"{std['name']}ごとに、いちばん勝てる組の勝つ割合が {std['best']:.0%}±{training.BEST_TOLERANCE:.0%} になる deal を探す"
-    f"（型の組み合わせ {len(training.combos(world, kind))} 通り。各 {n} 戦。開いた町の{std['name']}だけ）"
-  )
-  args = [(kind, fid, n) for fid in foes]
-  if jobs < 2:
-    results = [_pick_one(a) for a in args]
-  else:
-    with Pool(jobs) as p:
-      results = p.map(_pick_one, args)
-  print("ID	名前	deal（今）	いちばん勝てる組	全体の平均")
-  for fid, r in results:
-    print(
-      f"{fid}\t{foes[fid]['name']}\t{r['deal']}（{foes[fid].get('deal', 0)}）"
-      f"\t{r['best']:.1%}（{combo_name(world, r['best_combo'])}）\t{r['mean']:.1%}"
-    )
-
-
 def main() -> int:
   ap = argparse.ArgumentParser(description="戦いを何度も試して、強さを測る")
   mode = ap.add_mutually_exclusive_group()
@@ -157,24 +125,16 @@ def main() -> int:
   mode.add_argument(
     "--calibrate",
     choices=W.ENEMY_KINDS,
-    help="敵の一律の能力の合計（standards の total）を探す（大物・主は参考。合計は変えず --deal で合わせる）",
+    help="敵の一律の能力の合計（standards の total）を探す（大物・主は参考。合計は変えない）",
   )
   mode.add_argument("--stats", help="能力を直に書いたもののふと、型ごとの勝率")
-  mode.add_argument(
-    "--deal",
-    choices=("elite", "boss"),
-    help="大物・主ごとに、いちばん勝てる組の勝つ割合が目安（best）になる deal を探す",
-  )
   ap.add_argument(
     "-n",
     type=int,
     default=None,
-    help=(
-      f"組み合わせごとに戦う回数（既定: 型どうしは {training.TRIALS}、敵は standard_fights を割った数、"
-      f"--deal は {training.BEST_TRIALS}）"
-    ),
+    help=(f"組み合わせごとに戦う回数（既定: 型どうしは {training.TRIALS}、敵は standard_fights を割った数）"),
   )
-  ap.add_argument("-j", type=int, default=1, help="--enemy・--calibrate・--deal で、並べて動かすプロセスの数（既定 1）")
+  ap.add_argument("-j", type=int, default=1, help="--enemy・--calibrate で、並べて動かすプロセスの数（既定 1）")
   a = ap.parse_args()
   if (a.n is not None and a.n < 1) or a.j < 1:
     ap.error("-n・-j は 1 以上にしてください")
@@ -184,8 +144,6 @@ def main() -> int:
     print_enemy(world, a.enemy, a.n or training.per_combo(world, a.enemy), a.j)
   elif a.calibrate:
     run_calibrate(world, a.calibrate, a.n or training.per_combo(world, a.calibrate), a.j)
-  elif a.deal:
-    run_deal(world, a.deal, a.n or training.BEST_TRIALS, a.j)
   elif a.stats:
     me = parse_stats(a.stats)
     coef = world["season"]["combat"]["coef"]

@@ -93,7 +93,7 @@ class TrainingTest(unittest.TestCase):
 
   def test_enemies_meet_their_standard(self):
     """物の怪・大物・主の能力の合計は種類ごとに一律。物の怪は、全部の型・全部の組み合わせの平均が目安（target）に近い。
-    大物の合計は変えず、1 体ごとの deal で目安（best）に合わせる（test_every_party_foe_is_near_its_best）。
+    大物・主の強さは合わせない（1 体ごとの能力は、型の条件に合う配分を ID で決まる乱数で選ぶだけ）。
     型ごとの手強さは揃えない（配分から自然に出る）。"""
     for kind in W.ENEMY_KINDS:
       n = {"monster": 60, "elite": 30, "boss": 12}[kind]
@@ -104,40 +104,14 @@ class TrainingTest(unittest.TestCase):
         self.assertTrue(0.3 <= training.score(WORLD, kind, table) <= 0.7, kind)
       self.assertEqual({row["total"] for row in table.values()}, {training.standard(WORLD, kind)["total"]})
 
-  def test_every_party_foe_is_near_its_best(self):
-    """実際の大物は 1 体ごとに、いちばん勝てる組の勝つ割合が目安（best）に近い（monsters.json の deal で選んだ配り方。
-    ここでは回数を減らして測るので、幅は広め）。主は #586 で合計を 920 に戻したとき、強さは合わせず、合計と型の決まりだけ
-    確かめた（test_party_foes_fit_their_type）。"""
-    for kind, group in (("elite", "elites"),):
-      best = training.standard(WORLD, kind)["best"]
-      for foe in WORLD[group].values():
-        values = training.foe_values(WORLD, kind, foe, 200)
-        self.assertEqual(len(values), len(training.combos(WORLD, kind)))
-        self.assertAlmostEqual(max(values.values()), best, delta=0.12, msg=foe["id"])
-
   def test_party_foes_fit_their_type(self):
-    """大物・主の能力は、合計が種類ごとに一律（730・920）で、その型が当てはまる（要の能力が上位 2 つ）。"""
+    """大物・主の能力は、合計が種類ごとに一律（730・920）で、その型が当てはまる（要の能力が上位 2 つで、要の下限・
+    それ以外の上限を満たす）。"""
     for kind, group in (("elite", "elites"), ("boss", "bosses")):
       for foe in WORLD[group].values():
         self.assertEqual(sum(foe["stats"][k] for k in B.STATS), training.standard(WORLD, kind)["total"], foe["id"])
         self.assertIn(foe["type"], W.types_of(WORLD["season"], foe["stats"]), foe["id"])
-
-  def test_pick_deal_takes_the_first_deal_near_the_best(self):
-    foe = next(iter(WORLD["elites"].values()))
-    with mock.patch.object(training, "BEST_TOLERANCE", 0.5), mock.patch.object(training, "SCREEN_TRIALS", 1):
-      r = training.pick_deal(WORLD, "elite", foe, 1, start=3)
-    self.assertEqual(r["deal"], 3)  # 目安の幅が広ければ、試した最初の種
-    self.assertEqual(r["stats"], W.foe_stats(WORLD["season"], foe["type"], 730, W.deal_seed("elite", foe["id"], 3)))
-    # best は、いちばん勝てる組を別の乱数で測り直した値（mean より低いこともある）
-    self.assertTrue(0 <= r["mean"] <= 1 and 0 <= r["best"] <= 1)
-    world = W.load_world()
-    world["season"]["combat"]["standards"]["elite"]["best"] = 5  # 届かない目安
-    with (
-      mock.patch.object(training, "DEAL_SEARCH", 2),
-      mock.patch.object(training, "SCREEN_TRIALS", 1),
-      self.assertRaisesRegex(ValueError, foe["id"]),
-    ):
-      training.pick_deal(world, "elite", foe, 1)
+        self.assertTrue(W.fits_type(WORLD["season"], foe["type"], foe["stats"], kind), foe["id"])
 
   def test_types_differ_in_strength(self):
     """合計が同じでも、大物の型によって手強さが違う（古老（名将）は手強く、呪詛（軍師）はやさしい）。"""
@@ -152,6 +126,19 @@ class TrainingTest(unittest.TestCase):
     self.assertAlmostEqual(training.score(WORLD, "elite", table), 0.5)
     self.assertEqual(training.goal(WORLD, "monster"), 0.8)
     self.assertEqual(training.goal(WORLD, "boss"), 0.5)
+
+  def test_calibrate_stays_within_the_key_rule(self):
+    """大物・主の合計を探すときは、要の下限・それ以外の上限で配りきれる合計（大物 2×250＋6×115）より大きくしない。"""
+    seen = []
+
+    def table(world, kind, n, total=None, mapper=None):
+      seen.append(total)
+      return {"general": {"mean": 0.5}}
+
+    with mock.patch.object(training, "enemy_table", table), mock.patch.object(training, "score", return_value=1.0):
+      training.calibrate(WORLD, "elite", 1, steps=6)
+    std = training.standard(WORLD, "elite")
+    self.assertLessEqual(max(seen), 2 * std["stat_max"] + 6 * std["other_max"])
 
   def test_calibrate_finds_one_total_for_every_type(self):
     result = training.calibrate(WORLD, "monster", 10, steps=8)
@@ -182,7 +169,7 @@ class BattleSimTest(unittest.TestCase):
     code, out = run("--enemy", "elite", "-n", "1")
     self.assertEqual(code, 0)
     self.assertIn(
-      "大物に 2 人で挑んだときの勝つ割合（型の組み合わせ 28 通り。各 1 戦。目安はいちばん勝てる組の、型の平均 50%）。"
+      "大物に 2 人で挑んだときの勝つ割合（型の組み合わせ 36 通り。各 1 戦。目安はいちばん勝てる組の、型の平均 50%）。"
       f"能力の合計 {training.standard(WORLD, 'elite')['total']}（一律）",
       out,
     )
@@ -202,17 +189,6 @@ class BattleSimTest(unittest.TestCase):
     self.assertIn("（最高の平均）", out)
     _, out = run("--enemy", "monster", "-n", "1")
     self.assertIn("目安は全体の平均 80%", out)
-
-  def test_deal(self):
-    found = {"deal": 4, "stats": {}, "best": 0.5, "best_combo": "ninja+ninja+ninja", "mean": 0.2}
-    with mock.patch.object(training, "pick_deal", return_value=found):
-      code, out = run("--deal", "boss", "-n", "1")
-    self.assertEqual(code, 0)
-    self.assertIn("いちばん勝てる組の勝つ割合が 50%±5% になる deal を探す", out)
-    foe = WORLD["bosses"]["den_lord"]
-    self.assertIn(f"den_lord\t酒呑童子\t4（{foe['deal']}）\t50.0%（忍び+忍び+忍び）\t20.0%", out)
-    with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-      run("--deal", "monster")
 
   def test_parallel_jobs_give_the_same_table(self):
     _, one = run("--enemy", "monster", "-n", "2")

@@ -391,6 +391,8 @@ class PagesTest(unittest.TestCase):
     self.assertEqual(positions, sorted(positions))  # 番付の順に並ぶ
     for title, *_ in view.RANKINGS:
       self.assertIn(f"<h3>{title}</h3>", html)
+    # 番付は 1 日 1 回（開発は行動のバッチの途中、本番は 1 日分のあと。どちらでも正しい言い方にする。#628）
+    self.assertIn(f"1 日 1 回、もののふ全員がほかの全員と {WORLD['season']['combat']['duel_bouts']} 回ずつ", html)
     for word in ("Lv", "レベル", "<th>型</th>"):
       self.assertNotIn(word, html)
     for t in WORLD["season"]["types"].values():  # もののふには型を出さない
@@ -663,6 +665,25 @@ class PagesTest(unittest.TestCase):
     )  # 戦法の表: 町・大物・主・型・要る数（#578）
     self.assertIn(f"{len(WORLD['season']['types'])} つの型と {game.SWAP_TRIALS} 回ずつ戦わせ", html)  # 付け替えの決め方
     for word in ("Lv", "経験値", "属性", "技〔"):
+      self.assertNotIn(word, html)
+
+  def test_guide_follows_the_schedule(self):
+    """手引きの時刻・回数は、game.py と season.json の値から出す（張り出しの回で数える。#612・#628）。"""
+    html = website.build_guide(WORLD)
+    cfg, coef, period = WORLD["season"], WORLD["season"]["combat"]["coef"], game.auction_period(WORLD)
+    posts = game.postings_per_day(WORLD)
+    hours = [(game.DAY_START_HOUR + i * game.SLOT_HOURS * period) % 24 for i in range(posts)]
+    self.assertIn(f"高札は 1 日 {posts} 回（{'・'.join(map(str, hours))} 時）張り出す", html)
+    first = website.FIRST_ACTION_HOUR
+    self.assertEqual(rpg.due_slots(WORLD, first - game.DAY_START_HOUR), 1)  # 1 回目の行動は、この時刻のバッチ
+    self.assertEqual(rpg.due_slots(WORLD, first - game.DAY_START_HOUR - 1), 0)
+    self.assertIn(f"{cfg['actions_per_day']} 回行動する（{first} 時から {game.SLOT_HOURS} 時間ごとに 1 回）", html)
+    self.assertIn(f"{coef['dt']:g} 秒ごとに両者が同時に動く。{coef['time_limit']:g} 秒たっても", html)
+    self.assertIn(f"高札の張り出しの回（{period} 行動）ごとに 1 つまで", html)  # 戦法（tactic_learned は turn の目印）
+    self.assertIn(f"受けていた依頼は失敗になる。{cfg['fall_rest']} 回ぶん休んでから、また行動する", html)
+    self.assertIn("高札の依頼は次の張り出しで、受付中に戻る", html)
+    self.assertIn("気質ごとの回数だけ高札が張り出されたら", html)
+    for word in ("翌朝", "日数", "その日はもう行動しない", "1 日 1 つ", "依頼が終わって行動が残ったら"):
       self.assertNotIn(word, html)
 
   def test_training_cache_key_ignores_type_names(self):

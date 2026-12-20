@@ -1552,7 +1552,10 @@ class Day:
         together = f"{'・'.join(allies)}と力を合わせ、" if allies else "ひとりで"
         self.log(f"{together}{foe['name']}を討ち取った！（{battle['time']:.0f}秒。生命 {hero['hp']}/{max_hp}）")
         quest["progress"] = quest["count"]
-        self.credit_party(quest)  # 勝った時点で討った扱い（帰り道で力尽きても、報酬・討伐の記録・戦法の枠は残る。#606）
+        if not quest.get("credited"):  # 段取りが壊れて戦いの段が 2 度来ても、二重に受け取らない
+          self.credit_party(
+            quest
+          )  # 勝った時点で討った扱い（帰り道で力尽きても、報酬・討伐の記録・戦法の枠は残る。#606）
       elif battle["hp"] <= 0:
         self.log(f"{with_text(allies)}{foe['name']}に挑んだが、敗れた")
         return False
@@ -1578,6 +1581,9 @@ class Day:
   def fail_quest(self, why: str) -> None:
     quest = self.state["quest"]
     self.state["quest"] = None
+    if quest and quest.get("type") in PARTY_TYPES and quest.get("progress", 0) >= quest.get("count", 1):
+      if not quest.get("credited"):  # #606 より前に勝って帰り道にいた依頼も、ここで討った扱いにする
+        self.credit_party(quest)
     if quest and quest.get("credited"):  # 大物・主を討ったあとの帰り道: 依頼は済んでいる（#606）
       self.log(f"{foe_of(self.world, quest)['name']}を討ったあとの帰り道だった（報酬はそのまま）")
       return

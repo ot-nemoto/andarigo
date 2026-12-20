@@ -1279,6 +1279,30 @@ class PartyTest(unittest.TestCase):
     self.assertEqual([e["status"] for e in board_of(guild, "elite")], ["done"])
     self.assertEqual(guild["areas"]["bando"]["elites"], 1)  # 組で 1 体
 
+  def test_old_won_quest_is_credited_when_falling_on_the_way_back(self):
+    """#606 より前に勝って帰り道にいた依頼（credited なし）も、帰り道で力尽きたら、討った扱いにして失敗にしない。"""
+    world = party_world()
+    elite = next(e for e in world["elites"].values() if e["town"] == PARTY_TOWN)
+    guild = game.new_guild()
+    entry = game.party_entry(world, "elite", elite, DAY)
+    entry.update(status="held", holder=["h1", "h2"])
+    guild["towns"][PARTY_TOWN] = [entry]
+    day = day_of(hero("h1", place=PARTY_TOWN, home_town=PARTY_TOWN), guild=guild)
+    quest = {k: v for k, v in entry.items() if k not in game.GUILD_FIELDS}
+    quest.update(
+      members=["h1", "h2"],
+      allies=["二"],
+      steps=[["back", 1]],
+      progress=1,
+      battle={"win": True, "time": 80.0, "timeout": False, "hp": 30},
+    )
+    day.state["quest"] = quest
+    day.fail_quest("力尽きた")
+    rec = day.state["record"]
+    self.assertEqual((rec["elites_won"], rec["quests_done"], rec["quests_failed"]), (1, 1, 0))
+    self.assertEqual(entry["status"], "done")
+    self.assertTrue(any("討ったあとの帰り道だった" in e for e in day.events))
+
   def test_team_fighters_can_start_from_the_current_hp(self):
     s = hero()
     s["hero"]["hp"] = 123

@@ -276,28 +276,26 @@ class SiteTest(unittest.TestCase):
     html = website.build_heroes(WORLD, [(h1, s1), (h2, s2)], today)
     name = escape(store.full_name(h1))
     bg, fg = "img/backgrounds/08-pampas-moon.webp", "img/foregrounds/08-pampas-moon.webp"
-    self.assertIn(
-      '<div class="card hcard"><a class="por por-s" href="img/portraits/female-13-tsuru-352.webp" '
-      f'style="background-image:url({bg})" data-bg="{bg}" data-fg="{fg}" data-name="{name}" '
-      f'aria-label="{name}の立ち絵を大きく見る">'
-      '<img src="img/portraits/female-13-tsuru-176.webp" alt="" width="64" height="96" loading="lazy">'
-      f'<img class="fg" src="{fg}" alt="" width="64" height="96" loading="lazy"></a>'
-      f'<div class="txt"><h3><a href="heroes/{h1["id"]}.html">',
-      html,
-    )
+    por = "img/portraits/female-13-tsuru"
+    small = website.portrait(h1, "s")
+    self.assertIn(f'<div class="card hcard">{small}<div class="txt"><h3><a href="heroes/{h1["id"]}.html">', html)
     self.assertIn(f'<div class="card"><h3><a href="heroes/{h2["id"]}.html">', html)  # 立ち絵がなければ今までどおり
     self.assertEqual(html.count('class="por '), 1)
     page_ = website.build_hero(WORLD, h1, s1)
-    bg, fg = "../" + bg, "../" + fg
-    self.assertIn(
-      '<div class="hp-head"><a class="por por-l" href="../img/portraits/female-13-tsuru-352.webp" '
-      f'style="background-image:url({bg})" data-bg="{bg}" data-fg="{fg}" data-name="{name}" '
-      f'aria-label="{name}の立ち絵を大きく見る">'
-      '<img src="../img/portraits/female-13-tsuru-176.webp" srcset="../img/portraits/female-13-tsuru-176.webp 1x, '
-      f'../img/portraits/female-13-tsuru-352.webp 2x" alt="" width="176" height="264">'
-      f'<img class="fg" src="{fg}" alt="" width="176" height="264"></a><div>',
-      page_,
-    )
+    large = website.portrait(h1, "l", 1)
+    self.assertIn(f'<div class="hp-head">{large}<div>', page_)
+    # 背景 → 立ち絵 → オブジェクトの順に重ね、大きく見るリンクは幅 352 の立ち絵。一覧は 64×96、ページは 176×264
+    for html_, up, size, (w, h) in ((small, "", "s", (64, 96)), (large, "../", "l", (176, 264))):
+      self.assertTrue(html_.startswith(f'<a class="por por-{size}" href="{up}{por}-352.webp" '), html_)
+      self.assertIn(f'style="background-image:url({up}{bg})" data-bg="{up}{bg}" data-fg="{up}{fg}"', html_)
+      self.assertIn(f'data-name="{name}" aria-label="{name}の立ち絵を大きく見る">', html_)
+      self.assertLess(html_.index(f'<img src="{up}{por}-176.webp"'), html_.index(f'<img class="fg" src="{up}{fg}"'))
+      self.assertEqual(html_.count(f'width="{w}" height="{h}"'), 2)
+      self.assertTrue(html_.endswith("</a>"))
+    self.assertEqual(small.count('loading="lazy"'), 2)  # 一覧は遅れて読む
+    self.assertNotIn("srcset", small)
+    self.assertNotIn('loading="lazy"', large)
+    self.assertIn(f'srcset="../{por}-176.webp 1x, ../{por}-352.webp 2x"', large)  # ページは高解像度の画面に 352
     self.assertNotIn('<a class="por', website.build_hero(WORLD, h2, s2))
     # 背景がなければ、立ち絵だけを出す（オブジェクトも出さない）
     only = website.build_heroes(WORLD, [({**h2, "portrait": "male-01-matsu"}, s2)], today)
@@ -342,10 +340,12 @@ class SiteTest(unittest.TestCase):
   def test_pie_and_terrain_shares(self):
     shares = website.terrain_shares(WORLD["monsters"], WORLD["road_info"][("nagano", "kofu")]["monsters"])
     self.assertAlmostEqual(sum(x for _, x in shares), 1.0)
-    self.assertEqual([t for t, _ in shares], ["forest", "mountain", "snow", "plain"])  # 多い順
+    self.assertGreater(len(shares), 1)
+    self.assertEqual([x for _, x in shares], sorted((x for _, x in shares), reverse=True))  # 多い順
     svg = website.pie_svg(shares)
-    self.assertEqual(svg.count("<path"), 4)
-    self.assertIn("<title>森 39%</title>", svg)
+    self.assertEqual(svg.count("<path"), len(shares))
+    for t, x in shares:  # 地形の名前と割合を title に出す
+      self.assertIn(f"<title>{website.W.TERRAIN_NAMES[t]} {website.share_text(x)}</title>", svg)
     one = website.pie_svg([("plain", 1.0)])  # 1 つだけなら円
     self.assertIn("<circle", one)
     self.assertNotIn("<path", one)
@@ -512,7 +512,14 @@ class PagesTest(unittest.TestCase):
     state["slain"] = {"earth_drake": 30, "wild_boar": 20, "ushi_oni": 1, "den_lord": 1}
     html = website.build_hero(WORLD, hero, state)
     # 討ったことのある大物・主（牛鬼・酒呑童子）の戦法だけ（だいだらぼっちの受太刀は出さない。#578・#596）
-    self.assertIn("あと少しの戦法: 鉄壁（宇治山田・古老 30/40）、結界（甲府・古老 30/50）</p>", html)
+    tactics, types, places = WORLD["season"]["tactics"], WORLD["season"]["types"], WORLD["places"]
+    near = []
+    for tid, kind in (("wall", "elite"), ("barrier", "boss")):
+      t = tactics["list"][tid]
+      foe = WORLD["elites" if kind == "elite" else "bosses"][t["foe"]]
+      need = tactics["kills"][kind]
+      near.append(f"{t['name']}（{places[foe['town']]['name']}・{types[foe['type']]['monster_name']} 30/{need}）")
+    self.assertIn(f"あと少しの戦法: {'、'.join(near)}</p>", html)
 
   def test_gold_is_shown(self):
     """お金（#588）: 詳細の見出しと一覧のカードに所持金を出す。町ごとの信頼の表は出さない。"""
@@ -598,9 +605,9 @@ class PagesTest(unittest.TestCase):
     monk = next(m for m in WORLD["monsters"].values() if m["type"] == "monk")
     hp = website.B.max_hp(monk["stats"], WORLD["season"]["combat"]["coef"])
     self.assertIn(f'<td class="num">{hp}</td>', html)
-    self.assertIn("<td>法力</td>", html)  # 物の怪には、物の怪の型の名前で出す
+    for t in WORLD["season"]["types"].values():  # 物の怪には、物の怪の型の名前で出す
+      self.assertIn(f"<td>{t['monster_name']}</td>", html)
     self.assertNotIn("射手", html)
-    self.assertIn("<td>古老</td>", html)
     # 大物・主も、能力つきで出す（生息地は札と依頼の出る町、お金は 1 人分の報酬。物の怪は「—」）
     types = WORLD["season"]["types"]
     for kind, foes in (("elite", WORLD["elites"]), ("boss", WORLD["bosses"])):
@@ -619,7 +626,8 @@ class PagesTest(unittest.TestCase):
         self.assertIn(f'<td class="num">{reward}</td></tr>', html.split(row)[1].split("</tr>")[0] + "</tr>")
       self.assertIn(f'class="chip" data-f="{kind}"', html)  # 絞り込みのボタン
     self.assertIn("大物は 2 人、主は 3 人", html)
-    self.assertIn('<span class="habitat">主</span> 富士山', html)  # 主の生息地は霊場
+    for boss in WORLD["bosses"].values():  # 主の生息地は霊場
+      self.assertIn(f'<span class="habitat">主</span> {WORLD["places"][boss["dungeon"]]["name"]}', html)
     for t in WORLD["season"]["types"].values():
       self.assertNotIn(f"<td>{t['name']}", html)  # もののふの型の名前は出さない
     chips = set(re.findall(r'class="chip" data-f="(\w+)"', html))
@@ -637,31 +645,42 @@ class PagesTest(unittest.TestCase):
     card = html.split('id="edo"')[1].split('<div class="card')[0]  # 江戸（坂東は武力）
     edo = re.search(r"<th>道場</th><td>(.*?)</td>", card).group(1)
     badges = re.findall(r'<span class="sk"><b>(\w+)</b><s> </s><i>([^<]+)</i></span>', edo)
-    self.assertEqual(badges, [("武力", v) for v in ("+5", "+10", "+20", "+5%", "+10%", "+20%")])
+    sk, dojo = WORLD["season"]["skills"], WORLD["season"]["dojo"]["stats"]
+    values = [f"+{v}" for v, _ in sk["flat"]] + [f"+{v}%" for v, _ in sk["rate"]]
+    self.assertEqual(badges, [(website.B.STAT_NAMES[dojo[WORLD["places"]["edo"]["area"]]], v) for v in values])
     self.assertNotIn("slot-icon", html)  # 道場ごとの枠はない（#576）
     kofu = re.search(r"<th>道場</th><td>(.*?)</td>", html.split('id="kofu"')[1].split('<div class="card')[0]).group(1)
+    tactics, types = WORLD["season"]["tactics"], WORLD["season"]["types"]
     self.assertEqual(
       re.findall(r'class="sk art( forbidden)?"[^>]*><b>(戦法|禁呪)</b><s> </s><i>([^<]+)</i>', kofu),
-      [("", "戦法", "受太刀"), (" forbidden", "禁呪", "結界")],
+      [("", "戦法", tactics["list"]["parry"]["name"]), (" forbidden", "禁呪", tactics["list"]["barrier"]["name"])],
     )  # 大物の戦法と、主の戦法（禁呪。#578・#582）
-    self.assertIn("酒呑童子の禁呪。古老の物の怪を 50 体倒すと", kofu)  # 主の戦法は禁呪（#582）
+    lord = WORLD["bosses"][tactics["list"]["barrier"]["foe"]]
+    need = tactics["kills"]["boss"]
+    self.assertIn(f"{lord['name']}の禁呪。{types[lord['type']]['monster_name']}の物の怪を {need} 体倒すと", kofu)
     self.assertEqual(edo.count('class="sk art"'), 1)  # 江戸は海坊主の不屈だけ
 
   def test_guide_page(self):
     html = website.build_guide(WORLD)
     for t in WORLD["season"]["types"].values():  # もののふの型と、物の怪の型の対応
       self.assertIn(f"<td>{escape(t['name'])}</td><td>{escape(t['monster_name'])}</td>", html)
-    self.assertIn("<td>坂東</td><td>武力</td>", html)  # 道場で学べる能力は地方ごと
-    for name in ("気力", "防御", "武力", "武芸", "体力", "機動", "軍略", "見切"):
+    for area, stat in WORLD["season"]["dojo"]["stats"].items():  # 道場で学べる能力は地方ごと
+      self.assertIn(f"<td>{WORLD['areas'][area]['name']}</td><td>{website.B.STAT_NAMES[stat]}</td>", html)
+    for name in website.B.STAT_NAMES.values():
       self.assertIn(f"<td>{name}</td>", html)
-    self.assertIn("+5% 60%", html.replace("&#x27;", "'"))  # スキルの値の出る割合
+    rate = WORLD["season"]["skills"]["rate"]
+    self.assertIn(f"+{rate[0][0]}% {rate[0][1] / sum(w for _, w in rate):.0%}", html)  # スキルの値の出る割合
     self.assertNotIn("秘伝", html)  # 主の褒美の秘伝はやめた（#574）
     for t in WORLD["season"]["tactics"]["list"].values():  # 戦法の表（#574）
       self.assertIn(f"<i>{escape(t['name'])}</i>", html)
       self.assertIn(escape(t["text"]), html)
-    self.assertIn("大物の戦法なら 40 体、主の戦法なら 50 体倒して", html)
+    kills = WORLD["season"]["tactics"]["kills"]
+    self.assertIn(f"大物の戦法なら {kills['elite']} 体、主の戦法なら {kills['boss']} 体倒して", html)
+    lord = next(iter(WORLD["bosses"].values()))
+    kind = WORLD["season"]["types"][lord["type"]]["monster_name"]
     self.assertIn(
-      '<span class="nowrap">酒呑童子</span></td><td><span class="nowrap">古老</span></td><td>50 体</td>', html
+      f'<span class="nowrap">{lord["name"]}</span></td><td><span class="nowrap">{kind}</span></td><td>{kills["boss"]} 体</td>',
+      html,
     )  # 戦法の表: 町・大物・主・型・要る数（#578）
     self.assertIn(f"{len(WORLD['season']['types'])} つの型と {game.SWAP_TRIALS} 回ずつ戦わせ", html)  # 付け替えの決め方
     for word in ("Lv", "経験値", "属性", "技〔"):

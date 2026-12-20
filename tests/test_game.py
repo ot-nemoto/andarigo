@@ -413,7 +413,6 @@ class InnTest(unittest.TestCase):
     """町に着くと、旅籠 1 泊分を残して、丸薬を持てる数まで買う（#620）。"""
     cfg = WORLD["season"]
     price, inn, keep = cfg["potion"]["price"], cfg["inn"]["price"], cfg["potion"]["keep"]
-    self.assertEqual(inn, 20)
     state = hero()
     state["hero"]["gold"] = inn + price * 2 + price - 1  # 2 つ買うと、3 つ目は旅籠代を残せない
     d = day_of(state)
@@ -548,7 +547,6 @@ class DojoTest(unittest.TestCase):
       seen[skill["kind"]].add(skill["value"])
     self.assertEqual(seen["flat"], {v for v, _ in sk["flat"]})
     self.assertEqual(seen["rate"], {v for v, _ in sk["rate"]})
-    self.assertEqual(seen, {"flat": {5, 10, 20}, "rate": {5, 10, 20}})  # 値は 3 つずつ
 
   def test_dojo_teaches_its_area_stat(self):
     dojo, places = WORLD["season"]["dojo"], WORLD["places"]
@@ -583,9 +581,8 @@ class TacticTest(unittest.TestCase):
   def test_each_elite_and_boss_has_a_tactic_at_its_town(self):
     foes = {t["foe"] for t in game.tactics(WORLD).values()}
     self.assertEqual(foes, set(WORLD["elites"]) | set(WORLD["bosses"]))
-    self.assertEqual((self.ELITE, self.BOSS), (40, 50))
-    self.assertEqual(game.tactic_foe(WORLD, "parry")["name"], "だいだらぼっち")
-    self.assertEqual((game.tactic_need(WORLD, "parry"), game.tactic_need(WORLD, "barrier")), (40, 50))
+    self.assertEqual(game.tactic_foe(WORLD, "parry"), WORLD["elites"][game.tactics(WORLD)["parry"]["foe"]])
+    self.assertEqual((game.tactic_need(WORLD, "parry"), game.tactic_need(WORLD, "barrier")), (self.ELITE, self.BOSS))
     towns = collections.Counter(game.tactic_foe(WORLD, tid)["town"] for tid in game.tactics(WORLD))
     self.assertEqual(set(towns), set(WORLD["towns"]))  # どの町でも覚えられる
     self.assertEqual({t for t, n in towns.items() if n == 2}, {"kofu", "hamamatsu"})  # 主の依頼を貼る町は 2 つ

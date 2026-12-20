@@ -92,7 +92,10 @@ class DisplayTest(unittest.TestCase):
       ({**hunt, "steps": [["go", 1]]}, f"{monster} 0/{hunt['count']}（狩り場へ）"),
       ({**hunt, "steps": [["hunt", 1]]}, f"{monster} 0/{hunt['count']}"),
       ({**hunt, "steps": [["back", 1]], "progress": hunt["count"]}, "（帰り道）（報告へ）"),
-      ({"type": "patrol", "place": "odawara", "report": None, "progress": 0, "count": 1}, "小田原へ旅"),
+      (
+        {"type": "patrol", "place": "odawara", "report": None, "progress": 0, "count": 1},
+        f"{WORLD['places']['odawara']['name']}へ旅",
+      ),
     ]
     for kind, foe in (("elite", elite), ("boss", boss)):
       name = WORLD["elites" if kind == "elite" else "bosses"][foe]["name"]

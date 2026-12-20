@@ -1,0 +1,54 @@
+name: Advance development game
+
+# #636 から、開発のゲームは adventure.yml で動かす。Worker はもうこのファイルを動かさない。
+# 切り替えの途中（Worker のデプロイが終わる前）に古い Worker が動かしても失敗しないように残している。#637 で消す
+
+# 本番と同じく Cloudflare の Worker（cloudflare/scheduler）が workflow_dispatch で動かす（#299・#325）。
+# バッチごとに時刻が決まっている（JST。高札の張り出し 6・12・18・0 時・行動 7 時から 2 時間ごと（行動の前に糶）・番付 2 時。どれも 17 分。#610〜#612）
+on:
+  workflow_dispatch:
+    inputs:
+      batch:
+        description: "動かすバッチ（all は全部をまとめて）"
+        type: choice
+        options: [all, board, act, duel]
+        default: all
+
+# 実行の名前にバッチを入れる（pages.yml が、張り出しのバッチのあとは公開しないために読む）
+run-name: Advance development game (${{ inputs.batch || 'all' }})
+
+permissions:
+  contents: read
+
+jobs:
+  # 作業ブランチからは動かさない（Secret と書き込み権限を渡すため）
+  target:
+    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    outputs:
+      exists: ${{ steps.develop.outputs.exists }}
+    steps:
+      - id: develop
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          exists=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/develop" \
+            --jq 'any(.[]; .ref == "refs/heads/develop")')
+          echo "exists=$exists" >> "$GITHUB_OUTPUT"
+
+  advance:
+    needs: target
+    if: needs.target.outputs.exists == 'true'
+    concurrency:
+      group: hero-adventure-develop
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    uses: ./.github/workflows/update-game-state.yml
+    with:
+      branch: develop
+      operation: advance
+      batch: ${{ inputs.batch || 'all' }}
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

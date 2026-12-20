@@ -24,6 +24,16 @@ def errors_after(change) -> list[str]:
   return W.validate(raw)
 
 
+def branch_copy(raw: dict, path: tuple) -> dict:
+  """path をたどる辞書・一覧だけを複製したデータ（ほかは RAW と共有する。validate はデータを書き換えない）。"""
+  top = copy.copy(raw)
+  node = top
+  for key in path[:-1]:
+    node[key] = copy.copy(node[key])
+    node = node[key]
+  return top
+
+
 class DataTest(unittest.TestCase):
   """world/ の下のデータに誤りがないこと（手で編集したら、まずこのテストが通るか確かめる）。"""
 
@@ -521,7 +531,8 @@ class BrokenDataTest(unittest.TestCase):
   """手で編集したデータの形が違っても、validate はスタックトレースではなく、読める誤りの一覧を返す。"""
 
   def test_validate_never_raises(self):
-    """world/ の項目を 1 つずつ、削除・null・数・文字列・空・真偽値などに変えても、validate は例外を出さない。"""
+    """world/ の項目を 1 つずつ、削除・null・数・文字列・空・真偽値などに変えても、validate は例外を出さない。
+    項目ごとに、削除と、ランダムに選んだ 3 つの値を試す。複製するのは、壊す項目までの枝だけ（速くするため）。"""
     paths = []
 
     def walk(o, p=()):
@@ -536,24 +547,25 @@ class BrokenDataTest(unittest.TestCase):
     shallow = [p for p in paths if len(p) <= 2]  # 浅いところは全部の項目
     deep = rng.sample([p for p in paths if len(p) > 2], 150)  # 深いところは一部（毎回同じ。全部を試すには時間がかかる）
     flagged = 0
+    before = copy.deepcopy(RAW)
     for p in shallow + deep:
-      for value in rng.sample(values, 3):
-        for delete in (False, True):
-          raw = copy.deepcopy(RAW)
-          parent = raw
-          for key in p[:-1]:
-            parent = parent[key]
-          if delete:
-            parent.pop(p[-1])
-          else:
-            parent[p[-1]] = copy.deepcopy(value)
-          try:
-            errors = W.validate(raw)
-          except Exception as e:  # noqa: BLE001
-            self.fail(f"{p} を {'削除' if delete else repr(value)} にしたら {type(e).__name__}: {e}")
-          self.assertTrue(all(isinstance(e, str) and e for e in errors), (p, errors))
-          flagged += bool(errors)
+      for delete, value in [(True, None)] + [(False, v) for v in rng.sample(values, 3)]:
+        raw = branch_copy(RAW, p)
+        parent = raw
+        for key in p[:-1]:
+          parent = parent[key]
+        if delete:
+          parent.pop(p[-1])
+        else:
+          parent[p[-1]] = copy.deepcopy(value)
+        try:
+          errors = W.validate(raw)
+        except Exception as e:  # noqa: BLE001
+          self.fail(f"{p} を {'削除' if delete else repr(value)} にしたら {type(e).__name__}: {e}")
+        self.assertTrue(all(isinstance(e, str) and e for e in errors), (p, errors))
+        flagged += bool(errors)
     self.assertGreater(flagged, 100)  # 壊したデータは、たいてい誤りとして見つかる（検査が空振りしていない）
+    self.assertEqual(RAW, before)  # 枝だけ複製してよいのは、validate がデータを書き換えないから
 
   def test_wrong_shapes_are_reported_in_readable_words(self):
     self.assertEqual(

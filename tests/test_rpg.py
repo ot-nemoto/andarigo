@@ -695,7 +695,7 @@ class HeroesTest(unittest.TestCase):
 
   def test_guild_from_the_level_days_still_builds_the_site(self):
     """レベル制のころ（master の v0.6.0）の高札（season・★ の rank・日付だけの refreshed）を読んでも、
-    ★ とシーズンを捨ててサイトが作れる（#572）。"""
+    ★ とシーズンを捨ててサイトが作れる（#572）。今の world/ にない物の怪の依頼は見せない（次の張り出しではがす。#643）。"""
     for name in ("アリス", "ボブ"):
       self.new_game(name)
     self.daily("2026-12-01")
@@ -705,6 +705,11 @@ class HeroesTest(unittest.TestCase):
     for es in raw["towns"].values():
       for e in es:
         e["rank"] = 2
+    # v0.6.0 にいて、今の world/ にない物の怪の討伐（本番の高札に残っていた。#643）
+    town, es = next((t, es) for t, es in raw["towns"].items() if es)
+    gone = {**next(e for e in es if e.get("type") not in game.PARTY_TYPES), "id": "old-centaur"}
+    gone.update(type="hunt", monster="centaur", count=2, text="消えた物の怪の依頼")
+    es.append(gone)
     store.GUILD_PATH.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
     guild = store.load_guild()
     self.assertFalse({"season", "elite_kills", "awake", "levels"} & set(guild))
@@ -713,9 +718,11 @@ class HeroesTest(unittest.TestCase):
         self.assertNotIn("rank", e)
     world = rpg.load_world()
     entries = store.current_entries(world)
+    self.assertNotIn("centaur", world["monsters"])
     html = website.build_guild(world, entries, date(2026, 12, 1), guild)  # 張り出しを待たずに作る
     self.assertIn("文", html)
     self.assertNotIn("★", html)
+    self.assertNotIn("消えた物の怪の依頼", html)
 
   def test_old_guild_format_is_reposted(self):
     store.GUILD_PATH.write_text(json.dumps({"taken": {"2026-12-01-aurea-0": "h2"}}), encoding="utf-8")

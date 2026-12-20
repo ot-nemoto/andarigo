@@ -3,7 +3,7 @@
 
 ページ:
   index.html          諸国絵図（拡大・移動ができる。町や霊場にマウスを乗せると説明が出る）
-  ranking.html        総当たりの番付（毎日、全員がほかの全員と戦った勝ち数の順。その日と通算の勝敗・勝率も並べる）、これまでの記録の番付、型ごと・地方ごとの討伐数の番付
+  ranking.html        総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順。その日と通算の勝敗・勝率も並べる）、これまでの記録の番付、型ごと・地方ごとの討伐数の番付
   heroes.html         旅をしているもののふの一覧（居場所・能力・スキル・番付・今日の出来事）
   towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・旅籠・道。開放していない町は「-」）
   monsters.html       物の怪（地方・海域ごとのタブ。街道の地形の割合・生息地・型・能力。地形で絞り込める）
@@ -13,7 +13,7 @@
   heroes/<id>.html    もののふごとの詳細（能力・スキル・依頼・成績・冒険の記録）
 
 データは .state/（もののふの状態・口入れ屋の受けられた依頼）と world/ から読む。
-毎日の実行のあとに pages.yml が書き出して公開する（書き出したファイルはコミットしない）。
+ゲームを進めたあとに pages.yml が書き出して公開する（書き出したファイルはコミットしない）。
 
 使い方:
   python scripts/website.py OUT_DIR [--date YYYY-MM-DD]
@@ -26,7 +26,6 @@ import copy
 import json
 import math
 import os
-import re
 import shutil
 import sys
 from datetime import UTC, date, datetime
@@ -64,12 +63,12 @@ CSS = """
 --minus:#c0262d;color-scheme:light;
 --t-plain:#a9c25d;--t-forest:#2f6b3a;--t-jungle:#3f8f4f;--t-desert:#d9b36c;--t-wetland:#4f9a8c;--t-snow:#8fc3e0;
 --t-mountain:#8a7462;--t-volcano:#c4553a;--t-sea:#3f74b5;
---r1:#7a6450;--r2:#2f6fb5;--r3:#8b3fb5;--r4:#c2621c;--plus:#15803d}
+--plus:#15803d}
 @media (prefers-color-scheme:dark){:root{--bg:#1f1a14;--card:#2a231b;--ink:#efe4cf;--sub:#bfae92;--line:#4a3d2c;
 --accent:#e0b878;--hero:#f87171;--minus:#f87171;color-scheme:dark;
 --t-plain:#b8d16a;--t-forest:#4f9a5c;--t-jungle:#5fb06e;--t-desert:#e3c483;--t-wetland:#62b5a6;--t-snow:#a8d4ee;
 --t-mountain:#a68d79;--t-volcano:#e07258;--t-sea:#6a9ad6;
---r1:#cdb99c;--r2:#7fb0f0;--r3:#c79af0;--r4:#f0a868;--plus:#6ee08a}}
+--plus:#6ee08a}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 'Hiragino Sans','Hiragino Kaku Gothic ProN',
 'Noto Sans JP','Yu Gothic',Meiryo,sans-serif}
@@ -242,10 +241,6 @@ h2.hp-name{font-size:30px;line-height:1.2;margin:0 0 8px;border:0;padding:0;font
 .hp-slot .n{font-weight:bold;overflow-wrap:anywhere}
 .hp-slot.empty .n{color:var(--sub);font-weight:normal}
 .hp-gear+h3{margin-top:16px}
-.hp-r1{color:var(--r1)}.hp-r2{color:var(--r2)}.hp-r3{color:var(--r3)}.hp-r4{color:var(--r4)}
-.stars{display:inline-flex;vertical-align:-.12em;margin-right:2px;white-space:nowrap}
-.stars svg{width:1em;height:1em;fill:currentColor}
-.chip[aria-pressed="true"] .stars{color:#fff}
 .hp-quest .q{font-weight:bold}
 .hp-quest blockquote{margin:6px 0;padding:6px 10px;border-left:3px solid var(--line);color:var(--sub);font-size:14px}
 .hp-items{display:flex;flex-wrap:wrap;gap:6px}
@@ -334,34 +329,6 @@ if(window.ResizeObserver)new ResizeObserver(sync).observe(header);
 """
 
 
-# ---- ★ のアイコン（#380・#391） -------------------------------------------------------
-STAR_SVG = (
-  '<svg viewBox="0 0 24 24" aria-hidden="true">'
-  '<path d="M12 2.5l2.9 6.2 6.8.8-5 4.7 1.3 6.7L12 17.6l-6 3.3 1.3-6.7-5-4.7 6.8-.8z"/></svg>'
-)
-STAR_RUN = re.compile(r"★+")
-NO_STARS = re.compile(
-  r"(<!--.*?-->|<script.*?</script>|<style.*?</style>|<svg[^>]*/>|<svg.*?</svg>|<[^>]+>)", re.S
-)  # 文字でないところ
-
-
-def star_icons(text: str) -> str:
-  """エスケープ済みの文の ★ の並びを、星のアイコンに置き換える。色は、依頼も武具も ★ の数で決める
-  （★ --r1・★★ --r2・★★★ --r3・★★★★ 以上 --r4。#391）。"""
-
-  def icon(m: re.Match) -> str:
-    n = len(m.group(0))
-    return f'<span class="stars hp-r{min(n, 4)}" role="img" aria-label="{"★" * n}">{STAR_SVG * n}</span>'
-
-  return STAR_RUN.sub(icon, text)
-
-
-def html_star_icons(html: str) -> str:
-  """HTML の本文の文字（タグ・属性・コメント・script・style・svg の中を除く）の ★ を、全部星のアイコンにする（全ページ共通。#391）。
-  svg の入れ子には対応しない（サイトでは使っていない）。"""
-  return "".join(part if NO_STARS.fullmatch(part) else star_icons(part) for part in NO_STARS.split(html))
-
-
 def page(title: str, body: str, current: str, depth: int = 0, script: str = "") -> str:
   """ページの HTML（depth はサイトの一番上からの深さ。リンクの先頭に ../ をつける）。"""
   up = "../" * depth
@@ -369,7 +336,6 @@ def page(title: str, body: str, current: str, depth: int = 0, script: str = "") 
     f'<a href="{up}{href}"' + (' class="on"' if href == current else "") + f">{name}</a>" for href, name in PAGES
   )
   script = SITE_HEADER_JS + script
-  body = html_star_icons(body)  # ★ はどのページでも星のアイコン（#391）
   return (
     f'<!doctype html>\n<html lang="ja"><head><meta charset="utf-8">'
     f'<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -467,7 +433,7 @@ def win_loss(wins: int, losses: int) -> tuple[str, str]:
 
 
 def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date) -> str:
-  """総当たりの番付（毎日、全員がほかの全員と戦った勝ち数の順）と、これまでの記録の番付。"""
+  """総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順）と、これまでの記録の番付。"""
   body = [f"<h2>総当たりの番付</h2>{updated(today)}"]
   bouts = world["season"]["combat"]["duel_bouts"]
   rows = []
@@ -483,7 +449,7 @@ def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date) ->
       f'<td class="num">{s.get("best_rank") or "—"}</td><td>{skill_badges(world, s)}</td></tr>'
     )
   body.append(
-    f'<p class="note">毎日の冒険のあと、もののふ全員がほかの全員と {bouts} 回ずつ一騎打ちをする（生命は満タンから。'
+    f'<p class="note">1 日 1 回、もののふ全員がほかの全員と {bouts} 回ずつ一騎打ちをする（生命は満タンから。'
     "冒険の生命には響かない）。勝ち数の多い順で、同じ勝ち数は同じ順位。"
     "勝敗・勝率はその日の分と、毎日の分を足した通算（通算は 2026-12-19 から数えている）。</p>"
     + (
@@ -562,7 +528,7 @@ def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> 
   return page("もののふ", html, "heroes.html", script=script)
 
 
-# ---- タブと絞り込み（町・口入れ屋・武具のページで使う）------------------------------------------
+# ---- タブと絞り込み（町・物の怪・口入れ屋のページで使う）------------------------------------------
 # タブ（1 つずつ切り替える。URL の #タブの ID か、中の要素の ID（町など）で、開くタブを選べる。
 # JavaScript がなければタブは出さず、全部の中身を順に見せる）。切り替えると tabchange を送る
 TABS_JS = """
@@ -658,7 +624,7 @@ def name_html(name: str, en: str | None) -> str:
 def guild_status(world: dict, e: dict, today: date, period: int | None = None) -> str:
   """高札の依頼の状態（today の period 回目の張り出しの高札として。省くと、その日の最後の回）。
   誰かが受けた依頼は、名前を出さずに「引受済」と赤字（.taken）で出す（#389）。
-  受付中なら、受付が終わる張り出しの時刻（張り出しは 6・12・18・0 時。#612）。"""
+  受付中なら、受付が終わる張り出しの時刻（#612）。"""
   now = game.tick(world, today, game.postings_per_day(world) - 1 if period is None else period)
   last = game.last_open_tick(world, e)
   if e["status"] in ("held", "done", "failed"):
@@ -1007,6 +973,20 @@ STAT_TEXTS = {  # 能力の説明（戦いの計算は scripts/battle.py と doc
 }
 
 
+# ---- 時刻（JST。どれも game.py の値から出す。文に時刻を直書きしない）------------------------------
+def posting_hours(world: dict) -> list[int]:
+  """高札の張り出しの時刻（1 日の順。例: 6・12・18・0 時）。"""
+  day0 = game.tick(world, date(2000, 1, 1))
+  return [game.posting_time(world, day0 + p)[1] for p in range(game.postings_per_day(world))]
+
+
+def hours_text(hours: list[int]) -> str:
+  return "・".join(str(h) for h in hours) + " 時"
+
+
+FIRST_ACTION_HOUR = game.DAY_START_HOUR + 1  # 1 回目の行動の時刻（1 日の始まりの 1 時間後。rpg.due_slots）
+
+
 def build_guide(world: dict) -> str:
   """手引き: 能力・型・スキル・戦いの決まり・旅の決まりの説明（値は world/ から）。"""
   cfg = world["season"]
@@ -1114,7 +1094,8 @@ def build_guide(world: dict) -> str:
       f"その大物・主と同じ型の物の怪（どの地方・海域でもよい。大物・主は数えない）を、大物の戦法なら {tac['kills']['elite']} 体、"
       f"主の戦法なら {tac['kills']['boss']} 体倒していて、その大物・主を討ったことがあり、枠に空きがあるときに、"
       "その町の道場で覚えられる。"
-      "お金は使わない。1 日 1 つまで。覚えた戦法は忘れない（付け替えない）。"
+      f"お金は使わない。高札の張り出しの回（{game.auction_period(world)} 行動）ごとに 1 つまで。"
+      "覚えた戦法は忘れない（付け替えない）。"
       f"どの討伐で開いた枠に覚えてもよい。主の戦法は{game.FORBIDDEN}と呼ばれ、大物の戦法より強い。</p>"
       + table(
         ("戦法", "町", "大物・主", "型", "要る数", "効き"),
@@ -1138,7 +1119,8 @@ def build_guide(world: dict) -> str:
   rules = [
     (
       "一騎打ち",
-      "物の怪とは 1 対 1 で戦う。0.1 秒ごとに両者が同時に動く。90 秒たっても決着がつかなければ、物の怪は逃げる（お金は入らない）",
+      f"物の怪とは 1 対 1 で戦う。{coef['dt']:g} 秒ごとに両者が同時に動く。"
+      f"{coef['time_limit']:g} 秒たっても決着がつかなければ、物の怪は逃げる（お金は入らない）",
     ),
     (
       "間合い",
@@ -1180,10 +1162,12 @@ def build_guide(world: dict) -> str:
   quest_rows = [
     (
       "糶",
-      f"高札は 1 日 {game.postings_per_day(world)} 回（6・12・18・0 時）張り出す（はがす・失敗した依頼を戻す・空いた枠に貼る）。"
+      f"高札は 1 日 {game.postings_per_day(world)} 回（{hours_text(posting_hours(world))}）張り出す"
+      "（はがす・失敗した依頼を戻す・空いた枠に貼る）。"
       "依頼は、行動のたびに、その前の糶で、町にいて依頼を持たないもののふが一斉に選ぶ（町に戻ったら、次の行動で受けられる）。"
       "どのもののふも高札から 1 つ希望を出し、"
-      "重なった依頼はくじで決める。外れたもののふは、残りの依頼から選び直す。最後まで外れたもののふは、となりの町へ旅に出る",
+      "重なった依頼はくじで決める。外れたもののふは、残りの依頼から選び直す。最後まで外れたもののふは、となりの町へ旅に出る"
+      "（目指す町にいるなら、町を離れずに散策する）",
     ),
     (
       "討伐",
@@ -1196,14 +1180,15 @@ def build_guide(world: dict) -> str:
       f"お金（文）。討伐は {qr['action']:g} × 行動回数 ＋ {qr['kill']:g} × 倒す数、"
       f"配達は {qr['action']:g} × 行動回数（距離）× 危なさの倍率",
     ),
-    ("依頼の失敗", "報酬はもらえない。高札の依頼は翌朝、受付中に戻る"),
+    ("依頼の失敗", "報酬はもらえない。高札の依頼は次の張り出しで、受付中に戻る（主は受付の期限までなら）"),
     (
       "長くいた町",
-      "町に着いてから、気質ごとの日数がたったら、その日は依頼を受けず、となりの町へ旅に出る",
+      "町に着いてから、気質ごとの回数だけ高札が張り出されたら、依頼を受けず、となりの町へ旅に出る"
+      "（その張り出しの回に依頼から帰ってきたばかりなら、旅に出るのは次の回）",
     ),
     (
       "気質",
-      "もののふごとに決まっていて、変わらない。高札の依頼の選び方と、町にいる日数が変わる（下の表）",
+      "もののふごとに決まっていて、変わらない。高札の依頼の選び方と、町にいる長さ（張り出しの回数）が変わる（下の表）",
     ),
   ]
   cards.append(("依頼", table(("場面", "どうなるか"), quest_rows)))
@@ -1228,15 +1213,16 @@ def build_guide(world: dict) -> str:
     "nothing": "何もない",
   }
   travel_rows = [
-    ("1 日", f"{cfg['actions_per_day']} 回行動する（7 時から 2 時間ごとに 1 回）"),
-    ("力尽きたら", f"最後に寄った町で生命 1 で目を覚まし、{cfg['fall_rest']} 回ぶん休む"),
+    ("1 日", f"{cfg['actions_per_day']} 回行動する（{FIRST_ACTION_HOUR} 時から {game.SLOT_HOURS} 時間ごとに 1 回）"),
     (
       "道を進む",
       escape(shares(cfg["road_events"], event_names)) + "。宝箱やお金は落ちていない",
     ),
     (
       "散策",
-      "依頼が終わって行動が残ったら、町の周りを散策する: " + escape(shares(cfg["stroll_events"], event_names)),
+      "町で依頼を受けず、旅にも出ないとき（目指す町に受けられる依頼がない・糶に出ていなかった・"
+      "長くいた町を離れるのを次の張り出しの回にする）は、町の周りを散策する: "
+      + escape(shares(cfg["stroll_events"], event_names)),
     ),
     (
       "お金",
@@ -1256,7 +1242,8 @@ def build_guide(world: dict) -> str:
     ),
     (
       "力尽きた",
-      "最後に寄った町で、生命 1 で目を覚ます（お金・特性・戦法は減らない）。受けていた依頼は失敗になり、その日はもう行動しない",
+      "最後に寄った町で、生命 1 で目を覚ます（お金・特性・戦法は減らない）。受けていた依頼は失敗になる。"
+      f"{cfg['fall_rest']} 回ぶん休んでから、また行動する",
     ),
   ]
   cards.append(("旅", table(("場面", "どうなるか"), travel_rows)))
@@ -1275,7 +1262,7 @@ def build_guide(world: dict) -> str:
 
 # ---- 調練 ------------------------------------------------------------------------------------
 def totals_text(world: dict) -> str:
-  """敵の能力の合計の文（例: 物の怪 185・大物 730・主 920）。"""
+  """敵の能力の合計の文（「物の怪 合計・大物 合計・主 合計」。値は season.json の combat.standards の total）。"""
   return "・".join(f"{escape(std['name'])} {std['total']:g}" for std in world["season"]["combat"]["standards"].values())
 
 

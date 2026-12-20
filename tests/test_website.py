@@ -153,7 +153,7 @@ class SiteTest(unittest.TestCase):
       self.assertEqual(shown, ["party" if e["type"] in game.PARTY_TYPES else e["type"] for e in party_first], town)
       for e in es:
         self.assertIn(f'<td class="num">{e["reward"]["gold"]}文</td>', card)
-    self.assertNotIn("★", html.split("<main")[1].split("</main>")[0].replace('aria-label="★', ""))
+    self.assertNotIn("★", html.split("<main")[1].split("</main>")[0])
 
   def test_failed_boss_on_its_last_day(self):
     """主が受付の最後の日に負けたら、「次の張り出しでまた受付」ではなく、受付が終わると出す。"""
@@ -367,39 +367,6 @@ class SiteTest(unittest.TestCase):
       self.assertNotIn("<b>&悪", html)
       self.assertIn("&lt;b&gt;&amp;悪", html)
 
-  def test_star_icons(self):
-    """★ の並びを星のアイコンにする。色は依頼も武具も ★ の数で決まる（#380・#391）。"""
-    star = website.STAR_SVG
-    self.assertEqual(
-      website.star_icons("★★ 砂狐の討伐"),
-      f'<span class="stars hp-r2" role="img" aria-label="★★">{star * 2}</span> 砂狐の討伐',
-    )
-    self.assertEqual(
-      website.star_icons("宝箱で★★★業物を見つけた"),
-      f'宝箱で<span class="stars hp-r3" role="img" aria-label="★★★">{star * 3}</span>業物を見つけた',
-    )
-    self.assertIn('class="stars hp-r4"', website.star_icons("★★★★★"))  # 5 つ以上も ★★★★ の色
-    self.assertEqual(website.star_icons("星はない"), "星はない")
-    # タグ・属性・script・style・svg の中は変えない
-    html = '<p title="★">★の多い<b>★★</b></p><script>"★"</script><style>/*★*/</style><svg><text>★</text></svg>'
-    self.assertEqual(
-      website.html_star_icons(html),
-      f'<p title="★">{website.star_icons("★")}の多い<b>{website.star_icons("★★")}</b></p>'
-      '<script>"★"</script><style>/*★*/</style><svg><text>★</text></svg>',
-    )
-    # コメントと、自己終了の svg のあとの本文
-    self.assertEqual(website.html_star_icons("<!-- a>★ --><svg/>★"), f"<!-- a>★ --><svg/>{website.star_icons('★')}")
-
-  def test_every_page_shows_stars_as_icons(self):
-    """どのページも、本文に文字の ★ を残さない（アイコンの aria-label を除く。#391）。"""
-    entries, guild, today = party(3, 3)
-    website.write_site(WORLD, entries, today, guild, self.out)
-    for path in sorted(self.out.rglob("*.html")):
-      main = path.read_text().split("<main", 1)[-1]
-      main = re.sub(r'aria-label="★+"', "", main)
-      main = re.sub(r"<script.*?</script>", "", main, flags=re.S)
-      self.assertNotIn("★", main, path.name)
-
   def test_redirect_preserves_paths_query_and_fragment(self):
     files = website.write_site(WORLD, [], DAY, {}, self.out)
     website.redirect_pages(files, self.out, "https://example.pages.dev/")
@@ -424,6 +391,8 @@ class PagesTest(unittest.TestCase):
     self.assertEqual(positions, sorted(positions))  # 番付の順に並ぶ
     for title, *_ in view.RANKINGS:
       self.assertIn(f"<h3>{title}</h3>", html)
+    # 番付は 1 日 1 回（開発は行動のバッチの途中、本番は 1 日分のあと。どちらでも正しい言い方にする。#628）
+    self.assertIn(f"1 日 1 回、もののふ全員がほかの全員と {WORLD['season']['combat']['duel_bouts']} 回ずつ", html)
     for word in ("Lv", "レベル", "<th>型</th>"):
       self.assertNotIn(word, html)
     for t in WORLD["season"]["types"].values():  # もののふには型を出さない
@@ -696,6 +665,29 @@ class PagesTest(unittest.TestCase):
     )  # 戦法の表: 町・大物・主・型・要る数（#578）
     self.assertIn(f"{len(WORLD['season']['types'])} つの型と {game.SWAP_TRIALS} 回ずつ戦わせ", html)  # 付け替えの決め方
     for word in ("Lv", "経験値", "属性", "技〔"):
+      self.assertNotIn(word, html)
+
+  def test_guide_follows_the_schedule(self):
+    """手引きの時刻・回数は、game.py と season.json の値から出す（張り出しの回で数える。#612・#628）。"""
+    html = website.build_guide(WORLD)
+    cfg, coef, period = WORLD["season"], WORLD["season"]["combat"]["coef"], game.auction_period(WORLD)
+    posts = game.postings_per_day(WORLD)
+    hours = website.posting_hours(WORLD)
+    for i, h in enumerate(hours):  # 書いた時刻は、張り出しのバッチがその回になる時刻（その 1 時間前は前の回）
+      self.assertEqual(rpg.posting_at(WORLD, (h - game.DAY_START_HOUR) % 24), i)
+      if i:
+        self.assertEqual(rpg.posting_at(WORLD, (h - 1 - game.DAY_START_HOUR) % 24), i - 1)
+    self.assertIn(f"高札は 1 日 {posts} 回（{'・'.join(map(str, hours))} 時）張り出す", html)
+    first = website.FIRST_ACTION_HOUR
+    self.assertEqual(rpg.due_slots(WORLD, first - game.DAY_START_HOUR), 1)  # 1 回目の行動は、この時刻のバッチ
+    self.assertEqual(rpg.due_slots(WORLD, first - game.DAY_START_HOUR - 1), 0)
+    self.assertIn(f"{cfg['actions_per_day']} 回行動する（{first} 時から {game.SLOT_HOURS} 時間ごとに 1 回）", html)
+    self.assertIn(f"{coef['dt']:g} 秒ごとに両者が同時に動く。{coef['time_limit']:g} 秒たっても", html)
+    self.assertIn(f"高札の張り出しの回（{period} 行動）ごとに 1 つまで", html)  # 戦法（tactic_learned は turn の目印）
+    self.assertIn(f"受けていた依頼は失敗になる。{cfg['fall_rest']} 回ぶん休んでから、また行動する", html)
+    self.assertIn("高札の依頼は次の張り出しで、受付中に戻る（主は受付の期限までなら）", html)
+    self.assertIn("気質ごとの回数だけ高札が張り出されたら", html)
+    for word in ("翌朝", "日数", "その日はもう行動しない", "1 日 1 つ", "依頼が終わって行動が残ったら"):
       self.assertNotIn(word, html)
 
   def test_training_cache_key_ignores_type_names(self):

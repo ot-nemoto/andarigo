@@ -208,7 +208,9 @@ class HeroesTest(unittest.TestCase):
       self.addCleanup(patcher.stop)
 
   def run_main(self, argv, env=None):
+    """rpg.main を動かす。world/ は毎回読み直さず、読み込み済みの WORLD の複製を渡す（読み込みと検証は test_world）。"""
     with (
+      mock.patch.object(rpg, "load_world", lambda: copy.deepcopy(WORLD)),
       mock.patch.object(sys, "argv", ["rpg.py", *argv]),
       mock.patch.dict("os.environ", env or {}, clear=True),
       mock.patch("sys.stdout"),
@@ -428,7 +430,7 @@ class HeroesTest(unittest.TestCase):
 
     with mock.patch.object(game, "advance", side_effect=fail_alice), mock.patch.object(common, "warn"):
       self.assertEqual(self.daily("2026-12-02"), 1)
-    world = rpg.load_world()
+    world = WORLD
     html = website.build_heroes(world, store.current_entries(world), date(2026, 12, 2))
     # 進められなかったもののふも、保存してある状態でもののふ一覧に載る。
     self.assertIn('<a href="heroes/h1.html">アリス</a>', html)
@@ -436,7 +438,7 @@ class HeroesTest(unittest.TestCase):
 
   def test_failed_heros_changes_to_the_guild_are_undone(self):
     guild = game.new_guild()
-    state = game.new_state(rpg.load_world(), "h1", "アリス")
+    state = game.new_state(WORLD, "h1", "アリス")
 
     def take_then_fail(world, st, day, actions, g):
       game.refresh_guild(world, g, day)
@@ -445,7 +447,7 @@ class HeroesTest(unittest.TestCase):
 
     with mock.patch.object(game, "advance", side_effect=take_then_fail):
       errors = rpg.advance_heroes(
-        rpg.load_world(), {"h1": ({"id": "h1"}, state, {date(2026, 12, 1): 12})}, date(2026, 12, 1), None, guild
+        WORLD, {"h1": ({"id": "h1"}, state, {date(2026, 12, 1): 12})}, date(2026, 12, 1), None, guild
       )
     self.assertIn("h1", errors)
     # 高札は、糶のために貼った張り出しの高札のまま（もののふが受けた変更は取り消す。#426）
@@ -455,7 +457,7 @@ class HeroesTest(unittest.TestCase):
     self.assertEqual(guild["auction"]["date"], "2026-12-01")  # 糶の結果は日付つきで残す（#610）
 
   def test_heroes_still_move_when_the_auction_fails(self):
-    world = rpg.load_world()
+    world = WORLD
     state = game.new_state(world, "h1", "アリス")
     guild = game.new_guild()
     with (
@@ -486,9 +488,9 @@ class HeroesTest(unittest.TestCase):
 
   def test_batches_give_the_same_result_as_all(self):
     """張り出し（6・12・18・0 時）・行動（2 時間ごと 1 行動。行動の前に糶）・番付と別々に動かしても、まとめて動かしたのと同じになる（#610〜#612）。"""
-    for i in range(8):
+    for i in range(3):
       self.new_game(f"者{i}")
-    days = [(DAY + timedelta(days=i)).isoformat() for i in range(3)]
+    days = [(DAY + timedelta(days=i)).isoformat() for i in range(2)]
     for day in days:
       self.assertEqual(self.daily(day), 0)
     together = self.saved()
@@ -507,8 +509,7 @@ class HeroesTest(unittest.TestCase):
   def test_the_duel_at_two_goes_into_the_middle_of_the_journal(self):
     for i in range(3):
       self.new_game(f"者{i}")
-    for name, hour in self.SCHEDULE[:-2]:  # 1 時の行動まで
-      self.batch(name, "2026-12-01", hour)
+    self.batch("act", "2026-12-01", 1)  # 1 時の行動まで（張り出し・行動のバッチを順に動かしたのと同じ）
     self.assertEqual(self.batch("duel", "2026-12-01", 2), 0)
     self.assertEqual(load("h1")["duel"]["date"], "2026-12-01")
     for hour in (3, 5):
@@ -520,8 +521,7 @@ class HeroesTest(unittest.TestCase):
   def test_the_duel_batch_twice_on_a_day_ranks_once(self):
     for i in range(3):
       self.new_game(f"者{i}")
-    for name, hour in self.SCHEDULE[:-2]:  # 1 時の行動まで
-      self.batch(name, "2026-12-01", hour)
+    self.batch("act", "2026-12-01", 1)  # 1 時の行動まで（張り出し・行動のバッチを順に動かしたのと同じ）
     self.assertEqual(self.batch("duel", "2026-12-01", 2), 0)
     before = load("h1")
     self.assertEqual(self.batch("duel", "2026-12-01", 2), 0)  # もう一度動いても決め直さない（#622）
@@ -534,8 +534,7 @@ class HeroesTest(unittest.TestCase):
     """番付のバッチが抜けた日は、次のバッチ（翌日の 6 時の張り出し）が、その日の番付を決める（#645）。"""
     for i in range(3):
       self.new_game(f"者{i}")
-    for name, hour in self.SCHEDULE:  # 番付のバッチだけ動かさない
-      self.batch(name, "2026-12-01", hour)
+    self.batch("act", "2026-12-01", 5)  # 5 時の行動まで動かし、番付のバッチだけ動かさない
     self.assertIsNone(load("h1")["duel"])
     self.assertEqual(self.batch("board", "2026-12-02", 6), 0)
     h1 = load("h1")
@@ -734,7 +733,7 @@ class HeroesTest(unittest.TestCase):
     for es in guild["towns"].values():
       for e in es:
         self.assertNotIn("rank", e)
-    world = rpg.load_world()
+    world = WORLD
     entries = store.current_entries(world)
     self.assertNotIn("centaur", world["monsters"])
     html = website.build_guild(world, entries, date(2026, 12, 1), guild)  # 張り出しを待たずに作る

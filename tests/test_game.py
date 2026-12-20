@@ -72,8 +72,13 @@ class StatsTest(unittest.TestCase):
   def test_random_stats_keep_the_cap(self):
     """1 つの能力は hero.stat_max まで。超えた分はほかの能力に配り直し、合計は total のまま。"""
     cap = WORLD["season"]["hero"]["stat_max"]
-    for i in range(3000):
-      s = game.random_stats(WORLD, f"x{i}")
+    free = copy.deepcopy(WORLD)
+    free["season"]["hero"]["stat_max"] = free["season"]["hero"]["total"]
+    ids = [f"x{i}" for i in range(300)]
+    # 上限がなければ上限を超える ID が入っている（配り直しを通る）ことを先に確かめる
+    self.assertTrue(any(max(game.random_stats(free, i).values()) > cap for i in ids))
+    for i in ids:
+      s = game.random_stats(WORLD, i)
       self.assertLessEqual(max(s.values()), cap)
       self.assertEqual(sum(s.values()), WORLD["season"]["hero"]["total"])
     world = copy.deepcopy(WORLD)

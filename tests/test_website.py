@@ -699,7 +699,12 @@ class PagesTest(unittest.TestCase):
     self.assertNotEqual(training.cache_key(world), training.cache_key(WORLD))
 
   def test_training_page(self):
-    report = training.build_report(WORLD, 4, 1)
+    # 表の形だけを見るので、戦わずに作った小さな表を渡す（値はどれも 0.5。戦う中身は test_battle_sim）
+    def measure(world, kind, ft, total=None, n=None):
+      return dict.fromkeys(training.combos(world, kind), 0.5)
+
+    with mock.patch.object(training, "measure", measure), mock.patch.object(training, "win_rate", return_value=0.5):
+      report = training.build_report(WORLD, 4, 1)
     html = website.build_training(WORLD, report)
     n = len(WORLD["season"]["types"])
     self.assertIn("組み合わせごとに 4 回", html)

@@ -590,12 +590,18 @@ def _check_blessings(c: _Check, area_ids: set | None) -> None:
     if not _hashable(tid) or c.places.get(tid, {}).get("type") != "town":
       err(f"{where} は、map.json の町の ID にしてください")
       continue
+    if tid not in c.opened:  # 開いていない町の祠は、黙って受けられないままになるので、書き間違いとして知らせる
+      err(f"{where} の {tid} は、開放した町（open）にしてください（祠は地方を開くときに置く）")
+      continue
     if rid in (c.sea_ids or set()):
       ports = {
-        e for r in c.roads if r.get("kind") == "sea" and r.get("sea") == rid for e in (r.get("from"), r.get("to"))
+        e
+        for r in c.roads
+        if r.get("kind") == "sea" and r.get("sea") == rid and r.get("closed") is not True
+        for e in (r.get("from"), r.get("to"))
       }
       if tid not in ports:
-        err(f"{where} の {tid} は、その海域の航路のある町にしてください")
+        err(f"{where} の {tid} は、その海域の開いた航路のある町にしてください")
     elif c.places[tid].get("area") != rid:
       err(f"{where} の {tid} は、その地方の町にしてください")
 

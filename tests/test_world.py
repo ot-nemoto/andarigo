@@ -494,7 +494,15 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: bl(r)["shrines"].update(moon="edo"), ["shrines の moon"])
     self.assertError(lambda r: bl(r)["shrines"].update(bando="fuji"), ["shrines の bando は、map.json の町"])
     self.assertError(lambda r: bl(r)["shrines"].update(bando="sumpu"), ["その地方の町"])
-    self.assertError(lambda r: bl(r)["shrines"].update(pacific="kofu"), ["その海域の航路のある町"])
+    self.assertError(lambda r: bl(r)["shrines"].update(pacific="kofu"), ["その海域の開いた航路のある町"])
+    self.assertError(lambda r: bl(r)["shrines"].update(ou="sakata"), ["shrines の ou の sakata は、開放した町"])
+
+    def closed_sea(r):  # 祠の町への大海の航路が、どちらも閉じている
+      for x in r["map"]["roads"]:
+        if x.get("sea") == "pacific":
+          x["closed"] = True
+
+    self.assertError(closed_sea, ["その海域の開いた航路のある町"])
 
   def test_templates_are_needed(self):
     """共通の依頼が 1 つもなくてはいけない。"""

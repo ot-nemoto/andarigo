@@ -1076,7 +1076,7 @@ def build_guide(world: dict) -> str:
     (
       "能力",
       f"<p>もののふの能力は 8 つ。旅立つときに、合計 {cfg['hero']['total']} をランダムに配る（もののふごとに決まり、変わらない）。"
-      "強くなるのは、町の道場で特性や戦法を身につけたときだけ。</p>"
+      "強くなるのは、町の道場で特性や戦法を、護摩堂で禁呪を、祠で加護を身につけたときだけ。</p>"
       + table(("能力", "効き目"), [(escape(B.STAT_NAMES[k]), escape(STAT_TEXTS[k].format(**values))) for k in B.STATS]),
     )
   )

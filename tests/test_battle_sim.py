@@ -3,6 +3,7 @@
 実際に戦わせて強さの調整そのものを見るテスト（BalanceTest）は、遅いテスト（CRYEPIS_SLOW_TESTS=1）。"""
 
 import contextlib
+import copy
 import io
 import os
 import sys
@@ -110,6 +111,25 @@ class TrainingTest(unittest.TestCase):
     self.assertEqual(training.goal(WORLD, "monster"), 0.8)
     self.assertEqual(training.goal(WORLD, "boss"), 0.5)
 
+  def test_cache_is_reused_only_with_the_same_key(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      path = Path(tmp) / "cache.json"
+      with mock.patch.object(training, "build_report", return_value={"x": 1}) as build:
+        self.assertEqual(training.cached_report(WORLD, path), {"x": 1})
+        self.assertEqual(training.cached_report(WORLD, path), {"x": 1})
+        self.assertEqual(build.call_count, 1)  # 2 回目はキャッシュから
+        path.write_text('{"key": "old", "report": {"x": 2}}', encoding="utf-8")
+        self.assertEqual(training.cached_report(WORLD, path), {"x": 1})
+        self.assertEqual(build.call_count, 2)
+
+  def test_training_cache_key_ignores_type_names(self):
+    world = copy.deepcopy(WORLD)
+    world["season"]["types"]["monk"]["monster_name"] = "礫打ち"  # 名前は戦いに効かないので、測り直さない
+    world["season"]["types"]["monk"]["name"] = "山伏"
+    self.assertEqual(training.cache_key(world), training.cache_key(WORLD))
+    world["season"]["types"]["monk"]["stats"]["spi"] += 1
+    self.assertNotEqual(training.cache_key(world), training.cache_key(WORLD))
+
   def test_calibrate_stays_within_the_key_rule(self):
     """大物・主の合計を探すときは、要の下限・それ以外の上限で配りきれる合計（大物 2×250＋6×115）より大きくしない。"""
     seen = []
@@ -122,17 +142,6 @@ class TrainingTest(unittest.TestCase):
       training.calibrate(WORLD, "elite", 1, steps=6)
     std = training.standard(WORLD, "elite")
     self.assertLessEqual(max(seen), 2 * std["stat_max"] + 6 * std["other_max"])
-
-  def test_cache_is_reused_only_with_the_same_key(self):
-    with tempfile.TemporaryDirectory() as tmp:
-      path = Path(tmp) / "cache.json"
-      with mock.patch.object(training, "build_report", return_value={"x": 1}) as build:
-        self.assertEqual(training.cached_report(WORLD, path), {"x": 1})
-        self.assertEqual(training.cached_report(WORLD, path), {"x": 1})
-        self.assertEqual(build.call_count, 1)  # 2 回目はキャッシュから
-        path.write_text('{"key": "old", "report": {"x": 2}}', encoding="utf-8")
-        self.assertEqual(training.cached_report(WORLD, path), {"x": 1})
-        self.assertEqual(build.call_count, 2)
 
 
 @unittest.skipUnless(os.environ.get("CRYEPIS_SLOW_TESTS"), "遅いテスト。CRYEPIS_SLOW_TESTS=1 で動かす")

@@ -215,5 +215,20 @@ class BackgroundTest(unittest.TestCase):
     self.assertIn("500", texts)  # 目盛りの数字
 
 
+class MapTitleTest(unittest.TestCase):
+  def test_places_have_titles(self):
+    root = ET.fromstring(mapsvg.render(WORLD, []))
+    ns = "{http://www.w3.org/2000/svg}"
+    for g in root.iter(f"{ns}g"):
+      if (g.get("id") or "").startswith("place-"):
+        self.assertTrue(g.find(f"{ns}title").text)
+
+  def test_no_links_without_links(self):
+    town = WORLD["starts"][0]
+    state = game.new_state(WORLD, "h1", "もののふ")
+    state["place"] = town
+    self.assertNotIn("<a ", mapsvg.render(WORLD, [({"id": "h1", "name": "もののふ"}, state)]))
+
+
 if __name__ == "__main__":
   unittest.main()

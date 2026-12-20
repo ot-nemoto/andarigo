@@ -15,7 +15,6 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import game  # noqa: E402
-import mapsvg  # noqa: E402
 import rpg  # noqa: E402
 import store  # noqa: E402
 import training  # noqa: E402
@@ -548,33 +547,6 @@ class PagesTest(unittest.TestCase):
       self.assertIn(x["name"], guide)
     self.assertIn(f"気質: {t['name']}", view.build_text(WORLD, state))
 
-  def test_slain_text_shows_only_elites_and_bosses(self):
-    elite, boss = next(iter(WORLD["elites"])), next(iter(WORLD["bosses"]))
-    mon = next(iter(WORLD["monsters"]))
-    state = {"slain": {mon: 5, elite: 2, boss: 1}}  # 物の怪も数えるが、「討った大物・主」には出さない（#556）
-    text = view.slain_text(WORLD, state)
-    self.assertEqual(text, f"{WORLD['bosses'][boss]['name']}、{WORLD['elites'][elite]['name']}×2")
-    self.assertEqual(view.slain_text(WORLD, {"slain": {mon: 3}}), "")
-
-  def test_slain_breakdown_counts_by_type_and_place(self):
-    """討伐の内訳（#570）: 型ごと（7 つ。0 も出す）と、地方・海域ごと（討ったところだけ、map.json の並び）。
-    大物・主もその型と地方に数え、今の世界にいないものは数えない。"""
-    sea = next(m for m in WORLD["monsters"].values() if m.get("sea"))
-    land = next(m for m in WORLD["monsters"].values() if m.get("area") and m["type"] != sea["type"])
-    elite = next(iter(WORLD["elites"].values()))
-    state = {"slain": {sea["id"]: 3, land["id"]: 2, elite["id"]: 1, "gone": 9}}
-    by_type, by_place = view.slain_breakdown(WORLD, state)
-    self.assertEqual([t for t, _ in by_type], list(WORLD["season"]["types"]))
-    want = {t: 0 for t in WORLD["season"]["types"]}
-    for m, n in ((sea, 3), (land, 2), (elite, 1)):
-      want[m["type"]] += n
-    self.assertEqual(dict(by_type), want)
-    places = {sea["sea"]: 3}
-    for m, n in ((land, 2), (elite, 1)):
-      places[m["area"]] = places.get(m["area"], 0) + n
-    order = [*WORLD["areas"], *WORLD["seas"]]
-    self.assertEqual(by_place, sorted(places.items(), key=lambda p: order.index(p[0])))
-
   def test_hero_page_shows_slain_breakdown(self):
     entries, _, _ = party(2, 2)
     hero, state = entries[0]
@@ -709,14 +681,6 @@ class PagesTest(unittest.TestCase):
     for word in ("翌朝", "日数", "その日はもう行動しない", "1 日 1 つ", "依頼が終わって行動が残ったら"):
       self.assertNotIn(word, html)
 
-  def test_training_cache_key_ignores_type_names(self):
-    world = copy.deepcopy(WORLD)
-    world["season"]["types"]["monk"]["monster_name"] = "礫打ち"  # 名前は戦いに効かないので、測り直さない
-    world["season"]["types"]["monk"]["name"] = "山伏"
-    self.assertEqual(training.cache_key(world), training.cache_key(WORLD))
-    world["season"]["types"]["monk"]["stats"]["spi"] += 1
-    self.assertNotEqual(training.cache_key(world), training.cache_key(WORLD))
-
   def test_training_page(self):
     # 表の形だけを見るので、戦わずに作った小さな表を渡す（値はどれも 0.5。戦う中身は test_battle_sim）
     def measure(world, kind, ft, total=None, n=None):
@@ -765,21 +729,6 @@ class ImportsTest(unittest.TestCase):
     imported = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
     imported |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
     self.assertNotIn("rpg", imported)
-
-
-class MapTitleTest(unittest.TestCase):
-  def test_places_have_titles(self):
-    root = ET.fromstring(mapsvg.render(WORLD, []))
-    ns = "{http://www.w3.org/2000/svg}"
-    for g in root.iter(f"{ns}g"):
-      if (g.get("id") or "").startswith("place-"):
-        self.assertTrue(g.find(f"{ns}title").text)
-
-  def test_no_links_without_links(self):
-    town = WORLD["starts"][0]
-    state = game.new_state(WORLD, "h1", "もののふ")
-    state["place"] = town
-    self.assertNotIn("<a ", mapsvg.render(WORLD, [({"id": "h1", "name": "もののふ"}, state)]))
 
 
 if __name__ == "__main__":

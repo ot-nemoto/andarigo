@@ -321,6 +321,24 @@ class HeroesTest(unittest.TestCase):
     self.assertFalse(any(t.endswith("-wait") for t in state["taken"]))  # 糶を待たずに受けた
     self.assertIn("の糶ができませんでした", warn.call_args.args[0])
 
+  def test_party_fights_are_decided_before_each_action(self):
+    """行動の回ごとに、もののふを動かす前に組の戦いを決める。決められなくても、もののふは進む（#606）。"""
+    state = game.new_state(WORLD, "h1", "アリス")
+    calls = []
+
+    def fights(world, states, day, slot):
+      calls.append((day, slot, states["h1"]["slots"] if states["h1"]["last_date"] == day.isoformat() else 0))
+      raise RuntimeError("壊れた")
+
+    with mock.patch.object(game, "party_fights", side_effect=fights), mock.patch.object(common, "warn") as warn:
+      errors = rpg.advance_heroes(
+        WORLD, {"h1": ({"id": "h1"}, state, {date(2026, 12, 1): 3})}, date(2026, 12, 1), None, game.new_guild()
+      )
+    self.assertEqual(errors, {})
+    self.assertEqual(calls, [(date(2026, 12, 1), k, k) for k in range(3)])  # その回の行動の前
+    self.assertEqual(state["slots"], 3)
+    self.assertIn("組の戦いを決められませんでした", warn.call_args.args[0])
+
   def batch(self, name, day="2026-12-01", hour=None):
     return self.run_main(["--date", day, "--batch", name, *(["--hour", str(hour)] if hour is not None else [])])
 

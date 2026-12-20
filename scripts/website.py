@@ -987,6 +987,14 @@ def hours_text(hours: list[int]) -> str:
   return "・".join(str(h) for h in hours) + " 時"
 
 
+STEP_NAMES = {"go": "行き", "fight": "戦い", "back": "帰り"}
+
+
+def steps_text(steps: list) -> str:
+  """大物・主の依頼の段取り（例: 行き 1・戦い 1・帰り 1 行動）。"""
+  return "・".join(f"{STEP_NAMES[k]} {n}" for k, n in steps) + " 行動"
+
+
 FIRST_ACTION_HOUR = game.DAY_START_HOUR + 1  # 1 回目の行動の時刻（1 日の始まりの 1 時間後。rpg.due_slots）
 
 
@@ -1194,6 +1202,25 @@ def build_guide(world: dict) -> str:
       "もののふごとに決まっていて、変わらない。高札の依頼の選び方と、町にいる長さ（張り出しの回数）が変わる（下の表）",
     ),
   ]
+  for kind in ("elite", "boss"):
+    pc = game.party_cfg(world, kind)
+    who = cfg["combat"]["standards"][kind]["name"]
+    posted = (
+      f"{who}のいる町に、その{who}が貼られていなければ（受けられている間も含む）、張り出しのたびに {pc['post_chance']:.0%} の割合で貼る"
+      f"（受付は張り出し {cfg['quest_open_days']} 回まで）"
+      if kind == "elite"
+      else f"主のいる地方で大物が {pc['wake_after']} 体討たれる（組で討って 1 体と数える）と、主が目覚めて、主の町に貼る"
+      f"（受付は張り出し {pc['open_days']} 回まで）"
+    )
+    quest_rows.append(
+      (
+        who,
+        f"{posted}。{game.party_size(world, kind)} 人で挑む。"
+        f"糶の最初のくじで、受付中の{who}を {pc['bid_rate']:.0%} の割合で望み、人数がそろえば組になる"
+        "（戦いの結果は組ができたときに決まる。そろわなかったときや、くじで組に入れなかったときは、ひとりで受ける依頼を選び直す）。"
+        f"{steps_text(pc['steps'])}（道の出来事は起きない）。報酬は、勝った 1 人ごとに {pc['reward']['gold']}文",
+      )
+    )
   cards.append(("依頼", table(("場面", "どうなるか"), quest_rows)))
   temper_rows = [
     (
@@ -1250,6 +1277,40 @@ def build_guide(world: dict) -> str:
     ),
   ]
   cards.append(("旅", table(("場面", "どうなるか"), travel_rows)))
+  prep, party = cfg["prep"], cfg["combat"]["party"]
+  act_steps = [
+    f"力尽きたあとなら、休む（{cfg['fall_rest']} 回ぶん）",
+    "道の途中なら、次の町へ進む（生命が減っても引き返さない）",
+    f"依頼を持っていなくて、生命が最大生命の {prep['inn_below']:.0%} を下回っていたら、旅籠か野宿で休む",
+    "依頼を持っていなければ、行動の前の糶で決まった依頼を受ける（行動回数は使わない）。"
+    "受けられる依頼がなければ、となりの町へ旅に出るか、町の周りを散策する",
+    "依頼を進める（討伐・大物・主・配達）。終わったら、報告する町へ戻る",
+  ]
+  grow_steps = [
+    "依頼の報酬で、お金（文）をためる",
+    f"町の道場で、{sk['price']:,}文で特性を学ぶ（持てるのは {sk['size']} つまで。埋まったら、強くなるときだけ付け替える）",
+    f"大物の依頼に {game.party_size(world, 'elite')} 人で挑む。はじめて討つと、戦法の枠が 1 つ開く",
+    f"大物と同じ型の物の怪を {tac['kills']['elite']} 体倒していれば、大物のいる町の道場で、その大物の戦法を覚える",
+    f"主のいる地方で大物が {party['boss']['wake_after']} 体討たれる（組で討って 1 体と数える）と、主が目覚めて、主の依頼が貼られる",
+    f"主の依頼に {game.party_size(world, 'boss')} 人で挑む。討って、同じ型の物の怪を {tac['kills']['boss']} 体倒していれば、"
+    f"主の依頼を貼る町の道場で、主の{game.FORBIDDEN}を覚える",
+  ]
+  cards.insert(
+    0,
+    (
+      "流れ",
+      "<p>1 回の行動では、上から順に見て、最初に当てはまることをする（依頼を受けるなど、行動回数を使わないことは、したあと続けて次を見る）。"
+      f"張り出しの時刻（{hours_text(posting_hours(world))}）なら、行動の前に高札を貼り替える。行動のたびに、その前の糶で依頼の受け手を決める。</p>"
+      + "<ol>"
+      + "".join(f"<li>{escape(t)}</li>" for t in act_steps)
+      + "</ol>"
+      + "<p>町に着いたら、依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 戦法を覚える、の順にする（どれも行動回数は使わない）。</p>"
+      + "<p>育ち方（能力は旅立ちのときに決まり、強くなるのはスキルを身につけたときだけ）:</p>"
+      + "<ol>"
+      + "".join(f"<li>{escape(t)}</li>" for t in grow_steps)
+      + "</ol>",
+    ),
+  )
   nav = (
     '<p class="guide-nav">'
     + "".join(f'<a class="pill" href="#g{i}">{escape(h)}</a>' for i, (h, _) in enumerate(cards))

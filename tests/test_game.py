@@ -1133,16 +1133,10 @@ class AdvanceTest(unittest.TestCase):
     self.assertEqual(state["journal"][0]["date"], DAY.isoformat())
     self.assertEqual(state["last"]["events"], state["journal"][0]["text"].split(" / "))
 
-  def test_rest_day(self):
-    state = hero()
-    state["hero"]["hp"] = 1
-    game.advance(WORLD, state, DAY, 0)
-    self.assertGreater(state["hero"]["hp"], 1)
-
   def test_inbox_goes_to_the_journal(self):
     state = hero()
     state["inbox"] = ["お知らせ"]
-    game.advance(WORLD, state, DAY, 0)
+    game.advance(WORLD, state, DAY, 1)
     self.assertEqual(state["last"]["events"][0], "お知らせ")
     self.assertNotIn("inbox", state)
 

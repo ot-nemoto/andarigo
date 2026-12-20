@@ -172,18 +172,18 @@ def advance_heroes(
   total = world["season"]["actions_per_day"] if actions is None else actions
   for day in days:
     target = {hid: (total if trial else ds.get(day, 0)) for hid, (_, _, ds) in loaded.items()}
-    for slot in range(max(total, 1)):
-      end = min(slot + 1, total)
+    for slot in range(total):
+      end = slot + 1
       order = [
         hid
         for hid in day_order(loaded, day)
         if hid not in errors
         and (day in loaded[hid][2] or trial)
-        and game.slots_done(loaded[hid][1], day) < max(min(end, target[hid]), 1 if total == 0 else 0)
+        and game.slots_done(loaded[hid][1], day) < min(end, target[hid])
       ]
       if not order:
         continue
-      if total and not auction_done(guild, day, slot):
+      if not auction_done(guild, day, slot):
         # 糶の前に、その回の張り出しにする
         game.refresh_guild(world, guild, day, None, slot // game.auction_period(world))
         hold_auction(world, loaded, day, guild, order, slot)
@@ -326,7 +326,9 @@ def main() -> int:
     help="動かすバッチ: " + "・".join(f"{k}（{v}）" for k, v in BATCHES.items()),
   )
   ap.add_argument(
-    "--actions", type=int, help="その日の行動回数を指定する（試すとき用。ふだんは season.json の actions_per_day）"
+    "--actions",
+    type=int,
+    help="その日の行動回数を指定する（1 以上。試すとき用。ふだんは season.json の actions_per_day）",
   )
   ap.add_argument(
     "--map-grid", metavar="OUT.svg", help="座標の目盛りを重ねた確認用の地図を書き出す（pos を決めるときに使う）"
@@ -336,6 +338,8 @@ def main() -> int:
     ap.error("--map-grid は --dry-run / --date / --actions / --batch と一緒に指定できません")
   if a.actions is not None and a.batch not in ("all", "act"):
     ap.error("--actions は --batch all か act のときだけ指定できます")
+  if a.actions is not None and a.actions < 1:
+    ap.error("--actions は 1 以上にしてください")
 
   world = load_world()
   if a.map_grid:

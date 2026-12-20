@@ -32,8 +32,7 @@
   "party": {
    "elite": {"post_chance": 0.14, "bid_rate": 0.75, "steps": [["go", 1], ["fight", 1], ["back", 1]], "reward": {"gold": 60}},
    "boss": {"wake_after": 3, "open_days": 7, "bid_rate": 0.5, "steps": [["go", 3], ["fight", 1], ["back", 1]], "reward": {"gold": 120}}
-  },
-  "timeout_flee": true
+  }
  },
  "types": {
   "monk": {"name": "僧兵", "monster_name": "法力", "text": "気力と体力。長い戦いに強い", "stats": {"spi": 115, "guard": 50, "might": 40, "art": 30, "vit": 85, "mob": 30, "wit": 5, "sight": 45}},
@@ -85,7 +84,6 @@
   "bold": {"name": "腕試し", "text": "倒す数の多い討伐や、危ない配達を好む", "weight": 25, "hunt": 1, "deliver": 1, "bold": 4, "goal": "", "goal_rate": 1, "stay_days": 7, "away_days": 7},
   "seeker": {"name": "求道", "text": "自分の得手を伸ばせる道場の町を目指し、そこの依頼を好む", "weight": 25, "hunt": 1, "deliver": 1, "bold": 0, "goal": "dojo", "goal_rate": 4, "stay_days": 10, "away_days": 2}
  },
- "rest": ["焚き火のそばで体を休めた", "旅籠で一日のんびり過ごした", "夢の中で冒険の続きを見た"],
  "scenery": ["風が吹き抜けていく", "道端に小さな花が咲いている", "遠くで鳥が鳴いている"],
  "terrain_scenery": {
   "plain": ["草原を風が吹き抜けていく", "遠くで羊の群れが草を食んでいる", "道端に小さな花が咲いている"],

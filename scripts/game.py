@@ -553,11 +553,6 @@ def quest_ok(world: dict, quest: dict, steps: bool = True) -> bool:
   return True
 
 
-def board(world: dict, town: str, d: date) -> list[dict]:
-  """町 town に、日付 d に新しく出る依頼（枠をすべて埋めるとき）。"""
-  return draw_quests(world, town, d, quests_per_day(world, town))
-
-
 def draw_quests(world: dict, town: str, d: date, n: int, exclude: set | None = None, period: int = 0) -> list[dict]:
   """町 town に、日付 d に新しく出す依頼を n 件まで作る（全員共通。日付と町で決まる）。
   町の依頼は高札に 1 度に 1 つだけ出て（exclude は高札に残っている町の依頼の ID）、枠ごとに 8 割で町の依頼を優先する。
@@ -1130,7 +1125,6 @@ class Day:
     self.cfg = world["season"]
     self.hero = state["hero"]
     self.events: list[str] = []
-    self.fallen = False
     # 糶 1 回ぶん（actions_per_auction 回の行動）ごとの目印は、状態の turn に置く（2 時間ごとの実行をまたぐ。#611）:
     # learned（道場で特性を学んだ）・tactic_learned（戦法を覚えた。#574）・reported（依頼を報告した。長くいた町から
     # 旅に出るのは次の糶の回にする）・strolled（散策した）
@@ -1522,7 +1516,6 @@ class Day:
     self.log(f"力尽きた… {town}で目を覚ました")
     self.fail_quest("力尽きた")
     hero["hp"] = 1  # 生命 1 で目を覚ます（旅籠か野宿で戻す。#558）
-    self.fallen = True
 
   # 行動 --------------------------------------------------------------------------------
   def step(self, road: dict) -> bool:
@@ -1679,10 +1672,6 @@ def advance(
   day.events = state["last"]["events"]
   if new_day and state["day"] == 1 and not state["road"]:
     day.visit_town(state["place"])  # 旅立ちの日は最初の町で支度する
-  if new_day and total == 0:
-    hero = state["hero"]
-    hero["hp"] = min(day.stats["max_hp"], hero["hp"] + int(day.stats["max_hp"] * world["season"]["rest_heal_rate"]))
-    day.log(day.rng.choice(world["season"]["rest"]))
   period = auction_period(world)
   for slot in range(state["slots"], upto):
     # 張り出しの回の高札にする（済んでいれば何もしない。前の回の達成・失敗は、ここで入れ替わる・受付中に戻る）

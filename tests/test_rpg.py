@@ -642,6 +642,8 @@ class HeroesTest(unittest.TestCase):
   def test_actions_only_with_the_act_batch(self):
     with self.assertRaises(SystemExit), mock.patch("sys.stderr"):
       self.run_main(["--batch", "duel", "--actions", "2"])
+    with self.assertRaises(SystemExit), mock.patch("sys.stderr"):  # 行動 0 回（休養日）はない
+      self.run_main(["--dry-run", "--actions", "0"])
 
   def test_game_today_starts_at_six(self):
     jst = common.JST

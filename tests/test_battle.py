@@ -183,8 +183,28 @@ class BattleTest(unittest.TestCase):
     self.assertEqual(B._aim(party, [0], rng, B.DEFAULT_COEF), 0)  # 倒れた人は選ばない
 
 
+# 戦法の効き方 → 元の型
+ART_OWNER = {
+  "undying": "猛将",
+  "charge": "猛将",
+  "focus": "僧兵",
+  "parry": "侍大将",
+  "afterimage": "忍び",
+  "insight": "軍師",
+  "combo": "剣豪",
+  "wall": "名将",
+  "barrier": "名将",
+  "nectar": "猛将",
+}
+
+
 class ArtTest(unittest.TestCase):
   """戦法の効き方（#566 の技。#574 で戦法に。#584 で型の要の能力に合わせて作り直し）。"""
+
+  def test_every_art_has_an_owner_type(self):
+    """season.json の戦法の効き方は、どれも元の型が決まっている（BalanceTest で、その型に持たせて勝率を比べる）。"""
+    self.assertEqual({t["effect"] for t in WORLD["season"]["tactics"]["list"].values()}, set(ART_OWNER))
+    self.assertLessEqual(set(ART_OWNER.values()), set(TYPES))
 
   def test_combine_adds_and_caps(self):
     """同じ効き方は足し合わせ、ART_CAPS で止める（#574）。"""
@@ -373,22 +393,8 @@ class BalanceTest(unittest.TestCase):
 
   def test_each_art_helps_its_type(self):
     """どの戦法も、元の型のもののふが持てば勝ちやすくなる（season.json の値で）。"""
-    owner = {
-      "undying": "猛将",
-      "charge": "猛将",
-      "focus": "僧兵",
-      "parry": "侍大将",
-      "afterimage": "忍び",
-      "insight": "軍師",
-      "combo": "剣豪",
-      "wall": "名将",
-      "barrier": "名将",
-      "nectar": "猛将",
-    }
-    table = WORLD["season"]["tactics"]["list"]
-    self.assertEqual({t["effect"] for t in table.values()}, set(owner))
-    for t in table.values():
-      me = owner[t["effect"]]
+    for t in WORLD["season"]["tactics"]["list"].values():
+      me = ART_OWNER[t["effect"]]
       self.assertGreater(self.wins({t["effect"]: t["value"]}, me, "侍大将"), self.wins({}, me, "侍大将"), t["effect"])
 
 

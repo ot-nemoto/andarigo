@@ -290,6 +290,8 @@ class SiteTest(unittest.TestCase):
       self.assertIn(f'data-name="{name}" aria-label="{name}の立ち絵を大きく見る">', html_)
       self.assertLess(html_.index(f'<img src="{up}{por}-176.webp"'), html_.index(f'<img class="fg" src="{up}{fg}"'))
       self.assertEqual(html_.count(f'width="{w}" height="{h}"'), 2)
+      # 飾りの画像なので alt は空（名前は aria-label）
+      self.assertEqual((html_.count("<img "), html_.count('alt=""')), (2, 2))
       self.assertTrue(html_.endswith("</a>"))
     self.assertEqual(small.count('loading="lazy"'), 2)  # 一覧は遅れて読む
     self.assertNotIn("srcset", small)
@@ -338,13 +340,18 @@ class SiteTest(unittest.TestCase):
 
   def test_pie_and_terrain_shares(self):
     shares = website.terrain_shares(WORLD["monsters"], WORLD["road_info"][("nagano", "kofu")]["monsters"])
-    self.assertAlmostEqual(sum(x for _, x in shares), 1.0)
-    self.assertGreater(len(shares), 1)
-    self.assertEqual([x for _, x in shares], sorted((x for _, x in shares), reverse=True))  # 多い順
+    # map.json の道の地形の重みの割合を、多い順に出す
+    road = next(r for r in website.W.load_raw()["map"]["roads"] if {r["from"], r["to"]} == {"kofu", "nagano"})
+    total = sum(w for _, w in road["terrain"])
+    want = sorted(((t, w / total) for t, w in road["terrain"]), key=lambda x: -x[1])
+    self.assertEqual([t for t, _ in shares], [t for t, _ in want])
+    for (_, got), (t, x) in zip(shares, want):
+      self.assertAlmostEqual(got, x, msg=t)
     svg = website.pie_svg(shares)
     self.assertEqual(svg.count("<path"), len(shares))
     for t, x in shares:  # 地形の名前と割合を title に出す
       self.assertIn(f"<title>{website.W.TERRAIN_NAMES[t]} {website.share_text(x)}</title>", svg)
+    self.assertIn("<title>森 39%</title>", svg)  # 表示の形（名前・空白・整数の %）
     one = website.pie_svg([("plain", 1.0)])  # 1 つだけなら円
     self.assertIn("<circle", one)
     self.assertNotIn("<path", one)

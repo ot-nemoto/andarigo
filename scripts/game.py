@@ -80,6 +80,7 @@ def tactic_kind(world: dict, tid: str) -> str:
 
 
 FORBIDDEN = "禁呪"  # 主の戦法の呼び名（大物の戦法より強い。#582）
+GOMADO = "護摩堂"  # 禁呪を授かる場所の呼び名（主の依頼を貼る町にある。大物の戦法は道場で覚える。#665）
 
 
 def tactic_label(world: dict, tid: str) -> str:
@@ -186,13 +187,15 @@ def region_kills(world: dict, state: dict) -> dict[str, int]:
   return out
 
 
-def blessing_towns(world: dict, bid: str) -> set[str]:
-  """加護を覚えられる町（地方ならその地方の町、海域ならその海域の航路の町）。"""
-  if bid in world["seas"]:
-    return {t for (a, b), info in world["road_info"].items() if info.get("sea") == bid for t in (a, b)} & set(
-      world["towns"]
-    )
-  return {t for t in world["towns"] if world["places"][t]["area"] == bid}
+def blessing_shrine(world: dict, bid: str) -> str | None:
+  """加護を覚える祠のある町（season.json の blessings.shrines。#665）。祠がない、または町が開いていなければ None。"""
+  town = blessing_cfg(world).get("shrines", {}).get(bid)
+  return town if town in world["towns"] else None
+
+
+def shrine_blessings(world: dict, town: str) -> list[str]:
+  """町の祠で覚えられる加護（season.json の並び）。"""
+  return [b for b in blessings(world) if blessing_shrine(world, b) == town]
 
 
 def blessing_progress(world: dict, state: dict) -> list[tuple[str, int]]:
@@ -1443,7 +1446,7 @@ class Day:
       self.log(f"{head}が、どれと替えても強くならないので、付けなかった（調練の型に勝つ割合 {before:.0%}）")
 
   def learn_tactic(self, town: str) -> None:
-    """町の道場で戦法を覚える（糶 1 回ぶんごとに 1 回。お金は使わない。#574・#578）。町で覚えられるのは、その町の大物の戦法と、
+    """町の道場で戦法を覚え、護摩堂で禁呪を授かる（糶 1 回ぶんごとに 1 回。お金は使わない。#574・#578）。町で覚えられるのは、その町の大物の戦法と、
     その町に依頼を貼る主の禁呪。その大物・主の型の物の怪を tactics.kills（大物 40・主 60）体倒していて、
     戦法/禁呪の枠（討ったことのある大物・主の種類の数）に空きがあるとき覚える（その大物・主を討っていなくてもよい。#659）。
     どの相手を討って開いた枠でもよい。2 つ覚えられれば、season.json の並びで先のもの。"""
@@ -1458,7 +1461,10 @@ class Day:
       self.tactic_learned = True
       state["tactics"].append(tid)
       label = tactic_label(self.world, tid)
-      self.log(f"{self.town_name(town)}の道場で、{foe['name']}の{label}〔{t['name']}〕を覚えた（{t['text']}）")
+      if label == FORBIDDEN:  # 禁呪は護摩堂で授かる（#665）
+        self.log(f"{self.town_name(town)}の{GOMADO}で、{foe['name']}の{label}〔{t['name']}〕を授かった（{t['text']}）")
+      else:
+        self.log(f"{self.town_name(town)}の道場で、{foe['name']}の{label}〔{t['name']}〕を覚えた（{t['text']}）")
       return
 
   def blessing_mark(self) -> str:
@@ -1468,7 +1474,7 @@ class Day:
 
   def learn_blessing(self, town: str) -> None:
     """加護を覚える（糶 1 回ぶんごとに 1 つまで。お金は使わない。#660）。その地方・海域の物の怪を blessings.kills 体
-    倒していて、その地方の町（海域なら、その海域の航路の町）に着いたとき。2 つ覚えられれば season.json の並びで先のもの。
+    倒していて、その加護の祠のある町（blessings.shrines。#665）に着いたとき。2 つ覚えられれば season.json の並びで先のもの。
     枠（blessings.size）に空きがあれば覚える。埋まっていれば、特性と同じく調練の型と戦わせて（type_power）、
     勝つ割合がいちばん高くなる 1 つと入れ替える。どれと替えても上がらなければ覚えず、特性・戦法/禁呪・加護が変わるまでは試さない。
     入れ替えて外した加護も、同じく変わるまでは試さない（調練の揺れで行ったり来たりしないため）。"""
@@ -1481,7 +1487,7 @@ class Day:
     for bid in blessings(self.world):
       if (
         bid in held
-        or town not in blessing_towns(self.world, bid)
+        or blessing_shrine(self.world, bid) != town
         or kills.get(bid, 0) < need
         or state["blessing_declined"].get(bid) == mark
       ):

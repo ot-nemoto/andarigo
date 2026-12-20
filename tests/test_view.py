@@ -152,6 +152,8 @@ class DisplayTest(unittest.TestCase):
       view.highlights(["a", "力尽きた…", "総当たりの番付: 1 位（4 勝 0 敗）"]),
       ["力尽きた…", "総当たりの番付: 1 位（4 勝 0 敗）"],
     )
+    gomado = "甲府の護摩堂で、酒呑童子の禁呪〔結界〕を授かった（…）"  # 禁呪も目立たせる（#665）
+    self.assertEqual(view.highlights(["小鬼を倒した", gomado, "景色"], 1), [gomado])
 
   def test_long_names(self):
     # 表示幅 32 の名前でも、もののふの文章は詰めないので、名前も型・日も全部出る

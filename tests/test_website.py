@@ -652,15 +652,20 @@ class PagesTest(unittest.TestCase):
     sk, dojo = WORLD["season"]["skills"], WORLD["season"]["dojo"]["stats"]
     values = [f"+{v}" for v, _ in sk["flat"]] + [f"+{v}%" for v, _ in sk["rate"]]
     self.assertEqual(badges, [(website.B.STAT_NAMES[dojo[WORLD["places"]["edo"]["area"]]], v) for v in values])
-    kofu = re.search(r"<th>道場</th><td>(.*?)</td>", html.split('id="kofu"')[1].split('<div class="card')[0]).group(1)
+    kofu_card = html.split('id="kofu"')[1].split('<div class="card')[0]
+    kofu = re.search(r"<th>道場</th><td>(.*?)</td>", kofu_card).group(1)
+    gomado = re.search(r"<th>護摩堂</th><td>(.*?)</td>", kofu_card).group(1)
     tactics, types = WORLD["season"]["tactics"], WORLD["season"]["types"]
+    art = r'class="sk art( forbidden)?"[^>]*><b>(戦法|禁呪)</b><s> </s><i>([^<]+)</i>'
+    self.assertEqual(re.findall(art, kofu), [("", "戦法", tactics["list"]["parry"]["name"])])  # 道場は大物の戦法
     self.assertEqual(
-      re.findall(r'class="sk art( forbidden)?"[^>]*><b>(戦法|禁呪)</b><s> </s><i>([^<]+)</i>', kofu),
-      [("", "戦法", tactics["list"]["parry"]["name"]), (" forbidden", "禁呪", tactics["list"]["barrier"]["name"])],
-    )  # 大物の戦法と、主の戦法（禁呪。#578・#582）
+      re.findall(art, gomado), [(" forbidden", "禁呪", tactics["list"]["barrier"]["name"])]
+    )  # 主の戦法（禁呪）は護摩堂（#578・#582・#665）
     lord = WORLD["bosses"][tactics["list"]["barrier"]["foe"]]
     need = tactics["kills"]["boss"]
-    self.assertIn(f"{lord['name']}の禁呪。{types[lord['type']]['monster_name']}の物の怪を {need} 体倒すと", kofu)
+    self.assertIn(f"{lord['name']}の禁呪。{types[lord['type']]['monster_name']}の物の怪を {need} 体倒し", gomado)
+    self.assertNotIn("討ったことがあれば", html)  # 討っていなくても覚える（#659）
+    self.assertNotIn("<th>護摩堂</th>", card)  # 江戸には主の依頼がない
     self.assertEqual(edo.count('class="sk art"'), 1)  # 江戸は海坊主の不屈だけ
 
   def test_guide_page(self):
@@ -684,6 +689,12 @@ class PagesTest(unittest.TestCase):
     self.assertIn(f"その地方・海域の物の怪を {bl['kills']} 体倒していれば", html)
     self.assertIn(f"効きが倍の {bl['rate'] * 2}%", html)
     self.assertIn("北海・内海の加護は、航路が開いたときに決める", html)
+    self.assertIn("その加護の祠のある町に着いたときに受ける", html)  # #665
+    self.assertIn("<th>祠のある町</th>", html)
+    for b, want in (("bando", "小田原"), ("tokai", "宇治山田"), ("pacific", "大島"), ("ou", "—")):
+      name = escape(game.blessing_name(WORLD, b))
+      self.assertRegex(html, rf'<span class="nowrap">{name}</span></td><td>.*?</td><td>[^<]*</td><td>{want}</td>')
+    self.assertIn("主の依頼を貼る町の護摩堂で授かる", html)
     lord = next(iter(WORLD["bosses"].values()))
     kind = WORLD["season"]["types"][lord["type"]]["monster_name"]
     self.assertIn(
@@ -728,7 +739,7 @@ class PagesTest(unittest.TestCase):
     self.assertIn(f"休む（{cfg['fall_rest']} 回ぶん）", flow)
     self.assertIn(f"最大生命の {cfg['prep']['inn_below']:.0%} を下回っていたら", flow)
     self.assertIn(
-      "依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 戦法/禁呪を覚える → 加護を受ける", flow
+      "依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 道場で戦法を覚える・護摩堂で禁呪を授かる → 祠で加護を受ける", flow
     )  # game.Day.visit_town の順
     self.assertIn(f"大物が {party['boss']['wake_after']} 体討たれる（組で討って 1 体と数える）と、主が目覚めて", flow)
     self.assertIn(f"{cfg['skills']['price']:,}文で特性を学ぶ（持てるのは {cfg['skills']['size']} つまで", flow)

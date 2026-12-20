@@ -549,12 +549,12 @@ def _check_tactics(c: _Check) -> None:
       err(f"season.json: tactics.list に、大物・主 {fid} の戦法を書いてください")
 
 
-BLESSING_KEYS = ("kills", "size", "rate", "top", "list")
+BLESSING_KEYS = ("kills", "size", "rate", "top", "list", "shrines")
 
 
 def _check_blessings(c: _Check, area_ids: set | None) -> None:
   """season.json の blessings（加護。#660）: 覚えるのに要る、その地方・海域の討伐の数（kills）・持てる数（size）・
-  効き（rate。もとの能力の %）・型が合うとみる上位の数（top）・地方・海域ごとの型（list）。"""
+  効き（rate。もとの能力の %）・型が合うとみる上位の数（top）・地方・海域ごとの型（list）・覚える祠のある町（shrines。#665）。"""
   err, b = c.err, c.season.get("blessings")
   if not isinstance(b, dict) or set(b) != set(BLESSING_KEYS):
     err(f"season.json: blessings（加護）は {{{', '.join(BLESSING_KEYS)}}} にしてください")
@@ -576,6 +576,28 @@ def _check_blessings(c: _Check, area_ids: set | None) -> None:
       err(f"season.json: blessings の list の {rid} は、map.json の地方・海域の ID にしてください")
     if not _hashable(tid) or tid not in c.types:
       err(f"season.json: blessings の list の {rid} の型は、season.json の types の ID にしてください")
+  # 祠（shrines）: {地方・海域の ID: 町の ID}。地方の祠はその地方の町、海域の祠はその海域の航路のある町に置く。
+  # 祠のない地方・海域の加護は覚えられない（まだ開いていない地方は、開くときに祠を足す）
+  shrines = b["shrines"]
+  if not isinstance(shrines, dict):
+    err("season.json: blessings の shrines は {地方・海域の ID: 祠のある町の ID} にしてください")
+    return
+  for rid, tid in shrines.items():
+    where = f"season.json: blessings の shrines の {rid}"
+    if rid not in b["list"]:
+      err(f"{where} は、blessings の list にある地方・海域にしてください")
+      continue
+    if not _hashable(tid) or c.places.get(tid, {}).get("type") != "town":
+      err(f"{where} は、map.json の町の ID にしてください")
+      continue
+    if rid in (c.sea_ids or set()):
+      ports = {
+        e for r in c.roads if r.get("kind") == "sea" and r.get("sea") == rid for e in (r.get("from"), r.get("to"))
+      }
+      if tid not in ports:
+        err(f"{where} の {tid} は、その海域の航路のある町にしてください")
+    elif c.places[tid].get("area") != rid:
+      err(f"{where} の {tid} は、その地方の町にしてください")
 
 
 def _check_tempers(c: _Check) -> None:

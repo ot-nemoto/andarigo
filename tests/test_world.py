@@ -331,21 +331,23 @@ class ValidateTest(unittest.TestCase):
       self.assertTrue(a in opened and b in opened, (a, b))
     for r in world["trails"]:
       self.assertTrue({r["from"], r["to"]} & opened, r)
-    # 江戸〜宇治山田の航路は開いている（#336 で閉じ、#347 で開けた）
-    self.assertEqual(world["road_info"][("edo", "ujiyamada")]["kind"], "sea")
+    # 大海の航路は開いている（#336 で閉じ、#347 で開けた。#665 で大島を通る 2 本に分けた）
+    self.assertEqual(world["road_info"][("edo", "oshima")]["kind"], "sea")
+    self.assertEqual(world["road_info"][("oshima", "ujiyamada")]["kind"], "sea")
+    self.assertNotIn(("edo", "ujiyamada"), world["roads"])
     self.assertEqual(len(world["places"]), len(RAW["map"]["places"]))  # 町・霊場は地図に出す
 
   def test_closed_road_stays_closed_even_if_both_towns_are_open(self):
     raw = copy.deepcopy(RAW)
-    road = next(r for r in raw["map"]["roads"] if {r["from"], r["to"]} == {"ujiyamada", "edo"})
+    road = next(r for r in raw["map"]["roads"] if {r["from"], r["to"]} == {"oshima", "edo"})
     self.assertNotIn("closed", road)  # 今は開いている（#347）
     road["closed"] = True
-    self.assertNotIn(("edo", "ujiyamada"), W.build(raw)["roads"])
+    self.assertNotIn(("edo", "oshima"), W.build(raw)["roads"])
     road.pop("closed")
-    self.assertEqual(W.build(raw)["roads"][("edo", "ujiyamada")], road["distance"])  # 外すと開く
+    self.assertEqual(W.build(raw)["roads"][("edo", "oshima")], road["distance"])  # 外すと開く
 
     def bad(r):
-      next(x for x in r["map"]["roads"] if {x["from"], x["to"]} == {"ujiyamada", "edo"})["closed"] = "yes"
+      next(x for x in r["map"]["roads"] if {x["from"], x["to"]} == {"oshima", "edo"})["closed"] = "yes"
 
     self.assertError(bad, ["closed"])
 
@@ -476,7 +478,7 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: tl(r)["focus"].update(type="monk"), ["focus"])  # 型・場所は書かない（大物・主で決まる）
 
   def test_blessings_are_checked(self):
-    """加護（#660）: kills・size・rate・top は範囲の整数。list は地方・海域の ID → 型の ID。"""
+    """加護（#660）: kills・size・rate・top は範囲の整数。list は地方・海域の ID → 型の ID。shrines は地方・海域の ID → 町の ID。"""
     bl = lambda r: r["season"]["blessings"]  # noqa: E731
     self.assertError(lambda r: r["season"].pop("blessings"), ["blessings"])
     self.assertError(lambda r: bl(r).pop("top"), ["blessings"])
@@ -486,6 +488,13 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: bl(r)["list"].update(moon="monk"), ["list の moon"])
     self.assertError(lambda r: bl(r)["list"].update(ou="dragon"), ["list の ou の型"])
     self.assertError(lambda r: bl(r).update(list={}), ["blessings の list"])
+    # 祠（#665）: 地方の祠はその地方の町、海域の祠はその海域の航路のある町
+    self.assertError(lambda r: bl(r).pop("shrines"), ["blessings"])
+    self.assertError(lambda r: bl(r).update(shrines=["odawara"]), ["blessings の shrines"])
+    self.assertError(lambda r: bl(r)["shrines"].update(moon="edo"), ["shrines の moon"])
+    self.assertError(lambda r: bl(r)["shrines"].update(bando="fuji"), ["shrines の bando は、map.json の町"])
+    self.assertError(lambda r: bl(r)["shrines"].update(bando="sumpu"), ["その地方の町"])
+    self.assertError(lambda r: bl(r)["shrines"].update(pacific="kofu"), ["その海域の航路のある町"])
 
   def test_templates_are_needed(self):
     """共通の依頼が 1 つもなくてはいけない。"""

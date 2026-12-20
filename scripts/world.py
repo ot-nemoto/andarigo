@@ -1,7 +1,7 @@
 """RPG の世界（world/ の下のデータファイル）を読み込み、検証する。
 
 world/
-  season.json   戦いの係数・能力の配分の例（型）・スキル・気質・1 日の行動回数など
+  season.json   戦いの係数・能力の配分の例（型）・スキル・役割・1 日の行動回数など
   map.json      地方（areas）、場所（町・霊場）と道（陸路・航路・霊場への道）、開放した町（open）
   map-base.svg  ベースの地図（地形の絵。map.json の layout.background）
   monsters.json 物の怪（生息地（地方・海域 × 地形）ごとに、型の違う 8 種）と、出番待ちの大物・主（drafts）
@@ -71,6 +71,7 @@ SEASON_KEYS = {
   "quest_open_days": (int, 1, 30),
   "deliver_range": (int, 1, BIG),
   "strong_power": (float, 0.01, 100),
+  "stay_periods": (int, 1, BIG),  # 同じ町にいる張り出しの回の数（過ぎたら旅に出る。全員同じ。#680）
 }
 HERO_KEYS = {
   "total": (int, 8, BIG),  # 8 つの能力の合計（ランダムに配る）
@@ -85,16 +86,6 @@ POTION_KEYS = {  # 丸薬（#620。戦いの外で使う）
   "heal_rate": (float, 0, 1),  # 戻る生命（最大生命の割合）
   "keep": (int, 0, 10),  # 持てる数（町でこの数になるまで買う）
 }
-TEMPER_GOALS = {"": "目指さない", "home": "生まれた町（最初の町）", "dojo": "もとの能力がいちばん高い道場の町"}
-TEMPER_KEYS = {  # 気質ごとの決まり（#559）: 名前 → (型, 最小, 最大)
-  "weight": (float, 0, BIG),  # もののふに配る割合
-  "hunt": (float, 0.01, BIG),  # 討伐の選びやすさ
-  "deliver": (float, 0.01, BIG),  # 配達の選びやすさ
-  "bold": (float, 0, BIG),  # 手強い依頼ほど選びやすくする度合い（1 ＋ bold × 手強さ 0〜1）
-  "goal_rate": (float, 1, BIG),  # 目指す町（goal）の依頼の倍率
-  "stay_days": (int, 1, BIG),  # 同じ町にいる日数（過ぎたら旅に出る）
-  "away_days": (int, 1, BIG),  # 目指す町（goal）の外で、同じ町にいる日数（目指さない気質は stay_days と同じにする）
-}
 INN_KEYS = {"price": (int, 0, BIG)}  # 旅籠の代金（泊まると生命が全回復）
 QUEST_REWARD_KEYS = ("action", "kill")  # 依頼のお金（#558・#588）
 # 書けるキー（#629）: オブジェクトの種類 → キー。ここにないキーは、消した項目（宝箱・食料・★ など）や書き間違いとして
@@ -103,7 +94,7 @@ KNOWN_KEYS = {
   "season": (
     *SEASON_KEYS,
     *("hero", "prep", "inn", "potion", "type_rule", "titles", "scenery", "road_events", "stroll_events"),
-    *("terrain_scenery", "types", "skills", "tactics", "blessings", "tempers", "dojo", "combat"),
+    *("terrain_scenery", "types", "skills", "tactics", "blessings", "roles", "dojo", "combat"),
   ),
   "hero": tuple(HERO_KEYS),
   "prep": tuple(PREP_KEYS),
@@ -606,29 +597,31 @@ def _check_blessings(c: _Check, area_ids: set | None) -> None:
       err(f"{where} の {tid} は、その地方の町にしてください")
 
 
-def _check_tempers(c: _Check) -> None:
-  """season.json の tempers（もののふの気質。#559）。"""
+def _check_roles(c: _Check) -> None:
+  """season.json の roles（もののふの役割。#680）。{ID: {name, text, stats}}。8 つの能力は、どれもちょうど 1 つの役割に入れる
+  （役割は、もとの能力のいちばん高い能力で決めるため）。"""
   err, season = c.err, c.season
-  ts = season.get("tempers")
-  if not isinstance(ts, dict) or not ts:
-    err("season.json: tempers（気質の一覧 {ID: {name, text, goal, " + ", ".join(TEMPER_KEYS) + "}}）を書いてください")
+  rs = season.get("roles")
+  if not isinstance(rs, dict) or not rs:
+    err("season.json: roles（役割の一覧 {ID: {name, text, stats}}）を書いてください")
     return
-  for tid, t in ts.items():
-    where = f"season.json の tempers の {tid!r}"
-    if not isinstance(t, dict) or set(t) != {"name", "text", "goal", *TEMPER_KEYS}:
-      err(f"{where}: name・text・goal・{'・'.join(TEMPER_KEYS)} を書いてください")
+  seen: dict = {}
+  for rid, r in rs.items():
+    where = f"season.json の roles の {rid!r}"
+    if not isinstance(r, dict) or set(r) != {"name", "text", "stats"}:
+      err(f"{where}: name・text・stats を書いてください")
       continue
-    if t["goal"] not in TEMPER_GOALS:
-      err(f"{where}: goal（目指す町）は {' か '.join(repr(g) for g in TEMPER_GOALS)} にしてください")
-    if not isinstance(t["name"], str) or not t["name"] or not isinstance(t["text"], str):
+    if not isinstance(r["name"], str) or not r["name"] or not isinstance(r["text"], str):
       err(f"{where}: name（表示名）と text（説明）は文字列にしてください")
-    for key, (kind, low, high) in TEMPER_KEYS.items():
-      v = t[key]
-      ok = isinstance(v, int if kind is int else (int, float)) and not isinstance(v, bool) and low <= v <= high
-      if not ok:
-        err(f"{where}: {key} は {low} 以上の{'整数' if kind is int else '数'}にしてください")
-  if not sum(t["weight"] for t in ts.values() if isinstance(t, dict) and _num(t.get("weight"))) > 0:
-    err("season.json: tempers の weight の合計は正にしてください")
+    if not isinstance(r["stats"], list) or not r["stats"] or not all(k in battle.STATS for k in r["stats"]):
+      err(f"{where}: stats は能力（{'・'.join(battle.STATS)}）の一覧にしてください")
+      continue
+    for k in r["stats"]:
+      seen.setdefault(k, []).append(rid)
+  if any(len(v) > 1 for v in seen.values()) or (seen and set(seen) != set(battle.STATS)):
+    err(
+      f"season.json: roles の stats は、8 つの能力（{'・'.join(battle.STATS)}）がどれもちょうど 1 つの役割に入るようにしてください"
+    )
 
 
 def _check_dojo(c: _Check, area_ids: set | None) -> None:
@@ -1303,7 +1296,7 @@ def validate(raw: dict) -> list[str]:
   _run(c, _check_connectivity, start)
   _run(c, _check_dojo, area_ids)
   _run(c, _check_blessings, area_ids)
-  _run(c, _check_tempers)
+  _run(c, _check_roles)
   _run(c, _check_monsters, area_ids)
   _run(c, _check_monster_drafts, area_ids)
   _run(c, _check_party_foes)

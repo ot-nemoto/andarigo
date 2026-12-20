@@ -415,6 +415,7 @@ class ValidateTest(unittest.TestCase):
       (lambda r: r["season"], "food"),
       (lambda r: r["season"], "hunger"),
       (lambda r: r["season"], "stay_days_max"),
+      (lambda r: r["season"], "tempers"),
       (lambda r: r["season"]["hero"], "gold"),
       (lambda r: r["season"]["hero"], "potions"),
       (lambda r: r["season"]["inn"], "full"),
@@ -444,13 +445,14 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: r["season"]["prep"].pop("potion_below"), ["prep: potion_below"])
     self.assertError(lambda r: r["season"]["road_events"].update(gather=5), ["road_events"])
 
-  def test_tempers_are_checked(self):
-    """気質（#559）。"""
-    self.assertError(lambda r: r["season"].update(tempers={}), ["tempers"])
-    self.assertError(lambda r: r["season"]["tempers"]["local"].pop("hunt"), ["local", "hunt"])
-    self.assertError(lambda r: r["season"]["tempers"]["local"].update(goal="sea"), ["local", "goal"])
-    self.assertError(lambda r: r["season"]["tempers"]["local"].update(stay_days=0), ["local", "stay_days"])
-    self.assertError(lambda r: r["season"]["tempers"]["local"].update(goal_rate=0.5), ["local", "goal_rate"])
+  def test_roles_are_checked(self):
+    """役割（#680）。8 つの能力が、どれもちょうど 1 つの役割に入る。"""
+    self.assertError(lambda r: r["season"].update(roles={}), ["roles"])
+    self.assertError(lambda r: r["season"]["roles"]["spear"].pop("text"), ["spear", "text"])
+    self.assertError(lambda r: r["season"]["roles"]["spear"].update(stats=["might", "zzz"]), ["spear", "stats"])
+    self.assertError(lambda r: r["season"]["roles"]["spear"]["stats"].remove("wit"), ["roles の stats"])
+    self.assertError(lambda r: r["season"]["roles"]["banner"]["stats"].append("might"), ["roles の stats"])
+    self.assertError(lambda r: r["season"].update(stay_periods=0), ["stay_periods"])
 
   def test_bad_hunt_texts(self):
     self.assertError(lambda r: r["hunts"]["places"].update(nowhere=["x"]), ["nowhere"])

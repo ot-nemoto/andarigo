@@ -947,9 +947,10 @@ class QuestTest(unittest.TestCase):
 
   def test_pick_quest_is_uniform(self):
     board = [{"id": str(i), "status": "open"} for i in range(4)] + [{"id": "x", "status": "held"}]
-    picks = {game.pick_quest(board, hero(), random.Random(i))["id"] for i in range(200)}
-    self.assertEqual(picks, {"0", "1", "2", "3"})
-    self.assertIsNone(game.pick_quest(board, hero(), random.Random(0), taken={"0", "1", "2", "3"}))
+    picks = collections.Counter(game.pick_quest(board, random.Random(i))["id"] for i in range(400))
+    self.assertEqual(set(picks), {"0", "1", "2", "3"})
+    self.assertGreater(min(picks.values()), 60)  # どれも同じ割合（#680）
+    self.assertIsNone(game.pick_quest(board, random.Random(0), taken={"0", "1", "2", "3"}))
 
   def test_guild_fills_every_town(self):
     guild = game.new_guild()
@@ -1559,141 +1560,54 @@ class AdvanceTest(unittest.TestCase):
     self.assertGreater(sum(s["record"]["quests_done"] for s in states.values()), 50)
 
 
-def hid_of(temper: str) -> str:
-  """気質が temper になる、もののふの ID。"""
-  return next(f"t{i}" for i in range(1000) if game.temper_of(WORLD, f"t{i}") == temper)
+class RoleTest(unittest.TestCase):
+  """もののふの役割（#680）。気質（#559）はやめた。"""
 
+  def test_role_follows_the_highest_stat(self):
+    for rid, r in WORLD["season"]["roles"].items():
+      for k in r["stats"]:
+        stats = dict.fromkeys(B.STATS, 40) | {k: 90}
+        self.assertEqual(game.role(WORLD, hero(stats=stats)), rid)
+    tie = dict.fromkeys(B.STATS, 50)  # 同じ値なら能力の並びで先のもの（二つ名と同じ）
+    first = next(rid for rid, r in WORLD["season"]["roles"].items() if B.STATS[0] in r["stats"])
+    self.assertEqual(game.role(WORLD, hero(stats=tie)), first)
+    self.assertEqual(game.role_info(WORLD, hero(stats=tie)), WORLD["season"]["roles"][first])
 
-class TemperTest(unittest.TestCase):
-  """もののふの気質（#559）。"""
+  def test_every_role_appears_in_a_roster(self):
+    roles = {game.role(WORLD, hero(f"h{i}")) for i in range(1, 31)}
+    self.assertEqual(roles, set(WORLD["season"]["roles"]))
 
-  def test_temper_is_fixed_by_id(self):
-    for tid in game.tempers(WORLD):
-      hid = hid_of(tid)
-      self.assertEqual(game.new_state(WORLD, hid)["temper"], tid)
-      self.assertEqual(game.temper_of(WORLD, hid), tid)
-
-  def test_deal_tempers_evenly(self):
-    """名簿のもののふの間で気質の人数をそろえる（#564）。変わるもののふは少なくし、変わったら日誌で知らせる。"""
-    states = [hero(f"h{i}", day=10) for i in range(1, 31)]
-    before = {s["id"]: s["temper"] for s in states}
-    dealt = game.deal_tempers(WORLD, states)
-    self.assertEqual(sorted(dealt), sorted(before))
-    counts = collections.Counter(s["temper"] for s in states)
-    self.assertEqual(sorted(counts.values()), [7, 7, 8, 8])
-    changed = [s for s in states if s["temper"] != before[s["id"]]]
-    most = max(collections.Counter(before.values()).values())
-    self.assertLessEqual(len(changed), most - 7)  # 多すぎた気質の分だけが変わる
-    for s in changed:
-      self.assertIn(f"気質を見直し、{game.temper(WORLD, s)['name']}になった", s["inbox"][-1])
-    self.assertFalse(any(s.get("inbox") for s in states if s not in changed))
-    self.assertEqual(game.deal_tempers(WORLD, states), [])  # 一度配ったら、もう配らない
-    newcomer = hero("h31")
-    game.deal_tempers(WORLD, [*states, newcomer])
-    self.assertIn(newcomer["temper"], [k for k, n in counts.items() if n == 7])  # 少ない気質に入る
-    self.assertNotIn("inbox", newcomer)  # まだ旅をしていないので、知らせない
-
-  def test_old_state_gets_a_temper(self):
-    old = hero("h3")
-    del old["temper"]
-    del old["temper_dealt"]
+  def test_old_state_drops_the_temper(self):
+    old = {**hero("h3"), "temper": "local", "temper_dealt": True}
     with tempfile.TemporaryDirectory() as d:
       path = Path(d) / "h3.json"
       path.write_text(json.dumps(old), encoding="utf-8")
-      self.assertEqual(game.load_state(WORLD, path, "h3")["temper"], game.temper_of(WORLD, "h3"))
-      path.write_text(json.dumps({**old, "temper": "gone"}), encoding="utf-8")
-      self.assertEqual(game.load_state(WORLD, path, "h3")["temper"], game.temper_of(WORLD, "h3"))
+      state = game.load_state(WORLD, path, "h3")
+    self.assertNotIn("temper", state)
+    self.assertNotIn("temper_dealt", state)
+    self.assertNotIn("temper", game.new_state(WORLD, "h3"))
 
-  def board(self, town: str) -> list[dict]:
+  def test_stay_periods_are_the_same_for_everyone(self):
+    n = WORLD["season"]["stay_periods"]
+    for hid in ("h1", "h2", "h3"):
+      s = hero(hid)
+      s.update(stay={"town": s["place"], "since": DAY.isoformat()})  # 町にいる長さは張り出しの回で数える（#612）
+      self.assertFalse(game.stay_over(WORLD, s, *at(n - 1)))
+      self.assertTrue(game.stay_over(WORLD, s, *at(n)))
+
+  def test_patrol_goes_to_a_neighbor(self):
+    s = hero()
+    places = {game.patrol(WORLD, s, random.Random(i))["place"] for i in range(40)}
+    self.assertEqual(places, set(WORLD["neighbors"][s["place"]]))
+
+  def test_empty_board_sends_everyone_on_a_trip(self):
+    s = hero()
     guild = game.new_guild()
     game.refresh_guild(WORLD, guild, DAY)
-    return [e for e in guild["towns"][town] if e.get("type") not in game.PARTY_TYPES]
-
-  def share(self, state: dict, board: list[dict], pred) -> float:
-    picks = [game.pick_quest(board, state, random.Random(i), world=WORLD) for i in range(400)]
-    return sum(1 for p in picks if pred(p)) / len(picks)
-
-  def test_local_likes_hunts_and_merchant_likes_deliveries(self):
-    town = next(t for t in WORLD["towns"] if {e["type"] for e in self.board(t)} == {"hunt", "deliver"})
-    board = self.board(town)
-    away = next(t for t in WORLD["towns"] if t != town)  # 生まれた町の外で比べる（地元は帰る配達も好むため）
-    local = hero(hid_of("local"), place=town)
-    merchant = hero(hid_of("merchant"), place=town)
-    with mock.patch.object(game, "start_town", return_value=away):
-      local_hunts = self.share(local, board, lambda e: e["type"] == "hunt")
-    merchant_hunts = self.share(merchant, board, lambda e: e["type"] == "hunt")
-    self.assertGreater(local_hunts, merchant_hunts)
-
-  def test_bold_likes_hard_quests(self):
-    easy = {"id": "e", "status": "open", "type": "hunt", "town": TOWN, "place": TOWN, "count": 1}
-    hard = {**easy, "id": "h", "count": 5}
-    bold = hero(hid_of("bold"))
-    self.assertGreater(game.quest_weight(WORLD, bold, hard), game.quest_weight(WORLD, bold, easy))
-    merchant = hero(hid_of("merchant"))
-    self.assertEqual(game.quest_weight(WORLD, merchant, hard), game.quest_weight(WORLD, merchant, easy))
-
-  def test_goal_towns(self):
-    local = hero(hid_of("local"))
-    self.assertEqual(game.goal_towns(WORLD, local), [game.start_town(WORLD, local["id"])])
-    seeker = hero(hid_of("seeker"))
-    goals = game.goal_towns(WORLD, seeker)
-    stat = game.seek_stat(WORLD, seeker)
-    self.assertTrue(goals)
-    self.assertTrue(all(game.dojo_stat(WORLD, t) == stat for t in goals))
-    learnable = {game.dojo_stat(WORLD, t) for t in WORLD["towns"]}
-    self.assertEqual(stat, max(learnable, key=lambda st: seeker["stats"][st]))
-    self.assertEqual(game.goal_towns(WORLD, hero(hid_of("bold"))), [])
-
-  def test_goal_quests_are_preferred(self):
-    seeker = hero(hid_of("seeker"))
-    goal = game.goal_towns(WORLD, seeker)[0]
-    other = next(t for t in WORLD["towns"] if t not in game.goal_towns(WORLD, seeker))
-    to_goal = {"id": "g", "status": "open", "type": "deliver", "town": other, "place": goal}
-    elsewhere = {**to_goal, "id": "o", "place": next(t for t in WORLD["towns"] if t not in (goal, other))}
-    rate = WORLD["season"]["tempers"]["seeker"]["goal_rate"]
-    if elsewhere["place"] in game.goal_towns(WORLD, seeker):
-      self.skipTest("目指す町の外の届け先がない")
-    self.assertEqual(game.quest_weight(WORLD, seeker, to_goal), rate * game.quest_weight(WORLD, seeker, elsewhere))
-
-  def test_patrol_heads_for_the_goal(self):
-    local = hero(hid_of("local"))
-    home = game.start_town(WORLD, local["id"])
-    far = max(WORLD["towns"], key=lambda t: WORLD["dist"][t].get(home, 0))
-    local["place"] = far
-    best = min(WORLD["dist"].get(o, {}).get(home, W.BIG) for o in WORLD["neighbors"][far])
-    for i in range(20):
-      to = game.patrol(WORLD, local, random.Random(i))["place"]
-      self.assertEqual(WORLD["dist"].get(to, {}).get(home, W.BIG), best)
-
-  def test_stay_days_follow_the_temper(self):
-    local = hero(hid_of("local"))
-    home = game.start_town(WORLD, local["id"])
-    t = WORLD["season"]["tempers"]["local"]
-    # 町にいる長さは張り出しの回で数える（#612）
-    local.update(place=home, stay={"town": home, "since": DAY.isoformat()})
-    self.assertFalse(game.stay_over(WORLD, local, *at(t["stay_days"] - 1)))
-    self.assertTrue(game.stay_over(WORLD, local, *at(t["stay_days"])))
-    away = next(x for x in WORLD["towns"] if x != home)
-    local.update(place=away, stay={"town": away, "since": DAY.isoformat()})
-    self.assertTrue(game.stay_over(WORLD, local, *at(t["away_days"])))
-    self.assertFalse(game.stay_over(WORLD, local, *at(t["away_days"] - 1)))
-
-  def test_stay_in_the_goal_town_when_the_board_is_empty(self):
-    local = hero(hid_of("local"))
-    home = game.start_town(WORLD, local["id"])
-    local["place"] = home
-    guild = game.new_guild()
-    game.refresh_guild(WORLD, guild, DAY)
-    for e in guild["towns"][home]:
+    for e in guild["towns"][s["place"]]:
       e["status"] = "held"
-    day = day_of(local, guild=guild)
-    day.take_quest(home)
-    self.assertIsNone(local["quest"])
-    self.assertIn("離れず", "".join(day.events))
-    bold = hero(hid_of("bold"), place=home)
-    day = day_of(bold, guild=guild)
-    day.take_quest(home)
-    self.assertEqual(bold["quest"]["type"], "patrol")
+    day_of(s, guild=guild).take_quest(s["place"])
+    self.assertEqual(s["quest"]["type"], "patrol")
 
 
 class DuelTest(unittest.TestCase):

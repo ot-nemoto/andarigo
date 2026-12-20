@@ -287,8 +287,6 @@ def advance_all(
       loaded[hero["id"]] = (hero, state, pending_days(world, state, today, upto))
     except (Exception, SystemExit) as e:  # noqa: BLE001
       fail(hero, e)
-  # 気質を、名簿のもののふの間でそろえて配る（まだ配っていないもののふだけ。#564）
-  game.deal_tempers(world, [st for _, st, _ in loaded.values()])
   guild = store.load_guild()
   errors: dict = {}
   if actions is None:  # 前の日の番付が抜けていれば、先に決める（試すときは除く。#645）

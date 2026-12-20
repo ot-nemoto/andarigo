@@ -291,86 +291,17 @@ def dojo_stat(world: dict, town: str) -> str:
   return world["season"]["dojo"]["stats"][world["places"][town]["area"]]
 
 
-def tempers(world: dict) -> dict:
-  """気質の一覧（season.json の tempers。#559）。"""
-  return world["season"]["tempers"]
+def role(world: dict, state: dict) -> str:
+  """もののふの役割（season.json の roles の ID。#680）。もとの能力のうち、いちばん高い能力が入っている役割
+  （同じ値なら能力の順で先のもの。二つ名と同じ決め方）。もとの能力は変わらないので、役割も変わらない。"""
+  stats = state["stats"]
+  best = max(B.STATS, key=lambda k: stats.get(k, 0))
+  return next(rid for rid, r in world["season"]["roles"].items() if best in r["stats"])
 
 
-def temper_of(world: dict, hero_id: str) -> str:
-  """もののふの ID で決まる気質（重みで選ぶ。ID が同じなら、いつも同じ）。"""
-  ts = tempers(world)
-  return random.Random(f"temper-{hero_id}").choices(list(ts), [t["weight"] for t in ts.values()])[0]
-
-
-def deal_tempers(world: dict, states: list[dict]) -> list[str]:
-  """名簿のもののふの間で、気質の人数をそろえる（#564）。まだ配っていないもののふ（temper_dealt がない）に気質を配る。
-  1. 気質ごとの枠: 全員の人数を weight の割合で分ける（端数の分は、今その気質のもののふが多い気質から）
-  2. 枠に空きがあれば、今の気質のまま残す（配り直しで変わるもののふを少なくする）
-  3. 残りのもののふには、枠に空きのある気質のうち、割合に対していちばん少ない気質を渡す（同じならくじ）
-  配る順は、ID で決まるくじ。一度配った気質は変えない。気質が変わったもののふには、日誌のお知らせを入れる。
-  配ったもののふの ID を返す。"""
-  ts = {k: t for k, t in tempers(world).items() if t["weight"] > 0}
-  total_w = sum(t["weight"] for t in ts.values())
-  counts = dict.fromkeys(ts, 0)
-  for s in states:
-    if s.get("temper_dealt") and s.get("temper") in counts:
-      counts[s["temper"]] += 1
-  todo = sorted((s for s in states if not s.get("temper_dealt")), key=lambda s: s["id"])
-  if not todo:
-    return []
-  random.Random("temper-deal").shuffle(todo)
-  n = len(states)
-  share = {k: n * ts[k]["weight"] / total_w for k in ts}
-  quota = {k: max(counts[k], math.floor(share[k])) for k in ts}
-  holders = {k: sum(1 for s in todo if s.get("temper") == k) for k in ts}
-  for k in sorted(ts, key=lambda k: (-(share[k] - math.floor(share[k])), -holders[k], k)):
-    if sum(quota.values()) >= n:
-      break
-    quota[k] += 1
-  picks = {}
-  for s in todo:  # 枠に空きがあれば、今の気質のまま
-    if s.get("temper") in quota and counts[s["temper"]] < quota[s["temper"]]:
-      picks[s["id"]] = s["temper"]
-      counts[s["temper"]] += 1
-  for s in todo:  # 残りは、空きのある気質のうち、いちばん少ない気質
-    if s["id"] in picks:
-      continue
-    room = [k for k in ts if counts[k] < quota[k]] or list(ts)
-    low = min(counts[k] / ts[k]["weight"] for k in room)
-    pick = random.Random(f"temper-{s['id']}").choice([k for k in room if counts[k] / ts[k]["weight"] == low])
-    picks[s["id"]] = pick
-    counts[pick] += 1
-  for s in todo:
-    pick = picks[s["id"]]
-    if s.get("temper") != pick and s.get("day", 0) > 0:  # 旅をしてきたもののふには、気質が変わったことを知らせる
-      s.setdefault("inbox", []).append(f"気質を見直し、{ts[pick]['name']}になった（{ts[pick]['text']}）")
-    s["temper"], s["temper_dealt"] = pick, True
-  return [s["id"] for s in todo]
-
-
-def temper(world: dict, state: dict) -> dict:
-  """もののふの気質の決まり（状態の temper。なければ ID から決める）。"""
-  ts = tempers(world)
-  return ts.get(state.get("temper")) or ts[temper_of(world, state["id"])]
-
-
-def seek_stat(world: dict, state: dict) -> str | None:
-  """求道の目指す能力: 開いている町の道場で学べる能力のうち、もとの能力がいちばん高いもの（同じなら町の並びで先）。"""
-  options = list(dict.fromkeys(dojo_stat(world, t) for t in world["towns"]))
-  return max(options, key=lambda st: state["stats"].get(st, 0), default=None)
-
-
-def goal_towns(world: dict, state: dict) -> list[str]:
-  """気質の目指す町（goal）。home は生まれた町（最初の町）、dojo は目指す能力（seek_stat）を学べる道場のある町。
-  目指さない気質や、目指す町が開いていなければ空。"""
-  goal = temper(world, state)["goal"]
-  if goal == "home":
-    home = start_town(world, state["id"])
-    return [home] if home in world["towns"] else []
-  if goal == "dojo":
-    stat = seek_stat(world, state)
-    return [t for t in world["towns"] if dojo_stat(world, t) == stat]
-  return []
+def role_info(world: dict, state: dict) -> dict:
+  """もののふの役割の決まり（{name, text, stats}）。"""
+  return world["season"]["roles"][role(world, state)]
 
 
 def title_pool(world: dict, stats: dict) -> list[str]:
@@ -429,10 +360,6 @@ def new_state(world: dict, hero_id: str = "h1", name: str = "もののふ") -> d
     "id": hero_id,
     "name": name,
     "stats": random_stats(world, hero_id),
-    "temper": temper_of(
-      world, hero_id
-    ),  # 気質（依頼の選び方と町にいる長さ（張り出しの回の数）が変わる。#559）。名簿では deal_tempers で配り直す
-    "temper_dealt": False,  # 名簿のもののふの間で気質を配ったか（配ったら変えない。#564）
     "skills": [],  # 特性（{"stat", "kind", "value"} の一覧。skills.size まで。#576）
     "tactics": [],  # 覚えた戦法の ID（覚えた順。#574）
     "blessings": [],  # 持っている加護（地方・海域の ID。#660）
@@ -479,10 +406,8 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
   state["hero"] = {**new_state(world, hero_id, name)["hero"], **state["hero"]}
   gold = state["hero"].get("gold")
   state["hero"]["gold"] = gold if type(gold) is int and gold >= 0 else 0
-  if state.get("temper") not in tempers(world):  # 気質のなかったころの状態（#559）・world/ から消えた気質
-    state["temper"] = temper_of(world, state["id"])
-    state["temper_dealt"] = False  # 名簿で配り直す（#564）
-  state["temper_dealt"] = state.get("temper_dealt") is True
+  for key in ("temper", "temper_dealt"):  # 気質（#559・#564）はやめた（#680）。前の状態に残っていれば捨てる
+    state.pop(key, None)
   # 1 日の行動の進み（#611）。前の形式（1 日分をまとめて進めていた）は、last_date の日を済ませたことにする
   slots = state.get("slots") if "slots" in loaded else None
   total = world["season"]["actions_per_day"]
@@ -983,14 +908,8 @@ def make_quest(world: dict, t: dict, town: str, rng: random.Random) -> dict | No
 
 
 def patrol(world: dict, state: dict, rng: random.Random) -> dict:
-  """合う依頼がないときの旅（報酬なし）。となりの町のどれかへ向かう。目指す町のある気質は、その外にいれば、
-  目指す町にいちばん近づくとなりの町へ向かう（#559）。"""
-  options = world["neighbors"][state["place"]]
-  goals = goal_towns(world, state)
-  if goals and state["place"] not in goals:
-    near = {o: min(world["dist"].get(o, {}).get(g, W.BIG) for g in goals) for o in options}
-    options = [o for o in options if near[o] == min(near.values())]
-  to = rng.choice(options)
+  """合う依頼がないときの旅（報酬なし）。となりの町のどれかへ向かう。"""
+  to = rng.choice(world["neighbors"][state["place"]])
   return {
     "type": "patrol",
     "name": "旅",
@@ -1035,37 +954,11 @@ def quest_text(world: dict, quest: dict) -> str:
   return f"{quest.get('name', '依頼')}（{detail}）"
 
 
-def hardness(world: dict, quest: dict) -> float:
-  """依頼の手強さ（0〜1）。討伐は倒す数（共通の討伐の数の範囲で）、配達は危なさ（危なさのない町の配達は 0）。"""
-  if quest.get("type") == "hunt":
-    low, high = next((t["count"] for t in world["quests"] if t["type"] == "hunt"), (1, 1))
-    return min(1.0, max(0.0, (quest.get("count", low) - low) / (high - low))) if high > low else 0.0
-  n = len((world.get("deliveries") or {}).get("dangers") or [])
-  danger = quest.get("danger")
-  return danger / (n - 1) if isinstance(danger, int) and n > 1 and 0 <= danger < n else 0.0
-
-
-def quest_weight(world: dict, state: dict, quest: dict) -> float:
-  """気質で決まる、依頼の選びやすさ（#559）。種類の重み（hunt・deliver）×（1 ＋ bold × 手強さ）。
-  目指す町（goal_towns）の討伐・目指す町への配達は goal_rate 倍にする。"""
-  t = temper(world, state)
-  kind = quest.get("type")
-  weight = (t[kind] if kind in ("hunt", "deliver") else 1) * (1 + t["bold"] * hardness(world, quest))
-  goals = goal_towns(world, state)
-  if goals and quest.get("town" if kind == "hunt" else "place") in goals:
-    weight *= t["goal_rate"]
-  return weight
-
-
-def pick_quest(board: list, state: dict, rng: random.Random, taken=(), world: dict | None = None) -> dict | None:
+def pick_quest(board: list, rng: random.Random, taken=()) -> dict | None:
   """高札（board）から、もののふが選ぶ、ひとりで受ける依頼（なければ None）。受付中で、この行動でまだ受けていない依頼から
-  気質の重み（quest_weight）で選ぶ（world を省くと均等）。大物・主は何人かそろわないと受けられないので、糶（pick_bid）でだけ選ぶ。"""
+  均等に選ぶ（#680）。大物・主は何人かそろわないと受けられないので、糶（pick_bid）でだけ選ぶ。"""
   entries = [e for e in board if e["status"] == "open" and e["id"] not in taken and e.get("type") not in PARTY_TYPES]
-  if not entries:
-    return None
-  if world is None:
-    return rng.choice(entries)
-  return rng.choices(entries, [quest_weight(world, state, e) for e in entries])[0]
+  return rng.choice(entries) if entries else None
 
 
 def pick_bid(world: dict, board: list, state: dict, rng: random.Random, party: bool) -> dict | None:
@@ -1075,7 +968,7 @@ def pick_bid(world: dict, board: list, state: dict, rng: random.Random, party: b
     for e in foes:
       if rng.random() < party_cfg(world, e["type"])["bid_rate"]:
         return e
-  return pick_quest(board, state, rng, world=world)
+  return pick_quest(board, rng)
 
 
 def party_battle(world: dict, foe: dict, members: list[dict], rng: random.Random, current: bool = False) -> dict:
@@ -1089,10 +982,9 @@ def party_battle(world: dict, foe: dict, members: list[dict], rng: random.Random
 
 
 def stay_over(world: dict, state: dict, d: date, period: int = 0) -> bool:
-  """今いる町に着いた張り出しの回から、気質の stay_days 回（目指す町の外では away_days 回）たったか（日付 d の period 回目の時点。
-  着いた回を 0 回目として数える。数え始めていなければ False。#231。#612 から、日ではなく張り出しの回で数える）。"""
-  t, goals = temper(world, state), goal_towns(world, state)
-  stay, limit = state.get("stay"), t["away_days"] if goals and state["place"] not in goals else t["stay_days"]
+  """今いる町に着いた張り出しの回から、season.json の stay_periods 回たったか（日付 d の period 回目の時点。全員同じ。#680）。
+  着いた回を 0 回目として数える。数え始めていなければ False（#231。#612 から、日ではなく張り出しの回で数える）。"""
+  stay, limit = state.get("stay"), world["season"]["stay_periods"]
   try:
     since = entry_tick(world, stay, "since") if stay.get("town") == state["place"] else None
   except (AttributeError, KeyError, TypeError, ValueError):
@@ -1624,7 +1516,7 @@ class Day:
     if auction is not None and (auction.get("date"), auction.get("slot")) != this:
       auction = None  # この行動の前の糶の結果ではない（その糶ができなかった）: 早い者勝ち（#611・#612）
     if auction is None:  # 糶をしないとき（もののふを 1 人ずつ動かすテストなど）は、早い者勝ち
-      entry = pick_quest(board_, self.state, self.rng, self.state["taken"], self.world)
+      entry = pick_quest(board_, self.rng, self.state["taken"])
     else:  # 依頼は糶で決まる（#426。糶の回ごと。#611）
       hid = self.state["id"]
       if hid not in auction["bidders"]:  # 糶に出ていない（糶の回の途中で帰ってきた、など）: 次の糶まで受けない
@@ -1647,10 +1539,6 @@ class Day:
       quest = finish_quest(self.world, copy.deepcopy({k: v for k, v in entry.items() if k not in GUILD_FIELDS}), town)
       self.state["taken"].append(quest["id"])
       self.log(f"{name}の口入れ屋で依頼を受けた: {quest_text(self.world, quest)}（行動力 {quest['cost']}）")
-    elif town in goal_towns(self.world, self.state):  # 目指す町にいる気質は、旅に出ずに町にとどまる（#559）
-      self.state["taken"].append(f"{self.today.isoformat()}-stay")
-      self.log(f"{name}の口入れ屋には受けられる依頼がない。{name}を離れず、まわりを歩く")
-      return
     else:  # 受けられる依頼がない（ほかのもののふに取られた）ので、旅に出る
       quest = patrol(self.world, self.state, self.rng)
       self.state["taken"].append(f"{self.today.isoformat()}-patrol")  # 旅もこの行動で受けた 1 回に数える

@@ -36,6 +36,7 @@ def full_state():
   usual = next(t for t in table if game.tactic_label(WORLD, t) != game.FORBIDDEN)
   state["tactics"] = [usual, forbidden]
   state["slain"] = {table[t]["foe"]: 1 for t in state["tactics"]}  # 覚えた戦法の元の相手だけ: 枠もいっぱい
+  state["blessings"] = ["bando", "pacific"]  # 加護の枠もいっぱい（#660）
   t = next(x for x in WORLD["quests"] if x["type"] == "deliver")
   state["quest"] = game.make_quest(WORLD, t, "edo", game.random.Random(0))
   state["place"] = "edo"
@@ -62,6 +63,7 @@ class DisplayTest(unittest.TestCase):
       self.assertTrue(lines[1].startswith("📍 "))
       self.assertTrue(lines[3].startswith("特性: "))
       self.assertIn("  戦法: ", lines[3])
+      self.assertIn("  加護: ", lines[3])
       self.assertTrue(lines[4].startswith("今日: "))
     full = view.build_text(WORLD, states[1]).splitlines()
     self.assertIn("→", full[1])  # 道の途中で
@@ -69,6 +71,8 @@ class DisplayTest(unittest.TestCase):
     self.assertIn(f"（{game.skill_size(WORLD)}/{game.skill_size(WORLD)}）", full[3])  # 特性の枠がいっぱい
     self.assertIn("（2/2 枠）", full[3])  # 戦法の枠もいっぱい
     self.assertIn(f"〔{game.FORBIDDEN}〕", full[3])
+    self.assertIn("加護: 坂東・大海（2/2）", full[3])
+    self.assertIn("坂東の加護（侍大将: ", view.build_text(WORLD, states[1]))  # 詳細には効きも出す
 
   def test_location_shows_each_quest_and_its_step(self):
     """居場所の行に、依頼の種類と段取りを出す（状態は直接作る。#618）。"""

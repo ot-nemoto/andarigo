@@ -166,6 +166,8 @@ font-size:13px;line-height:1.6;white-space:nowrap;vertical-align:middle;backgrou
 .sk.art b{background:#8a5cc2}
 .sk.forbidden{border-color:#b02a3c}
 .sk.forbidden b{background:#b02a3c}
+.sk.bless{border-color:#2f7f6f}
+.sk.bless b{background:#2f7f6f}
 .dojo{display:inline-flex;flex-wrap:wrap;gap:4px 6px;align-items:center;vertical-align:middle;margin-right:6px}
 .nowrap{white-space:nowrap}
 .sks{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
@@ -1127,6 +1129,36 @@ def build_guide(world: dict) -> str:
       f"物の怪の討伐数は {SLAIN_SINCE} から数えている。</p>",
     )
   )
+  bl = cfg["blessings"]
+  cards.append(
+    (
+      "加護",
+      "<p>加護は、地方・海域ごとに 1 つ決まっていて、その地方・海域の型の要の能力 2 つを、もとの能力の "
+      f"{bl['rate']}% 上げるスキル。もののふのもとの能力の上位 {bl['top']} つに、その 2 つの能力がどちらも入っていれば"
+      f"（型が合えば）、効きが倍の {bl['rate'] * 2}% になる。"
+      f"その地方・海域の物の怪を {bl['kills']} 体倒していれば、その地方の町（海域なら、その海域の航路のある町）に着いたときに受ける。"
+      f"お金は使わない。高札の張り出しの回ごとに 1 つまで。持てるのは {bl['size']} つまでで、枠は最初から空いている。"
+      "埋まっていれば、特性と同じく、調練の型と戦わせて、勝つ割合がいちばん高くなる 1 つと入れ替える。"
+      "どれと替えても強くならなければ受けない（特性・戦法/禁呪・加護が変わるまでは、もう一度は試さない。入れ替えて外した加護も同じ）。</p>"
+      + table(
+        ("加護", "型", "上がる能力", "受ける町"),
+        [
+          (
+            f'<span class="nowrap">{escape(game.blessing_name(world, b))}</span>',
+            f'<span class="nowrap">{escape(cfg["types"][tid]["name"])}</span>',
+            "・".join(B.STAT_NAMES[k] for k in game.blessing_stats(world, b)),
+            escape(
+              "・".join(world["places"][t]["name"] for t in world["towns"] if t in game.blessing_towns(world, b)) or "—"
+            ),
+          )
+          for b, tid in bl["list"].items()
+        ],
+      )
+      + '<p class="note">'
+      + escape("・".join(world["seas"][s]["name"] for s in world["seas"] if s not in bl["list"]) or "")
+      + ("の加護は、航路が開いたときに決める。</p>" if any(s not in bl["list"] for s in world["seas"]) else "</p>"),
+    )
+  )
   rules = [
     (
       "一騎打ち",
@@ -1297,6 +1329,8 @@ def build_guide(world: dict) -> str:
     f"主のいる地方で大物が {party['boss']['wake_after']} 体討たれる（組で討って 1 体と数える）と、主が目覚めて、主の依頼が貼られる",
     f"主の依頼に {game.party_size(world, 'boss')} 人で挑む。主と同じ型の物の怪を {tac['kills']['boss']} 体倒していれば（主を討っていなくてもよい）、"
     f"主の依頼を貼る町の道場で、主の{game.FORBIDDEN}を覚える",
+    f"地方・海域の物の怪を {cfg['blessings']['kills']} 体倒していれば、その地方の町（海域なら航路のある町）で、加護を受ける"
+    f"（{cfg['blessings']['size']} つまで）",
   ]
   cards.insert(
     0,
@@ -1307,7 +1341,7 @@ def build_guide(world: dict) -> str:
       + "<ol>"
       + "".join(f"<li>{escape(t)}</li>" for t in act_steps)
       + "</ol>"
-      + "<p>町に着いたら、依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 戦法/禁呪を覚える、の順にする（どれも行動回数は使わない）。</p>"
+      + "<p>町に着いたら、依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 戦法/禁呪を覚える → 加護を受ける、の順にする（どれも行動回数は使わない）。</p>"
       + "<p>育ち方（能力は旅立ちのときに決まり、強くなるのはスキルを身につけたときだけ）:</p>"
       + "<ol>"
       + "".join(f"<li>{escape(t)}</li>" for t in grow_steps)
@@ -1592,6 +1626,13 @@ def tactic_badge(world: dict, tid: str) -> str:
   return f'<span class="{cls}" title="{escape(t["text"])}"><b>{label}</b><s> </s><i>{escape(t["name"])}</i></span>'
 
 
+def blessing_badge(world: dict, state: dict, bid: str) -> str:
+  """加護のバッジ（「加護 | 坂東」。上がる能力と効きを title に。#660）。"""
+  title = escape(game.blessing_text(world, state, bid))
+  name = escape(game.region_name(world, bid))
+  return f'<span class="sk bless" title="{title}"><b>加護</b><s> </s><i>{name}</i></span>'
+
+
 def skill_badge(world: dict, skill: dict) -> str:
   """特性のバッジ（例: 「武力 | +5」）。読み上げやコピーでは「武力 +5」になるよう、区切りに空白を入れる。"""
   unit = "%" if skill["kind"] == "rate" else ""
@@ -1599,15 +1640,18 @@ def skill_badge(world: dict, skill: dict) -> str:
 
 
 def skill_badges(world: dict, state: dict) -> str:
-  """特性のバッジと、戦法のバッジを並べる（ひとつもなければ「なし」）。"""
-  items = [f"<span>{skill_badge(world, sk)}</span>" for sk in state["skills"]] + [
-    f"<span>{tactic_badge(world, t)}</span>" for t in state["tactics"]
-  ]
+  """特性のバッジと、戦法/禁呪のバッジと、加護のバッジを並べる（ひとつもなければ「なし」）。"""
+  items = (
+    [f"<span>{skill_badge(world, sk)}</span>" for sk in state["skills"]]
+    + [f"<span>{tactic_badge(world, t)}</span>" for t in state["tactics"]]
+    + [f"<span>{blessing_badge(world, state, b)}</span>" for b in state["blessings"]]
+  )
   return f'<span class="sks">{"".join(items)}</span>' if items else "なし"
 
 
 def hero_skills(world: dict, state: dict) -> str:
-  """特性（skills.size の数だけ並べ、空きは「空き」。#576）と、戦法/禁呪（覚えたもの・枠の数・覚えるまでの討伐数）。"""
+  """特性（skills.size の数だけ並べ、空きは「空き」。#576）と、戦法/禁呪（覚えたもの・枠の数・覚えるまでの討伐数）と、
+  加護（blessings.size の数だけ並べ、空きは「空き」。受けるまでの地方・海域の討伐数。#660）。"""
   size = game.skill_size(world)
   boxes = [f'<div class="hp-slot"><div class="n">{skill_badge(world, sk)}</div></div>' for sk in state["skills"]]
   boxes += ['<div class="hp-slot empty"><div class="n">空き</div></div>'] * max(0, size - len(state["skills"]))
@@ -1627,7 +1671,29 @@ def hero_skills(world: dict, state: dict) -> str:
     + f"</div><h3>戦法/禁呪（{len(state['tactics'])}/{game.tactic_slots(world, state)} 枠）</h3>"
     + (f'<div class="hp-gear">{held}</div>' if held else '<p class="note">まだ覚えていない</p>')
     + (f'<p class="note">あと少しの戦法/禁呪: {escape(near)}</p>' if near else "")
+    + hero_blessings(world, state)
     + "</section>"
+  )
+
+
+def hero_blessings(world: dict, state: dict) -> str:
+  """もののふのページの加護（#660）: 持っている加護（効きを添える）と空き、受けるまでの討伐数（多い順に 3 つ）。"""
+  size, need = game.blessing_size(world), game.blessing_cfg(world)["kills"]
+  boxes = [
+    f'<div class="hp-slot"><div class="k">{escape(game.blessing_text(world, state, b))}</div>'
+    f'<div class="n">{blessing_badge(world, state, b)}</div></div>'
+    for b in state["blessings"]
+  ]
+  boxes += ['<div class="hp-slot empty"><div class="n">空き</div></div>'] * max(0, size - len(state["blessings"]))
+  near = "、".join(
+    f"{game.blessing_name(world, b)}（{game.region_name(world, b)}の物の怪 {min(n, need)}/{need}）"
+    for b, n in game.blessing_progress(world, state)[:3]
+  )
+  return (
+    f'<h3>加護（{len(state["blessings"])}/{size}）</h3><div class="hp-gear">'
+    + "".join(boxes)
+    + "</div>"
+    + (f'<p class="note">あと少しの加護: {escape(near)}</p>' if near else "")
   )
 
 

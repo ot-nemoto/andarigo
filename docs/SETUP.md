@@ -66,17 +66,15 @@ Cloudflare Pages で Direct Upload のプロジェクトを作成し、本番ブ
 
 ## 4. ゲームの状態を R2 に置く
 
-Variable `R2_STATE_BRANCHES`（空白区切り）に入れたゲームは、状態（`.state/`）をブランチにコミットせず、Cloudflare R2 に保存する。
+ゲーム（master と develop）の状態（`.state/`）は、ブランチにコミットせず、Cloudflare R2 に保存する。
 毎日の実行は R2 から最新を取得して進め、R2 に保存する。サイトの書き出し（`pages.yml`）も R2 の状態を使う（本番 PR のプレビューは master の状態）。
-R2 の読み書きは `.github/actions/r2-state` にまとめている。
+R2 の読み書きは `.github/actions/r2-state`、取得した状態で `.state/` を置き換える手順は `.github/actions/restore-state` にまとめている。
 
-今は **master と develop の両方を R2 に置いている**（`R2_STATE_BRANCHES=develop master`）。
 どちらのブランチにも `.state/` はない。
 `.state/` は `.gitignore` に入れてあるので、手元で展開してもコミットされない。
 
-- `R2_STATE_BRANCHES` は `develop master` のまま変えない。
-  ゲームが外れるとコミットで保存する処理に戻るが、ブランチに `.state/heroes/` がないので、毎日の実行とサイトの書き出しは止まる（名簿のもののふを最初から作り直さない）
-  master は、コミットで保存する処理にも戻せない。Ruleset「master」が GITHUB_TOKEN による master への push を拒むため（#317）
+- コミットで状態を保存する処理は消した（#630）。develop のワークフローは Variable `R2_STATE_BRANCHES` を読まない。
+  master のワークフローは次のリリースまで読むので、それまでは `develop master` のまま変えない（master が外れると、本番の毎日の実行とサイトの書き出しが止まる）
 - PR に `.state/` を入れない。master 宛ての PR に入っていれば CI（release-check）が止める
 - 毎日のコミットはないが、毎日の実行は Worker が `workflow_dispatch` で動かすので、60 日動きがないと止まる決まり（`schedule` だけが対象）には当たらない
 - Actions の Secret が渡らない PR（Dependabot・フォークなど）では、本番 PR のプレビューは作られない（R2 の状態を取得できないため）
@@ -93,26 +91,8 @@ R2 の読み書きは `.github/actions/r2-state` にまとめている。
 
 本番のゲームは master の `update-game-state.yml` と、master の R2 を扱う action で動くので、それらの変更は master にリリースしてから本番に効く。
 
-- R2 に切り替えたゲームは、ブランチの `.state/` を使わない（取得した R2 の最新で置き換える）。切り替えたあとに状態を直すときは、ブランチの `.state/` ではなく R2 の最新を直す（「前の状態に戻す」と同じく、取得して直し、置き換える）
+- ブランチの `.state/` は使わない（取得した R2 の最新で置き換える）。状態を直すときは、R2 の最新を直す（「前の状態に戻す」と同じく、取得して直し、置き換える）
 
-
-### ゲームを R2 に切り替える
-
-master と develop は切り替え済み。新しいゲーム（ブランチ）を R2 に置くときの手順として残す。
-実行が重ならない時間（毎時 17 分の前後を避ける）に行う。
-
-1. 切り替えるブランチの今の `.state/` を R2 の最新に置く（手元で。wrangler で Cloudflare にログインしておく。例は master）
-
-   ```sh
-   git fetch origin master
-   tmp=$(mktemp -d)
-   git archive origin/master .state | tar -x -C "$tmp"
-   tar -czf "$tmp/state.tar.gz" -C "$tmp/.state" .
-   npx wrangler r2 object put warriors-road-state/master/latest.tar.gz --file "$tmp/state.tar.gz" --remote
-   ```
-
-2. Variable `R2_STATE_BRANCHES` にゲームを加える（すでに入っているゲームも残す。例: `gh variable set R2_STATE_BRANCHES --body "develop master"`）
-3. *Advance game* を切り替えたブランチで手動で進めて、R2 の最新が更新され、ブランチにコミットが増えず、サイトに反映されることを確かめる
 
 ### 手元で R2 の状態を使う
 
@@ -209,14 +189,14 @@ Issue「毎日の実行を動かす Worker の GitHub のトークンを作り�
 | `….json が JSON として読めません` / `読めません`（ジョブが失敗する） | 状態のファイルが壊れた。R2 のスナップショットから直前の正しい状態に戻す（「前の状態に戻す」） |
 | 毎日の実行がバッチの時刻（毎時 17 分ごろ）に動いていない（サイトの日付が進まない） | Worker が止まっている。「5. 毎日の実行を動かす Worker」の「止まったとき」 |
 | Issue「毎日の実行を動かす Worker の GitHub のトークンを作り直す」ができた | Worker のトークンの期限が 30 日を切った。「5. 毎日の実行を動かす Worker」の「トークンを作り直す」 |
-| `R2 に <ゲーム> の状態（<ゲーム>/latest.tar.gz）がありません` | R2 に切り替えたのに、最新を置いていない。「ゲームを R2 に切り替える」の 1 を行う |
+| `R2 に <ゲーム> の状態（<ゲーム>/latest.tar.gz）がありません` | R2 の最新が消えた。「前の状態に戻す」で、スナップショットを最新に置く |
 | `セーブが別の実行で更新されています`（R2 に保存するとき） | 取得してから保存するまでに、別の実行が R2 の最新を置き換えた。もう一度実行する |
-| `<ゲーム> に .state/heroes/ がありません` | R2 に置いたゲームが `R2_STATE_BRANCHES` から外れている。Variable を直してから、もう一度実行する |
+| `<ゲーム> に .state/heroes/ がありません` | （次のリリースまでの master のワークフローだけ）master が `R2_STATE_BRANCHES` から外れている。Variable を直してから、もう一度実行する |
 | release-check が `master 宛ての PR に .state/ が含まれています` で失敗する | develop に `.state/` が入った。develop 宛ての PR で `git rm -r --cached .state` してから、リリースし直す |
 | *Tag release* が `タグ v… は別のコミット（…）に付いています` で失敗する | その版のタグが、手で別のコミットに付けられている。タグを確かめて、リリース PR の本文の `バージョン:` で別の版を指定し、リリースし直す |
 | release-check が `前のリリースのあとに取り込んだ PR がありません` で失敗する | 公開する変更がない。develop に変更を入れてからリリースする |
 | release-check が `「バージョン:」の版は…` / `…より大きくありません` で失敗する | リリース PR の本文の `バージョン:` の書き方か版が違う。`v1.2.3` の形で、前のリリースより大きい版を書く（書き換えるとチェックがやり直される） |
 | master 宛ての PR のマージボタンが押せない | 必須のチェック（`lint`・`test`・`release-check`）が通っていない。release-check なら、版を決められるか（上の 2 行）と、`.state/` が入っていないかを確かめる |
-| master への push が `GH013: Repository rule violations` で拒まれる | Ruleset「master」で、直接の push を禁止している。develop から PR でリリースする。緊急で直すときは「2. 開発と本番リリース」の手順で Ruleset を一時的に Disabled にする。毎日の実行などの保存で出たときは、master が `R2_STATE_BRANCHES` から外れている（Variable を直す） |
+| master への push が `GH013: Repository rule violations` で拒まれる | Ruleset「master」で、直接の push を禁止している。develop から PR でリリースする。緊急で直すときは「2. 開発と本番リリース」の手順で Ruleset を一時的に Disabled にする。毎日の実行などの保存で出たときは、master が `R2_STATE_BRANCHES` から外れている（次のリリースまでの master のワークフローだけ。Variable を直す） |
 | `Cloudflare の API トークンを確かめられませんでした` | `CLOUDFLARE_API_TOKEN` が無効、または呼び出し元のワークフローから Secret が渡されていない |
 | 毎日の実行が数分遅れる | Cloudflare の Cron Trigger は、数分遅れることがある。Actions のジョブの開始も待たされることがある |

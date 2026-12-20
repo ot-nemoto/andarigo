@@ -1049,7 +1049,7 @@ class PartyTest(unittest.TestCase):
       guild.pop("auction")
       for s in states.values():
         self.assertEqual(s["quest"]["id"], eid)  # まだ帰っていない
-        self.assertEqual(s["quest"]["steps"], [["back", 2]])  # 山道の距離 2 で戻る
+        self.assertEqual(s["quest"]["steps"], [["back", 2]])  # 帰り 2（富士山・秋葉山への山道の距離に合わせた値）
       self.assertEqual(game.release_orphans(guild, states), 0)
       self.assertEqual(board_of(guild, "boss")[0]["status"], "held")
       game.auction_for_slot(world, guild, DAY, states, list(states), 1)

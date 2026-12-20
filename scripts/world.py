@@ -1194,7 +1194,7 @@ def _check_keys(c: _Check):
       known(f"map.json の {group}[{i}]", a, "area")
   for i, p in enumerate(_rows(mp.get("places"))):
     known(named("map.json", "places", i, p), p, "place")
-  for i, r in enumerate(c.roads):
+  for i, r in enumerate(_rows(mp.get("roads"))):
     known(f"map.json の roads[{i}]", r, "road")
   file_keys = raw.get("file_keys")
   for file in ("monsters.json", "quests.json"):

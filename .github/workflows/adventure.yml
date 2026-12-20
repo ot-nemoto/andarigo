@@ -8,13 +8,14 @@ on:
   workflow_dispatch:
     inputs:
       batch:
-        description: "動かすバッチ（all は全部をまとめて）"
+        # 手で動かすときの既定は act（その時刻までの行動）。all は、その日の 12 回と番付を時刻によらずまとめて進める
+        description: "動かすバッチ（act はその時刻までの行動。all はその日の全部をまとめて）"
         type: choice
-        options: [all, board, act, duel]
-        default: all
+        options: [act, board, duel, all]
+        default: act
 
 # 実行の名前にブランチとバッチを入れる（pages.yml が、張り出しのバッチのあとは公開しないために読む）
-run-name: Advance game (${{ github.ref_name }}, ${{ inputs.batch || 'all' }})
+run-name: Advance game (${{ github.ref_name }}, ${{ inputs.batch || 'act' }})
 
 permissions:
   contents: read
@@ -33,7 +34,7 @@ jobs:
     with:
       branch: ${{ github.ref_name }}
       operation: advance
-      batch: ${{ inputs.batch || 'all' }}
+      batch: ${{ inputs.batch || 'act' }}
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

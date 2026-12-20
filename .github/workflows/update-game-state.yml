@@ -15,7 +15,7 @@ on:
         required: false
         type: string
         default: advance
-      # 動かすバッチ（scripts/rpg.py の --batch。all・board・auction・act・duel。#610）。省くと all（全部をまとめて）
+      # 動かすバッチ（scripts/rpg.py の --batch。all・board・act・duel。#610）。省くと all（全部をまとめて）
       batch:
         required: false
         type: string

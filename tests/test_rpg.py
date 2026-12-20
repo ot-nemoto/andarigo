@@ -530,6 +530,24 @@ class HeroesTest(unittest.TestCase):
     self.assertEqual(after["duel"], before["duel"])
     self.assertEqual(after["record"]["duel_wins"], before["record"]["duel_wins"])
 
+  def test_a_missed_duel_batch_is_ranked_by_the_next_batch(self):
+    """番付のバッチが抜けた日は、次のバッチ（翌日の 6 時の張り出し）が、その日の番付を決める（#645）。"""
+    for i in range(3):
+      self.new_game(f"者{i}")
+    for name, hour in self.SCHEDULE:  # 番付のバッチだけ動かさない
+      self.batch(name, "2026-12-01", hour)
+    self.assertIsNone(load("h1")["duel"])
+    self.assertEqual(self.batch("board", "2026-12-02", 6), 0)
+    h1 = load("h1")
+    self.assertEqual(h1["duel"]["date"], "2026-12-01")
+    self.assertEqual(h1["journal"][0]["date"], "2026-12-01")  # その日の行に足す
+    self.assertEqual(h1["journal"][0]["text"].count("総当たりの番付"), 1)
+    before = h1["record"]["duel_wins"]
+    self.assertEqual(self.batch("act", "2026-12-02", 7), 0)  # 決めた日は、決め直さない
+    h1 = load("h1")
+    self.assertEqual(h1["record"]["duel_wins"], before)
+    self.assertEqual(next(j for j in h1["journal"] if j["date"] == "2026-12-01")["text"].count("総当たりの番付"), 1)
+
   def test_batches_with_a_hero_behind_give_the_same_result_as_all(self):
     """遅れているもののふがいれば、張り出しのバッチは何もせず、行動のバッチがまとめてさかのぼる（前の日は前の日の高札で進む）。"""
     for i in range(4):

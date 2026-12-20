@@ -2,7 +2,7 @@ name: Deploy scheduler Worker
 
 # 毎日の実行を動かす Worker（cloudflare/scheduler。#325）を、develop に入ったら Cloudflare にデプロイする（#616）。
 # Worker のテスト（npm test）が通ってから、手元と同じ版の wrangler でデプロイする。
-# Worker は 1 つで、develop の内容を出す（wrangler.toml の REF も develop）。master への push では動かさない
+# Worker は 1 つで、develop の内容を出す（起動するブランチはジョブごとに src/scheduler.js に書く。#636）。master への push では動かさない
 # （リリースのマージで、develop より古い Worker に戻さないため）。
 # Worker の Secret（GITHUB_TOKEN）はデプロイでは変わらない。初めてのデプロイと Secret は手元で置く（docs/SETUP.md の「5. 毎日の実行を動かす Worker」）。
 

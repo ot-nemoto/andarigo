@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 
 import { readFileSync } from "node:fs";
 
-import { CRON, DAILY, EXPIRY_WORKFLOW, daysLeft, jobsAt, parseExpiration, run } from "../src/scheduler.js";
+import { CRON, EXPIRY_WORKFLOW, daysLeft, jobsAt, parseExpiration, run } from "../src/scheduler.js";
 
-const env = { REPOSITORY: "owner/repo", REF: "develop", GITHUB_TOKEN: "token" };
+const env = { REPOSITORY: "owner/repo", GITHUB_TOKEN: "token" };
+// UTC 22 時に動かす毎日の実行（本番・開発の行動のバッチ）
+const DAILY = ["master-adventure.yml", "adventure.yml"];
 const NOW = new Date("2027-01-01T00:00:00Z");
 // 本番を動かし、トークンの期限を確かめる時（UTC 22:17 = JST 7:17）
 const DAILY_NOW = new Date("2026-12-31T22:17:00Z");
@@ -70,6 +72,22 @@ describe("jobsAt", () => {
   });
 });
 
+describe("jobsAt のジョブ", () => {
+  it("開発は adventure.yml を develop でバッチ付きで、本番は master-adventure.yml を develop で入力なしで動かす", () => {
+    assert.deepEqual(jobsAt(22), [
+      { workflow: "master-adventure.yml", ref: "develop" },
+      { workflow: "adventure.yml", ref: "develop", inputs: { batch: "act" } },
+    ]);
+    assert.deepEqual(jobsAt(21), [{ workflow: "adventure.yml", ref: "develop", inputs: { batch: "board" } }]);
+    assert.deepEqual(jobsAt(17), [{ workflow: "adventure.yml", ref: "develop", inputs: { batch: "duel" } }]);
+  });
+
+  it("呼ぶたびに別のオブジェクトを返す（書き換えても次の呼び出しに残らない）", () => {
+    jobsAt(22)[0].inputs = { batch: "board" };
+    assert.deepEqual(jobsAt(22)[0], { workflow: "master-adventure.yml", ref: "develop" });
+  });
+});
+
 describe("run", () => {
   let calls;
   let original;
@@ -92,7 +110,7 @@ describe("run", () => {
   const withExpiration = (value) => () =>
     new Response(null, { status: 204, headers: { "GitHub-Authentication-Token-Expiration": value } });
 
-  it("毎日の実行を 2 つとも develop で動かす（開発は行動のバッチ）", async () => {
+  it("毎日の実行を 2 つとも develop で動かす（開発は adventure.yml の行動のバッチ）", async () => {
     await run(env, DAILY_NOW);
     assert.deepEqual(
       calls.map((c) => c.workflow),
@@ -114,8 +132,8 @@ describe("run", () => {
     calls = [];
     await run(env, new Date("2027-01-01T04:17:00Z")); // JST 13:17
     assert.deepEqual(
-      calls.map((c) => [c.workflow, c.body.inputs]),
-      [["develop-adventure.yml", { batch: "act" }]],
+      calls.map((c) => [c.workflow, c.body]),
+      [["adventure.yml", { ref: "develop", inputs: { batch: "act" } }]],
     );
   });
 
@@ -171,7 +189,7 @@ describe("run", () => {
     const headers = { "GitHub-Authentication-Token-Expiration": "2027-01-10 00:00:00 UTC" };
     respond = (workflow) =>
       workflow === EXPIRY_WORKFLOW ? new Response(null, { status: 204 }) : new Response("Not Found", { status: 404, headers });
-    await assert.rejects(run(env, DAILY_NOW), /develop-adventure\.yml を動かせませんでした: HTTP 404/);
+    await assert.rejects(run(env, DAILY_NOW), /adventure\.yml（develop）を動かせませんでした: HTTP 404/);
     assert.deepEqual(
       calls.map((c) => c.workflow),
       [...DAILY, EXPIRY_WORKFLOW],
@@ -182,7 +200,7 @@ describe("run", () => {
     respond = (workflow) =>
       workflow === DAILY[0] ? new Response("Bad credentials", { status: 401 }) : new Response(null, { status: 204 });
     await assert.rejects(run(env, DAILY_NOW), (e) => {
-      assert.match(e.message, /master-adventure\.yml を動かせませんでした: HTTP 401 Bad credentials/);
+      assert.match(e.message, /master-adventure\.yml（develop）を動かせませんでした: HTTP 401 Bad credentials/);
       return true;
     });
     assert.deepEqual(
@@ -196,6 +214,6 @@ describe("run", () => {
       workflow === EXPIRY_WORKFLOW
         ? new Response("Not Found", { status: 404 })
         : withExpiration("2027-01-10 00:00:00 UTC")();
-    await assert.rejects(run(env, DAILY_NOW), /token-expiry\.yml を動かせませんでした: HTTP 404/);
+    await assert.rejects(run(env, DAILY_NOW), /token-expiry\.yml（develop）を動かせませんでした: HTTP 404/);
   });
 });

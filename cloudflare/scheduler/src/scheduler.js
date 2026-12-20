@@ -2,21 +2,28 @@
 // GitHub Actions の schedule は、公開リポジトリに 60 日動きがないと止まり、開始も数時間遅れることがあるので、Cloudflare の Cron Trigger から動かす。
 // トークンの期限が近いと、token-expiry.yml を動かして「トークンを作り直す」Issue を作らせる（PAT に Issues の権限を持たせないため）。
 
-export const DAILY = ["master-adventure.yml", "develop-adventure.yml"];
+// ジョブは { workflow, ref, inputs }。workflow_dispatch は、ref（ブランチ）にあるワークフローのファイルで動く（#636）
+// 開発: adventure.yml を develop で動かす（起動したブランチのゲームを進める）。
+// 本番: master に adventure.yml が入る（リリース）までは、今までどおり master-adventure.yml を develop で動かす
+// （中で master の update-game-state.yml を呼ぶ。#314）。リリースのあとで adventure.yml（master）に切り替える（#636 の段階 3）
+export const DEVELOPMENT = { workflow: "adventure.yml", ref: "develop" };
+export const PRODUCTION = { workflow: "master-adventure.yml", ref: "develop" };
+// token-expiry.yml を動かすブランチ（デフォルトブランチ）
+export const DEFAULT_REF = "develop";
 // Cron は 1 つ（毎時 17 分。wrangler.toml）。動かすものは、時刻（UTC の時）で決める（#610・#611）。JST は UTC+9
 export const CRON = "17 * * * *";
 // 本番を動かし、トークンの期限も確かめる時（UTC 22 時 = JST 7:17）。本番は、master にバッチが入るまで全部をまとめて動かす（#609）
 export const DAILY_HOUR = 22;
 
-/** UTC の hour 時に動かすワークフローと入力の一覧（ない時は空）。 */
+/** UTC の hour 時に動かすジョブ（{ workflow, ref, inputs }）の一覧（ない時は空）。 */
 export function jobsAt(hour) {
   const jobs = [];
-  if (hour === DAILY_HOUR) jobs.push({ workflow: DAILY[0] });
+  if (hour === DAILY_HOUR) jobs.push({ ...PRODUCTION });
   const batch =
     hour % 2 === 0
       ? "act" // JST の奇数時（7・9・…・5 時）: 行動
       : { 21: "board", 3: "board", 9: "board", 15: "board", 17: "duel" }[hour]; // 6・12・18・0 時 高札の張り出し・2 時 番付（#612）
-  if (batch) jobs.push({ workflow: DAILY[1], inputs: { batch } });
+  if (batch) jobs.push({ ...DEVELOPMENT, inputs: { batch } });
   return jobs;
 }
 
@@ -43,8 +50,8 @@ export function daysLeft(expiration, now) {
   return Math.floor((expiration.getTime() - now.getTime()) / DAY);
 }
 
-/** workflow_dispatch を呼ぶ。返すのは、成功したかと、応答のトークンの期限（失敗した応答にも付く）。 */
-async function dispatch(env, workflow, inputs) {
+/** workflow を ref で workflow_dispatch する。返すのは、成功したかと、応答のトークンの期限（失敗した応答にも付く）。 */
+async function dispatch(env, { workflow, ref, inputs }) {
   const response = await fetch(`https://api.github.com/repos/${env.REPOSITORY}/actions/workflows/${workflow}/dispatches`, {
     method: "POST",
     headers: {
@@ -54,15 +61,15 @@ async function dispatch(env, workflow, inputs) {
       "User-Agent": "warriors-road-scheduler",
       "X-GitHub-Api-Version": "2022-11-28",
     },
-    body: JSON.stringify(inputs ? { ref: env.REF, inputs } : { ref: env.REF }),
+    body: JSON.stringify(inputs ? { ref, inputs } : { ref }),
   });
   const expiration = response.headers.get("github-authentication-token-expiration");
   if (response.ok) {
-    console.log(`${workflow} を動かしました`);
+    console.log(`${workflow}（${ref}）を動かしました`);
     return { error: null, expiration };
   }
   const text = (await response.text()).replace(/\s+/g, " ").trim().slice(0, 300);
-  const error = new Error(`${workflow} を動かせませんでした: HTTP ${response.status} ${text}`);
+  const error = new Error(`${workflow}（${ref}）を動かせませんでした: HTTP ${response.status} ${text}`);
   console.error(error.message);
   return { error, expiration };
 }
@@ -78,8 +85,8 @@ export async function run(env, now = new Date()) {
   const errors = [];
   let expiration = null;
   // 片方が失敗しても、もう片方は動かす。期限は失敗した応答からも読む（ワークフローの名前が違うなどで、トークンは有効なとき）
-  for (const { workflow, inputs } of jobs) {
-    const result = await dispatch(env, workflow, inputs);
+  for (const job of jobs) {
+    const result = await dispatch(env, job);
     if (result.error) errors.push(result.error);
     expiration = result.expiration ?? expiration;
   }
@@ -91,7 +98,11 @@ export async function run(env, now = new Date()) {
       const days = daysLeft(expires, now);
       console.log(`トークンの期限: ${expiration}（残り ${days} 日）`);
       if (days < WARN_DAYS) {
-        const result = await dispatch(env, EXPIRY_WORKFLOW, { days: String(days), expires: expiration });
+        const result = await dispatch(env, {
+          workflow: EXPIRY_WORKFLOW,
+          ref: DEFAULT_REF,
+          inputs: { days: String(days), expires: expiration },
+        });
         if (result.error) errors.push(result.error);
       }
     } else if (expiration) {

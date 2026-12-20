@@ -50,16 +50,13 @@ def random_stats(world: dict, hero_id: str) -> dict[str, int]:
 
 
 def stats_ok(world: dict, value) -> bool:
-  """状態の能力が、8 つの能力の 0 以上の整数で、合計が hero.total か（上限 hero.stat_max は見ない。超えたときは load_state が配り直す）。"""
+  """状態の能力が、8 つの能力の 0 以上の整数で、合計が hero.total か（上限 hero.stat_max は見ない）。"""
   return (
     isinstance(value, dict)
     and set(value) == set(B.STATS)
     and all(type(v) is int and v >= 0 for v in value.values())
     and sum(value.values()) == world["season"]["hero"]["total"]
   )
-
-
-OLD_SLOTS = ("weapon", "head", "body", "charm")  # #576 より前の特性の枠（古い状態を読むときの並び）
 
 
 def skill_size(world: dict) -> int:
@@ -388,34 +385,12 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
     raise SystemExit(f"{path} が JSON として読めません（マージ衝突などを確認してください）: {e}") from e
   if not isinstance(loaded, dict):
     return new_state(world, hero_id, name)
-  if bow_era(loaded):  # 弓術のあったころの状態（#580）: 弓術を気力に、連射を不撓に読み替える（値はそのまま）
-    inbox = loaded.get("inbox") if isinstance(loaded.get("inbox"), list) else []
-    loaded["inbox"] = [
-      *inbox,
-      "決まりが改まった。弓術は気力になり、矢を射る者はいなくなった。長く戦うほど、気力の差が出る",
-    ]
-  if renamed := rename_tactics(loaded):  # 戦法を作り直す前の状態（#584）
-    inbox = loaded.get("inbox") if isinstance(loaded.get("inbox"), list) else []
-    pairs = "、".join(f"{old}は{tactics(world)[new]['name']}" for old, new in renamed if new in tactics(world))
-    loaded["inbox"] = [*inbox, f"決まりが改まり、戦法が作り直された。覚えていた{pairs}になった"]
-  if not stats_ok(world, loaded.get("stats")):  # 前の形式（レベル制）
+  if not stats_ok(world, loaded.get("stats")):  # 前の形式（レベル制。master の v0.6.0 の状態）
     return migrate(world, loaded, hero_id, name)
-  if max(loaded["stats"].values()) > world["season"]["hero"]["stat_max"]:  # 上限を入れる前に配った能力
-    loaded["stats"] = random_stats(world, loaded.get("id", hero_id))
-    inbox = loaded.get("inbox") if isinstance(loaded.get("inbox"), list) else []
-    loaded["inbox"] = [*inbox, f"能力の上限が {world['season']['hero']['stat_max']} になり、生まれ持った力を配り直した"]
   state = {**new_state(world, hero_id, name), **loaded}
   state["hero"] = {**new_state(world, hero_id, name)["hero"], **state["hero"]}
   gold = state["hero"].get("gold")
   state["hero"]["gold"] = gold if type(gold) is int and gold >= 0 else 0
-  if "trust" in state:  # 町ごとの信頼のあったころの状態（#558〜#588）: 信頼を合わせて、お金にする
-    trust = state.pop("trust")
-    total = sum(v for v in trust.values() if type(v) is int and v > 0) if isinstance(trust, dict) else 0
-    state["hero"]["gold"] += total
-    state.setdefault("inbox", []).append(
-      f"決まりが改まった。町ごとの信頼はなくなり、どこでも使えるお金になった（信頼を合わせて {total} 文）"
-    )
-  state.pop("team", None)  # 団体戦（#560〜#597）はなくなった。成績の team_wins・team_losses も下で捨てる
   if state.get("temper") not in tempers(world):  # 気質のなかったころの状態（#559）・world/ から消えた気質
     state["temper"] = temper_of(world, state["id"])
     state["temper_dealt"] = False  # 名簿で配り直す（#564）
@@ -429,8 +404,6 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
   rest = state.get("rest")
   state["rest"] = rest if type(rest) is int and rest >= 0 else 0
   skills = state.get("skills")
-  if isinstance(skills, dict):  # 枠ごとの特性（#576 より前）: 武器・頭・胴・御守の順に並べる
-    skills = [skills.get(k) for k in OLD_SLOTS] + [v for k, v in skills.items() if k not in OLD_SLOTS]
   state["skills"] = [sk for sk in (skills if isinstance(skills, list) else []) if skill_ok(sk)][: skill_size(world)]
   held = state.get("tactics") if isinstance(state.get("tactics"), list) else []
   state["tactics"] = [t for t in dict.fromkeys(x for x in held if isinstance(x, str)) if t in tactics(world)]
@@ -445,19 +418,14 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
   if state["home_town"] not in world["towns"]:  # 開放していない町も、戻る町にはしない
     state["home_town"] = fallback
   hero = state["hero"]
-  old = [hero.pop(k, None) for k in ("full", "food")]  # 満腹・食料（#590〜#599）はなくなった
-  if any(v is not None for v in old):
-    state.setdefault("inbox", []).append("決まりが改まった。食料はなくなり、生命は旅籠と野宿と丸薬で戻す")
   potions = hero.get("potions")  # 丸薬（#620）。数が壊れていたら 0、持てる数を超えたら持てる数まで
   hero["potions"] = min(potions, world["season"]["potion"]["keep"]) if type(potions) is int and potions >= 0 else 0
-  if isinstance(state.get("quest"), dict) and isinstance(state["quest"].get("battle"), dict):
-    state["quest"]["battle"].pop("used", None)  # 大物・主の戦いで使った丸薬（#594〜#599）
   road = state["road"]
   if road and (road.get("to") not in places or (state["place"], road["to"]) not in world["roads"]):
     state["road"] = None
   quest = state["quest"]
   if quest:
-    renew_reward(quest)
+    drop_rank(quest)
   if quest and not quest_ok(world, quest):
     state["quest"] = None
     if quest.get("name"):  # 黙って消さず、次に進めた日の日誌に残す
@@ -472,53 +440,6 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
   hp_max = stats(world, state)["max_hp"]
   state["hero"]["hp"] = max(0, min(state["hero"]["hp"], hp_max))
   return state
-
-
-RENAMED_STAT = ("bow", "spi")  # 弓術 → 気力（#580）
-RENAMED_TACTIC = ("rapid", "tenacity")  # 連射 → 不撓（#580）
-# 作り直す前の戦法（#584）: {前の ID: (前の名前, 新しい ID)}
-OLD_TACTICS = {
-  "tenacity": ("不撓", "focus"),
-  "awe": ("威圧", "parry"),
-  "swift": ("先駆け", "afterimage"),
-  "dazzle": ("目くらまし", "insight"),
-  "breath": ("息吹", "charge"),
-  "riposte": ("返し刃", "combo"),
-  "rally": ("鼓舞", "barrier"),
-  "command": ("采配", "nectar"),
-}
-
-
-def bow_era(loaded: dict) -> bool:
-  """弓術のあったころの状態なら、能力・特性の弓術を気力に、戦法の連射を不撓に読み替えて True（値はそのまま。loaded を書き換える）。"""
-  old, new = RENAMED_STAT
-  st = loaded.get("stats")
-  if not (isinstance(st, dict) and old in st and new not in st):
-    return False
-  loaded["stats"] = {(new if k == old else k): v for k, v in st.items()}
-  if isinstance(loaded.get("skills"), list):
-    loaded["skills"] = [
-      sk | {"stat": new} if isinstance(sk, dict) and sk.get("stat") == old else sk for sk in loaded["skills"]
-    ]
-  elif isinstance(loaded.get("skills"), dict):  # 枠ごとの特性（#576 より前）
-    loaded["skills"] = {
-      k: sk | {"stat": new} if isinstance(sk, dict) and sk.get("stat") == old else sk
-      for k, sk in loaded["skills"].items()
-    }
-  if isinstance(loaded.get("tactics"), list):
-    loaded["tactics"] = [RENAMED_TACTIC[1] if t == RENAMED_TACTIC[0] else t for t in loaded["tactics"]]
-  return True
-
-
-def rename_tactics(loaded: dict) -> list[tuple[str, str]]:
-  """覚えている戦法のうち、作り直す前の戦法を新しい戦法に読み替える（loaded を書き換える。#584）。
-  戻り値は読み替えた [(前の名前, 新しい ID)]（なければ空）。"""
-  held = loaded.get("tactics")
-  if not isinstance(held, list):
-    return []
-  renamed = [OLD_TACTICS[t] for t in held if isinstance(t, str) and t in OLD_TACTICS]
-  loaded["tactics"] = [OLD_TACTICS[t][1] if isinstance(t, str) and t in OLD_TACTICS else t for t in held]
-  return renamed
 
 
 def migrate(world: dict, old: dict, hero_id: str, name: str) -> dict:
@@ -803,7 +724,7 @@ def refresh_guild(world: dict, guild: dict, d: date, towns: list[str] | None = N
       continue
     kept = []
     for e in boards.get(town, []):
-      renew_reward(e)  # 信頼のあったころの依頼は、同じ額のお金にする（#588）
+      drop_rank(e)  # レベル制のころ（master の v0.6.0）の依頼の ★ は捨てる
       if e.get("status") == "open" and e.get("type") not in PARTY_TYPES and quest_ok(world, e, steps=False):
         finish_quest(world, e, e["town"])  # 受付中の依頼の報酬は、今の式で作り直す
       elif e.get("status") == "open" and e.get("type") in PARTY_TYPES:
@@ -894,11 +815,8 @@ def finish_quest(world: dict, quest: dict, town: str) -> dict:
   return quest
 
 
-def renew_reward(quest: dict) -> None:
-  """信頼のあったころの依頼（#558〜#588）の報酬を、同じ額のお金に読み替える（★ も捨てる）。"""
-  reward = quest.get("reward")
-  if isinstance(reward, dict) and "trust" in reward:
-    reward["gold"] = reward.pop("trust")
+def drop_rank(quest: dict) -> None:
+  """レベル制のころ（master の v0.6.0）の依頼の ★（rank）を捨てる。"""
   quest.pop("rank", None)
 
 

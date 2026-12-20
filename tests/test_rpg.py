@@ -691,31 +691,29 @@ class HeroesTest(unittest.TestCase):
     store.GUILD_PATH.write_text(json.dumps({"towns": {}, "areas": 3}), encoding="utf-8")
     self.assertEqual(store.load_guild()["areas"], {})
 
-  def test_guild_from_the_trust_days_still_builds_the_site(self):
-    """信頼のあったころの高札（reward が trust、★ の rank）を読んでも、お金に読み替えてサイトが作れる（#572・#588）。"""
+  def test_guild_from_the_level_days_still_builds_the_site(self):
+    """レベル制のころ（master の v0.6.0）の高札（season・★ の rank・日付だけの refreshed）を読んでも、
+    ★ とシーズンを捨ててサイトが作れる（#572）。"""
     for name in ("アリス", "ボブ"):
       self.new_game(name)
     self.daily("2026-12-01")
     raw = json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))
-    old = 0
+    raw |= {"season": 4, "elite_kills": {"bando": 2}, "awake": {}, "levels": {}}
+    raw["refreshed"] = dict.fromkeys(raw["refreshed"], "2026-12-01")
     for es in raw["towns"].values():
       for e in es:
-        if isinstance(e.get("reward"), dict) and "gold" in e["reward"]:
-          e["reward"] = {"trust": e["reward"].pop("gold"), **e["reward"]}
-          e["rank"] = 2
-          old += 1
-    self.assertTrue(old)
+        e["rank"] = 2
     store.GUILD_PATH.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
     guild = store.load_guild()
+    self.assertFalse({"season", "elite_kills", "awake", "levels"} & set(guild))
     for es in guild["towns"].values():
       for e in es:
-        self.assertNotIn("trust", e.get("reward") or {})
         self.assertNotIn("rank", e)
     world = rpg.load_world()
     entries = store.current_entries(world)
-    html = website.build_guild(world, entries, date(2026, 12, 1), guild)  # 朝の貼り直しを待たずに作る
+    html = website.build_guild(world, entries, date(2026, 12, 1), guild)  # 張り出しを待たずに作る
     self.assertIn("文", html)
-    self.assertNotIn("信頼", html)
+    self.assertNotIn("★", html)
 
   def test_old_guild_format_is_reposted(self):
     store.GUILD_PATH.write_text(json.dumps({"taken": {"2026-12-01-aurea-0": "h2"}}), encoding="utf-8")

@@ -295,11 +295,11 @@ def load_guild(path: Path | None = None) -> dict:
     **game.new_guild(),
     **{k: v for k, v in data.items() if k not in ("season", "elite_kills", "awake", "levels")},
   }
-  # 信頼のあったころの依頼（#558〜#588）は、読むときにお金へ読み替える（サイトは朝の貼り直しを待たずに作るため。#572）
+  # レベル制のころ（master の v0.6.0）の依頼の ★ は、読むときに捨てる（サイトは張り出しを待たずに作るため。#572）
   for entries in guild["towns"].values():
     for e in entries if isinstance(entries, list) else []:
       if isinstance(e, dict):
-        game.renew_reward(e)
+        game.drop_rank(e)
   # 糶の結果（#610）。形が崩れていたら捨てる（行動のバッチが糶をやり直す）
   if not auction_ok(guild.get("auction")):
     guild.pop("auction", None)

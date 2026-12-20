@@ -780,7 +780,7 @@ FOE_KINDS = {"elite": "大物", "boss": "主"}  # 物の怪の表の、道では
 FOE_NOTE = (
   "大物・主は道では出会わず、口入れ屋の高札に出る、何人かで受ける依頼で戦う（大物は {elite} 人、主は {boss} 人）。"
   "生息地は、大物は依頼の出る町、主は霊場（主の依頼は、霊場の近くの町に出る）。お金は、討ったときに 1 人ずつもらえる報酬（ふつうの物の怪を倒してもお金は入らない）。"
-  "はじめて討った相手なら、1 人ずつ戦法の枠が 1 つ開く（同じ相手は何度討っても 1 つ。戦法は手引き）。"
+  "はじめて討った相手なら、1 人ずつ戦法/禁呪の枠が 1 つ開く（同じ相手は何度討っても 1 つ。戦法/禁呪は手引き）。"
 )
 
 
@@ -1098,18 +1098,18 @@ def build_guide(world: dict) -> str:
   tac = cfg["tactics"]
   cards.append(
     (
-      "戦法",
+      "戦法/禁呪",
       "<p>戦法は、能力を上げず、戦い方を変えるスキル。大物・主ごとに 1 つ決まっていて、その大物のいる町"
-      "（主なら、その主の依頼を貼る町）の道場で覚える。戦法の枠は、大物・主をはじめて討つたびに 1 つ開く"
+      f"（主なら、その主の依頼を貼る町）の道場で覚える。主の戦法は{game.FORBIDDEN}と呼ばれ、大物の戦法より強い。"
+      "戦法と禁呪は同じ枠を使う。戦法/禁呪の枠は、大物・主をはじめて討つたびに 1 つ開く"
       "（同じ相手は何度討っても 1 つ。何人かで討てば、1 人ずつ開く）。"
       f"その大物・主と同じ型の物の怪（どの地方・海域でもよい。大物・主は数えない）を、大物の戦法なら {tac['kills']['elite']} 体、"
-      f"主の戦法なら {tac['kills']['boss']} 体倒していて、その大物・主を討ったことがあり、枠に空きがあるときに、"
-      "その町の道場で覚えられる。"
+      f"主の禁呪なら {tac['kills']['boss']} 体倒していて、枠に空きがあるときに、"
+      "その町の道場で覚えられる（その大物・主を討っていなくてもよい。枠はどの大物・主を討って開いたものでもよい）。"
       f"お金は使わない。高札の張り出しの回（{game.auction_period(world)} 行動）ごとに 1 つまで。"
-      "覚えた戦法は忘れない（付け替えない）。"
-      f"どの討伐で開いた枠に覚えてもよい。主の戦法は{game.FORBIDDEN}と呼ばれ、大物の戦法より強い。</p>"
+      "覚えた戦法/禁呪は忘れない（付け替えない）。</p>"
       + table(
-        ("戦法", "町", "大物・主", "型", "要る数", "効き"),
+        ("戦法/禁呪", "町", "大物・主", "型", "要る数", "効き"),
         [
           (
             tactic_badge(world, tid),
@@ -1292,10 +1292,10 @@ def build_guide(world: dict) -> str:
   grow_steps = [
     "依頼の報酬で、お金（文）をためる",
     f"町の道場で、{sk['price']:,}文で特性を学ぶ（持てるのは {sk['size']} つまで。埋まったら、強くなるときだけ付け替える）",
-    f"大物の依頼に {game.party_size(world, 'elite')} 人で挑む。はじめて討つと、戦法の枠が 1 つ開く",
-    f"大物と同じ型の物の怪を {tac['kills']['elite']} 体倒していれば、大物のいる町の道場で、その大物の戦法を覚える",
+    f"大物の依頼に {game.party_size(world, 'elite')} 人で挑む。はじめて討つと、戦法/禁呪の枠が 1 つ開く",
+    f"大物と同じ型の物の怪を {tac['kills']['elite']} 体倒していれば、大物のいる町の道場で、その大物の戦法を覚える（枠に空きがあれば。その大物を討っていなくてもよい）",
     f"主のいる地方で大物が {party['boss']['wake_after']} 体討たれる（組で討って 1 体と数える）と、主が目覚めて、主の依頼が貼られる",
-    f"主の依頼に {game.party_size(world, 'boss')} 人で挑む。討って、同じ型の物の怪を {tac['kills']['boss']} 体倒していれば、"
+    f"主の依頼に {game.party_size(world, 'boss')} 人で挑む。主と同じ型の物の怪を {tac['kills']['boss']} 体倒していれば（主を討っていなくてもよい）、"
     f"主の依頼を貼る町の道場で、主の{game.FORBIDDEN}を覚える",
   ]
   cards.insert(
@@ -1307,7 +1307,7 @@ def build_guide(world: dict) -> str:
       + "<ol>"
       + "".join(f"<li>{escape(t)}</li>" for t in act_steps)
       + "</ol>"
-      + "<p>町に着いたら、依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 戦法を覚える、の順にする（どれも行動回数は使わない）。</p>"
+      + "<p>町に着いたら、依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 戦法/禁呪を覚える、の順にする（どれも行動回数は使わない）。</p>"
       + "<p>育ち方（能力は旅立ちのときに決まり、強くなるのはスキルを身につけたときだけ）:</p>"
       + "<ol>"
       + "".join(f"<li>{escape(t)}</li>" for t in grow_steps)
@@ -1607,7 +1607,7 @@ def skill_badges(world: dict, state: dict) -> str:
 
 
 def hero_skills(world: dict, state: dict) -> str:
-  """特性（skills.size の数だけ並べ、空きは「空き」。#576）と、戦法（覚えた戦法・枠の数・覚えるまでの討伐数）。"""
+  """特性（skills.size の数だけ並べ、空きは「空き」。#576）と、戦法/禁呪（覚えたもの・枠の数・覚えるまでの討伐数）。"""
   size = game.skill_size(world)
   boxes = [f'<div class="hp-slot"><div class="n">{skill_badge(world, sk)}</div></div>' for sk in state["skills"]]
   boxes += ['<div class="hp-slot empty"><div class="n">空き</div></div>'] * max(0, size - len(state["skills"]))
@@ -1624,9 +1624,9 @@ def hero_skills(world: dict, state: dict) -> str:
   return (
     f'<section class="hp-sec"><h3>特性（{len(state["skills"])}/{size}）</h3><div class="hp-gear">'
     + "".join(boxes)
-    + f"</div><h3>戦法（{len(state['tactics'])}/{game.tactic_slots(world, state)} 枠）</h3>"
+    + f"</div><h3>戦法/禁呪（{len(state['tactics'])}/{game.tactic_slots(world, state)} 枠）</h3>"
     + (f'<div class="hp-gear">{held}</div>' if held else '<p class="note">まだ覚えていない</p>')
-    + (f'<p class="note">あと少しの戦法: {escape(near)}</p>' if near else "")
+    + (f'<p class="note">あと少しの戦法/禁呪: {escape(near)}</p>' if near else "")
     + "</section>"
   )
 

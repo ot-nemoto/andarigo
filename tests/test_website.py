@@ -669,6 +669,33 @@ class PagesTest(unittest.TestCase):
     for word in ("翌朝", "日数", "その日はもう行動しない", "1 日 1 つ", "依頼が終わって行動が残ったら"):
       self.assertNotIn(word, html)
 
+  def test_guide_explains_the_flow(self):
+    """手引きの先頭に、1 回の行動の順番と育ち方を、依頼の表に大物・主の行を出す（値は world/ から。#649）。"""
+    html = website.build_guide(WORLD)
+    cfg, party = WORLD["season"], WORLD["season"]["combat"]["party"]
+    flow = html[html.index('id="g0"') : html.index('id="g1"')]
+    self.assertIn("<h3>流れ</h3>", flow)
+    self.assertEqual(flow.count("<ol>"), 2)  # 1 回の行動の順番と、育ち方
+    order = ["休む", "次の町へ進む", "旅籠か野宿", "依頼を受ける", "依頼を進める"]  # game.Day.act の順
+    acts = flow[flow.index("<ol>") : flow.index("</ol>")]
+    self.assertEqual([acts.index(w) for w in order], sorted(acts.index(w) for w in order))
+    self.assertIn(f"休む（{cfg['fall_rest']} 回ぶん）", flow)
+    self.assertIn(f"最大生命の {cfg['prep']['inn_below']:.0%} を下回っていたら", flow)
+    self.assertIn("依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 戦法を覚える", flow)  # game.Day.visit_town の順
+    self.assertIn(f"大物が {party['boss']['wake_after']} 体討たれると、主が目覚めて", flow)
+    for kind, name in (("elite", "大物"), ("boss", "主")):
+      pc = party[kind]
+      row = html[html.index(f"<td>{name}</td><td>") :]
+      row = row[: row.index("</tr>")]
+      steps = "・".join(f"{website.STEP_NAMES[k]} {n}" for k, n in pc["steps"])
+      self.assertIn(f"{steps} 行動（道の出来事は起きない）", row)
+      self.assertIn(f"{game.party_size(WORLD, kind)} 人で挑む", row)
+      self.assertIn(f"受付中の{name}を {pc['bid_rate']:.0%} の割合で望み", row)
+      self.assertIn(f"勝った 1 人ごとに {pc['reward']['gold']}文", row)
+    self.assertIn("行き 1・戦い 1・帰り 1 行動", website.steps_text([["go", 1], ["fight", 1], ["back", 1]]))  # 表示の形
+    self.assertIn(f"張り出しのたびに {party['elite']['post_chance']:.0%} の割合で", html)
+    self.assertIn(f"受付は張り出し {party['boss']['open_days']} 回まで", html)
+
   def test_training_page(self):
     # 表の形だけを見るので、戦わずに作った小さな表を渡す（値はどれも 0.5。戦う中身は test_battle_sim）
     def measure(world, kind, ft, total=None, n=None):

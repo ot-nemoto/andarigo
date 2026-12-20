@@ -348,17 +348,18 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: r["season"]["hero"].update(gold=60), ["hero の gold", "書けません"])
 
   def test_potion_and_treasure_are_rejected(self):
-    """丸薬を数だけで持つ設定・宝箱はなくなった（#590）。採取もなくなった（#594）。古い設定は書けない。"""
-    self.assertError(lambda r: r["season"].update(potion={"price": 10}), ["potion は書けません"])
+    """宝箱はなくなった（#590）。採取もなくなった（#594）。古い設定は書けない。丸薬は potion に書く（#620）。"""
+    self.assertError(lambda r: r["season"]["potion"].update(keep=11), ["potion: keep"])
+    self.assertError(lambda r: r["season"]["potion"].pop("heal_rate"), ["potion: heal_rate"])
+    self.assertError(lambda r: r["season"]["prep"].pop("potion_below"), ["prep: potion_below"])
     self.assertError(lambda r: r["season"]["hero"].update(potions=1), ["hero の potions", "書けません"])
-    self.assertError(lambda r: r["season"]["prep"].update(potion_below=0.3), ["potion_below", "書けません"])
     self.assertError(lambda r: r["season"]["road_events"].update(treasure=5), ["road_events の treasure"])
     self.assertError(lambda r: r["season"]["stroll_events"].update(treasure=5), ["stroll_events の treasure"])
     self.assertError(lambda r: r["season"].update(gather_events={"battle": 1}), ["gather_events は書けません"])
     self.assertError(lambda r: r["season"]["road_events"].update(gather=5), ["road_events"])
 
   def test_food_and_hunger_are_rejected(self):
-    """丸薬・食料（#599）と満腹（#594）はなくなった。古い設定は書けない。"""
+    """食料（#599）と満腹（#594）はなくなった。古い設定は書けない。"""
     self.assertError(lambda r: r["season"].update(food={"keep": 2}), ["food は書けません"])
     self.assertError(lambda r: r["season"].update(hunger={"max": 100}), ["hunger は書けません"])
     self.assertError(lambda r: r["season"]["inn"].update(full=100), ["inn の full は書けません"])
@@ -587,7 +588,7 @@ class BrokenDataTest(unittest.TestCase):
 
 
 class BattleDataTest(unittest.TestCase):
-  """型・スキル・戦いの係数・物の怪（生息地ごとに型の 7 種）の検査。"""
+  """型・スキル・戦いの係数・物の怪（生息地ごとに型の 8 種）の検査。"""
 
   def assertError(self, change, words):
     errors = errors_after(change)

@@ -76,7 +76,15 @@ HERO_KEYS = {
   "total": (int, 8, BIG),  # 8 つの能力の合計（ランダムに配る）
   "stat_max": (int, 1, BIG),  # もとの能力 1 つの上限（スキルの分は別）
 }
-PREP_KEYS = {"inn_below": (float, 0, 1)}  # 旅籠に泊まる生命の割合
+PREP_KEYS = {
+  "inn_below": (float, 0, 1),  # 旅籠に泊まる生命の割合
+  "potion_below": (float, 0, 1),  # 戦いのあと、丸薬を使う生命の割合（#620）
+}
+POTION_KEYS = {  # 丸薬（#620。戦いの外で使う）
+  "price": (int, 0, BIG),  # 1 つの値段（文）
+  "heal_rate": (float, 0, 1),  # 戻る生命（最大生命の割合）
+  "keep": (int, 0, 10),  # 持てる数（町でこの数になるまで買う）
+}
 TEMPER_GOALS = {"": "目指さない", "home": "生まれた町（最初の町）", "dojo": "もとの能力がいちばん高い道場の町"}
 TEMPER_KEYS = {  # 気質ごとの決まり（#559）: 名前 → (型, 最小, 最大)
   "weight": (float, 0, BIG),  # もののふに配る割合
@@ -299,6 +307,7 @@ def _check_season(c: _Check):
     ("season.json の hero", season.get("hero"), HERO_KEYS),
     ("season.json の prep", season.get("prep"), PREP_KEYS),
     ("season.json の inn", season.get("inn"), INN_KEYS),
+    ("season.json の potion", season.get("potion"), POTION_KEYS),
   ):
     if not isinstance(obj, dict):
       err(f"{where} がありません")
@@ -345,20 +354,16 @@ def _check_season(c: _Check):
 
 
 def _check_old_drops(season: dict, err) -> None:
-  """丸薬・宝箱・採取・満腹・食料（#590〜#599 でなくした）の古い設定を弾く。"""
-  if "potion" in season:
-    err("season.json: potion は書けません（丸薬はなくなった。#599）")
+  """宝箱・採取・満腹・食料（#590〜#599 でなくした）の古い設定を弾く（丸薬は #620 で、戦いの外で使う形に戻した）。"""
   if isinstance(season.get("hero"), dict) and "potions" in season["hero"]:
-    err("season.json: hero の potions は書けません（丸薬はなくなった。#599）")
-  if isinstance(season.get("prep"), dict) and "potion_below" in season["prep"]:
-    err("season.json: prep の potion_below は書けません（丸薬はなくなった。#599）")
+    err("season.json: hero の potions は書けません（最初の丸薬は 0。値は potion に書く）")
   for key in ("road_events", "stroll_events"):
     if isinstance(season.get(key), dict) and "treasure" in season[key]:
       err(f"season.json: {key} の treasure は書けません（宝箱はなくなった）")
   if "gather_events" in season:
     err("season.json: gather_events は書けません（採取はなくなった。#594）")
   if "food" in season:
-    err("season.json: food は書けません（丸薬・食料はなくなった。生命は旅籠と野宿で戻す。#599）")
+    err("season.json: food は書けません（食料はなくなった。丸薬は potion に書く。#599・#620）")
   if "hunger" in season:
     err("season.json: hunger は書けません（満腹はなくなった。#594）")
   if isinstance(season.get("inn"), dict) and "full" in season["inn"]:

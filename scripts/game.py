@@ -3,11 +3,11 @@
 もののふは毎日、決まった回数だけ行動する。場所は町だけで、町と町は陸路・航路でつながっている。
 町の口入れ屋で依頼を受け、討伐なら依頼の道を行き来して物の怪を倒し、配達なら届け先の町へ向かう。
 道を 1 行動進むごとに、道の地形に合った物の怪に出会うことがある（乱数）。
-戦いは一騎打ちのリアルタイム戦闘（battle.py）。生命（HP）は戦いのあとも持ち越し、旅籠（野宿）で戻す（丸薬・食料はない。#599）。
+戦いは一騎打ちのリアルタイム戦闘（battle.py）。生命（HP）は戦いのあとも持ち越し、旅籠（野宿）で戻す。戦いのあと生命が減っていれば、持っている丸薬を使う（#620）。
 
 もののふの強さは 8 つの能力（合計 400 をランダムに配る）と、4 つまで付く特性（スキル）・戦法で決まる。
 レベルはない。依頼をこなすとお金（文）が入り、どの町でも使える（#588。#558 から #588 までは町ごとの信頼だった）。
-お金は、町の道場（スキルを学ぶ。中身はランダム）・旅籠・食料の代金に使う。
+お金は、町の道場（スキルを学ぶ。中身はランダム）・旅籠・丸薬の代金に使う。
 毎日の終わりに、全員の総当たり戦で番付を決める。
 乱数は「日付＋もののふの ID」を種にするので、同じ日に何度実行しても結果は同じ。
 """
@@ -358,7 +358,8 @@ def new_state(world: dict, hero_id: str = "h1", name: str = "もののふ") -> d
     "slots": 0,  # last_date の日に済ませた行動の数（1 日 actions_per_day 回。2 時間ごとに 1 回ずつ進める。#611）
     "turn": {},  # 糶 1 回ぶん（actions_per_auction 回）ごとの決まりの目印（学んだ・戦法を覚えた・報告した・散策した。#611）
     "rest": 0,  # 力尽きたあと、休む残りの行動の数（#611）
-    "hero": {"hp": 0, "gold": 0},  # gold はお金（文。依頼で入り、旅籠と道場に使う。#588・#599）
+    # gold はお金（文。依頼で入り、旅籠・道場・丸薬に使う。#588・#620）。potions は持っている丸薬の数（#620）
+    "hero": {"hp": 0, "gold": 0, "potions": 0},
     "place": town,
     "home_town": town,
     "road": None,
@@ -444,11 +445,11 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
   if state["home_town"] not in world["towns"]:  # 開放していない町も、戻る町にはしない
     state["home_town"] = fallback
   hero = state["hero"]
-  old = [hero.pop(k, None) for k in ("full", "food", "potions")]  # 満腹・食料・丸薬（#590〜#599）はなくなった
+  old = [hero.pop(k, None) for k in ("full", "food")]  # 満腹・食料（#590〜#599）はなくなった
   if any(v is not None for v in old):
-    state.setdefault("inbox", []).append(
-      "決まりが改まった。丸薬と食料はなくなり、生命は旅籠と野宿で戻す。お金は旅籠と道場に使う"
-    )
+    state.setdefault("inbox", []).append("決まりが改まった。食料はなくなり、生命は旅籠と野宿と丸薬で戻す")
+  potions = hero.get("potions")  # 丸薬（#620）。数が壊れていたら 0、持てる数を超えたら持てる数まで
+  hero["potions"] = min(potions, world["season"]["potion"]["keep"]) if type(potions) is int and potions >= 0 else 0
   if isinstance(state.get("quest"), dict) and isinstance(state["quest"].get("battle"), dict):
     state["quest"]["battle"].pop("used", None)  # 大物・主の戦いで使った丸薬（#594〜#599）
   road = state["road"]
@@ -1268,11 +1269,32 @@ class Day:
       return False
     if result["timeout"]:
       self.log(f"{name}と決着がつかず、逃げられた")
+      self.use_potion()
       return True
     self.state["record"]["kills"] += 1
     self.state["slain"][monster["id"]] = self.state["slain"].get(monster["id"], 0) + 1
     self.log(f"{name}を倒した（{result['time']:.0f}秒）")
+    self.use_potion()
     return True
+
+  def use_potion(self) -> None:
+    """戦いのあと（戦いの中では使わない）、生命が最大生命の prep.potion_below を下回っていたら、丸薬を 1 つ使い、
+    最大生命の potion.heal_rate だけ戻る（行動回数は使わない。#620）。"""
+    hero, max_hp = self.hero, self.stats["max_hp"]
+    if hero["potions"] and 0 < hero["hp"] < max_hp * self.cfg["prep"]["potion_below"]:
+      hero["potions"] -= 1
+      hero["hp"] = min(max_hp, hero["hp"] + int(max_hp * self.cfg["potion"]["heal_rate"]))
+      self.log(f"丸薬を使った（{self.life_text()}、残り {hero['potions']} つ）")
+
+  def buy_potions(self, town: str) -> None:
+    """町の店で、丸薬を持てる数（potion.keep）になるまで買う。旅籠 1 泊分のお金は残す（#620）。"""
+    hero, potion, inn = self.hero, self.cfg["potion"], self.cfg["inn"]["price"]
+    before = hero["potions"]
+    while hero["potions"] < potion["keep"] and self.gold >= potion["price"] + inn:
+      self.add_gold(-potion["price"])
+      hero["potions"] += 1
+    if bought := hero["potions"] - before:
+      self.log(f"{self.town_name(town)}の店で丸薬を {bought} つ買った（-{bought * potion['price']}文）")
 
   def life_text(self) -> str:
     return f"生命 {self.hero['hp']}/{self.stats['max_hp']}"
@@ -1362,7 +1384,7 @@ class Day:
 
   # 町 --------------------------------------------------------------------------------
   def visit_town(self, town: str) -> None:
-    """町に着いた: 依頼の報告・道場（生命は旅籠で休まないと戻らない）。"""
+    """町に着いた: 依頼の報告・丸薬を買う・道場（町に着いただけでは生命は戻らない）。"""
     state = self.state
     state["home_town"] = town
     self.mark_stay(town)
@@ -1371,6 +1393,7 @@ class Day:
       quest["progress"] = quest["count"]
     if quest and quest["report"] == town and quest["progress"] >= quest["count"]:
       self.report(quest)
+    self.buy_potions(town)
     self.learn_skill(town)
     self.learn_tactic(town)
 

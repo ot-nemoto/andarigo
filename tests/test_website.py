@@ -735,6 +735,13 @@ class PagesTest(unittest.TestCase):
     self.assertIn("公開時に生成", website.build_training(WORLD, None))
 
 
+class UpdatedTest(unittest.TestCase):
+  def test_the_note_names_the_game_day_without_a_fixed_hour(self):
+    note = website.updated(date(2026, 12, 19))
+    self.assertIn("2026-12-19 のゲームの日の状態", note)
+    self.assertNotIn("毎朝", note)  # 開発は 2 時間ごとに進める（#622）
+
+
 class ImportsTest(unittest.TestCase):
   def test_website_does_not_depend_on_rpg(self):
     """サイトの書き出しは、毎日の実行（rpg.py）を読み込まない（表示は view.py、状態は store.py）。"""

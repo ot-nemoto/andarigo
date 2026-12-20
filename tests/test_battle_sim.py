@@ -55,9 +55,9 @@ class TrainingTest(unittest.TestCase):
 
   def test_combos_follow_the_size(self):
     n = len(WORLD["season"]["types"])
-    self.assertEqual(len(training.combos(WORLD, "monster")), n)  # 1 人: 7 通り
-    self.assertEqual(len(training.combos(WORLD, "elite")), n * (n + 1) // 2)  # 2 人: 28 通り
-    self.assertEqual(len(training.combos(WORLD, "boss")), n * (n + 1) * (n + 2) // 6)  # 3 人: 84 通り
+    self.assertEqual(len(training.combos(WORLD, "monster")), n)  # 1 人: 型の数だけ
+    self.assertEqual(len(training.combos(WORLD, "elite")), n * (n + 1) // 2)  # 2 人: 重なりを許す 2 つの組み合わせ
+    self.assertEqual(len(training.combos(WORLD, "boss")), n * (n + 1) * (n + 2) // 6)  # 3 人: 同じく 3 つ
     self.assertIn("monk+monk", training.combos(WORLD, "elite"))  # 型の重なりを許す
 
   def test_every_kind_fights_about_the_same_number_of_times(self):

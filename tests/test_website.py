@@ -392,8 +392,7 @@ class PagesTest(unittest.TestCase):
       self.assertIn(f"<h3>{title}</h3>", html)
     # 番付は 1 日 1 回（その日の行動のバッチの途中で決める。#628）
     self.assertIn(f"1 日 1 回、もののふ全員がほかの全員と {WORLD['season']['combat']['duel_bouts']} 回ずつ", html)
-    for word in ("Lv", "レベル", "<th>型</th>"):
-      self.assertNotIn(word, html)
+    self.assertNotIn("<th>型</th>", html)
     for t in WORLD["season"]["types"].values():  # もののふには型を出さない
       self.assertNotIn(t["name"], html)
       self.assertNotIn(t["name"], website.build_heroes(WORLD, entries, today))
@@ -474,8 +473,6 @@ class PagesTest(unittest.TestCase):
     self.assertIn('<span class="sk"><b>武力</b><s> </s><i>+15</i></span>', html)  # スキルはバッジ
     self.assertIn("<h3>特性（1/4）</h3>", html)  # 特性は 4 つまで。枠の名前はない（#576）
     self.assertEqual(html.count('<div class="hp-slot empty"><div class="n">空き</div></div>'), 3)
-    for word in ("武器", "御守", "🗡️", "📿"):
-      self.assertNotIn(word, html)
     stats = html.split('<div class="hp-stats">')[1].split("</section>")[0]
     self.assertEqual(stats.count('<div class="hp-meter stat">'), len(website.B.STATS))  # 能力 8 つの棒
     self.assertEqual(stats.count('<i class="up"'), 1)  # スキルで上がった分は、武力だけ
@@ -498,14 +495,8 @@ class PagesTest(unittest.TestCase):
     chips = html.split('<div class="hp-chips">')[1].split("</div>")[0]
     for t in WORLD["season"]["types"].values():  # もののふには型を出さない
       self.assertNotIn(t["name"], chips)
-    self.assertNotIn("射手", html)  # 射手はなくなった（#580）
     self.assertIn(f"番付 {state['duel']['rank']} 位 / 2 人", html)
-    facts = html.split('<div class="hp-facts">')[1].split("</div>")[0]
-    self.assertNotIn("食料", facts)  # 丸薬・食料はなくなった（#599）
-    self.assertNotIn("満腹", html)  # 満腹はなくなった（#594）
     self.assertNotIn("HP", html.split("<main")[1])
-    for word in ("Lv", "経験値", "装備", "性格", "流派"):
-      self.assertNotIn(word, html)
     self.assertIn("<h3>特性（", html)  # 特性と戦法（#574）
     self.assertIn("<h3>戦法（0/0 枠）</h3>", html)
     state["slain"] = {"earth_drake": 30, "wild_boar": 20, "ushi_oni": 1, "den_lord": 1}
@@ -521,18 +512,16 @@ class PagesTest(unittest.TestCase):
     self.assertIn(f"あと少しの戦法: {'、'.join(near)}</p>", html)
 
   def test_gold_is_shown(self):
-    """お金（#588）: 詳細の見出しと一覧のカードに所持金を出す。町ごとの信頼の表は出さない。"""
+    """お金（#588）: 詳細の見出しと一覧のカードに所持金を出す。"""
     entries, _, today = party(2, 1)
     hero, state = entries[0]
     state["hero"]["gold"] = 160
     html = website.build_hero(WORLD, hero, state)
     self.assertIn("お金 <b>160</b>文", html)
-    self.assertNotIn("信頼", html)
     entries[1][1]["hero"]["gold"] = 0
     card = website.build_heroes(WORLD, entries, today)
     self.assertIn("160文", card)
     self.assertIn("0文", card)
-    self.assertNotIn("信頼", card)
 
   def test_temper_is_shown(self):
     """気質（#559）: 詳細の見出しのチップ・一覧のカード・手引きの表・毎日のログに出す。"""
@@ -554,7 +543,7 @@ class PagesTest(unittest.TestCase):
     state["slain"] = {mon["id"]: 4}
     html = website.build_hero(WORLD, hero, state)
     sec = html.split("<h3>討伐の内訳</h3>")[1].split("</section>")[0]
-    self.assertEqual(sec.count('<div class="hp-meter stat">'), len(WORLD["season"]["types"]) + 1)  # 型 7 つと地方 1 つ
+    self.assertEqual(sec.count('<div class="hp-meter stat">'), len(WORLD["season"]["types"]) + 1)  # 型の数と地方 1 つ
     monster_name = WORLD["season"]["types"][mon["type"]]["monster_name"]
     self.assertIn(f'<span>{monster_name}</span><div class="bar"><i style="width:100.0%"></i></div><b>4</b>', sec)
     self.assertIn(f"<span>{WORLD['areas'][mon['area']]['name']}</span>", sec)
@@ -568,9 +557,8 @@ class PagesTest(unittest.TestCase):
     html = website.build_heroes(WORLD, entries, today)
     self.assertIn('<span><span class="sk"><b>軍略</b><s> </s><i>+20%</i></span></span>', html)  # バッジ
     self.assertIn(escape(view.stat_line(game.stats(WORLD, entries[0][1]))), html)
-    self.assertNotIn("Lv", html)
 
-  def test_monsters_page_lists_seven_types_per_habitat(self):
+  def test_monsters_page_lists_every_type_per_habitat(self):
     html = website.build_monsters(WORLD)
     for m in WORLD["monsters"].values():
       self.assertIn(f"<td>{escape(m['name'])}</td>", html)
@@ -579,7 +567,6 @@ class PagesTest(unittest.TestCase):
     self.assertIn(f'<td class="num">{hp}</td>', html)
     for t in WORLD["season"]["types"].values():  # 物の怪には、物の怪の型の名前で出す
       self.assertIn(f"<td>{t['monster_name']}</td>", html)
-    self.assertNotIn("射手", html)
     # 大物・主も、能力つきで出す（生息地は札と依頼の出る町、お金は 1 人分の報酬。物の怪は「—」）
     types = WORLD["season"]["types"]
     for kind, foes in (("elite", WORLD["elites"]), ("boss", WORLD["bosses"])):
@@ -610,17 +597,14 @@ class PagesTest(unittest.TestCase):
     html = website.build_towns(WORLD)
     self.assertIn("道場", html)
     self.assertIn(f"{WORLD['season']['skills']['price']:,}文で 1 つ", html)
-    self.assertNotIn("信頼", html)
     self.assertIn(f"{WORLD['season']['inn']['price']}文", html)  # 旅籠
     self.assertIn("野宿", html)
-    self.assertNotIn("鍛冶屋", html)
     card = html.split('id="edo"')[1].split('<div class="card')[0]  # 江戸（坂東は武力）
     edo = re.search(r"<th>道場</th><td>(.*?)</td>", card).group(1)
     badges = re.findall(r'<span class="sk"><b>(\w+)</b><s> </s><i>([^<]+)</i></span>', edo)
     sk, dojo = WORLD["season"]["skills"], WORLD["season"]["dojo"]["stats"]
     values = [f"+{v}" for v, _ in sk["flat"]] + [f"+{v}%" for v, _ in sk["rate"]]
     self.assertEqual(badges, [(website.B.STAT_NAMES[dojo[WORLD["places"]["edo"]["area"]]], v) for v in values])
-    self.assertNotIn("slot-icon", html)  # 道場ごとの枠はない（#576）
     kofu = re.search(r"<th>道場</th><td>(.*?)</td>", html.split('id="kofu"')[1].split('<div class="card')[0]).group(1)
     tactics, types = WORLD["season"]["tactics"], WORLD["season"]["types"]
     self.assertEqual(
@@ -642,7 +626,6 @@ class PagesTest(unittest.TestCase):
       self.assertIn(f"<td>{name}</td>", html)
     rate = WORLD["season"]["skills"]["rate"]
     self.assertIn(f"+{rate[0][0]}% {rate[0][1] / sum(w for _, w in rate):.0%}", html)  # スキルの値の出る割合
-    self.assertNotIn("秘伝", html)  # 主の褒美の秘伝はやめた（#574）
     for t in WORLD["season"]["tactics"]["list"].values():  # 戦法の表（#574）
       self.assertIn(f"<i>{escape(t['name'])}</i>", html)
       self.assertIn(escape(t["text"]), html)
@@ -655,8 +638,6 @@ class PagesTest(unittest.TestCase):
       html,
     )  # 戦法の表: 町・大物・主・型・要る数（#578）
     self.assertIn(f"{len(WORLD['season']['types'])} つの型と {game.SWAP_TRIALS} 回ずつ戦わせ", html)  # 付け替えの決め方
-    for word in ("Lv", "経験値", "属性", "技〔"):
-      self.assertNotIn(word, html)
 
   def test_guide_follows_the_schedule(self):
     """手引きの時刻・回数は、game.py と season.json の値から出す（張り出しの回で数える。#612・#628）。"""

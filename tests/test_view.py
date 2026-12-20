@@ -166,7 +166,7 @@ class DisplayTest(unittest.TestCase):
     self.assertEqual(view.slain_text(WORLD, {"slain": {mon: 3}}), "")
 
   def test_slain_breakdown_counts_by_type_and_place(self):
-    """討伐の内訳（#570）: 型ごと（7 つ。0 も出す）と、地方・海域ごと（討ったところだけ、map.json の並び）。
+    """討伐の内訳（#570）: 型ごと（全部の型。0 も出す）と、地方・海域ごと（討ったところだけ、map.json の並び）。
     大物・主もその型と地方に数え、今の世界にいないものは数えない。"""
     sea = next(m for m in WORLD["monsters"].values() if m.get("sea"))
     land = next(m for m in WORLD["monsters"].values() if m.get("area") and m["type"] != sea["type"])

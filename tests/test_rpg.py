@@ -166,7 +166,7 @@ class HeroesTest(unittest.TestCase):
       self.assertEqual(self.daily("2026-12-02"), 1)
     warn.assert_called_once()
     self.assertIn("h1.json がありません", warn.call_args.args[0])
-    self.assertFalse(store.hero_state_path("h1").exists())  # Lv1 から作り直さない
+    self.assertFalse(store.hero_state_path("h1").exists())  # 新しい状態で作り直さない
     self.assertEqual(load("h2")["day"], 2)
 
   def test_heroes_before_the_roster_count_as_joined(self):

@@ -642,7 +642,9 @@ def _check_dojo(c: _Check, area_ids: set | None) -> None:
   stats = dojo["stats"]
   if not isinstance(stats, dict) or not all(isinstance(v, str) and v in HERO_STATS for v in stats.values()):
     err(f"season.json: dojo の stats は {{地方: 能力（{'・'.join(HERO_STATS)}）}} にしてください")
-  elif area_ids is not None and not area_ids <= set(stats) <= area_ids | (c.sea_ids or set()):
+  elif area_ids is not None and not area_ids <= set(stats) <= area_ids | {
+    p.get("area") for p in places.values() if p.get("type") == "town" and p.get("area") in (c.sea_ids or set())
+  }:
     err(
       f"season.json: dojo の stats には、すべての地方（{'・'.join(sorted(area_ids))}）の能力を書いてください"
       "（町のある海域の能力も書ける）"

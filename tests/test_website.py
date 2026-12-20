@@ -607,6 +607,9 @@ class PagesTest(unittest.TestCase):
 
   def test_monsters_page_lists_every_type_per_habitat(self):
     html = website.build_monsters(WORLD)
+    # タブは陸の地方と海域が 1 つずつ（島の町の海域が、地方のタブにも出て重ならない。#669）
+    tabs = re.findall(r'id="panel-(\w+)"', html)
+    self.assertEqual(sorted(tabs), sorted([*WORLD["areas"], *WORLD["seas"]]))
     for m in WORLD["monsters"].values():
       self.assertIn(f"<td>{escape(m['name'])}</td>", html)
     monk = next(m for m in WORLD["monsters"].values() if m["type"] == "monk")

@@ -769,6 +769,7 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: dojo(r)["stats"].pop("kyushu"), ["dojo", "stats", "kyushu"])
     self.assertError(lambda r: dojo(r)["stats"].update(bando="luck"), ["dojo", "stats"])
     self.assertError(lambda r: dojo(r)["stats"].update(moon="might"), ["dojo", "stats"])  # 地方・海域でない
+    self.assertError(lambda r: dojo(r)["stats"].update(inland_sea="might"), ["dojo", "stats"])  # 町のない海域
     self.assertError(lambda r: dojo(r)["stats"].pop("pacific"), ["dojo", "stats", "oshima"])  # 大島の地方（#669）
 
   def test_dojo_needs_the_area_of_open_towns(self):

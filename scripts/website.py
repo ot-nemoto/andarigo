@@ -999,7 +999,8 @@ def build_monsters(world: dict) -> str:
     )
     return note + road_card("航路", routes) + (monster_table(mids) if mids else "")
 
-  groups = [g for g in area_groups(world, towns) if g[0] != OTHER_AREA]
+  # 陸の地方だけ（海域は、下で航路と海の物の怪のタブにする。島の町の海域が 2 つ出ないように。#669）
+  groups = [g for g in area_groups(world, towns) if g[0] in world["areas"]]
   panels = [tab_panel(aid, name_html(a["name"], a.get("en")), area_panel(aid, members)) for aid, a, members in groups]
   panels += [
     tab_panel(sid, name_html(s["name"], s.get("en")), sea_panel(sid)) for sid, s in world.get("seas", {}).items()

@@ -157,6 +157,25 @@ def rank_day(world: dict, states: list[dict], day: date) -> bool:
     return False
 
 
+def rank_missed_days(world: dict, loaded: dict, today: date) -> bool:
+  """前の日の番付が抜けていれば決める（番付のバッチが失敗した・抜けたとき。#645）。
+  最後に進めた日が今日より前で、その日の行動が終わっていて、その日の番付がまだのもののふを、その日ごとに番付する
+  （行動が残っている日は、行動のバッチがさかのぼって進めたときに決める）。決められなかった日があれば False。"""
+  total = world["season"]["actions_per_day"]
+  days: dict[str, list[dict]] = {}
+  for _, state, _ in loaded.values():
+    last = state["last_date"]
+    if last and last < today.isoformat() and state["slots"] >= total:
+      days.setdefault(last, []).append(state)
+  ok = True
+  for day, states in sorted(days.items()):
+    if len(states) < 2 or any((st.get("duel") or {}).get("date") == day for st in states):
+      continue
+    print(f"{day} の番付が抜けていたので決めます")
+    ok = rank_day(world, states, date.fromisoformat(day)) and ok
+  return ok
+
+
 def advance_heroes(
   world: dict, loaded: dict, today: date, actions: int | None, guild: dict, batch: str = "all"
 ) -> dict:
@@ -266,6 +285,8 @@ def advance_all(
   game.deal_tempers(world, [st for _, st, _ in loaded.values()])
   guild = store.load_guild()
   errors: dict = {}
+  if actions is None:  # 前の日の番付が抜けていれば、先に決める（試すときは除く。#645）
+    failed += not rank_missed_days(world, loaded, today)
   if batch == "board":
     failed += not open_board(world, loaded, today, guild, period)
   elif batch == "duel":

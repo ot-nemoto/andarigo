@@ -74,7 +74,7 @@ R2 の読み書きは `.github/actions/r2-state`、取得した状態で `.state
 `.state/` は `.gitignore` に入れてあるので、手元で展開してもコミットされない。
 
 - コミットで状態を保存する処理は消した（#630）。develop のワークフローは Variable `R2_STATE_BRANCHES` を読まない。
-  master のワークフローは次のリリースまで読むので、それまでは `develop master` のまま変えない（master が外れると、本番の毎日の実行とサイトの書き出しが止まる）
+  master のワークフローは次のリリースまで読むので、それまでは `develop master` のまま変えない（master が外れると、本番の毎日の実行とサイトの書き出しが止まる）。次のリリースのあとは、Variable を消してよい
 - PR に `.state/` を入れない。master 宛ての PR に入っていれば CI（release-check）が止める
 - 毎日のコミットはないが、毎日の実行は Worker が `workflow_dispatch` で動かすので、60 日動きがないと止まる決まり（`schedule` だけが対象）には当たらない
 - Actions の Secret が渡らない PR（Dependabot・フォークなど）では、本番 PR のプレビューは作られない（R2 の状態を取得できないため）
@@ -102,7 +102,7 @@ rm -rf .state && mkdir .state && tar -xzf state.tar.gz -C .state
 python scripts/rpg.py --dry-run --actions 4
 ```
 
-展開した `.state/` はコミットしない（R2 に置いたゲームのブランチには `.state/` を置かない）。終わったら `rm -rf .state` で消す。
+展開した `.state/` はコミットしない（ゲームのブランチには `.state/` を置かない）。終わったら `rm -rf .state` で消す。
 
 ### 前の状態に戻す
 

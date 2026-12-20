@@ -1134,14 +1134,20 @@ def road_info(world: dict, a: str, b: str) -> dict:
   return world["road_info"].get((a, b)) or world["trail_info"][(a, b)]
 
 
-def party_road(world: dict, quest: dict) -> tuple[str, str]:
+def party_road_info(world: dict, quest: dict) -> tuple[str, str] | None:
+  """大物・主の依頼で通る道（party_road）。通れる道がなければ None（道の出来事は起きない）。"""
+  road = party_road(world, quest)
+  return road if road and (road in world["road_info"] or road in world.get("trail_info", {})) else None
+
+
+def party_road(world: dict, quest: dict) -> tuple[str, str] | None:
   """大物・主の依頼で通る道の (町, 向こうの端)。主は霊場への山道。大物は、町から出る道（物の怪の出る道）のうち、
-  依頼の ID で決まる 1 つ（組の全員が同じ道を通る。#606）。"""
+  依頼の ID で決まる 1 つ（組の全員が同じ道を通る。#606）。物の怪の出る道がなければ None。"""
   town, foe = quest["town"], foe_of(world, quest)
   if quest["type"] == "boss":
     return town, foe["dungeon"]
-  roads = sorted(o for o in world["neighbors"][town] if world["road_info"][(town, o)]["monsters"])
-  return town, random.Random(f"party-road-{quest['id']}").choice(roads)
+  roads = sorted(o for o in world["neighbors"].get(town, []) if world["road_info"][(town, o)]["monsters"])
+  return (town, random.Random(f"party-road-{quest['id']}").choice(roads)) if roads else None
 
 
 def party_fights_of(world: dict, quest: dict, members: list[dict], d: date) -> dict[str, dict]:
@@ -1171,7 +1177,7 @@ def party_fights(world: dict, states: dict[str, dict], d: date, slot: int) -> in
     if (
       isinstance(quest, dict)
       and quest.get("type") in PARTY_TYPES
-      and "battle" not in quest
+      and not isinstance(quest.get("battle"), dict)
       and quest.get("steps")
       and quest["steps"][0][0] == "fight"
       and slots_done(state, d) == slot
@@ -1179,6 +1185,8 @@ def party_fights(world: dict, states: dict[str, dict], d: date, slot: int) -> in
     ):
       groups.setdefault(quest["id"], []).append(state)
   for members in groups.values():
+    order = members[0]["quest"].get("members") or []
+    members.sort(key=lambda m: order.index(m["id"]) if m["id"] in order else len(order))  # 組の並び（くじの順）に動く
     results = party_fights_of(world, members[0]["quest"], members, d)
     for m in members:
       m["quest"]["battle"] = results[m["id"]]
@@ -1515,14 +1523,14 @@ class Day:
     依頼は失敗で、生命はそのまま。"""
     foe, places = foe_of(self.world, quest), self.world["places"]
     where = places[foe["dungeon"]]["name"] if quest["type"] == "boss" else f"{places[quest['town']]['name']}の近く"
-    town, via = party_road(self.world, quest)
+    road = party_road_info(self.world, quest)
     phase = quest["steps"][0]
     if phase[0] == "go":
       if not quest.get("away"):
         self.log(f"{with_text(quest['allies'])}、{foe['name']}の待つ{where}へ向かった")
       else:
         self.log(f"{where}への道を進んだ")
-      if not self.road_event(town, via):
+      if road and not self.road_event(*road):
         return False
       quest["away"] = quest.get("away", 0) + 1
     elif phase[0] == "fight":
@@ -1546,7 +1554,7 @@ class Day:
         self.fail_quest(f"{foe['name']}を討てなかった")
         return True
     else:
-      if not self.road_event(via, town):
+      if road and not self.road_event(road[1], road[0]):
         return False
       quest["away"] = max(0, quest.get("away", 0) - 1)
     phase[1] -= 1

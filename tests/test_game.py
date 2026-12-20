@@ -1200,6 +1200,58 @@ class PartyTest(unittest.TestCase):
     )
     self.assertEqual(entry["status"], "failed")  # 最後の 1 人が負けた
 
+  def test_whole_party_loses_and_the_board_entry_fails(self):
+    """組の全員が同じ回に負けたら、1 人ずつ高札から抜け、最後の 1 人が抜けたときに高札の依頼が失敗になる（#606）。"""
+    battle = {"win": False, "time": 180.0, "timeout": True, "hp": {"h1": 30, "h2": 40}}
+    world, states, guild = self.play_party(battle)
+    (entry,) = board_of(guild, "elite")
+    self.assertEqual(entry["status"], "failed")
+    for s in states.values():
+      self.assertIsNone(s["quest"])
+      self.assertEqual(s["record"]["quests_failed"], 1)
+
+  def test_party_without_a_road_skips_road_events(self):
+    """通れる道がなければ、行き帰りに道の出来事は起きず、依頼は止まらずに進む（#606）。"""
+    world = party_world(road=True)
+    world["season"]["road_events"] = {"battle": 1}
+    for o in world["neighbors"][PARTY_TOWN]:
+      world["road_info"][(PARTY_TOWN, o)] = {**world["road_info"][(PARTY_TOWN, o)], "monsters": []}
+    states = {h: hero(h, place=PARTY_TOWN, home_town=PARTY_TOWN) for h in ("h1", "h2")}
+    for s in states.values():
+      s["day"] = 1
+    guild = game.new_guild()
+    battle = {"win": True, "time": 80.0, "timeout": False, "hp": {"h1": 30, "h2": 40}}
+    with mock.patch.object(game, "party_battle", return_value=battle):
+      game.auction_for_slot(world, guild, DAY, states, list(states))
+      self.assertIsNone(game.party_road(world, board_of(guild, "elite")[0]))
+      play_slots(world, states, guild, DAY, 0, 3)
+    for s in states.values():
+      self.assertEqual((s["record"]["elites_won"], s["record"]["kills"]), (1, 0))
+
+  def test_batch_fights_the_party_together(self):
+    """行動のバッチ（rpg.advance_heroes）で、組の 2 人が組の並びの順に、一緒に戦う（#606）。"""
+    import rpg  # noqa: PLC0415
+
+    world = party_world()
+    states = {h: hero(h, place=PARTY_TOWN, home_town=PARTY_TOWN) for h in ("h1", "h2")}
+    for s in states.values():
+      s["day"] = 1
+    calls = []
+
+    def battle(world_, foe, members, rng, current=False):
+      calls.append(([m["id"] for m in members], members[0]["quest"]["members"], current))
+      return {"win": True, "time": 80.0, "timeout": False, "hp": {m["id"]: 50 for m in members}}
+
+    guild = game.new_guild()
+    loaded = {h: ({"id": h}, s, {DAY: 3}) for h, s in states.items()}
+    with mock.patch.object(game, "party_battle", battle), mock.patch.object(rpg, "rank_day"):
+      self.assertEqual(rpg.advance_heroes(world, loaded, DAY, None, guild, "act"), {})
+    self.assertEqual(len(calls), 1)
+    members, order, current = calls[0]
+    self.assertEqual((sorted(members), members, current), (["h1", "h2"], order, True))  # 組の並び（くじの順）
+    for s in states.values():
+      self.assertEqual(s["record"]["elites_won"], 1)
+
   def test_team_fighters_can_start_from_the_current_hp(self):
     s = hero()
     s["hero"]["hp"] = 123

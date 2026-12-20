@@ -246,6 +246,21 @@ class ValidateTest(unittest.TestCase):
 
     self.assertError(trail_between_towns, ["trail", "霊場"])
 
+  def test_trail_terrain_gives_its_monsters(self):
+    """霊場への山道の地形は、主の依頼の行き帰りの物の怪に使う（#606）。崩れていれば誤り。なければ物の怪は出ない。"""
+
+    def fuji(r):
+      return next(x for x in r["map"]["roads"] if {x["from"], x["to"]} == {"fuji", "kofu"})
+
+    self.assertError(lambda r: fuji(r).update(terrain=[["plain", -1]]), ["terrain"])
+    raw = copy.deepcopy(RAW)
+    del fuji(raw)["terrain"]
+    world = W.build(raw)
+    self.assertEqual(
+      world["trail_info"][("kofu", "fuji")], {"kind": "trail", "sea": None, "terrain": [], "monsters": []}
+    )
+    self.assertTrue(W.build(copy.deepcopy(RAW))["trail_info"][("fuji", "kofu")]["monsters"])
+
   def test_start_must_be_a_town(self):
     def change(r):
       r["map"]["starts"] = ["kumano"]

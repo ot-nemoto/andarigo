@@ -763,7 +763,9 @@ def _check_roads(c: _Check):
     elif kind != "sea" and "sea" in r:
       err(f"{where}: sea（海域）は航路にだけ書いてください")
     terrain = r.get("terrain")
-    if kind == "trail":
+    if (
+      kind == "trail" and terrain is None
+    ):  # 霊場への山道の地形は、主の依頼の行き帰りの物の怪に使う（#606）。なくてもよい
       pass
     elif not _weights_ok(terrain) or any(t not in TERRAINS for t, _ in terrain):
       err(f"{where}: terrain は [地形, 正の重み] の一覧にしてください（地形は {'/'.join(TERRAINS)}）")
@@ -1513,7 +1515,8 @@ def build(raw: dict) -> dict:
       trails.append(r)
       pool = road_monsters(r, places, raw["monsters"])
       for a, b in ((r["from"], r["to"]), (r["to"], r["from"])):
-        trail_info[(a, b)] = {"kind": kind, "sea": None, "terrain": [t for t, _ in r["terrain"]], "monsters": pool}
+        terrain = [t for t, _ in r["terrain"]] if _weights_ok(r.get("terrain")) else []
+        trail_info[(a, b)] = {"kind": kind, "sea": None, "terrain": terrain, "monsters": pool}
       continue
     pool = road_monsters(r, places, raw["monsters"])
     for a, b in ((r["from"], r["to"]), (r["to"], r["from"])):

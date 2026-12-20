@@ -10,12 +10,12 @@ on:
       branch:
         required: true
         type: string
-      # 毎日の実行（advance）だけ。#328 より前の master-adventure.yml が渡すので、入力は残す（保存の記録の名前に使う）
+      # 毎日の実行（advance）だけ。adventure.yml が渡す（保存の記録の名前に使う）
       operation:
         required: false
         type: string
         default: advance
-      # 動かすバッチ（scripts/rpg.py の --batch。all・board・auction・act・duel。#610）。省くと all（全部をまとめて）
+      # 動かすバッチ（scripts/rpg.py の --batch。all・board・act・duel。#610）。省くと all（全部をまとめて）
       batch:
         required: false
         type: string

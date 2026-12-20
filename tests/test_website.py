@@ -391,7 +391,7 @@ class PagesTest(unittest.TestCase):
     self.assertEqual(positions, sorted(positions))  # 番付の順に並ぶ
     for title, *_ in view.RANKINGS:
       self.assertIn(f"<h3>{title}</h3>", html)
-    # 番付は 1 日 1 回（開発は行動のバッチの途中、本番は 1 日分のあと。どちらでも正しい言い方にする。#628）
+    # 番付は 1 日 1 回（その日の行動のバッチの途中で決める。#628）
     self.assertIn(f"1 日 1 回、もののふ全員がほかの全員と {WORLD['season']['combat']['duel_bouts']} 回ずつ", html)
     for word in ("Lv", "レベル", "<th>型</th>"):
       self.assertNotIn(word, html)
@@ -731,7 +731,7 @@ class UpdatedTest(unittest.TestCase):
   def test_the_note_names_the_game_day_without_a_fixed_hour(self):
     note = website.updated(date(2026, 12, 19))
     self.assertIn("2026-12-19 のゲームの日の状態", note)
-    self.assertNotIn("毎朝", note)  # 開発は 2 時間ごとに進める（#622）
+    self.assertNotIn("毎朝", note)  # 2 時間ごとに進める（#622）
 
 
 class ImportsTest(unittest.TestCase):

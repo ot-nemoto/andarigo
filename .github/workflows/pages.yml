@@ -4,7 +4,7 @@ name: Publish site (GitHub Pages)
 # - PR を作った・更新したとき（本文の編集も）: CI。同じリポジトリから master 宛ての PR（本番 PR）なら、Cloudflare Pages に
 #   プレビュー（pr-<番号>）も公開する（GitHub Pages には公開しない）
 # - master・develop に push されたとき（世界やプログラムを変えたとき）: CI が通ったら公開する
-# - 毎日の実行（adventure.yml・master-adventure.yml）のあと: CI が通ったら公開する（開発の高札の張り出しのバッチのあとは公開しない。#610・#612）（毎日の公開は、テストが通れば公開する。リンター・フォーマットの失敗では止めない）。
+# - 毎日の実行（adventure.yml）のあと: CI が通ったら公開する（高札の張り出しのバッチのあとは公開しない。#610・#612・#637）（毎日の公開は、テストが通れば公開する。リンター・フォーマットの失敗では止めない）。
 #   状態は R2 に保存してコミットしない。R2 に置いていないゲームはコミットするが、GITHUB_TOKEN による push なので push では動かない。
 #   そのため workflow_run で受ける
 #   workflow_run はデフォルトブランチ（develop）の pages.yml で動くので、本番のゲームの公開は master の pages.yml に引き継ぐ
@@ -29,11 +29,10 @@ on:
   push:
     branches: [master, develop]
   workflow_run:
-    # adventure.yml（#636）と、リリースまで本番を進める master-adventure.yml
-    # （Advance development game は、#636 の前の develop-adventure.yml。切り替えの途中で古い Worker が動かしても公開できるように、#637 まで残す）
-    workflows: ["Advance game", "Advance hero adventure (text RPG)", "Advance development game"]
+    # adventure.yml（#636・#637）
+    workflows: ["Advance game"]
     types: [completed]
-    # 毎日の実行は Worker が、開発は develop、本番はリリースまで develop（master-adventure.yml）で動かす。手動実行は選んだブランチで動く
+    # 毎日の実行は Worker が、本番は master、開発は develop で動かす。手動実行は選んだブランチで動く
     branches: [master, develop]
   workflow_dispatch:
     inputs:
@@ -93,18 +92,14 @@ jobs:
               echo "branch=" >> "$GITHUB_OUTPUT"
               exit 0
             }
-            # adventure.yml は起動したブランチで、それ以外（リリースまでの master-adventure.yml）は本番として扱う
-            branch=master
+            # adventure.yml は、起動したブランチのゲームを公開する
             case "$STATE_WORKFLOW:$STATE_BRANCH:$STATE_TITLE" in
-              # 開発の高札の張り出しのバッチのあとは公開しない（見える変わりは、次の行動のバッチのあとに公開する。#610・#612）。
-              # run-name は「Advance game (develop, board)」。末尾の「board)」で見分ける
-              # 前の develop-adventure.yml（#637 で消す）。run-name は「Advance development game (board)」
-              '.github/workflows/develop-adventure.yml:'*'(board)') skip "張り出しのバッチのあとは公開しません。" ;;
-              '.github/workflows/develop-adventure.yml:'*) branch=develop ;;
-              '.github/workflows/adventure.yml:develop:'*'board)') skip "張り出しのバッチのあとは公開しません。" ;;
+              # 高札の張り出しのバッチのあとは公開しない（見える変わりは、次の行動のバッチのあとに公開する。#610・#612・#637）。
+              # run-name は「Advance game (<ブランチ>, board)」。末尾の「board)」で見分ける
+              '.github/workflows/adventure.yml:'*'board)') skip "張り出しのバッチのあとは公開しません。" ;;
               '.github/workflows/adventure.yml:develop:'*) branch=develop ;;
               '.github/workflows/adventure.yml:master:'*) branch=master ;;
-              '.github/workflows/adventure.yml:'*) skip "master・develop 以外で動いたゲームは公開しません。" ;;
+              *) skip "master・develop の adventure.yml 以外の実行は公開しません。" ;;
             esac
             sha=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/$branch" \
               --jq ".[] | select(.ref == \"refs/heads/$branch\") | .object.sha")

@@ -19,7 +19,7 @@ GitHub Actions の実行（Cloudflare の Worker が時刻ごとに動かす）�
 
 ```sh
 python -m unittest discover -s tests   # テスト（標準ライブラリだけで動く）
-CRYEPIS_SLOW_TESTS=1 python -m unittest tests.test_worldgen_stages.RegenerationTest   # 遅いテスト（45 秒ほど）
+CRYEPIS_SLOW_TESTS=1 python -m unittest discover -s tests   # 遅いテスト（地図の生成のやり直し・強さの調整）も動かす（1 分ほど）
 pip install ruff==0.17.4               # リンターとフォーマッター（開発と CI でだけ使う）
 ruff check .                           # リンター（--fix で直せるものは直す）
 ruff format .                          # フォーマッター（インデントはスペース 2。--check で確かめるだけ）

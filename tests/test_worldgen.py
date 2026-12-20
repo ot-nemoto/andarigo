@@ -1,55 +1,33 @@
 """地図の生成（tools/worldgen）のテスト。地形の生成（1 分ほどかかる）や .cache/ は使わず、次を確かめる。
 - 町・霊場・名前・説明・店などの表どうしの整合性と、コミット済みの world/map.json との一致
 - 小さな入力で確かめられる関数（行動回数の換算・線の間引き・ダイクストラ・地形の割合・図形・ノイズ）
-地形を読み込むモジュール（roads・sea・build_world・vectorize）は、小さな地形（TOY）を使って読み込む。"""
+地形を読み込むモジュール（roads・sea・build_world・vectorize）は、小さな地形（TOY）で読み込んだもの（worldgen_helper.py）を使う。"""
 
 import json
 import math
-import pickle
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
-sys.path.append(
-  str(ROOT / "tools" / "worldgen")
-)  # 名前が一般的（names・paths・land など）なので、ほかより先には探さない
-import actions  # noqa: E402
-import land  # noqa: E402
-import lore  # noqa: E402
-import names  # noqa: E402
-import paths  # noqa: E402
-import places  # noqa: E402
-import terrain  # noqa: E402
-import world as W  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from worldgen_helper import (  # noqa: E402  地形を読み込むモジュールは、小さな地形で読み込んである
+  TOY_H,
+  TOY_W,
+  W,
+  actions,
+  build_world,
+  land,
+  lore,
+  names,
+  paths,
+  places,
+  roads,
+  sea,
+  terrain,
+  vectorize,
+)
 
-# 小さな地形（[y][x]）。左の 3 列は海、右は陸（上の行は草原、下の行は森）
-TOY_W, TOY_H = 12, 8
-TOY_KIND = [["sea"] * 3 + (["plain"] * 9 if j < 4 else ["forest"] * 9) for j in range(TOY_H)]
-TOY_HEIGHT = [[0.5] * TOY_W for _ in range(TOY_H)]
-
-
-def import_with_toy_terrain():
-  """地形のファイル（.cache/terrain.pkl）を読み込むモジュールを、小さな地形で読み込む（なければ、あとで .cache/ を探さない）。"""
-  original, recursion = paths.TERRAIN, sys.getrecursionlimit()
-  with tempfile.TemporaryDirectory() as tmp:
-    toy = Path(tmp) / "terrain.pkl"
-    toy.write_bytes(pickle.dumps({"kind": TOY_KIND, "height": TOY_HEIGHT, "rivers": []}))
-    paths.TERRAIN = toy
-    try:
-      import build_world
-      import roads
-      import sea
-      import vectorize
-    finally:
-      paths.TERRAIN = original
-      sys.setrecursionlimit(recursion)  # vectorize は、読み込むときに再帰の上限を上げる（ほかのテストに持ち込まない）
-  return build_world, roads, sea, vectorize
-
-
-build_world, roads, sea, vectorize = import_with_toy_terrain()
 MAP = json.loads((ROOT / "world" / "map.json").read_text(encoding="utf-8"))
 MAP_PLACES = {p["id"]: p for p in MAP["places"]}
 

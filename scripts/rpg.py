@@ -206,6 +206,12 @@ def advance_heroes(
         # 糶の前に、その回の張り出しにする
         game.refresh_guild(world, guild, day, None, slot // game.auction_period(world))
         hold_auction(world, loaded, day, guild, order, slot)
+      try:  # この行動で「戦い」の段にいる大物・主の組は、組の今の生命で戦う（#606。失敗したら、それぞれひとりで挑む）
+        game.party_fights(world, {hid: loaded[hid][1] for hid in order}, day, slot)
+      except Exception as e:  # noqa: BLE001
+        common.warn(
+          f"{day.isoformat()} の {slot + 1} 回目の行動の前に、組の戦いを決められませんでした（ひとりずつ挑む）: {e}"
+        )
       for hid in order:
         _, state, _ = loaded[hid]
         before = copy.deepcopy(guild)  # 失敗したら、そのもののふが高札に加えた変更も取り消す

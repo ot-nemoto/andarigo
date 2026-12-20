@@ -61,12 +61,18 @@ class RenderTest(unittest.TestCase):
 
   def test_dungeon_title_tells_the_way(self):
     root = ET.fromstring(mapsvg.render(WORLD, []))
-    fuji = next(g for g in root.iter(f"{NS}g") if g.get("id") == "place-fuji")
-    self.assertEqual(fuji.find(f"{NS}title").text, "富士山（霊場）駿河・甲斐。甲府から山道 2")
-    akiba = next(g for g in root.iter(f"{NS}g") if g.get("id") == "place-akiba")
-    self.assertEqual(akiba.find(f"{NS}title").text, "秋葉山（霊場）遠江。浜松から山道 2")
-    aso = next(g for g in root.iter(f"{NS}g") if g.get("id") == "place-aso")
-    self.assertEqual(aso.find(f"{NS}title").text, "阿蘇山（霊場）肥後")  # 山道が通れない霊場は、行き方を出さない
+    places = WORLD["places"]
+
+    def title(pid):
+      return next(g for g in root.iter(f"{NS}g") if g.get("id") == f"place-{pid}").find(f"{NS}title").text
+
+    for trail in WORLD["trails"]:  # 霊場（from）への山道は、町（to）から何回か
+      p = places[trail["from"]]
+      way = f"{places[trail['to']]['name']}から山道 {trail['distance']}"
+      self.assertEqual(title(p["id"]), f"{p['name']}（霊場）{p['region']}。{way}")
+    self.assertLessEqual({"fuji", "akiba"}, {t["from"] for t in WORLD["trails"]})  # 富士山と秋葉山は山道がある
+    aso = places["aso"]
+    self.assertEqual(title("aso"), f"{aso['name']}（霊場）{aso['region']}")  # 山道が通れない霊場は、行き方を出さない
 
   def test_badges_keep_clear_of_marks_and_names(self):
     """行動回数の札は、町・霊場の印や名前、ほかの札に重ならないところへ道に沿ってずらす（#340）。"""
@@ -207,6 +213,21 @@ class BackgroundTest(unittest.TestCase):
     x, y = WORLD["places"][pid]["pos"]
     self.assertIn(f"{pid} ({x:g}, {y:g})", texts)
     self.assertIn("500", texts)  # 目盛りの数字
+
+
+class MapTitleTest(unittest.TestCase):
+  def test_places_have_titles(self):
+    root = ET.fromstring(mapsvg.render(WORLD, []))
+    ns = "{http://www.w3.org/2000/svg}"
+    for g in root.iter(f"{ns}g"):
+      if (g.get("id") or "").startswith("place-"):
+        self.assertTrue(g.find(f"{ns}title").text)
+
+  def test_no_links_without_links(self):
+    town = WORLD["starts"][0]
+    state = game.new_state(WORLD, "h1", "もののふ")
+    state["place"] = town
+    self.assertNotIn("<a ", mapsvg.render(WORLD, [({"id": "h1", "name": "もののふ"}, state)]))
 
 
 if __name__ == "__main__":

@@ -1206,9 +1206,10 @@ def build_guide(world: dict) -> str:
     pc = game.party_cfg(world, kind)
     who = cfg["combat"]["standards"][kind]["name"]
     posted = (
-      f"その町の{who}が貼られていなければ、張り出しのたびに {pc['post_chance']:.0%} の割合で、{who}のいる町に貼る"
+      f"{who}のいる町に、その{who}が貼られていなければ（受けられている間も含む）、張り出しのたびに {pc['post_chance']:.0%} の割合で貼る"
+      f"（受付は張り出し {cfg['quest_open_days']} 回まで）"
       if kind == "elite"
-      else f"主のいる地方で大物が {pc['wake_after']} 体討たれると、主が目覚めて、主の町に貼る"
+      else f"主のいる地方で大物が {pc['wake_after']} 体討たれる（組で討って 1 体と数える）と、主が目覚めて、主の町に貼る"
       f"（受付は張り出し {pc['open_days']} 回まで）"
     )
     quest_rows.append(
@@ -1216,7 +1217,7 @@ def build_guide(world: dict) -> str:
         who,
         f"{posted}。{game.party_size(world, kind)} 人で挑む。"
         f"糶の最初のくじで、受付中の{who}を {pc['bid_rate']:.0%} の割合で望み、人数がそろえば組になる"
-        "（戦いの結果は組ができたときに決まる。そろわなければ、ひとりで受ける依頼を選び直す）。"
+        "（戦いの結果は組ができたときに決まる。そろわなかったときや、くじで組に入れなかったときは、ひとりで受ける依頼を選び直す）。"
         f"{steps_text(pc['steps'])}（道の出来事は起きない）。報酬は、勝った 1 人ごとに {pc['reward']['gold']}文",
       )
     )
@@ -1287,10 +1288,10 @@ def build_guide(world: dict) -> str:
   ]
   grow_steps = [
     "依頼の報酬で、お金（文）をためる",
-    f"町の道場で、{sk['price']:,}文で特性を学ぶ（{sk['size']} つまで）",
+    f"町の道場で、{sk['price']:,}文で特性を学ぶ（持てるのは {sk['size']} つまで。埋まったら、強くなるときだけ付け替える）",
     f"大物の依頼に {game.party_size(world, 'elite')} 人で挑む。はじめて討つと、戦法の枠が 1 つ開く",
     f"大物と同じ型の物の怪を {tac['kills']['elite']} 体倒していれば、大物のいる町の道場で、その大物の戦法を覚える",
-    f"主のいる地方で大物が {party['boss']['wake_after']} 体討たれると、主が目覚めて、主の依頼が貼られる",
+    f"主のいる地方で大物が {party['boss']['wake_after']} 体討たれる（組で討って 1 体と数える）と、主が目覚めて、主の依頼が貼られる",
     f"主の依頼に {game.party_size(world, 'boss')} 人で挑む。討って、同じ型の物の怪を {tac['kills']['boss']} 体倒していれば、"
     f"主の依頼を貼る町の道場で、主の{game.FORBIDDEN}を覚える",
   ]
@@ -1299,7 +1300,7 @@ def build_guide(world: dict) -> str:
     (
       "流れ",
       "<p>1 回の行動では、上から順に見て、最初に当てはまることをする（依頼を受けるなど、行動回数を使わないことは、したあと続けて次を見る）。"
-      f"行動の前に、張り出しの時刻（{hours_text(posting_hours(world))}）なら高札を貼り替え、糶で依頼の受け手を決める。</p>"
+      f"張り出しの時刻（{hours_text(posting_hours(world))}）なら、行動の前に高札を貼り替える。行動のたびに、その前の糶で依頼の受け手を決める。</p>"
       + "<ol>"
       + "".join(f"<li>{escape(t)}</li>" for t in act_steps)
       + "</ol>"

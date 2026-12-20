@@ -682,7 +682,12 @@ class PagesTest(unittest.TestCase):
     self.assertIn(f"休む（{cfg['fall_rest']} 回ぶん）", flow)
     self.assertIn(f"最大生命の {cfg['prep']['inn_below']:.0%} を下回っていたら", flow)
     self.assertIn("依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 戦法を覚える", flow)  # game.Day.visit_town の順
-    self.assertIn(f"大物が {party['boss']['wake_after']} 体討たれると、主が目覚めて", flow)
+    self.assertIn(f"大物が {party['boss']['wake_after']} 体討たれる（組で討って 1 体と数える）と、主が目覚めて", flow)
+    self.assertIn(f"{cfg['skills']['price']:,}文で特性を学ぶ（持てるのは {cfg['skills']['size']} つまで", flow)
+    kills = cfg["tactics"]["kills"]
+    self.assertIn(f"物の怪を {kills['elite']} 体倒していれば", flow)
+    self.assertIn(f"物の怪を {kills['boss']} 体倒していれば", flow)
+    self.assertIn("行動のたびに、その前の糶で依頼の受け手を決める", flow)  # 糶は行動ごと（#612）
     for kind, name in (("elite", "大物"), ("boss", "主")):
       pc = party[kind]
       row = html[html.index(f"<td>{name}</td><td>") :]
@@ -693,7 +698,10 @@ class PagesTest(unittest.TestCase):
       self.assertIn(f"受付中の{name}を {pc['bid_rate']:.0%} の割合で望み", row)
       self.assertIn(f"勝った 1 人ごとに {pc['reward']['gold']}文", row)
     self.assertIn("行き 1・戦い 1・帰り 1 行動", website.steps_text([["go", 1], ["fight", 1], ["back", 1]]))  # 表示の形
-    self.assertIn(f"張り出しのたびに {party['elite']['post_chance']:.0%} の割合で", html)
+    self.assertIn(
+      f"張り出しのたびに {party['elite']['post_chance']:.0%} の割合で貼る（受付は張り出し {cfg['quest_open_days']} 回まで）",
+      html,
+    )
     self.assertIn(f"受付は張り出し {party['boss']['open_days']} 回まで", html)
 
   def test_training_page(self):

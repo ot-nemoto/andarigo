@@ -5,7 +5,7 @@
   index.html          諸国絵図（拡大・移動ができる。町や霊場にマウスを乗せると説明が出る）
   ranking.html        総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順。その日と通算の勝敗・勝率も並べる）、これまでの記録の番付、型ごと・地方ごとの討伐数の番付
   heroes.html         旅をしているもののふの一覧（居場所・能力・スキル・番付・今日の出来事）
-  towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・護摩堂・祠・旅籠・道。護摩堂・祠のない町は「なし」、開放していない町は「-」）
+  towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・道。指南所・護摩堂・祠のない町は「なし」、開放していない町は「-」）
   monsters.html       物の怪（地方・海域ごとのタブ。街道の地形の割合・生息地・型・能力。地形で絞り込める）
   training.html       調練（型どうしの勝率と、物の怪と戦ったあとの残り生命。training.py）
   guide.html          手引き（能力・型・スキル・戦いの決まり・依頼・旅の説明）
@@ -638,14 +638,16 @@ def chip_filter(label: str, chips: list[tuple[str, str]], empty: str) -> str:
 
 
 def area_groups(world: dict, towns: list[str]) -> list[tuple[str, dict, list[str]]]:
-  """町を地方ごとにまとめる: [(地方の ID, 地方, 町)]。開放した町のある地方を先に（同じなら areas、seas の順）。
+  """町を地方ごとにまとめる: [(地方の ID, 地方, 町)]。陸の地方（開放した町のある地方を先に。同じなら areas の順）、
+  海域（seas の順）、その他の順。物の怪のページのタブと同じ並び（陸の地方のあとに海域。#671）。
   海域を地方にもつ町（大島。#669）は、その海域のタブにまとめる。"""
   places, opened = world["places"], set(world["towns"])
   regions = {**world["areas"], **world["seas"]}
   groups = [(aid, a, [t for t in towns if places[t].get("area") == aid]) for aid, a in regions.items()]
   groups.append((OTHER_AREA, {"name": "その他"}, [t for t in towns if places[t].get("area") not in regions]))
   groups = [g for g in groups if g[2]]
-  groups.sort(key=lambda g: not any(t in opened for t in g[2]))  # 安定ソート
+  # 安定ソート: 陸の地方（開いた町のある地方が先）→ 海域 → その他
+  groups.sort(key=lambda g: (g[0] not in world["areas"], g[0] == OTHER_AREA, not any(t in opened for t in g[2])))
   return groups
 
 
@@ -723,8 +725,8 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
 
 # ---- 町 ---------------------------------------------------------------------------------
 def build_towns(world: dict) -> str:
-  """町の情報（説明・口入れ屋の規模・道場・護摩堂・祠・旅籠・道）。全部の町を地方ごとに出し
-  （開放した町のある地方が先）、開放していない町は、道などを「-」にする。護摩堂・祠は開放した町すべてに行を出し、ない町は「なし」。"""
+  """町の情報（説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・道）。全部の町を地方ごとに出し
+  （開放した町のある地方が先）、開放していない町は、道などを「-」にする。指南所・護摩堂・祠は開放した町すべてに行を出し、ない町は「なし」。"""
   cfg = world["season"]
   places = world["places"]
   opened = set(world["towns"])
@@ -741,11 +743,10 @@ def build_towns(world: dict) -> str:
     return (
       f'<span class="dojo">{badges}</span>'
       f'<span class="note nowrap">（{cfg["skills"]["price"]:,}文で 1 つ。張り出しの回ごとに 1 回）</span>'
-      + "".join(f"<br>{tactic}" for tactic in town_tactics(town, forbidden=False))
     )
 
   def town_tactics(town: str, forbidden: bool) -> list[str]:
-    """町で覚える戦法（道場）か、授かる禁呪（護摩堂。#665）のバッジと条件。"""
+    """町で覚える戦法（指南所。#671）か、授かる禁呪（護摩堂。#665）のバッジと条件。"""
     return [
       f'{tactic_badge(world, tid)}<span class="note">（{escape(foe["name"])}の{game.tactic_label(world, tid)}。'
       f"{escape(cfg['types'][foe['type']]['monster_name'])}の物の怪を {game.tactic_need(world, tid)} 体倒し、"
@@ -797,6 +798,8 @@ def build_towns(world: dict) -> str:
     return [
       ("口入れ屋の規模", size),
       ("道場", dojo(town)),
+      # 指南所・護摩堂・祠は、開放した町には、どの町にも出す（#667・#671）
+      (game.SHINANJO, "<br>".join(town_tactics(town, forbidden=False)) or "なし"),
       (
         game.GOMADO,
         "<br>".join(town_tactics(town, forbidden=True)) or "なし",
@@ -1082,7 +1085,7 @@ def build_guide(world: dict) -> str:
     (
       "能力",
       f"<p>もののふの能力は 8 つ。旅立つときに、合計 {cfg['hero']['total']} をランダムに配る（もののふごとに決まり、変わらない）。"
-      "強くなるのは、町の道場で特性や戦法を、護摩堂で禁呪を、祠で加護を身につけたときだけ。</p>"
+      "強くなるのは、町の道場で特性を、指南所で戦法を、護摩堂で禁呪を、祠で加護を身につけたときだけ。</p>"
       + table(("能力", "効き目"), [(escape(B.STAT_NAMES[k]), escape(STAT_TEXTS[k].format(**values))) for k in B.STATS]),
     )
   )
@@ -1157,7 +1160,7 @@ def build_guide(world: dict) -> str:
   cards.append(
     (
       "戦法/禁呪",
-      "<p>戦法は、能力を上げず、戦い方を変えるスキル。大物・主ごとに 1 つ決まっていて、その大物のいる町の道場で覚える。"
+      "<p>戦法は、能力を上げず、戦い方を変えるスキル。大物・主ごとに 1 つ決まっていて、その大物のいる町の指南所で覚える。"
       f"主の戦法は{game.FORBIDDEN}と呼ばれ、大物の戦法より強い。{game.FORBIDDEN}は、その主の依頼を貼る町の{game.GOMADO}で授かる。"
       "戦法と禁呪は同じ枠を使う。戦法/禁呪の枠は、大物・主をはじめて討つたびに 1 つ開く"
       "（同じ相手は何度討っても 1 つ。何人かで討てば、1 人ずつ開く）。"
@@ -1380,7 +1383,7 @@ def build_guide(world: dict) -> str:
     "依頼の報酬で、お金（文）をためる",
     f"町の道場で、{sk['price']:,}文で特性を学ぶ（持てるのは {sk['size']} つまで。埋まったら、強くなるときだけ付け替える）",
     f"大物の依頼に {game.party_size(world, 'elite')} 人で挑む。はじめて討つと、戦法/禁呪の枠が 1 つ開く",
-    f"大物と同じ型の物の怪を {tac['kills']['elite']} 体倒していれば、大物のいる町の道場で、その大物の戦法を覚える（枠に空きがあれば。その大物を討っていなくてもよい）",
+    f"大物と同じ型の物の怪を {tac['kills']['elite']} 体倒していれば、大物のいる町の指南所で、その大物の戦法を覚える（枠に空きがあれば。その大物を討っていなくてもよい）",
     f"主のいる地方で大物が {party['boss']['wake_after']} 体討たれる（組で討って 1 体と数える）と、主が目覚めて、主の依頼が貼られる",
     f"主の依頼に {game.party_size(world, 'boss')} 人で挑む。主と同じ型の物の怪を {tac['kills']['boss']} 体倒していれば（主を討っていなくてもよい）、"
     f"主の依頼を貼る町の{game.GOMADO}で、主の{game.FORBIDDEN}を授かる",
@@ -1396,7 +1399,7 @@ def build_guide(world: dict) -> str:
       + "<ol>"
       + "".join(f"<li>{escape(t)}</li>" for t in act_steps)
       + "</ol>"
-      + "<p>町に着いたら、依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 道場で戦法を覚える・護摩堂で禁呪を授かる → 祠で加護を受ける、の順にする（どれも行動回数は使わない）。</p>"
+      + "<p>町に着いたら、依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 指南所で戦法を覚える・護摩堂で禁呪を授かる → 祠で加護を受ける、の順にする（どれも行動回数は使わない）。</p>"
       + "<p>育ち方（能力は旅立ちのときに決まり、強くなるのはスキルを身につけたときだけ）:</p>"
       + "<ol>"
       + "".join(f"<li>{escape(t)}</li>" for t in grow_steps)

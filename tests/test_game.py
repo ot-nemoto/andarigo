@@ -552,7 +552,7 @@ class DojoTest(unittest.TestCase):
 
 
 class TacticTest(unittest.TestCase):
-  """戦法を、その大物・主の町の道場で、同じ型の物の怪の討伐数で覚える（#574・#578）。
+  """戦法を、その大物・主の町の指南所（禁呪は護摩堂）で、同じ型の物の怪の討伐数で覚える（#574・#578）。
   その大物・主を討っていなくてもよい。枠は、討った大物・主の種類の数（#659）。"""
 
   ELITE, BOSS = WORLD["season"]["tactics"]["kills"]["elite"], WORLD["season"]["tactics"]["kills"]["boss"]
@@ -582,7 +582,7 @@ class TacticTest(unittest.TestCase):
     d = day_of(state)
     d.learn_tactic("kofu")
     self.assertEqual(state["tactics"], ["parry"])
-    self.assertIn("だいだらぼっちの戦法〔受太刀〕を覚えた", d.events[-1])
+    self.assertIn("甲府の指南所で、だいだらぼっちの戦法〔受太刀〕を覚えた", d.events[-1])  # #671
 
   def test_elites_and_bosses_are_not_counted(self):
     state = self.trained({"wild_boar": self.ELITE - 1, "rock_golem": 5})  # だいだらぼっちも剛力
@@ -645,7 +645,7 @@ class TacticTest(unittest.TestCase):
     d = day_of(state)
     d.learn_tactic("kofu")
     self.assertEqual(state["tactics"], ["parry"])  # だいだらぼっちを討っていなくても覚える
-    self.assertIn("だいだらぼっちの戦法〔受太刀〕を覚えた", d.events[-1])
+    self.assertIn("甲府の指南所で、だいだらぼっちの戦法〔受太刀〕を覚えた", d.events[-1])  # #671
 
   def test_forbidden_without_slaying_the_boss(self):
     """禁呪も、主を討っていなくても覚える。要る数は 60 体（#659）。"""

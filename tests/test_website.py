@@ -656,11 +656,14 @@ class PagesTest(unittest.TestCase):
     values = [f"+{v}" for v, _ in sk["flat"]] + [f"+{v}%" for v, _ in sk["rate"]]
     self.assertEqual(badges, [(website.B.STAT_NAMES[dojo[WORLD["places"]["edo"]["area"]]], v) for v in values])
     kofu_card = html.split('id="kofu"')[1].split('<div class="card')[0]
-    kofu = re.search(r"<th>道場</th><td>(.*?)</td>", kofu_card).group(1)
+    kofu = re.search(r"<th>指南所</th><td>(.*?)</td>", kofu_card).group(1)
     gomado = re.search(r"<th>護摩堂</th><td>(.*?)</td>", kofu_card).group(1)
     tactics, types = WORLD["season"]["tactics"], WORLD["season"]["types"]
     art = r'class="sk art( forbidden)?"[^>]*><b>(戦法|禁呪)</b><s> </s><i>([^<]+)</i>'
-    self.assertEqual(re.findall(art, kofu), [("", "戦法", tactics["list"]["parry"]["name"])])  # 道場は大物の戦法
+    self.assertEqual(
+      re.findall(art, kofu), [("", "戦法", tactics["list"]["parry"]["name"])]
+    )  # 指南所は大物の戦法（#671）
+    self.assertNotIn('class="sk art', re.search(r"<th>道場</th><td>(.*?)</td>", kofu_card).group(1))  # 道場は特性だけ
     self.assertEqual(
       re.findall(art, gomado), [(" forbidden", "禁呪", tactics["list"]["barrier"]["name"])]
     )  # 主の戦法（禁呪）は護摩堂（#578・#582・#665）
@@ -670,20 +673,29 @@ class PagesTest(unittest.TestCase):
     self.assertNotIn("討ったことがあれば", html)  # 討っていなくても覚える（#659）
     # 護摩堂・祠は、どの開いた町にも行を出し、ない町は「なし」（#667）
     self.assertIn("<th>護摩堂</th><td>なし</td>", card)  # 江戸には主の依頼がない
+    self.assertIn("<th>指南所</th><td><span", card)  # 江戸の指南所は海坊主の戦法
+    oshima = html.split('id="oshima"')[1].split('<div class="card')[0]
+    self.assertIn("<th>指南所</th><td>なし</td>", oshima)  # 大島には大物がいない
     self.assertIn("<th>祠</th><td>なし</td>", card)
     for town in WORLD["towns"]:
       one = html.split(f'id="{town}"')[1].split('<div class="card')[0]
-      self.assertEqual((one.count("<th>護摩堂</th>"), one.count("<th>祠</th>")), (1, 1), town)
+      self.assertEqual([one.count(f"<th>{k}</th>") for k in ("指南所", "護摩堂", "祠")], [1, 1, 1], town)
     closed = html.split('id="kyoto"')[1].split('<div class="card')[0]  # 開放していない町には出さない
     self.assertNotIn("<th>護摩堂</th>", closed)
     self.assertNotIn("<th>祠</th>", closed)
     self.assertIn('<th>祠</th><td><span class="sk bless"', html.split('id="oshima"')[1].split('<div class="card')[0])
-    # 大島は大海（海域）の町なので、東海ではなく「大海」のタブに出る（開いた町のある地方・海域が先。#669）
-    self.assertEqual(re.findall(r'role="tab"[^>]*>([^<]+)', html)[:3], ["坂東", "東海", "大海"])
+    # 大島は大海（海域）の町なので、東海ではなく「大海」のタブに出る（#669）。
+    # タブの並びは物の怪のページと同じ: 陸の地方（開いた町のある地方が先）のあとに海域（#671）
+    tabs = re.findall(r'role="tab"[^>]*>([^<]+)', html)
+    self.assertEqual(tabs, ["坂東", "東海", "奥羽", "北陸", "畿内", "西国", "九州", "大海"])
+    monster_tabs = re.findall(r'role="tab"[^>]*>([^<]+)', website.build_monsters(WORLD))
+    self.assertEqual(tabs, [t for t in monster_tabs if t in tabs])
     pacific = html.split('id="panel-pacific"')[1].split("</section>")[0]
     self.assertEqual(re.findall(r'class="card[^"]*" id="(\w+)"', pacific), ["oshima"])
     self.assertNotIn('id="oshima"', html.split('id="panel-tokai"')[1].split("</section>")[0])
-    self.assertEqual(edo.count('class="sk art"'), 1)  # 江戸は海坊主の不屈だけ
+    self.assertEqual(edo.count('class="sk art"'), 0)  # 道場は特性だけ（戦法は指南所。#671）
+    edo_shinanjo = re.search(r"<th>指南所</th><td>(.*?)</td>", card).group(1)
+    self.assertEqual(edo_shinanjo.count('class="sk art"'), 1)  # 江戸は海坊主の不屈だけ
 
   def test_guide_page(self):
     html = website.build_guide(WORLD)
@@ -758,7 +770,7 @@ class PagesTest(unittest.TestCase):
     self.assertIn(f"休む（{cfg['fall_rest']} 回ぶん）", flow)
     self.assertIn(f"最大生命の {cfg['prep']['inn_below']:.0%} を下回っていたら", flow)
     self.assertIn(
-      "依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 道場で戦法を覚える・護摩堂で禁呪を授かる → 祠で加護を受ける", flow
+      "依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 指南所で戦法を覚える・護摩堂で禁呪を授かる → 祠で加護を受ける", flow
     )  # game.Day.visit_town の順
     self.assertIn(f"大物が {party['boss']['wake_after']} 体討たれる（組で討って 1 体と数える）と、主が目覚めて", flow)
     self.assertIn(f"{cfg['skills']['price']:,}文で特性を学ぶ（持てるのは {cfg['skills']['size']} つまで", flow)

@@ -82,7 +82,7 @@
  "actions_per_auction": 3,
  "fall_rest": 2,
  "quest_open_days": 3,
- "deliver_range": 6,
+ "deliver_range": 12,
  "road_events": {"battle": 40, "nothing": 60},
  "stroll_events": {"battle": 40, "strong_battle": 5, "nothing": 55},
  "inn": {"price": 20},

@@ -235,8 +235,8 @@ class ActionsMainTest(unittest.TestCase):
       actions.main()
       roads_out = json.loads(paths.ROADS.read_text(encoding="utf-8"))
       sea_out = json.loads(paths.SEA.read_text(encoding="utf-8"))
-    self.assertEqual([r["actions"] for r in roads_out], [1, 3, 5])  # 山道は街道より遅い
-    self.assertEqual([r["actions"] for r in sea_out], [2, 4])
+    self.assertEqual([r["actions"] for r in roads_out], [2, 6, 10])  # 山道は街道より遅い
+    self.assertEqual([r["actions"] for r in sea_out], [4, 9])
     self.assertEqual([r["km"] for r in roads_out], [30, 100, 100])  # もとの値は残る
 
 

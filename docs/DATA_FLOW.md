@@ -91,7 +91,7 @@ sequenceDiagram
 
 ## 状態を R2 に置く
 
-Variable `R2_STATE_BRANCHES` に入れたゲーム（今は `develop master`）は、`.state/` の中身を tar.gz にまとめて Cloudflare R2 に置く（設定は [SETUP.md](SETUP.md) の「4. ゲームの状態を R2 に置く」）。
+ゲーム（master と develop）は、`.state/` の中身を tar.gz にまとめて Cloudflare R2 に置く（設定は [SETUP.md](SETUP.md) の「4. ゲームの状態を R2 に置く」）。
 
 ```mermaid
 sequenceDiagram
@@ -112,6 +112,7 @@ sequenceDiagram
 ```
 
 - ブランチにはコミットしないので、毎日の実行のあとの公開は、ブランチの先端のコミットと R2 の最新で書き出す
+- 取得した状態で `.state/` を置き換える手順は、run-game と、サイトの書き出し（`pages.yml` の publish・cloudflare-build）で同じ（`.github/actions/restore-state`）
 - スナップショットは 30 日で消える（ライフサイクルルール）
 
 ## もののふを足す・変える

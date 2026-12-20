@@ -1,8 +1,8 @@
 name: Update game state
 
-# ゲームの状態（.state/）を読み、rpg.py で 1 日分進めて、保存する（もののふは名簿 world/roster.json で投入する。登録・引退の操作はない。#328）。
-# 保存先は、Variable R2_STATE_BRANCHES（空白区切り）に入っているゲームは Cloudflare R2、それ以外はそのブランチへのコミット（#301）。
-# R2 のときは、R2 の最新（<branch>/latest.tar.gz）を取得し、保存するときはスナップショットを残してから最新を置き換える。
+# ゲームの状態（.state/）を読み、rpg.py で進めて、保存する（もののふは名簿 world/roster.json で投入する。#328）。
+# 状態は Cloudflare R2 に置く（#301）。R2 の最新（<branch>/latest.tar.gz）を取得し、保存するときはスナップショットを残してから
+# 最新を置き換える。ブランチにはコミットしない（#630）。
 
 on:
   workflow_call:
@@ -27,33 +27,20 @@ on:
         required: false
 
 jobs:
-  # R2 に置くゲームなら、R2 から最新の状態を取得する（トークンは、コードを動かす run-game には渡さない）
+  # R2 から最新の状態を取得する（トークンは、コードを動かす run-game には渡さない）
   load-state:
     permissions:
       contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      r2: ${{ steps.storage.outputs.r2 }}
       etag: ${{ steps.get.outputs.etag }}
       artifact: ${{ steps.upload.outputs.artifact-id }}
       action-sha: ${{ steps.action.outputs.sha }}
     steps:
-      - id: storage
-        env:
-          BRANCH: ${{ inputs.branch }}
-          R2_STATE_BRANCHES: ${{ vars.R2_STATE_BRANCHES }}
-        run: |
-          r2=false
-          for b in $R2_STATE_BRANCHES; do
-            if [ "$b" = "$BRANCH" ]; then r2=true; fi
-          done
-          echo "r2=$r2" >> "$GITHUB_OUTPUT"
-
       # R2 を扱う action は、そのゲームのブランチ（master か develop）のものを使う。呼び出し元（デフォルトブランチの
       # ワークフロー）のコミットではなく、本番は master のものにするため（#314）
-      - if: steps.storage.outputs.r2 == 'true'
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.branch }}
           sparse-checkout: .github/actions
@@ -61,11 +48,9 @@ jobs:
 
       # 保存のときも同じコミットの action を使う（取得と保存のあいだにブランチが進んでも、版を変えない）
       - id: action
-        if: steps.storage.outputs.r2 == 'true'
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - id: get
-        if: steps.storage.outputs.r2 == 'true'
         uses: ./.github/actions/r2-state
         with:
           mode: get
@@ -75,7 +60,6 @@ jobs:
           account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
 
       - id: upload
-        if: steps.storage.outputs.r2 == 'true'
         uses: actions/upload-artifact@v6
         with:
           name: game-state-in-${{ inputs.branch }}-${{ github.run_attempt }}
@@ -90,7 +74,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      source: ${{ steps.source.outputs.tree }}
       artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v5
@@ -98,47 +81,10 @@ jobs:
           ref: ${{ inputs.branch }}
           persist-credentials: false
 
-      - if: needs.load-state.outputs.r2 == 'true'
-        uses: actions/download-artifact@v7
+      # R2 の状態で .state/ を置き換える
+      - uses: ./.github/actions/restore-state
         with:
-          artifact-ids: ${{ needs.load-state.outputs.artifact }}
-          path: ${{ runner.temp }}/state-input
-
-      # R2 に置くゲームは、R2 の状態で .state/ を置き換える（リポジトリの .state/ は使わない）
-      - name: Use the state on R2
-        if: needs.load-state.outputs.r2 == 'true'
-        run: |
-          rm -rf .state
-          mkdir .state
-          tar -xzf "$RUNNER_TEMP/state-input/state.tar.gz" -C .state
-
-      # コミットで保存するゲームなのに状態がなければ止める（R2 に置いたゲームが R2_STATE_BRANCHES から外れたとき、
-      # 名簿のもののふを最初から作り直してしまわないように。#301）。最初から始めるゲームは、先に .state/heroes/.gitkeep を git add -f でコミットしておく
-      # （master はコミットで保存する処理に戻せない。master 宛ての PR に .state/ があると、release-check が拒むため）
-      - name: Check the state in the branch
-        if: needs.load-state.outputs.r2 != 'true'
-        env:
-          BRANCH: ${{ inputs.branch }}
-        run: |
-          if [ ! -d .state/heroes ]; then
-            echo "::error::$BRANCH に .state/heroes/ がありません。状態を R2 に置いているゲームなら、Variable R2_STATE_BRANCHES に $BRANCH が入っているか確かめてください"
-            exit 1
-          fi
-
-      # 保存するときに、取得してから別の実行が更新していないことを確かめるための目印
-      # （R2 は最新の ETag、コミットは .state/ の tree）
-      - id: source
-        env:
-          R2: ${{ needs.load-state.outputs.r2 }}
-          ETAG: ${{ needs.load-state.outputs.etag }}
-        run: |
-          if [ "$R2" = true ]; then
-            echo "tree=$ETAG" >> "$GITHUB_OUTPUT"
-          else
-            # 取れなかったら止める（空の目印のまま進むと、保存を飛ばして成功扱いになるため）
-            tree=$(git rev-parse --verify HEAD:.state)
-            echo "tree=$tree" >> "$GITHUB_OUTPUT"
-          fi
+          artifact-id: ${{ needs.load-state.outputs.artifact }}
 
       - uses: actions/setup-python@v6
         with:
@@ -167,86 +113,36 @@ jobs:
   save-state:
     needs: [load-state, run-game]
     if: >-
-      ${{ !cancelled() && needs.run-game.outputs.source != '' && needs.run-game.outputs.artifact != '' }}
+      ${{ !cancelled() && needs.run-game.outputs.artifact != '' }}
     permissions:
-      contents: write
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # 生成元のコードは実行しない。
-      # R2: 状態をまとめて、R2 に保存する（R2 を扱う action は、load-state で取得に使ったものと同じコミット。#314）
-      - if: needs.load-state.outputs.r2 == 'true'
-        uses: actions/checkout@v5
+      # 生成元のコードは実行しない。状態をまとめて、R2 に保存する
+      # （R2 を扱う action は、load-state で取得に使ったものと同じコミット。#314）
+      - uses: actions/checkout@v5
         with:
           ref: ${{ needs.load-state.outputs.action-sha }}
           sparse-checkout: .github/actions
           persist-credentials: false
 
-      - if: needs.load-state.outputs.r2 == 'true'
-        uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v7
         with:
           artifact-ids: ${{ needs.run-game.outputs.artifact }}
           path: ${{ runner.temp }}/state-output
 
       - name: Pack state
-        if: needs.load-state.outputs.r2 == 'true'
         run: tar -czf "$RUNNER_TEMP/state.tar.gz" -C "$RUNNER_TEMP/state-output" .
 
+      # 取得した時点の最新の ETag と R2 の最新が違えば（別の実行が先に保存していたら）、保存しない
       - name: Save state to R2
-        if: needs.load-state.outputs.r2 == 'true'
         uses: ./.github/actions/r2-state
         with:
           mode: put
           branch: ${{ inputs.branch }}
           file: ${{ runner.temp }}/state.tar.gz
           operation: ${{ inputs.operation }}
-          etag: ${{ needs.run-game.outputs.source }}
+          etag: ${{ needs.load-state.outputs.etag }}
           api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
-
-      # コミット: 対象ブランチの .state/ だけを書き戻す。
-      - if: needs.load-state.outputs.r2 != 'true'
-        uses: actions/checkout@v5
-        with:
-          ref: ${{ inputs.branch }}
-          path: repository
-
-      - if: needs.load-state.outputs.r2 != 'true'
-        uses: actions/download-artifact@v7
-        with:
-          artifact-ids: ${{ needs.run-game.outputs.artifact }}
-          path: state-output
-
-      - name: Commit state
-        if: needs.load-state.outputs.r2 != 'true'
-        working-directory: repository
-        env:
-          BRANCH: ${{ inputs.branch }}
-          OPERATION: ${{ inputs.operation }}
-          SOURCE: ${{ needs.run-game.outputs.source }}
-        run: |
-          case "$BRANCH" in master|develop) ;; *) exit 1 ;; esac
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for attempt in 1 2; do
-            git fetch --no-tags --depth=1 origin "refs/heads/$BRANCH"
-            git reset --hard FETCH_HEAD
-            current=$(git rev-parse --verify -q HEAD:.state || true)
-            if [ "$current" != "$SOURCE" ]; then
-              echo "セーブが別の実行で更新されています。最新の状態で再実行してください。"
-              exit 1
-            fi
-            rm -rf .state
-            mkdir .state
-            cp -R ../state-output/. .state/
-            git add -A -f .state/  # .state/ は .gitignore に入れてあるので -f で追加する
-            if git diff --cached --quiet; then
-              exit 0
-            fi
-            git commit -m "chore: $OPERATION game state"
-            if git push origin "HEAD:refs/heads/$BRANCH"; then
-              exit 0
-            fi
-            echo "保存先を取り直します（$attempt 回目）。"
-          done
-          exit 1

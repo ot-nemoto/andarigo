@@ -139,6 +139,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 | `.github/workflows/token-expiry.yml` | Worker の GitHub のトークンの期限が近いと、作り直す Issue を作る |
 | `.github/workflows/update-game-state.yml` | 毎日の実行の本体（R2 から状態を取得し、rpg.py で進め、R2 に保存する） |
 | `.github/actions/r2-state` | ゲームの状態を Cloudflare R2 から取得する・R2 に保存する |
+| `.github/actions/restore-state` | 取得した状態（アーティファクト）で `.state/` を置き換える（毎日の実行とサイトの書き出しで使う） |
 | `.github/workflows/pages.yml` | CI（Ruff のリンター・フォーマット、テスト）と、サイトの公開。master・develop への push と、毎日の実行（開発の張り出しのバッチのあとは除く）のあとに、CI が通ったら website.py でサイトを書き出して Cloudflare Pages に公開する（master は GitHub Pages の移転案内も）。同じリポジトリから master への PR は、プレビュー `pr-<番号>` を出す。流れは [docs/DATA_FLOW.md](docs/DATA_FLOW.md) |
 
 ```sh

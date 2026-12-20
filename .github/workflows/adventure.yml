@@ -21,15 +21,14 @@ permissions:
   contents: read
 
 jobs:
-  # 作業ブランチからは動かさない（Secret と書き込み権限を渡すため）
+  # 作業ブランチからは動かさない（Secret を渡すため）。状態は R2 に置き、ブランチにはコミットしないので、
+  # 書き込み権限は渡さない（#630）
   advance:
     if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop'
     # 同じゲーム（ブランチ）を同時に進めない
     concurrency:
       group: hero-adventure-${{ github.ref_name }}
       cancel-in-progress: false
-    permissions:
-      contents: write
     uses: ./.github/workflows/update-game-state.yml
     with:
       branch: ${{ github.ref_name }}

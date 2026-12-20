@@ -5,7 +5,7 @@
   index.html          諸国絵図（拡大・移動ができる。町や霊場にマウスを乗せると説明が出る）
   ranking.html        総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順。その日と通算の勝敗・勝率も並べる）、これまでの記録の番付、型ごと・地方ごとの討伐数の番付
   heroes.html         旅をしているもののふの一覧（居場所・能力・スキル・番付・今日の出来事）
-  towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・護摩堂・祠・旅籠・道。開放していない町は「-」）
+  towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・護摩堂・祠・旅籠・道。護摩堂・祠のない町は「なし」、開放していない町は「-」）
   monsters.html       物の怪（地方・海域ごとのタブ。街道の地形の割合・生息地・型・能力。地形で絞り込める）
   training.html       調練（型どうしの勝率と、物の怪と戦ったあとの残り生命。training.py）
   guide.html          手引き（能力・型・スキル・戦いの決まり・依頼・旅の説明）
@@ -722,7 +722,7 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
 # ---- 町 ---------------------------------------------------------------------------------
 def build_towns(world: dict) -> str:
   """町の情報（説明・口入れ屋の規模・道場・護摩堂・祠・旅籠・道）。全部の町を地方ごとに出し
-  （開放した町のある地方が先）、開放していない町は、道などを「-」にする。"""
+  （開放した町のある地方が先）、開放していない町は、道などを「-」にする。護摩堂・祠は開放した町すべてに行を出し、ない町は「なし」。"""
   cfg = world["season"]
   places = world["places"]
   opened = set(world["towns"])
@@ -795,7 +795,10 @@ def build_towns(world: dict) -> str:
     return [
       ("口入れ屋の規模", size),
       ("道場", dojo(town)),
-      (game.GOMADO, "<br>".join(town_tactics(town, forbidden=True)) or "なし"),  # どの町にも出す（#667）
+      (
+        game.GOMADO,
+        "<br>".join(town_tactics(town, forbidden=True)) or "なし",
+      ),  # 開放した町には、どの町にも出す（#667）
       ("祠", "<br>".join(shrine(town)) or "なし"),
       ("旅籠", inn),
       ("店", shop),

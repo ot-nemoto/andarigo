@@ -671,6 +671,9 @@ class PagesTest(unittest.TestCase):
     for town in WORLD["towns"]:
       one = html.split(f'id="{town}"')[1].split('<div class="card')[0]
       self.assertEqual((one.count("<th>護摩堂</th>"), one.count("<th>祠</th>")), (1, 1), town)
+    closed = html.split('id="kyoto"')[1].split('<div class="card')[0]  # 開放していない町には出さない
+    self.assertNotIn("<th>護摩堂</th>", closed)
+    self.assertNotIn("<th>祠</th>", closed)
     self.assertIn('<th>祠</th><td><span class="sk bless"', html.split('id="oshima"')[1].split('<div class="card')[0])
     self.assertEqual(edo.count('class="sk art"'), 1)  # 江戸は海坊主の不屈だけ
 

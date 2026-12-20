@@ -448,7 +448,7 @@ class HeroesTest(unittest.TestCase):
         rpg.load_world(), {"h1": ({"id": "h1"}, state, {date(2026, 12, 1): 12})}, date(2026, 12, 1), None, guild
       )
     self.assertIn("h1", errors)
-    # 高札は、朝の糶のために貼った朝の高札のまま（もののふが受けた変更は取り消す。#426）
+    # 高札は、糶のために貼った張り出しの高札のまま（もののふが受けた変更は取り消す。#426）
     entries = [e for es in guild["towns"].values() for e in es]
     self.assertTrue(entries)
     self.assertTrue(all(e["status"] == "open" and e["holder"] is None for e in entries))

@@ -917,7 +917,7 @@ class SlotTest(unittest.TestCase):
 
 
 class PartyTest(unittest.TestCase):
-  """大物（2 人）・主（3 人）の依頼: 貼り方・朝の糶で組になる・戦いの結果・報酬。"""
+  """大物（2 人）・主（3 人）の依頼: 貼り方・糶で組になる・戦いの結果・報酬。"""
 
   def test_elite_is_posted_once_per_town(self):
     world, guild = party_world(), game.new_guild()

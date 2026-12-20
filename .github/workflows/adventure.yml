@@ -1,10 +1,9 @@
 name: Advance game
 
-# 本番と開発のゲームを進める（#636）。どちらを進めるかは、起動したブランチ（master・develop）で決める。
+# 本番と開発のゲームを進める（#636・#637）。どちらを進めるかは、起動したブランチ（master・develop）で決める。
 # Cloudflare の Worker（cloudflare/scheduler）が workflow_dispatch で動かす（#325）。schedule は使わない
-# （公開リポジトリに 60 日動きがないと止まり、開始も遅れるため）。バッチと時刻は docs/DATA_FLOW.md の「開発のゲームのバッチ」。
+# （公開リポジトリに 60 日動きがないと止まり、開始も遅れるため）。バッチと時刻は docs/DATA_FLOW.md の「ゲームのバッチ」。
 # 起動したブランチのこのファイルと update-game-state.yml で動くので、本番（master）にはリリース前の変更が入らない。
-# 本番は、master にこのファイルが入る（リリース）まで master-adventure.yml で動く（#636 の段階 3 で切り替える）
 on:
   workflow_dispatch:
     inputs:
@@ -14,7 +13,7 @@ on:
         options: [all, board, act, duel]
         default: all
 
-# 実行の名前にブランチとバッチを入れる（pages.yml が、開発の張り出しのバッチのあとは公開しないために読む）
+# 実行の名前にブランチとバッチを入れる（pages.yml が、張り出しのバッチのあとは公開しないために読む）
 run-name: Advance game (${{ github.ref_name }}, ${{ inputs.batch || 'all' }})
 
 permissions:
@@ -24,7 +23,7 @@ jobs:
   # 作業ブランチからは動かさない（Secret と書き込み権限を渡すため）
   advance:
     if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop'
-    # master-adventure.yml（本番）・以前の develop-adventure.yml（開発）と同じ名前にして、同じゲームを同時に進めない
+    # 同じゲーム（ブランチ）を同時に進めない
     concurrency:
       group: hero-adventure-${{ github.ref_name }}
       cancel-in-progress: false

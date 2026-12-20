@@ -12,7 +12,7 @@ GitHub Actions の実行（Cloudflare の Worker が時刻ごとに動かす）�
 - セットアップと運用（Secrets / Variables・R2・Worker・リリース）は [docs/SETUP.md](docs/SETUP.md) を参照
 - 戦いの決まり（計算式・型・特性・戦法・番付）は [docs/BATTLE.md](docs/BATTLE.md)、敵の強さ・お金・依頼の値とその理由は [docs/BALANCE.md](docs/BALANCE.md)、地図・町・物の怪の生息地・霊場は [docs/WORLD.md](docs/WORLD.md) を参照
 - 記録用のデータ（`.state/`）は Cloudflare R2 に置き、リポジトリにはコミットしない。workflow は R2 から取得して進め、R2 に保存する（[docs/SETUP.md](docs/SETUP.md) の「4. ゲームの状態を R2 に置く」）
-- 実行は、Cloudflare Workers の Cron Trigger（`cloudflare/scheduler`）が `workflow_dispatch` で動かす（時刻は [docs/DATA_FLOW.md](docs/DATA_FLOW.md) の「開発のゲームのバッチ」）。GitHub Actions の `schedule` は使わない（[docs/SETUP.md](docs/SETUP.md) の「5. 毎日の実行を動かす Worker」）
+- 実行は、Cloudflare Workers の Cron Trigger（`cloudflare/scheduler`）が `workflow_dispatch` で動かす（時刻は [docs/DATA_FLOW.md](docs/DATA_FLOW.md) の「ゲームのバッチ」）。GitHub Actions の `schedule` は使わない（[docs/SETUP.md](docs/SETUP.md) の「5. 毎日の実行を動かす Worker」）
 - 標準ライブラリのみで動く（Python 3.12）。表示幅の計算などは `scripts/common.py` にまとめている
 
 ## テスト・リンター・フォーマッター
@@ -90,7 +90,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 | 古い形式の状態の読み替え | [docs/STATE_FORMAT.md](docs/STATE_FORMAT.md) |
 
 - **世界**: 日本（九州〜東北）の 26 の町と 8 つの霊場。町と町は陸路と航路でつながり、道ごとに移動にかかる行動回数が決まっている。いまは坂東と東海の 8 町を開放していて、もののふはこの中だけを旅する。霊場は絵図に載っているが、まだ入れない
-- **1 日の流れ**: 1 日に 12 回行動し、3 行動ごとに口入れ屋の高札の張り出しがある。行動の前には毎回、依頼を決める**糶**をする。1 日に 1 回、総当たりの番付をする（時刻は [docs/DATA_FLOW.md](docs/DATA_FLOW.md) の「開発のゲームのバッチ」）
+- **1 日の流れ**: 1 日に 12 回行動し、3 行動ごとに口入れ屋の高札の張り出しがある。行動の前には毎回、依頼を決める**糶**をする。1 日に 1 回、総当たりの番付をする（時刻は [docs/DATA_FLOW.md](docs/DATA_FLOW.md) の「ゲームのバッチ」）
 - **能力と戦い**: 能力は 8 つで、もののふの ID で決まる乱数で合計 400 を配る（変わらない）。物の怪とは 1 対 1 のリアルタイムの一騎打ち、大物には 2 人・主には 3 人で同時に挑む。生命は戦いのあとも減ったまま
 - **依頼**: 町にいて依頼を持たないもののふが、糶で高札の依頼（討伐・配達）を 1 つずつ受ける（どれを望むかは、もののふごとの**気質**で変わる）。報酬はお金（文）。大物・主の依頼は、何人かで組になって受ける
 - **成長**: 町の道場でお金を払って**特性**（能力の底上げ）を学ぶ（張り出しの回ごとに 1 回）。大物・主をはじめて討つと**戦法**の枠が開き、同じ型の物の怪を決まった数だけ倒すと、その町の道場で戦法を覚える（張り出しの回ごとに 1 つ）
@@ -133,9 +133,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 | `world/roster.json` | もののふの名簿（ID・名前・立ち絵・背景。手で付ける二つ名） |
 | `.state/guild.json`（R2） | 町ごとの口入れ屋の高札（日をまたいで残る。受付中・受注中・達成・失敗） |
 | `.state/heroes/<id>.json`（R2） | もののふごとの状態・スキル・日誌・番付（形式は [docs/STATE_FORMAT.md](docs/STATE_FORMAT.md)） |
-| `.github/workflows/adventure.yml` | rpg.py を動かし、起動したブランチ（develop・master）のゲームを進めて状態を R2 に保存する。開発のゲームは Worker がバッチごとに develop で動かす |
-| `.github/workflows/master-adventure.yml` | 本番のゲームを毎日 JST 7:17 に進める。リリースで master に `adventure.yml` が入ったら、本番もそちらに切り替えて消す（#636） |
-| `.github/workflows/develop-adventure.yml` | #636 より前の開発のゲームのワークフロー。Worker はもう動かさない（切り替えの途中に古い Worker が動かしても失敗しないように残している）。#637 で消す |
+| `.github/workflows/adventure.yml` | rpg.py を動かし、起動したブランチ（develop・master）のゲームを進めて状態を R2 に保存する。Worker が、本番は master、開発は develop で、バッチごとに動かす |
 | `cloudflare/scheduler/` | 本番と開発の毎日の実行を `workflow_dispatch` で動かす Cloudflare の Worker（Cron ごとに動かすバッチを決める）。GitHub のトークンの期限が近いと `token-expiry.yml` を動かす |
 | `.github/workflows/deploy-scheduler.yml` | develop に `cloudflare/scheduler/` の変更が入ると、Worker をテストしてデプロイする |
 | `.github/workflows/token-expiry.yml` | Worker の GitHub のトークンの期限が近いと、作り直す Issue を作る |

@@ -638,10 +638,12 @@ def chip_filter(label: str, chips: list[tuple[str, str]], empty: str) -> str:
 
 
 def area_groups(world: dict, towns: list[str]) -> list[tuple[str, dict, list[str]]]:
-  """町を地方ごとにまとめる: [(地方の ID, 地方, 町)]。開放した町のある地方を先に（同じなら areas の順）。"""
+  """町を地方ごとにまとめる: [(地方の ID, 地方, 町)]。開放した町のある地方を先に（同じなら areas、seas の順）。
+  海域を地方にもつ町（大島。#669）は、その海域のタブにまとめる。"""
   places, opened = world["places"], set(world["towns"])
-  groups = [(aid, a, [t for t in towns if places[t].get("area") == aid]) for aid, a in world["areas"].items()]
-  groups.append((OTHER_AREA, {"name": "その他"}, [t for t in towns if places[t].get("area") not in world["areas"]]))
+  regions = {**world["areas"], **world["seas"]}
+  groups = [(aid, a, [t for t in towns if places[t].get("area") == aid]) for aid, a in regions.items()]
+  groups.append((OTHER_AREA, {"name": "その他"}, [t for t in towns if places[t].get("area") not in regions]))
   groups = [g for g in groups if g[2]]
   groups.sort(key=lambda g: not any(t in opened for t in g[2]))  # 安定ソート
   return groups
@@ -997,7 +999,8 @@ def build_monsters(world: dict) -> str:
     )
     return note + road_card("航路", routes) + (monster_table(mids) if mids else "")
 
-  groups = [g for g in area_groups(world, towns) if g[0] != OTHER_AREA]
+  # 陸の地方だけ（海域は、下で航路と海の物の怪のタブにする。島の町の海域が 2 つ出ないように。#669）
+  groups = [g for g in area_groups(world, towns) if g[0] in world["areas"]]
   panels = [tab_panel(aid, name_html(a["name"], a.get("en")), area_panel(aid, members)) for aid, a, members in groups]
   panels += [
     tab_panel(sid, name_html(s["name"], s.get("en")), sea_panel(sid)) for sid, s in world.get("seas", {}).items()
@@ -1144,7 +1147,7 @@ def build_guide(world: dict) -> str:
         ("地方", "道場で学べる能力"),
         [
           (escape(a["name"]), escape(B.STAT_NAMES[stat]))
-          for aid, a in world["areas"].items()
+          for aid, a in [*world["areas"].items(), *world["seas"].items()]  # 海域の町（大島）の道場も（#669）
           if (stat := world["season"]["dojo"]["stats"].get(aid))
         ],
       ),

@@ -311,10 +311,15 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: r["map"]["places"][0].update(en=""), ["en"])
     world = W.load_world()
     self.assertEqual(len(world["areas"]), 7)
-    for p in world["places"].values():  # どの町・霊場にも地方と英語名がある
-      self.assertIn(p["area"], world["areas"])
+    for p in world["places"].values():  # どの町・霊場にも地方と英語名がある（島の町は海域。#669）
+      self.assertIn(p["area"], {**world["areas"], **world["seas"]} if p["type"] == "town" else world["areas"])
       self.assertTrue(p["en"])
-    self.assertEqual({world["places"][t]["area"] for t in world["towns"]}, {"bando", "tokai"})
+    self.assertEqual({world["places"][t]["area"] for t in world["towns"]}, {"bando", "tokai", "pacific"})
+    self.assertEqual(world["places"]["oshima"]["area"], "pacific")
+    # 霊場は海域を地方にもてない。町でも、ない海域は書けない
+    dungeon = next(i for i, p in enumerate(RAW["map"]["places"]) if p["type"] == "dungeon")
+    self.assertError(lambda r: r["map"]["places"][dungeon].update(area="pacific"), ["area", "地方"])
+    self.assertError(lambda r: r["map"]["places"][0].update(area="moon_sea"), ["area", "地方"])
 
   def test_every_town_has_a_guild_size(self):
     self.assertError(lambda r: r["map"]["places"][0].pop("quests_per_day"), ["quests_per_day", "口入れ屋の規模"])
@@ -763,6 +768,9 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: r["season"].pop("dojo"), ["dojo"])
     self.assertError(lambda r: dojo(r)["stats"].pop("kyushu"), ["dojo", "stats", "kyushu"])
     self.assertError(lambda r: dojo(r)["stats"].update(bando="luck"), ["dojo", "stats"])
+    self.assertError(lambda r: dojo(r)["stats"].update(moon="might"), ["dojo", "stats"])  # 地方・海域でない
+    self.assertError(lambda r: dojo(r)["stats"].update(inland_sea="might"), ["dojo", "stats"])  # 町のない海域
+    self.assertError(lambda r: dojo(r)["stats"].pop("pacific"), ["dojo", "stats", "oshima"])  # 大島の地方（#669）
 
   def test_dojo_needs_the_area_of_open_towns(self):
     def no_areas(r):

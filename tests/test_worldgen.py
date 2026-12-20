@@ -69,7 +69,7 @@ class TablesTest(unittest.TestCase):
       self.assertRegex(pid, r"^[a-z][a-z_]*$")
 
   def test_areas_contain_every_place_exactly_once(self):
-    members = [m for _, _, _, ms in lore.AREAS for m in ms]
+    members = [m for _, _, _, ms in lore.AREAS for m in ms] + [t for ts in lore.SEA_TOWNS.values() for t in ts]
     self.assertEqual(sorted(members), sorted(self.ALL))
     self.assertEqual(len({a for a, *_ in lore.AREAS}), len(lore.AREAS))  # 地方の ID は重ならない
 

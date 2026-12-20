@@ -8,7 +8,7 @@ import math
 import shutil
 
 import paths
-from lore import AREAS, DUNGEON_EN, SEAS, TEXT
+from lore import AREAS, DUNGEON_EN, SEA_TOWNS, SEAS, TEXT
 from names import NAMES
 from places import DUNGEONS, LABEL, TOWNS
 
@@ -151,6 +151,7 @@ def terrain_mix(path):
 def build_places():
   """町と霊場（world/map.json の places）。表（places.py・names.py・lore.py と、このファイルの表）から作る。"""
   area_of = {member: aid for aid, _, _, members in AREAS for member in members}
+  area_of |= {town: sid for sid, towns in SEA_TOWNS.items() for town in towns}  # 海域の町（#669）
   places = []
   for name, x, y in TOWNS:
     tid, emoji, region = TOWN_INFO[name]

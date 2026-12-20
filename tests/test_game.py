@@ -553,7 +553,7 @@ class DojoTest(unittest.TestCase):
 
 class TacticTest(unittest.TestCase):
   """戦法を、その大物・主の町の道場で、同じ型の物の怪の討伐数で覚える（#574・#578）。
-  その大物・主を討ったことがあるのが前提（#596）。"""
+  その大物・主を討っていなくてもよい。枠は、討った大物・主の種類の数（#659）。"""
 
   ELITE, BOSS = WORLD["season"]["tactics"]["kills"]["elite"], WORLD["season"]["tactics"]["kills"]["boss"]
 
@@ -1063,7 +1063,7 @@ class PartyTest(unittest.TestCase):
     self.assertEqual([e["status"] for e in board_of(guild, "elite")], ["done"])
 
   def test_slot_opens_only_on_the_first_kill(self):
-    """戦法の枠（#574）: はじめて討った大物・主だけ。同じ相手は 2 度目から開かない。昔の依頼の reward（skill・art）も落ちない。"""
+    """戦法/禁呪の枠（#574）: はじめて討った大物・主だけ。同じ相手は 2 度目から開かない。昔の依頼の reward（skill・art）も落ちない。"""
     day = day_of(hero(), guild=game.new_guild())
     old = {
       "type": "elite",
@@ -1272,7 +1272,7 @@ class PartyTest(unittest.TestCase):
       self.assertEqual(s["record"]["elites_won"], 1)
 
   def test_win_is_kept_when_falling_on_the_way_back(self):
-    """勝った時点で討った扱いにする。帰り道で力尽きても、報酬・討伐の記録・戦法の枠は残り、依頼の失敗にも数えない（#606）。"""
+    """勝った時点で討った扱いにする。帰り道で力尽きても、報酬・討伐の記録・戦法/禁呪の枠は残り、依頼の失敗にも数えない（#606）。"""
     world = party_world()
     states = {h: hero(h, place=PARTY_TOWN, home_town=PARTY_TOWN) for h in ("h1", "h2")}
     for s in states.values():

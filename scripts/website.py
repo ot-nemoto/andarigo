@@ -1109,7 +1109,7 @@ def build_guide(world: dict) -> str:
       f"お金は使わない。高札の張り出しの回（{game.auction_period(world)} 行動）ごとに 1 つまで。"
       "覚えた戦法/禁呪は忘れない（付け替えない）。</p>"
       + table(
-        ("戦法", "町", "大物・主", "型", "要る数", "効き"),
+        ("戦法/禁呪", "町", "大物・主", "型", "要る数", "効き"),
         [
           (
             tactic_badge(world, tid),

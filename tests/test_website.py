@@ -673,14 +673,15 @@ class PagesTest(unittest.TestCase):
     n = len(WORLD["season"]["types"])
     self.assertIn("組み合わせごとに 4 回", html)
     self.assertIn("型どうしの勝率", html)
+    monster, elite = training.goal(WORLD, "monster"), training.goal(WORLD, "elite")
     for text in (
       "物の怪（1 人で挑む。",
       "大物（2 人で挑む。",
       "主（3 人で挑む。",
-      "物の怪は 1 人で全体の平均の残り生命 80%",
-      "大物は 2 人でいちばん勝てる組の勝つ割合 50%",
-      "型ごとのいちばん勝てる組の勝つ割合（最高）の、型どうしの平均を、目安 50% と並べる",
-      "全体の平均の目安は 80%",
+      f"物の怪は 1 人で全体の平均の残り生命 {monster:.0%}",
+      f"大物は 2 人でいちばん勝てる組の勝つ割合 {elite:.0%}",
+      f"型ごとのいちばん勝てる組の勝つ割合（最高）の、型どうしの平均を、目安 {elite:.0%} と並べる",
+      f"全体の平均の目安は {monster:.0%}",
     ):
       self.assertIn(text, html)
     self.assertIn(f"大物（2 人で挑む。能力の合計 {WORLD['season']['combat']['standards']['elite']['total']}）", html)

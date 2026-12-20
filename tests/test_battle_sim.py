@@ -88,7 +88,8 @@ class TrainingTest(unittest.TestCase):
 
   def test_foes_fall_back_to_samples(self):
     """物の怪は、その型の実際の物の怪。1 体もいなければ、大物・主と同じく見本 SAMPLES 体。"""
-    self.assertEqual(len(training.foes(WORLD, "monster", "monk", 160)), 28)
+    monks = [m for m in WORLD["monsters"].values() if m["type"] == "monk"]
+    self.assertEqual(len(training.foes(WORLD, "monster", "monk", 160)), len(monks))
     world = dict(WORLD, monsters={k: m for k, m in WORLD["monsters"].items() if m["type"] != "monk"})
     self.assertEqual(len(training.foes(world, "monster", "monk", 160)), training.SAMPLES)
     self.assertEqual(len(training.foes(WORLD, "boss", "monk", 550)), training.SAMPLES)
@@ -98,8 +99,8 @@ class TrainingTest(unittest.TestCase):
     table = {"a": {"mean": 0.2, "high": 0.6}, "b": {"mean": 0.4, "high": 0.4}}
     self.assertAlmostEqual(training.score(WORLD, "monster", table), 0.3)
     self.assertAlmostEqual(training.score(WORLD, "elite", table), 0.5)
-    self.assertEqual(training.goal(WORLD, "monster"), 0.8)
-    self.assertEqual(training.goal(WORLD, "boss"), 0.5)
+    self.assertEqual(training.goal(WORLD, "monster"), training.standard(WORLD, "monster")["target"])
+    self.assertEqual(training.goal(WORLD, "boss"), training.standard(WORLD, "boss")["best"])
 
   def test_cache_is_reused_only_with_the_same_key(self):
     with tempfile.TemporaryDirectory() as tmp:
@@ -176,7 +177,8 @@ class BattleSimTest(unittest.TestCase):
     code, out = run("--enemy", "elite", "-n", "1")
     self.assertEqual(code, 0)
     self.assertIn(
-      "大物に 2 人で挑んだときの勝つ割合（型の組み合わせ 36 通り。各 1 戦。目安はいちばん勝てる組の、型の平均 50%）。"
+      f"大物に 2 人で挑んだときの勝つ割合（型の組み合わせ {len(training.combos(WORLD, 'elite'))} 通り。各 1 戦。"
+      f"目安はいちばん勝てる組の、型の平均 {training.goal(WORLD, 'elite'):.0%}）。"
       f"能力の合計 {training.standard(WORLD, 'elite')['total']}（一律）",
       out,
     )
@@ -195,7 +197,7 @@ class BattleSimTest(unittest.TestCase):
     self.assertIn("いちばん勝てる組の、型の平均 ", out)
     self.assertIn("（最高の平均）", out)
     _, out = run("--enemy", "monster", "-n", "1")
-    self.assertIn("目安は全体の平均 80%", out)
+    self.assertIn(f"目安は全体の平均 {training.goal(WORLD, 'monster'):.0%}", out)
 
   def test_parallel_jobs_give_the_same_table(self):
     _, one = run("--enemy", "monster", "-n", "2")

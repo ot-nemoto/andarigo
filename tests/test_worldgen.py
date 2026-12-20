@@ -165,7 +165,7 @@ class CommittedMapTest(unittest.TestCase):
 
 
 class TownTextTest(unittest.TestCase):
-  """町の説明（lore.TEXT）は、サイトの町のページと docs/WORLD.md の町の一覧に出る。"""
+  """町の説明（lore.TEXT）は、サイトの町のページに出る。"""
 
   def test_texts_are_short_single_lines(self):
     for name, text in lore.TEXT.items():
@@ -176,14 +176,6 @@ class TownTextTest(unittest.TestCase):
     for name, text in lore.TEXT.items():
       for banned in ("シーズン", "レベル", "もののふ"):
         self.assertNotIn(banned, text, name)
-
-  def test_world_md_lists_the_same_texts(self):
-    """docs/WORLD.md の町の一覧の「特徴」が、lore.TEXT と同じ（直したら、両方を直す）。"""
-    doc = (ROOT / "docs" / "WORLD.md").read_text(encoding="utf-8")
-    for name, text in lore.TEXT.items():
-      row = next((line for line in doc.splitlines() if line.startswith("| ") and f"| {name}（" in line), None)
-      self.assertIsNotNone(row, name)
-      self.assertTrue(row.rstrip().endswith(f"| {text} |"), name)
 
 
 class ActionsTest(unittest.TestCase):

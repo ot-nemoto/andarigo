@@ -1,0 +1,23 @@
+name: Restore game state
+description: >-
+  load-state ジョブが R2 から取得してアーティファクトで渡した状態（state.tar.gz）で、作業ディレクトリの .state/ を置き換える
+  （リポジトリの .state/ は使わない）。コードを checkout したあとで使う。
+
+inputs:
+  artifact-id:
+    description: "load-state ジョブが state.tar.gz を上げたアーティファクトの ID"
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v7
+      with:
+        artifact-ids: ${{ inputs.artifact-id }}
+        path: ${{ runner.temp }}/state-input
+
+    - shell: bash
+      run: |
+        rm -rf .state
+        mkdir .state
+        tar -xzf "$RUNNER_TEMP/state-input/state.tar.gz" -C .state

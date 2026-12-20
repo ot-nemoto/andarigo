@@ -964,6 +964,32 @@ class PartyTest(unittest.TestCase):
     self.assertNotEqual(auction["won"].get(left), eid)  # 3 人目はくじに外れ、ひとりの依頼を選び直す
     self.assertTrue(any("くじに外れた" in n for n in auction["notes"][left]))
 
+  def test_a_hero_who_will_rest_skips_the_auction(self):
+    """その行動で旅籠か野宿で休むもののふ（生命が prep.inn_below 未満）は糶に出ない。決まった依頼や組を空けないため。
+    休んだ次の行動の糶には出る（#653）。"""
+    world = party_world()
+    states = {h: hero(h, place=PARTY_TOWN, home_town=PARTY_TOWN) for h in ("h1", "h2", "h3")}
+    for s in states.values():
+      s["day"] = 1
+    states["h1"]["hero"].update(hp=1, gold=world["season"]["inn"]["price"])  # 旅籠に泊まれば全回復する
+    self.assertTrue(game.wants_inn(world, states["h1"]))
+    self.assertFalse(game.wants_inn(world, states["h2"]))
+    guild = game.new_guild()
+    game.auction_for_slot(world, guild, DAY, states, list(states))
+    auction = guild["auction"]
+    self.assertEqual(auction["bidders"], ["h2", "h3"])
+    (party,) = auction["parties"].values()
+    self.assertEqual(sorted(party["members"]), ["h2", "h3"])  # 組は、糶に出た 2 人でそろう
+    for h in states:
+      game.advance(world, states[h], DAY, None, guild, 1)
+    self.assertIsNone(states["h1"]["quest"])
+    self.assertTrue(any("旅籠で休んだ" in e for e in states["h1"]["last"]["events"]))
+    self.assertFalse(game.wants_inn(world, states["h1"]))
+    for h in ("h2", "h3"):  # 組の 2 人は、どちらも依頼を受けた
+      self.assertIn(states[h]["quest"]["type"], game.PARTY_TYPES)
+    game.auction_for_slot(world, guild, DAY, states, list(states), 1)
+    self.assertEqual(guild["auction"]["bidders"], ["h1"])  # 休んだあとは糶に出る
+
   def test_one_bidder_cannot_take_a_party_quest(self):
     world = party_world()
     states = {"h1": hero("h1", place=PARTY_TOWN, home_town=PARTY_TOWN)}

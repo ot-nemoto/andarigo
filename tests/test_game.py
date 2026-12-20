@@ -1066,8 +1066,8 @@ class PartyTest(unittest.TestCase):
     self.assertEqual(day.state["skills"], [])  # 特性は授からない
 
   def test_boss_takes_two_auction_periods(self):
-    """主は 3 人で糶 2 回ぶん（行き 2・戦い 1・帰り 2。1 回目に霊場へ向かって戦い、2 回目に戻る。#604）。1 回目の終わりも依頼を持ち、
-    高札は受注中のまま。"""
+    """主は 3 人で糶 2 回ぶん（行き 2・戦い 1・帰り 2。1 回目に霊場へ向かって戦い、2 回目に戻る。#604）。1 回目の終わりも依頼を持つ。
+    勝った時点で討った扱いなので、高札は達成になっている（#606）。"""
     world = party_world()
     world["season"]["combat"]["party"]["elite"].update(post_chance=0.01)
     states = {h: hero(h, place=PARTY_TOWN, home_town=PARTY_TOWN) for h in ("h1", "h2", "h3")}
@@ -1087,7 +1087,9 @@ class PartyTest(unittest.TestCase):
         self.assertEqual(s["quest"]["id"], eid)  # まだ帰っていない
         self.assertEqual(s["quest"]["steps"], [["back", 2]])  # 帰り 2（富士山・秋葉山への山道の距離に合わせた値）
       self.assertEqual(game.release_orphans(guild, states), 0)
-      self.assertEqual(board_of(guild, "boss")[0]["status"], "held")
+      self.assertEqual(board_of(guild, "boss")[0]["status"], "done")
+      for s in states.values():
+        self.assertEqual(s["record"]["bosses_won"], 1)  # 帰る前に討った扱い
       game.auction_for_slot(world, guild, DAY, states, list(states), 1)
       self.assertFalse(set(guild["auction"]["bidders"]) & set(states))  # 依頼の途中なので糶に出ない
       play_slots(world, states, guild, DAY, size, 2 * size)
@@ -1251,6 +1253,31 @@ class PartyTest(unittest.TestCase):
     self.assertEqual((sorted(members), members, current), (["h1", "h2"], order, True))  # 組の並び（くじの順）
     for s in states.values():
       self.assertEqual(s["record"]["elites_won"], 1)
+
+  def test_win_is_kept_when_falling_on_the_way_back(self):
+    """勝った時点で討った扱いにする。帰り道で力尽きても、報酬・討伐の記録・戦法の枠は残り、依頼の失敗にも数えない（#606）。"""
+    world = party_world()
+    states = {h: hero(h, place=PARTY_TOWN, home_town=PARTY_TOWN) for h in ("h1", "h2")}
+    for s in states.values():
+      s["day"] = 1
+    guild = game.new_guild()
+    battle = {"win": True, "time": 80.0, "timeout": False, "hp": {"h1": 30, "h2": 0}}
+    with mock.patch.object(game, "party_battle", return_value=battle):
+      game.auction_for_slot(world, guild, DAY, states, list(states))
+      play_slots(world, states, guild, DAY, 0, 2)  # 行き・戦い
+      with mock.patch.object(game.Day, "road_event", lambda self, a, b, stroll=False: False):
+        play_slots(world, states, guild, DAY, 2, 3)  # 帰り道で 2 人とも力尽きる
+    reward = world["season"]["combat"]["party"]["elite"]["reward"]["gold"]
+    for s in states.values():
+      rec = s["record"]
+      self.assertEqual((rec["elites_won"], rec["quests_done"], rec["quests_failed"], rec["deaths"]), (1, 1, 0, 1))
+      self.assertEqual(s["slain"], {"rock_golem": 1})
+      self.assertEqual(game.tactic_slots(world, s), 1)
+      self.assertGreaterEqual(s["hero"]["gold"], reward)
+      self.assertIsNone(s["quest"])
+      self.assertTrue(any("討ったあとの帰り道だった" in e for e in s["last"]["events"]))
+    self.assertEqual([e["status"] for e in board_of(guild, "elite")], ["done"])
+    self.assertEqual(guild["areas"]["bando"]["elites"], 1)  # 組で 1 体
 
   def test_team_fighters_can_start_from_the_current_hp(self):
     s = hero()

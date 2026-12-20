@@ -695,6 +695,7 @@ class PagesTest(unittest.TestCase):
       steps = "・".join(f"{website.STEP_NAMES[k]} {n}" for k, n in pc["steps"])
       self.assertIn(f"{steps} 行動。行き帰りは、ほかの道と同じく 1 行動ごとに道の出来事が起きる", row)
       self.assertIn("そのときまで依頼を続けている組の人が、そのときの生命で挑む", row)
+      self.assertIn("勝った時点で受け取る。帰り道で力尽きても失わない", row)
       self.assertIn(f"{game.party_size(WORLD, kind)} 人で挑む", row)
       self.assertIn(f"受付中の{name}を {pc['bid_rate']:.0%} の割合で望み", row)
       self.assertIn(f"勝った 1 人ごとに {pc['reward']['gold']}文", row)

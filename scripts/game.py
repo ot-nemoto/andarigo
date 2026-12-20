@@ -1417,9 +1417,18 @@ class Day:
     self.log(f"依頼達成！{quest_text(self.world, quest)}（+{gold}文）")
 
   def report_party(self, quest: dict) -> None:
-    """大物・主を討って帰った: 1 人ごとに、お金を受け取る。はじめて討った相手なら、戦法の枠が 1 つ開く（#574）。
-    大物を討つと、その地方の討たれた大物の数が 1 つ増える（組の最初の 1 人が数える。主が目覚める数）。"""
+    """大物・主の依頼を終えて町に帰った。勝った時点で討った扱いにしてあれば（credit_party。#606）、依頼を片づけるだけ。
+    そうでなければ（#606 より前に戦い終えて帰り道にいた依頼）、ここで討った扱いにする。"""
     self.reported = True
+    if not quest.get("credited"):
+      self.credit_party(quest)
+    self.state["quest"] = None
+
+  def credit_party(self, quest: dict) -> None:
+    """大物・主を討った（勝った時点。帰り道で力尽きても取り上げない。#606）: 1 人ごとに、お金を受け取る。
+    はじめて討った相手なら、戦法の枠が 1 つ開く（#574）。大物を討つと、その地方の討たれた大物の数が 1 つ増える
+    （組の最初の 1 人が数える。主が目覚める数）。"""
+    quest["credited"] = True
     foe = foe_of(self.world, quest)
     if self.settle(quest, "done") and quest["type"] == "elite" and foe["area"]:
       area = self.guild.setdefault("areas", {}).setdefault(foe["area"], {})
@@ -1430,7 +1439,6 @@ class Day:
     record["elites_won" if quest["type"] == "elite" else "bosses_won"] += 1
     first = foe["id"] not in self.state["slain"]
     self.state["slain"][foe["id"]] = self.state["slain"].get(foe["id"], 0) + 1
-    self.state["quest"] = None
     self.log(f"依頼達成！{quest_text(self.world, quest)}（+{reward['gold']}文）")
     if first:
       self.log(f"はじめて{foe['name']}を討ち、戦法の枠が 1 つ開いた（{tactic_slots(self.world, self.state)} 枠）")
@@ -1544,6 +1552,7 @@ class Day:
         together = f"{'・'.join(allies)}と力を合わせ、" if allies else "ひとりで"
         self.log(f"{together}{foe['name']}を討ち取った！（{battle['time']:.0f}秒。生命 {hero['hp']}/{max_hp}）")
         quest["progress"] = quest["count"]
+        self.credit_party(quest)  # 勝った時点で討った扱い（帰り道で力尽きても、報酬・討伐の記録・戦法の枠は残る。#606）
       elif battle["hp"] <= 0:
         self.log(f"{with_text(allies)}{foe['name']}に挑んだが、敗れた")
         return False
@@ -1569,6 +1578,9 @@ class Day:
   def fail_quest(self, why: str) -> None:
     quest = self.state["quest"]
     self.state["quest"] = None
+    if quest and quest.get("credited"):  # 大物・主を討ったあとの帰り道: 依頼は済んでいる（#606）
+      self.log(f"{foe_of(self.world, quest)['name']}を討ったあとの帰り道だった（報酬はそのまま）")
+      return
     if quest and quest["type"] != "patrol":
       self.settle(quest, "failed")
       self.state["record"]["quests_failed"] += 1

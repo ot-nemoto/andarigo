@@ -479,7 +479,9 @@ class PagesTest(unittest.TestCase):
     html = website.build_hero(WORLD, hero, state)
     self.assertIn('<span class="sk"><b>武力</b><s> </s><i>+15</i></span>', html)  # スキルはバッジ
     self.assertIn("<h3>特性（1/4）</h3>", html)  # 特性は 4 つまで。枠の名前はない（#576）
-    self.assertEqual(html.count('<div class="hp-slot empty"><div class="n">空き</div></div>'), 3)
+    empty = '<div class="hp-slot empty"><div class="n">空き</div></div>'
+    self.assertEqual(html.split("<h3>戦法/禁呪")[0].count(empty), 3)
+    self.assertEqual(html.split("<h3>加護（0/2）</h3>")[1].split("</section>")[0].count(empty), 2)  # 加護の枠（#660）
     stats = html.split('<div class="hp-stats">')[1].split("</section>")[0]
     self.assertEqual(stats.count('<div class="hp-meter stat">'), len(website.B.STATS))  # 能力 8 つの棒
     self.assertEqual(stats.count('<i class="up"'), 1)  # スキルで上がった分は、武力だけ
@@ -517,6 +519,18 @@ class PagesTest(unittest.TestCase):
       need = tactics["kills"][kind]
       near.append(f"{t['name']}（{places[foe['town']]['name']}・{types[foe['type']]['monster_name']} {n}/{need}）")
     self.assertIn(f"あと少しの戦法/禁呪: {'、'.join(near)}</p>", html)
+
+  def test_blessings_on_the_hero_page(self):
+    """加護（#660）: もののふのページに、持っている加護（効き）・空き・受けるまでの討伐数を出す。"""
+    entries, _, _ = party(2, 1)
+    hero, state = entries[0]
+    pacific = next(m for m, x in WORLD["monsters"].items() if x.get("sea") == "pacific")
+    state.update(blessings=["bando"], slain={pacific: 50})
+    html = website.build_hero(WORLD, hero, state)
+    self.assertIn("<h3>加護（1/2）</h3>", html)
+    self.assertIn('<span class="sk bless" title="坂東の加護（侍大将: ', html)
+    need = WORLD["season"]["blessings"]["kills"]
+    self.assertIn(f"あと少しの加護: 大海の加護（大海の物の怪 50/{need}）", html)
 
   def test_gold_is_shown(self):
     """お金（#588）: 詳細の見出しと一覧のカードに所持金を出す。"""
@@ -639,6 +653,11 @@ class PagesTest(unittest.TestCase):
     kills = WORLD["season"]["tactics"]["kills"]
     self.assertIn(f"大物の戦法なら {kills['elite']} 体、主の禁呪なら {kills['boss']} 体倒して", html)
     self.assertIn("その大物・主を討っていなくてもよい", html)  # #659
+    bl = WORLD["season"]["blessings"]
+    self.assertIn("<h3>加護</h3>", html)  # 加護（#660）
+    self.assertIn(f"その地方・海域の物の怪を {bl['kills']} 体倒していれば", html)
+    self.assertIn(f"効きが倍の {bl['rate'] * 2}%", html)
+    self.assertIn("北海・内海の加護は、航路が開いたときに決める", html)
     lord = next(iter(WORLD["bosses"].values()))
     kind = WORLD["season"]["types"][lord["type"]]["monster_name"]
     self.assertIn(
@@ -682,7 +701,9 @@ class PagesTest(unittest.TestCase):
     self.assertEqual([acts.index(w) for w in order], sorted(acts.index(w) for w in order))
     self.assertIn(f"休む（{cfg['fall_rest']} 回ぶん）", flow)
     self.assertIn(f"最大生命の {cfg['prep']['inn_below']:.0%} を下回っていたら", flow)
-    self.assertIn("依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 戦法/禁呪を覚える", flow)  # game.Day.visit_town の順
+    self.assertIn(
+      "依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 戦法/禁呪を覚える → 加護を受ける", flow
+    )  # game.Day.visit_town の順
     self.assertIn(f"大物が {party['boss']['wake_after']} 体討たれる（組で討って 1 体と数える）と、主が目覚めて", flow)
     self.assertIn(f"{cfg['skills']['price']:,}文で特性を学ぶ（持てるのは {cfg['skills']['size']} つまで", flow)
     kills = cfg["tactics"]["kills"]

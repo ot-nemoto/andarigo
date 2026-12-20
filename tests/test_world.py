@@ -475,6 +475,18 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: tl(r)["focus"].pop("text"), ["focus"])
     self.assertError(lambda r: tl(r)["focus"].update(type="monk"), ["focus"])  # 型・場所は書かない（大物・主で決まる）
 
+  def test_blessings_are_checked(self):
+    """加護（#660）: kills・size・rate・top は範囲の整数。list は地方・海域の ID → 型の ID。"""
+    bl = lambda r: r["season"]["blessings"]  # noqa: E731
+    self.assertError(lambda r: r["season"].pop("blessings"), ["blessings"])
+    self.assertError(lambda r: bl(r).pop("top"), ["blessings"])
+    self.assertError(lambda r: bl(r).update(kills=0), ["blessings の kills"])
+    self.assertError(lambda r: bl(r).update(size=1.5), ["blessings の size"])
+    self.assertError(lambda r: bl(r).update(top=8), ["blessings の top"])
+    self.assertError(lambda r: bl(r)["list"].update(moon="monk"), ["list の moon"])
+    self.assertError(lambda r: bl(r)["list"].update(ou="dragon"), ["list の ou の型"])
+    self.assertError(lambda r: bl(r).update(list={}), ["blessings の list"])
+
   def test_templates_are_needed(self):
     """共通の依頼が 1 つもなくてはいけない。"""
     self.assertError(lambda r: r["quests"].clear(), ["共通の依頼"])

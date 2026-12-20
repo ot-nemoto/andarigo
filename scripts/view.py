@@ -14,6 +14,7 @@ import world as W
 HIGHLIGHTS = (
   "依頼達成",
   "戦法/禁呪の枠が",
+  "の加護（",
   "道場で",
   "力尽きた",
   "依頼失敗",
@@ -80,6 +81,12 @@ def tactics_text(world: dict, state: dict) -> str:
     for t in state["tactics"]
   )
   return f"{names or 'なし'}（{len(state['tactics'])}/{game.tactic_slots(world, state)} 枠）"
+
+
+def blessings_text(world: dict, state: dict) -> str:
+  """持っている加護を「・」でつなぎ、枠の数を添える（例:「坂東・大海（2/2）」。#660）。"""
+  names = "・".join(game.region_name(world, b) for b in state["blessings"])
+  return f"{names or 'なし'}（{len(state['blessings'])}/{game.blessing_size(world)}）"
 
 
 def duel_text(state: dict) -> str:
@@ -173,7 +180,7 @@ def build_text(world: dict, state: dict) -> str:
     f"⚔️ {state['name']}  {state['day']}日目  {duel_text(state)}",
     location(world, state),
     f"生命 {hp_bar} {hero['hp']}/{s['max_hp']}  {stat_line(s)}",
-    f"特性: {skills_text(world, state)}  戦法: {tactics_text(world, state)}",
+    f"特性: {skills_text(world, state)}  戦法: {tactics_text(world, state)}  加護: {blessings_text(world, state)}",
     f"今日: {today_text(state)}",
   ]
   rec = state["record"]
@@ -191,8 +198,11 @@ def build_text(world: dict, state: dict) -> str:
     "── 特性 ──",
     skills_text(world, state),
     "",
-    "── 戦法 ──",
+    "── 戦法/禁呪 ──",
     tactics_text(world, state),
+    "",
+    "── 加護 ──",
+    "、".join(game.blessing_text(world, state, b) for b in state["blessings"]) or "なし",
   ]
   quest = state["quest"]
   if quest and quest["type"] != "patrol":

@@ -103,7 +103,7 @@ KNOWN_KEYS = {
   "season": (
     *SEASON_KEYS,
     *("hero", "prep", "inn", "potion", "type_rule", "titles", "scenery", "road_events", "stroll_events"),
-    *("terrain_scenery", "types", "skills", "tactics", "tempers", "dojo", "combat"),
+    *("terrain_scenery", "types", "skills", "tactics", "blessings", "tempers", "dojo", "combat"),
   ),
   "hero": tuple(HERO_KEYS),
   "prep": tuple(PREP_KEYS),
@@ -547,6 +547,35 @@ def _check_tactics(c: _Check) -> None:
   for fid in foes:
     if fid not in given:
       err(f"season.json: tactics.list に、大物・主 {fid} の戦法を書いてください")
+
+
+BLESSING_KEYS = ("kills", "size", "rate", "top", "list")
+
+
+def _check_blessings(c: _Check, area_ids: set | None) -> None:
+  """season.json の blessings（加護。#660）: 覚えるのに要る、その地方・海域の討伐の数（kills）・持てる数（size）・
+  効き（rate。もとの能力の %）・型が合うとみる上位の数（top）・地方・海域ごとの型（list）。"""
+  err, b = c.err, c.season.get("blessings")
+  if not isinstance(b, dict) or set(b) != set(BLESSING_KEYS):
+    err(f"season.json: blessings（加護）は {{{', '.join(BLESSING_KEYS)}}} にしてください")
+    return
+  for key, low, high in (
+    ("kills", 1, BIG),
+    ("size", 1, SKILL_SIZE_MAX),
+    ("rate", 1, 100),
+    ("top", 2, len(HERO_STATS) - 1),
+  ):
+    if type(b[key]) is not int or not low <= b[key] <= high:
+      err(f"season.json: blessings の {key} は {low}〜{high} の整数にしてください")
+  regions = (area_ids or set()) | (c.sea_ids or set())
+  if not isinstance(b["list"], dict) or not b["list"]:
+    err("season.json: blessings の list は {地方・海域の ID: 型の ID} にしてください")
+    return
+  for rid, tid in b["list"].items():
+    if regions and rid not in regions:
+      err(f"season.json: blessings の list の {rid} は、map.json の地方・海域の ID にしてください")
+    if not _hashable(tid) or tid not in c.types:
+      err(f"season.json: blessings の list の {rid} の型は、season.json の types の ID にしてください")
 
 
 def _check_tempers(c: _Check) -> None:
@@ -1238,6 +1267,7 @@ def validate(raw: dict) -> list[str]:
   _run(c, _check_roads)
   _run(c, _check_connectivity, start)
   _run(c, _check_dojo, area_ids)
+  _run(c, _check_blessings, area_ids)
   _run(c, _check_tempers)
   _run(c, _check_monsters, area_ids)
   _run(c, _check_monster_drafts, area_ids)

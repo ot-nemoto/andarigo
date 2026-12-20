@@ -44,6 +44,8 @@ class LoadersTest(unittest.TestCase):
     with self.assertRaises(SystemExit):
       store.load_roster(WORLD, gone)  # 名簿は、なくてはならない
     self.assertEqual(store.load_guild(gone), game.new_guild())  # 高札は貼り直す
+    self.path.write_text("[]", encoding="utf-8")
+    self.assertEqual(store.load_guild(self.path), game.new_guild())  # 高札の形でなければ、ないのと同じく貼り直す
     self.assertEqual(game.load_state(WORLD, gone, "h3", "アリス"), game.new_state(WORLD, "h3", "アリス"))
     with self.assertRaises(SystemExit) as cm:
       W.read_json(gone)  # world/ のデータは、なくてはならない

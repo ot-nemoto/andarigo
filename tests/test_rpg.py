@@ -517,13 +517,6 @@ class HeroesTest(unittest.TestCase):
     self.assertEqual(rpg.game_today(datetime(2026, 12, 2, 6, 0, tzinfo=jst)), date(2026, 12, 2))
     self.assertEqual(rpg.game_today(datetime(2026, 12, 1, 17, 17, tzinfo=UTC)), date(2026, 12, 1))  # 2:17 JST
 
-  def test_broken_guild_file(self):
-    store.GUILD_PATH.write_text("[]", encoding="utf-8")
-    self.assertEqual(store.load_guild(), game.new_guild())
-    store.GUILD_PATH.write_text("{", encoding="utf-8")
-    with self.assertRaises(SystemExit):
-      store.load_guild()
-
   def test_quests_are_held_by_one_hero(self):
     for name in ("アリス", "ボブ", "キャロル", "デイブ", "イブ", "フランク"):
       self.new_game(name)

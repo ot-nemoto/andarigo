@@ -19,20 +19,19 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import test_worldgen as T  # noqa: E402  地形を読み込むモジュールを、小さな地形で読み込んである
-
-actions, build_world, land, paths, roads, sea, terrain, vectorize = (
-  T.actions,
-  T.build_world,
-  T.land,
-  T.paths,
-  T.roads,
-  T.sea,
-  T.terrain,
-  T.vectorize,
+from worldgen_helper import (  # noqa: E402  地形を読み込むモジュールは、小さな地形で読み込んである
+  actions,
+  build_world,
+  land,
+  paths,
+  roads,
+  sea,
+  terrain,
+  vectorize,
 )
+
 _saved_path = list(sys.path)
-import make  # noqa: E402  tools/worldgen は、test_worldgen が sys.path に入れてある
+import make  # noqa: E402  tools/worldgen は、worldgen_helper が sys.path に入れてある
 
 sys.path[:] = _saved_path  # make.py は、読み込むときに tools/worldgen を sys.path の先頭に入れる（持ち込まない）
 

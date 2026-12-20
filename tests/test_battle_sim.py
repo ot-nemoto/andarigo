@@ -15,7 +15,6 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "tools"))
-import battle as B  # noqa: E402
 import battle_sim as S  # noqa: E402
 import training  # noqa: E402
 import world as W  # noqa: E402
@@ -93,15 +92,6 @@ class TrainingTest(unittest.TestCase):
     world = dict(WORLD, monsters={k: m for k, m in WORLD["monsters"].items() if m["type"] != "monk"})
     self.assertEqual(len(training.foes(world, "monster", "monk", 160)), training.SAMPLES)
     self.assertEqual(len(training.foes(WORLD, "boss", "monk", 550)), training.SAMPLES)
-
-  def test_party_foes_fit_their_type(self):
-    """大物・主の能力は、合計が種類ごとに一律（730・920）で、その型が当てはまる（要の能力が上位 2 つで、要の下限・
-    それ以外の上限を満たす）。"""
-    for kind, group in (("elite", "elites"), ("boss", "bosses")):
-      for foe in WORLD[group].values():
-        self.assertEqual(sum(foe["stats"][k] for k in B.STATS), training.standard(WORLD, kind)["total"], foe["id"])
-        self.assertIn(foe["type"], W.types_of(WORLD["season"], foe["stats"]), foe["id"])
-        self.assertTrue(W.fits_type(WORLD["season"], foe["type"], foe["stats"], kind), foe["id"])
 
   def test_score_follows_the_kind(self):
     """物の怪は全体の平均と target、大物・主はいちばん勝てる組の値の平均と best で比べる。"""

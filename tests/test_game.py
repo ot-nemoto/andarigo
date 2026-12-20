@@ -184,10 +184,7 @@ class StateTest(unittest.TestCase):
       path = Path(tmp) / "h1.json"
       game.save_state(state, path)
       self.assertEqual(game.load_state(WORLD, path, "h1", "試し"), state)
-      self.assertEqual(game.load_state(WORLD, Path(tmp) / "none.json", "h9")["id"], "h9")  # なければ新しく作る
-      path.write_text("{", encoding="utf-8")
-      with self.assertRaises(SystemExit):
-        game.load_state(WORLD, path)
+      # 壊れたファイル・ないファイルは test_corrupt_files.py
 
   def test_load_repairs_broken_parts(self):
     state = hero()
@@ -424,19 +421,6 @@ class InnTest(unittest.TestCase):
     d.visit_town(TOWN)
     self.assertEqual(state["hero"]["potions"], keep)  # 持てる数まで
 
-  def test_inn_heals_and_camp_heals_a_quarter(self):
-    state = hero()
-    top = game.stats(WORLD, state)["max_hp"]
-    cfg = WORLD["season"]
-    state["hero"].update(hp=1, gold=cfg["inn"]["price"])
-    d = day_of(state)
-    d.rest_at_inn(TOWN)
-    self.assertEqual((state["hero"]["hp"], state["hero"]["gold"]), (top, 0))  # 旅籠で全部戻る
-    self.assertIn(f"旅籠で休んだ（-{cfg['inn']['price']}文、生命 {top}/{top}）", d.events[-1])
-    state["hero"]["hp"] = 1
-    d.rest_at_inn(TOWN)  # お金がないので野宿
-    self.assertEqual(state["hero"]["hp"], 1 + int(top * cfg["rest_heal_rate"]))
-
 
 class DojoTest(unittest.TestCase):
   def rich(self, gold: int = 2000) -> dict:
@@ -669,15 +653,15 @@ class TravelTest(unittest.TestCase):
   def test_inn(self):
     state = hero()
     top = game.stats(WORLD, state)["max_hp"]
+    price = WORLD["season"]["inn"]["price"]
     state["hero"]["hp"] = top // 3
-    state["hero"]["gold"] = 100
+    state["hero"]["gold"] = price  # ちょうど 1 泊分
     d = day_of(state)
     self.assertTrue(d.wants_inn())
     d.rest_at_inn(TOWN)
-    self.assertEqual(state["hero"]["hp"], top)
-    self.assertEqual(state["hero"]["gold"], 100 - WORLD["season"]["inn"]["price"])  # お金で払う（#588）
-    self.assertIn(f"-{WORLD['season']['inn']['price']}文", d.events[-1])
-    self.assertIn("旅籠で休んだ", d.events[-1])
+    self.assertEqual(state["hero"]["hp"], top)  # 旅籠で全部戻る
+    self.assertEqual(state["hero"]["gold"], 0)  # お金で払う（#588）
+    self.assertIn(f"旅籠で休んだ（-{price}文、生命 {top}/{top}）", d.events[-1])
 
   def test_camp_without_gold(self):
     """お金が足りなければ野宿（最大 HP の rest_heal_rate だけ回復。#558）。"""

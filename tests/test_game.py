@@ -737,18 +737,22 @@ class BlessingTest(unittest.TestCase):
       self.assertEqual(got[others[1]], base[others[1]])  # ほかの能力は上がらない
 
   def test_full_slots_swap_by_training(self):
-    """枠が埋まっていれば、調練の型に勝つ割合がいちばん高くなる 1 つと入れ替える。"""
-    state = self.killed(bando=self.NEED)
-    state["blessings"] = ["ou", "kyushu"]
+    """枠が埋まっていれば、調練の型に勝つ割合がいちばん高くなる 1 つと入れ替える。外した加護は、何か変わるまで試さない。"""
+    state = self.killed(bando=self.NEED, tokai=self.NEED)
+    state["blessings"] = ["tokai", "pacific"]
 
     def power(world, st, skills, seed, n=game.SWAP_TRIALS, blessings=None):  # 加護ごとの上がり幅の和
-      return sum({"ou": 0.1, "kyushu": 0.3, "bando": 0.2}[x] for x in blessings)  # 今 0.4、奥羽と替えて 0.5
+      return sum({"tokai": 0.1, "pacific": 0.3, "bando": 0.2}[x] for x in blessings)  # 今 0.4、東海と替えて 0.5
 
-    with mock.patch.object(game, "type_power", side_effect=power):
+    with mock.patch.object(game, "type_power", side_effect=power) as calls:
       d = day_of(state)
       d.learn_blessing("edo")
-    self.assertEqual(state["blessings"], ["bando", "kyushu"])  # 奥羽と入れ替えると、いちばん上がる
-    self.assertIn("奥羽の加護と入れ替えた", d.events[-1])
+      self.assertEqual(state["blessings"], ["bando", "pacific"])  # 東海と入れ替えると、いちばん上がる
+      self.assertIn("東海の加護と入れ替えた", d.events[-1])
+      n = calls.call_count
+      day_of(state).learn_blessing("sumpu")  # 外した東海は受けられるが、何も変わっていないので試さない
+      self.assertEqual(calls.call_count, n)
+    self.assertEqual(state["blessings"], ["bando", "pacific"])
 
   def test_no_gain_declines_until_something_changes(self):
     """どれと替えても強くならなければ受けず、特性か加護が変わるまでは調練もしない。"""
@@ -762,9 +766,9 @@ class BlessingTest(unittest.TestCase):
       calls = power.call_count
       day_of(state).learn_blessing("edo")
       self.assertEqual(power.call_count, calls)  # 何も変わっていないので試さない
-      state["skills"].append(flat("might", 5))
+      state["tactics"].append("parry")
       day_of(state).learn_blessing("edo")
-      self.assertGreater(power.call_count, calls)  # 特性が変われば試す
+      self.assertGreater(power.call_count, calls)  # 戦法/禁呪が変われば試す（特性・加護も同じ）
 
   def test_old_and_broken_states(self):
     """#660 より前の状態（blessings がない）は空にし、ない加護・重なり・枠を超えた分は外す。"""

@@ -1462,14 +1462,16 @@ class Day:
       return
 
   def blessing_mark(self) -> str:
-    """特性と加護の印（入れ替えを断ったときから変わったかを見る）。"""
-    return json.dumps([self.state["skills"], self.state["blessings"]], ensure_ascii=False, sort_keys=True)
+    """特性・戦法/禁呪・加護の印（入れ替えを断ったときから、調練の結果が変わりうるものが変わったかを見る）。"""
+    s = self.state
+    return json.dumps([s["skills"], s["tactics"], s["blessings"]], ensure_ascii=False, sort_keys=True)
 
   def learn_blessing(self, town: str) -> None:
     """加護を覚える（糶 1 回ぶんごとに 1 つまで。お金は使わない。#660）。その地方・海域の物の怪を blessings.kills 体
     倒していて、その地方の町（海域なら、その海域の航路の町）に着いたとき。2 つ覚えられれば season.json の並びで先のもの。
     枠（blessings.size）に空きがあれば覚える。埋まっていれば、特性と同じく調練の型と戦わせて（type_power）、
-    勝つ割合がいちばん高くなる 1 つと入れ替える。どれと替えても上がらなければ覚えず、特性か加護が変わるまでは試さない。"""
+    勝つ割合がいちばん高くなる 1 つと入れ替える。どれと替えても上がらなければ覚えず、特性・戦法/禁呪・加護が変わるまでは試さない。
+    入れ替えて外した加護も、同じく変わるまでは試さない（調練の揺れで行ったり来たりしないため）。"""
     state = self.state
     if self.blessed:
       return
@@ -1499,9 +1501,11 @@ class Day:
       after, i = best[0], -best[1]
       odds = f"（調練の型に勝つ割合 {before:.0%} → {after:.0%}）"
       if after > before:
-        now = blessing_name(self.world, held[i])
+        out = held[i]
         held[i] = bid
-        self.log(f"{head}。{now}と入れ替えた{odds}")
+        state["blessing_declined"].pop(bid, None)
+        state["blessing_declined"][out] = self.blessing_mark()
+        self.log(f"{head}。{blessing_name(self.world, out)}と入れ替えた{odds}")
       else:
         state["blessing_declined"][bid] = mark
         name = blessing_name(self.world, bid)

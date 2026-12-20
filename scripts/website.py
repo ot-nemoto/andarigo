@@ -26,7 +26,6 @@ import copy
 import json
 import math
 import os
-import re
 import shutil
 import sys
 from datetime import UTC, date, datetime
@@ -64,12 +63,12 @@ CSS = """
 --minus:#c0262d;color-scheme:light;
 --t-plain:#a9c25d;--t-forest:#2f6b3a;--t-jungle:#3f8f4f;--t-desert:#d9b36c;--t-wetland:#4f9a8c;--t-snow:#8fc3e0;
 --t-mountain:#8a7462;--t-volcano:#c4553a;--t-sea:#3f74b5;
---r1:#7a6450;--r2:#2f6fb5;--r3:#8b3fb5;--r4:#c2621c;--plus:#15803d}
+--plus:#15803d}
 @media (prefers-color-scheme:dark){:root{--bg:#1f1a14;--card:#2a231b;--ink:#efe4cf;--sub:#bfae92;--line:#4a3d2c;
 --accent:#e0b878;--hero:#f87171;--minus:#f87171;color-scheme:dark;
 --t-plain:#b8d16a;--t-forest:#4f9a5c;--t-jungle:#5fb06e;--t-desert:#e3c483;--t-wetland:#62b5a6;--t-snow:#a8d4ee;
 --t-mountain:#a68d79;--t-volcano:#e07258;--t-sea:#6a9ad6;
---r1:#cdb99c;--r2:#7fb0f0;--r3:#c79af0;--r4:#f0a868;--plus:#6ee08a}}
+--plus:#6ee08a}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 'Hiragino Sans','Hiragino Kaku Gothic ProN',
 'Noto Sans JP','Yu Gothic',Meiryo,sans-serif}
@@ -242,10 +241,6 @@ h2.hp-name{font-size:30px;line-height:1.2;margin:0 0 8px;border:0;padding:0;font
 .hp-slot .n{font-weight:bold;overflow-wrap:anywhere}
 .hp-slot.empty .n{color:var(--sub);font-weight:normal}
 .hp-gear+h3{margin-top:16px}
-.hp-r1{color:var(--r1)}.hp-r2{color:var(--r2)}.hp-r3{color:var(--r3)}.hp-r4{color:var(--r4)}
-.stars{display:inline-flex;vertical-align:-.12em;margin-right:2px;white-space:nowrap}
-.stars svg{width:1em;height:1em;fill:currentColor}
-.chip[aria-pressed="true"] .stars{color:#fff}
 .hp-quest .q{font-weight:bold}
 .hp-quest blockquote{margin:6px 0;padding:6px 10px;border-left:3px solid var(--line);color:var(--sub);font-size:14px}
 .hp-items{display:flex;flex-wrap:wrap;gap:6px}
@@ -334,34 +329,6 @@ if(window.ResizeObserver)new ResizeObserver(sync).observe(header);
 """
 
 
-# ---- ★ のアイコン（#380・#391） -------------------------------------------------------
-STAR_SVG = (
-  '<svg viewBox="0 0 24 24" aria-hidden="true">'
-  '<path d="M12 2.5l2.9 6.2 6.8.8-5 4.7 1.3 6.7L12 17.6l-6 3.3 1.3-6.7-5-4.7 6.8-.8z"/></svg>'
-)
-STAR_RUN = re.compile(r"★+")
-NO_STARS = re.compile(
-  r"(<!--.*?-->|<script.*?</script>|<style.*?</style>|<svg[^>]*/>|<svg.*?</svg>|<[^>]+>)", re.S
-)  # 文字でないところ
-
-
-def star_icons(text: str) -> str:
-  """エスケープ済みの文の ★ の並びを、星のアイコンに置き換える。色は、依頼も武具も ★ の数で決める
-  （★ --r1・★★ --r2・★★★ --r3・★★★★ 以上 --r4。#391）。"""
-
-  def icon(m: re.Match) -> str:
-    n = len(m.group(0))
-    return f'<span class="stars hp-r{min(n, 4)}" role="img" aria-label="{"★" * n}">{STAR_SVG * n}</span>'
-
-  return STAR_RUN.sub(icon, text)
-
-
-def html_star_icons(html: str) -> str:
-  """HTML の本文の文字（タグ・属性・コメント・script・style・svg の中を除く）の ★ を、全部星のアイコンにする（全ページ共通。#391）。
-  svg の入れ子には対応しない（サイトでは使っていない）。"""
-  return "".join(part if NO_STARS.fullmatch(part) else star_icons(part) for part in NO_STARS.split(html))
-
-
 def page(title: str, body: str, current: str, depth: int = 0, script: str = "") -> str:
   """ページの HTML（depth はサイトの一番上からの深さ。リンクの先頭に ../ をつける）。"""
   up = "../" * depth
@@ -369,7 +336,6 @@ def page(title: str, body: str, current: str, depth: int = 0, script: str = "") 
     f'<a href="{up}{href}"' + (' class="on"' if href == current else "") + f">{name}</a>" for href, name in PAGES
   )
   script = SITE_HEADER_JS + script
-  body = html_star_icons(body)  # ★ はどのページでも星のアイコン（#391）
   return (
     f'<!doctype html>\n<html lang="ja"><head><meta charset="utf-8">'
     f'<meta name="viewport" content="width=device-width,initial-scale=1">'

@@ -153,7 +153,7 @@ class SiteTest(unittest.TestCase):
       self.assertEqual(shown, ["party" if e["type"] in game.PARTY_TYPES else e["type"] for e in party_first], town)
       for e in es:
         self.assertIn(f'<td class="num">{e["reward"]["gold"]}文</td>', card)
-    self.assertNotIn("★", html.split("<main")[1].split("</main>")[0].replace('aria-label="★', ""))
+    self.assertNotIn("★", html.split("<main")[1].split("</main>")[0])
 
   def test_failed_boss_on_its_last_day(self):
     """主が受付の最後の日に負けたら、「次の張り出しでまた受付」ではなく、受付が終わると出す。"""
@@ -366,39 +366,6 @@ class SiteTest(unittest.TestCase):
     ):
       self.assertNotIn("<b>&悪", html)
       self.assertIn("&lt;b&gt;&amp;悪", html)
-
-  def test_star_icons(self):
-    """★ の並びを星のアイコンにする。色は依頼も武具も ★ の数で決まる（#380・#391）。"""
-    star = website.STAR_SVG
-    self.assertEqual(
-      website.star_icons("★★ 砂狐の討伐"),
-      f'<span class="stars hp-r2" role="img" aria-label="★★">{star * 2}</span> 砂狐の討伐',
-    )
-    self.assertEqual(
-      website.star_icons("宝箱で★★★業物を見つけた"),
-      f'宝箱で<span class="stars hp-r3" role="img" aria-label="★★★">{star * 3}</span>業物を見つけた',
-    )
-    self.assertIn('class="stars hp-r4"', website.star_icons("★★★★★"))  # 5 つ以上も ★★★★ の色
-    self.assertEqual(website.star_icons("星はない"), "星はない")
-    # タグ・属性・script・style・svg の中は変えない
-    html = '<p title="★">★の多い<b>★★</b></p><script>"★"</script><style>/*★*/</style><svg><text>★</text></svg>'
-    self.assertEqual(
-      website.html_star_icons(html),
-      f'<p title="★">{website.star_icons("★")}の多い<b>{website.star_icons("★★")}</b></p>'
-      '<script>"★"</script><style>/*★*/</style><svg><text>★</text></svg>',
-    )
-    # コメントと、自己終了の svg のあとの本文
-    self.assertEqual(website.html_star_icons("<!-- a>★ --><svg/>★"), f"<!-- a>★ --><svg/>{website.star_icons('★')}")
-
-  def test_every_page_shows_stars_as_icons(self):
-    """どのページも、本文に文字の ★ を残さない（アイコンの aria-label を除く。#391）。"""
-    entries, guild, today = party(3, 3)
-    website.write_site(WORLD, entries, today, guild, self.out)
-    for path in sorted(self.out.rglob("*.html")):
-      main = path.read_text().split("<main", 1)[-1]
-      main = re.sub(r'aria-label="★+"', "", main)
-      main = re.sub(r"<script.*?</script>", "", main, flags=re.S)
-      self.assertNotIn("★", main, path.name)
 
   def test_redirect_preserves_paths_query_and_fragment(self):
     files = website.write_site(WORLD, [], DAY, {}, self.out)

@@ -1,6 +1,7 @@
-"""一騎打ちの戦闘（scripts/battle.py）のテスト。"""
+"""一騎打ちの戦闘（scripts/battle.py）のテスト。実際に戦わせて勝率を見るテスト（BalanceTest）は、遅いテスト（CRYEPIS_SLOW_TESTS=1）。"""
 
 import math
+import os
 import random
 import sys
 import unittest
@@ -11,7 +12,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import battle as B  # noqa: E402
 import world as W  # noqa: E402
 
-TYPES = {t["name"]: t["stats"] for t in W.load_world()["season"]["types"].values()}
+WORLD = W.load_world()
+TYPES = {t["name"]: t["stats"] for t in WORLD["season"]["types"].values()}
 
 
 class FixedRng:
@@ -180,21 +182,6 @@ class BattleTest(unittest.TestCase):
     self.assertAlmostEqual(picks.count(1) / len(picks), 0.5, delta=0.03)
     self.assertEqual(B._aim(party, [0], rng, B.DEFAULT_COEF), 0)  # 倒れた人は選ばない
 
-  def test_win_rates_are_balanced(self):
-    """型どうしの勝率の平均は、どの型も 40〜60%（軍師調整版の表は 48〜52%）。"""
-    names = list(TYPES)
-    for a in names:
-      wins = 0
-      for b in names:
-        for seed in range(40):
-          fa, fb = B.fighter(TYPES[a]), B.fighter(TYPES[b])
-          rng = random.Random(f"{a}-{b}-{seed}")
-          if seed % 2:
-            wins += B.fight(fb, fa, rng)["winner"] == 1
-          else:
-            wins += B.fight(fa, fb, rng)["winner"] == 0
-      self.assertTrue(0.4 <= wins / (40 * len(names)) <= 0.6, (a, wins))
-
 
 class ArtTest(unittest.TestCase):
   """戦法の効き方（#566 の技。#574 で戦法に。#584 で型の要の能力に合わせて作り直し）。"""
@@ -247,36 +234,6 @@ class ArtTest(unittest.TestCase):
     huge = dict(st, art=1000, guard=1000, sight=1000)
     fx = B.resolve({"combo": 0.003, "wall": 0.008}, huge)
     self.assertEqual((fx["combo"], fx["wall"]), (B.COMBO_MAX, B.WALL_MAX))
-
-  def wins(self, arts: dict, me: str, op: str, n: int = 300) -> int:
-    win = 0
-    for s in range(n):
-      fa, fb = B.fighter(TYPES[me], arts=arts), B.fighter(TYPES[op])
-      if s % 2:
-        win += B.fight(fa, fb, random.Random(s))["winner"] == 0
-      else:
-        win += B.fight(fb, fa, random.Random(s))["winner"] == 1
-    return win
-
-  def test_each_art_helps_its_type(self):
-    """どの戦法も、元の型のもののふが持てば勝ちやすくなる（season.json の値で）。"""
-    owner = {
-      "undying": "猛将",
-      "charge": "猛将",
-      "focus": "僧兵",
-      "parry": "侍大将",
-      "afterimage": "忍び",
-      "insight": "軍師",
-      "combo": "剣豪",
-      "wall": "名将",
-      "barrier": "名将",
-      "nectar": "猛将",
-    }
-    table = W.load_world()["season"]["tactics"]["list"]
-    self.assertEqual({t["effect"] for t in table.values()}, set(owner))
-    for t in table.values():
-      me = owner[t["effect"]]
-      self.assertGreater(self.wins({t["effect"]: t["value"]}, me, "侍大将"), self.wins({}, me, "侍大将"), t["effect"])
 
   def test_undying_survives_once(self):
     """不屈: 倒れる一撃を耐え、最大 HP の 30% で踏みとどまる（戦いに 1 度）。"""
@@ -382,6 +339,57 @@ class ArtTest(unittest.TestCase):
     for _ in range(100):
       B._tick(f, 0.1)
     self.assertEqual(f["hp"], f["hp_max"])
+
+
+@unittest.skipUnless(os.environ.get("CRYEPIS_SLOW_TESTS"), "遅いテスト。CRYEPIS_SLOW_TESTS=1 で動かす")
+class BalanceTest(unittest.TestCase):
+  """強さの調整そのもの（実際に戦わせて勝率を見る）。係数を変えたら変わるので、ふだんの CI では動かさない。
+  調整するときに、battle_sim と合わせて CRYEPIS_SLOW_TESTS=1 で動かす。"""
+
+  def test_win_rates_are_balanced(self):
+    """型どうしの勝率の平均は、どの型も 40〜60%（軍師調整版の表は 48〜52%）。"""
+    names = list(TYPES)
+    for a in names:
+      wins = 0
+      for b in names:
+        for seed in range(40):
+          fa, fb = B.fighter(TYPES[a]), B.fighter(TYPES[b])
+          rng = random.Random(f"{a}-{b}-{seed}")
+          if seed % 2:
+            wins += B.fight(fb, fa, rng)["winner"] == 1
+          else:
+            wins += B.fight(fa, fb, rng)["winner"] == 0
+      self.assertTrue(0.4 <= wins / (40 * len(names)) <= 0.6, (a, wins))
+
+  def wins(self, arts: dict, me: str, op: str, n: int = 300) -> int:
+    win = 0
+    for s in range(n):
+      fa, fb = B.fighter(TYPES[me], arts=arts), B.fighter(TYPES[op])
+      if s % 2:
+        win += B.fight(fa, fb, random.Random(s))["winner"] == 0
+      else:
+        win += B.fight(fb, fa, random.Random(s))["winner"] == 1
+    return win
+
+  def test_each_art_helps_its_type(self):
+    """どの戦法も、元の型のもののふが持てば勝ちやすくなる（season.json の値で）。"""
+    owner = {
+      "undying": "猛将",
+      "charge": "猛将",
+      "focus": "僧兵",
+      "parry": "侍大将",
+      "afterimage": "忍び",
+      "insight": "軍師",
+      "combo": "剣豪",
+      "wall": "名将",
+      "barrier": "名将",
+      "nectar": "猛将",
+    }
+    table = WORLD["season"]["tactics"]["list"]
+    self.assertEqual({t["effect"] for t in table.values()}, set(owner))
+    for t in table.values():
+      me = owner[t["effect"]]
+      self.assertGreater(self.wins({t["effect"]: t["value"]}, me, "侍大将"), self.wins({}, me, "侍大将"), t["effect"])
 
 
 if __name__ == "__main__":

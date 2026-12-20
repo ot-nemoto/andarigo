@@ -1,8 +1,10 @@
 """強さの調整用ツール（tools/battle_sim.py）と調練（scripts/training.py）のテスト。
-ゲームのデータや戦いの処理を変えたとき、ツールが壊れていないことを確かめる（戦う回数は少なくして、数秒で終わらせる）。"""
+ゲームのデータや戦いの処理を変えたとき、ツールが壊れていないことを確かめる（戦う回数は少なくして、数秒で終わらせる）。
+実際に戦わせて強さの調整そのものを見るテスト（BalanceTest）は、遅いテスト（CRYEPIS_SLOW_TESTS=1）。"""
 
 import contextlib
 import io
+import os
 import sys
 import tempfile
 import unittest
@@ -91,19 +93,6 @@ class TrainingTest(unittest.TestCase):
     self.assertEqual(len(training.foes(world, "monster", "monk", 160)), training.SAMPLES)
     self.assertEqual(len(training.foes(WORLD, "boss", "monk", 550)), training.SAMPLES)
 
-  def test_enemies_meet_their_standard(self):
-    """物の怪・大物・主の能力の合計は種類ごとに一律。物の怪は、全部の型・全部の組み合わせの平均が目安（target）に近い。
-    大物・主の強さは合わせない（1 体ごとの能力は、型の条件に合う配分を ID で決まる乱数で選ぶだけ）。
-    型ごとの手強さは揃えない（配分から自然に出る）。"""
-    for kind in W.ENEMY_KINDS:
-      n = {"monster": 60, "elite": 30, "boss": 12}[kind]
-      table = training.enemy_table(WORLD, kind, n)
-      if kind == "monster":
-        self.assertAlmostEqual(training.score(WORLD, kind, table), training.goal(WORLD, kind), delta=0.05)
-      elif kind == "elite":  # 見本の値は参考。大きくずれていないことだけ確かめる（主は #586 で強さを合わせていない）
-        self.assertTrue(0.3 <= training.score(WORLD, kind, table) <= 0.7, kind)
-      self.assertEqual({row["total"] for row in table.values()}, {training.standard(WORLD, kind)["total"]})
-
   def test_party_foes_fit_their_type(self):
     """大物・主の能力は、合計が種類ごとに一律（730・920）で、その型が当てはまる（要の能力が上位 2 つで、要の下限・
     それ以外の上限を満たす）。"""
@@ -112,12 +101,6 @@ class TrainingTest(unittest.TestCase):
         self.assertEqual(sum(foe["stats"][k] for k in B.STATS), training.standard(WORLD, kind)["total"], foe["id"])
         self.assertIn(foe["type"], W.types_of(WORLD["season"], foe["stats"]), foe["id"])
         self.assertTrue(W.fits_type(WORLD["season"], foe["type"], foe["stats"], kind), foe["id"])
-
-  def test_types_differ_in_strength(self):
-    """合計が同じでも、大物の型によって手強さが違う（古老（名将）は手強く、呪詛（軍師）はやさしい）。"""
-    commander = training.measure(WORLD, "elite", "commander", None, 20)
-    strategist = training.measure(WORLD, "elite", "strategist", None, 20)
-    self.assertLess(sum(commander.values()) + 0.1 * len(commander), sum(strategist.values()))
 
   def test_score_follows_the_kind(self):
     """物の怪は全体の平均と target、大物・主はいちばん勝てる組の値の平均と best で比べる。"""
@@ -140,12 +123,6 @@ class TrainingTest(unittest.TestCase):
     std = training.standard(WORLD, "elite")
     self.assertLessEqual(max(seen), 2 * std["stat_max"] + 6 * std["other_max"])
 
-  def test_calibrate_finds_one_total_for_every_type(self):
-    result = training.calibrate(WORLD, "monster", 10, steps=8)
-    self.assertAlmostEqual(result["total"], training.standard(WORLD, "monster")["total"], delta=25)
-    self.assertEqual({row["total"] for row in result["table"].values()}, {result["total"]})
-    self.assertEqual(result["mean"], training.overall(result["table"]))
-
   def test_cache_is_reused_only_with_the_same_key(self):
     with tempfile.TemporaryDirectory() as tmp:
       path = Path(tmp) / "cache.json"
@@ -156,6 +133,37 @@ class TrainingTest(unittest.TestCase):
         path.write_text('{"key": "old", "report": {"x": 2}}', encoding="utf-8")
         self.assertEqual(training.cached_report(WORLD, path), {"x": 1})
         self.assertEqual(build.call_count, 2)
+
+
+@unittest.skipUnless(os.environ.get("CRYEPIS_SLOW_TESTS"), "遅いテスト。CRYEPIS_SLOW_TESTS=1 で動かす")
+class BalanceTest(unittest.TestCase):
+  """強さの調整そのもの（実際に戦わせて、敵の強さ・型の手強さ・calibrate の結果を見る）。係数を変えたら変わるので、
+  ふだんの CI では動かさない。調整するときに、battle_sim と合わせて CRYEPIS_SLOW_TESTS=1 で動かす。"""
+
+  def test_enemies_meet_their_standard(self):
+    """物の怪・大物・主の能力の合計は種類ごとに一律。物の怪は、全部の型・全部の組み合わせの平均が目安（target）に近い。
+    大物・主の強さは合わせない（1 体ごとの能力は、型の条件に合う配分を ID で決まる乱数で選ぶだけ）。
+    型ごとの手強さは揃えない（配分から自然に出る）。"""
+    for kind in W.ENEMY_KINDS:
+      n = {"monster": 60, "elite": 30, "boss": 12}[kind]
+      table = training.enemy_table(WORLD, kind, n)
+      if kind == "monster":
+        self.assertAlmostEqual(training.score(WORLD, kind, table), training.goal(WORLD, kind), delta=0.05)
+      elif kind == "elite":  # 見本の値は参考。大きくずれていないことだけ確かめる（主は #586 で強さを合わせていない）
+        self.assertTrue(0.3 <= training.score(WORLD, kind, table) <= 0.7, kind)
+      self.assertEqual({row["total"] for row in table.values()}, {training.standard(WORLD, kind)["total"]})
+
+  def test_types_differ_in_strength(self):
+    """合計が同じでも、大物の型によって手強さが違う（古老（名将）は手強く、呪詛（軍師）はやさしい）。"""
+    commander = training.measure(WORLD, "elite", "commander", None, 20)
+    strategist = training.measure(WORLD, "elite", "strategist", None, 20)
+    self.assertLess(sum(commander.values()) + 0.1 * len(commander), sum(strategist.values()))
+
+  def test_calibrate_finds_one_total_for_every_type(self):
+    result = training.calibrate(WORLD, "monster", 10, steps=8)
+    self.assertAlmostEqual(result["total"], training.standard(WORLD, "monster")["total"], delta=25)
+    self.assertEqual({row["total"] for row in result["table"].values()}, {result["total"]})
+    self.assertEqual(result["mean"], training.overall(result["table"]))
 
 
 class BattleSimTest(unittest.TestCase):

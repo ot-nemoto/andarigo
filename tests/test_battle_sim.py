@@ -1,116 +1,212 @@
-import os
+"""強さの調整用ツール（tools/battle_sim.py）と調練（scripts/training.py）のテスト。
+ゲームのデータや戦いの処理を変えたとき、ツールが壊れていないことを確かめる（戦う回数は少なくして、数秒で終わらせる）。"""
+
+import contextlib
+import io
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "tools"))
-import battle_sim as B  # noqa: E402
+import battle as B  # noqa: E402
+import battle_sim as S  # noqa: E402
+import training  # noqa: E402
 import world as W  # noqa: E402
 
 WORLD = W.load_world()
 
 
+def run(*argv):
+  """battle_sim の main を、引数 argv・標準出力を捕まえて動かす。(終了コード, 出力) を返す。"""
+  out = io.StringIO()
+  with mock.patch.object(sys, "argv", ["battle_sim", *argv]), contextlib.redirect_stdout(out):
+    code = S.main()
+  return code, out.getvalue()
+
+
+class TrainingTest(unittest.TestCase):
+  def test_report_has_every_type_and_kind(self):
+    report = training.build_report(WORLD, 4, 1)
+    types = set(WORLD["season"]["types"])
+    self.assertEqual(report["trials"], 4)
+    self.assertEqual(set(report["types"]), types)
+    for row in report["types"].values():
+      self.assertEqual(set(row), types)
+    self.assertEqual(set(report["standards"]), set(W.ENEMY_KINDS))
+    for kind, std in report["standards"].items():
+      self.assertEqual(std["per_combo"], 1)
+      self.assertEqual(set(std["table"]), types, kind)
+      for row in std["table"].values():
+        self.assertEqual(len(row["values"]), std["combos"])
+        self.assertTrue(0 <= row["low"] <= row["mean"] <= row["high"] <= 1)
+        self.assertEqual(row["values"][row["low_combo"]], row["low"])
+
+  def test_results_are_reproducible(self):
+    self.assertEqual(training.type_table(WORLD, 6), training.type_table(WORLD, 6))
+    self.assertEqual(
+      training.measure(WORLD, "elite", "ninja", None, 2), training.measure(WORLD, "elite", "ninja", None, 2)
+    )
+
+  def test_combos_follow_the_size(self):
+    n = len(WORLD["season"]["types"])
+    self.assertEqual(len(training.combos(WORLD, "monster")), n)  # 1 人: 7 通り
+    self.assertEqual(len(training.combos(WORLD, "elite")), n * (n + 1) // 2)  # 2 人: 28 通り
+    self.assertEqual(len(training.combos(WORLD, "boss")), n * (n + 1) * (n + 2) // 6)  # 3 人: 84 通り
+    self.assertIn("monk+monk", training.combos(WORLD, "elite"))  # 型の重なりを許す
+
+  def test_every_kind_fights_about_the_same_number_of_times(self):
+    """戦う回数は、全組み合わせ合わせて standard_fights 戦（組み合わせごとに割って切り上げ）。"""
+    fights = WORLD["season"]["combat"]["standard_fights"]
+    for kind in W.ENEMY_KINDS:
+      total = training.per_combo(WORLD, kind) * len(training.combos(WORLD, kind))
+      self.assertTrue(fights <= total < fights + len(training.combos(WORLD, kind)), kind)
+
+  def test_measures(self):
+    """残り HP は 0〜1 の割合、勝つ割合は勝った回数の割合。弱い敵には勝ち、強い敵には負ける。"""
+    weak = {k: 1 for k in training.B.STATS}
+    strong = {k: 400 for k in training.B.STATS}
+    hero = [WORLD["season"]["types"]["commander"]["stats"]]
+    self.assertEqual(training.trial(WORLD, "elite", hero * 2, [weak], 4, "s"), 1.0)
+    self.assertEqual(training.trial(WORLD, "elite", hero * 2, [strong], 4, "s"), 0.0)
+    self.assertGreater(training.trial(WORLD, "monster", hero, [weak], 4, "s"), 0.9)
+    self.assertEqual(training.trial(WORLD, "monster", hero, [strong], 4, "s"), 0.0)
+
+  def test_every_foe_weighs_the_same(self):
+    """敵ごとに平均してから、敵どうし同じ重みでならす（3 回を 2 体に分けても、多く戦った敵に寄らない）。"""
+    weak = {k: 1 for k in training.B.STATS}
+    strong = {k: 400 for k in training.B.STATS}
+    hero = [WORLD["season"]["types"]["commander"]["stats"]]
+    self.assertEqual(training.trial(WORLD, "elite", hero * 2, [weak, strong], 3, "s"), 0.5)
+    # 敵の数より少なければ、間をあけて選ぶ（先頭の 2 体に寄らない）
+    self.assertEqual(training.trial(WORLD, "elite", hero * 2, [weak, weak, strong, strong], 2, "s"), 0.5)
+
+  def test_foes_fall_back_to_samples(self):
+    """物の怪は、その型の実際の物の怪。1 体もいなければ、大物・主と同じく見本 SAMPLES 体。"""
+    self.assertEqual(len(training.foes(WORLD, "monster", "monk", 160)), 28)
+    world = dict(WORLD, monsters={k: m for k, m in WORLD["monsters"].items() if m["type"] != "monk"})
+    self.assertEqual(len(training.foes(world, "monster", "monk", 160)), training.SAMPLES)
+    self.assertEqual(len(training.foes(WORLD, "boss", "monk", 550)), training.SAMPLES)
+
+  def test_enemies_meet_their_standard(self):
+    """物の怪・大物・主の能力の合計は種類ごとに一律。物の怪は、全部の型・全部の組み合わせの平均が目安（target）に近い。
+    大物・主の強さは合わせない（1 体ごとの能力は、型の条件に合う配分を ID で決まる乱数で選ぶだけ）。
+    型ごとの手強さは揃えない（配分から自然に出る）。"""
+    for kind in W.ENEMY_KINDS:
+      n = {"monster": 60, "elite": 30, "boss": 12}[kind]
+      table = training.enemy_table(WORLD, kind, n)
+      if kind == "monster":
+        self.assertAlmostEqual(training.score(WORLD, kind, table), training.goal(WORLD, kind), delta=0.05)
+      elif kind == "elite":  # 見本の値は参考。大きくずれていないことだけ確かめる（主は #586 で強さを合わせていない）
+        self.assertTrue(0.3 <= training.score(WORLD, kind, table) <= 0.7, kind)
+      self.assertEqual({row["total"] for row in table.values()}, {training.standard(WORLD, kind)["total"]})
+
+  def test_party_foes_fit_their_type(self):
+    """大物・主の能力は、合計が種類ごとに一律（730・920）で、その型が当てはまる（要の能力が上位 2 つで、要の下限・
+    それ以外の上限を満たす）。"""
+    for kind, group in (("elite", "elites"), ("boss", "bosses")):
+      for foe in WORLD[group].values():
+        self.assertEqual(sum(foe["stats"][k] for k in B.STATS), training.standard(WORLD, kind)["total"], foe["id"])
+        self.assertIn(foe["type"], W.types_of(WORLD["season"], foe["stats"]), foe["id"])
+        self.assertTrue(W.fits_type(WORLD["season"], foe["type"], foe["stats"], kind), foe["id"])
+
+  def test_types_differ_in_strength(self):
+    """合計が同じでも、大物の型によって手強さが違う（古老（名将）は手強く、呪詛（軍師）はやさしい）。"""
+    commander = training.measure(WORLD, "elite", "commander", None, 20)
+    strategist = training.measure(WORLD, "elite", "strategist", None, 20)
+    self.assertLess(sum(commander.values()) + 0.1 * len(commander), sum(strategist.values()))
+
+  def test_score_follows_the_kind(self):
+    """物の怪は全体の平均と target、大物・主はいちばん勝てる組の値の平均と best で比べる。"""
+    table = {"a": {"mean": 0.2, "high": 0.6}, "b": {"mean": 0.4, "high": 0.4}}
+    self.assertAlmostEqual(training.score(WORLD, "monster", table), 0.3)
+    self.assertAlmostEqual(training.score(WORLD, "elite", table), 0.5)
+    self.assertEqual(training.goal(WORLD, "monster"), 0.8)
+    self.assertEqual(training.goal(WORLD, "boss"), 0.5)
+
+  def test_calibrate_stays_within_the_key_rule(self):
+    """大物・主の合計を探すときは、要の下限・それ以外の上限で配りきれる合計（大物 2×250＋6×115）より大きくしない。"""
+    seen = []
+
+    def table(world, kind, n, total=None, mapper=None):
+      seen.append(total)
+      return {"general": {"mean": 0.5}}
+
+    with mock.patch.object(training, "enemy_table", table), mock.patch.object(training, "score", return_value=1.0):
+      training.calibrate(WORLD, "elite", 1, steps=6)
+    std = training.standard(WORLD, "elite")
+    self.assertLessEqual(max(seen), 2 * std["stat_max"] + 6 * std["other_max"])
+
+  def test_calibrate_finds_one_total_for_every_type(self):
+    result = training.calibrate(WORLD, "monster", 10, steps=8)
+    self.assertAlmostEqual(result["total"], training.standard(WORLD, "monster")["total"], delta=25)
+    self.assertEqual({row["total"] for row in result["table"].values()}, {result["total"]})
+    self.assertEqual(result["mean"], training.overall(result["table"]))
+
+  def test_cache_is_reused_only_with_the_same_key(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      path = Path(tmp) / "cache.json"
+      with mock.patch.object(training, "build_report", return_value={"x": 1}) as build:
+        self.assertEqual(training.cached_report(WORLD, path), {"x": 1})
+        self.assertEqual(training.cached_report(WORLD, path), {"x": 1})
+        self.assertEqual(build.call_count, 1)  # 2 回目はキャッシュから
+        path.write_text('{"key": "old", "report": {"x": 2}}', encoding="utf-8")
+        self.assertEqual(training.cached_report(WORLD, path), {"x": 1})
+        self.assertEqual(build.call_count, 2)
+
+
 class BattleSimTest(unittest.TestCase):
-  def test_boss_is_not_on_roads(self):
-    boss = WORLD["monsters"]["den_lord"]
-    self.assertEqual(boss["boss"], "fuji")
-    self.assertFalse(any(m == "den_lord" for i in WORLD["road_info"].values() for m, _ in i["monsters"]))
+  def test_type_table(self):
+    code, out = run("-n", "2")
+    self.assertEqual(code, 0)
+    self.assertIn("型＼相手", out)
+    self.assertEqual(len(out.strip().splitlines()), 2 + len(WORLD["season"]["types"]))
 
-  def test_make_hero_grows_by_trait(self):
-    state = B.make_hero(WORLD, "strong", 15, [], 3)
-    self.assertEqual((state["hero"]["level"], state["hero"]["potions"], state["inventory"]), (15, 3, []))
-    self.assertEqual(state["hero"]["hp"], 108)  # 装備なし、怪力は HP の伸びが 0.7 倍（30 + 8×14×0.7 = 108.4）
-
-  def test_gear_can_carry_an_additional_skill(self):
-    """「装備 ID:スキル ID」で、追加スキル付きの装備を持たせて測れる（#412）。"""
-    state = B.make_hero(WORLD, "lucky", 10, ["steel_sword:crit_art", "tosei_gusoku"], 3)
-    self.assertEqual(
-      state["inventory"], [{"id": "steel_sword", "skill": "crit_art"}, {"id": "tosei_gusoku", "skill": None}]
+  def test_enemy(self):
+    code, out = run("--enemy", "elite", "-n", "1")
+    self.assertEqual(code, 0)
+    self.assertIn(
+      "大物に 2 人で挑んだときの勝つ割合（型の組み合わせ 36 通り。各 1 戦。目安はいちばん勝てる組の、型の平均 50%）。"
+      f"能力の合計 {training.standard(WORLD, 'elite')['total']}（一律）",
+      out,
     )
-    self.assertIsNone(state["style"])  # 試しのもののふには流派（優先スキル）がない（#414）
-    self.assertEqual(B.gear_name(WORLD, "steel_sword:crit_art"), "業物の太刀〔会心の心得〕")
-    self.assertEqual(
-      B.make_hero(WORLD, "lucky", 10, ["steel_sword:"], 3)["inventory"], [{"id": "steel_sword", "skill": None}]
-    )
+    self.assertIn("組み合わせ＼型", out)
+    self.assertIn("僧兵+僧兵\t", out)
+    code, out = run("--enemy", "monster", "-n", "1")
+    self.assertIn("物の怪に 1 人で挑んだときのもののふの残り生命", out)
 
-  def test_boss_and_elites_need_a_party(self):
-    # ふつう（能力の伸びない強運）・装備なし・丸薬 3 個、性格は 1 人ずつ順に（#72）:
-    # 主は Lv20 の 3 人で 2 割くらい、大物は Lv15 の 2 人で 2 割くらい。どちらも 1 人では勝てない
-    pers = sorted(WORLD["season"]["personalities"])
-    boss = WORLD["monsters"]["den_lord"]
-    self.assertTrue(0.12 <= B.win_rate(WORLD, boss, "lucky", 20, [], 3, 600, 3, pers) <= 0.3)
-    self.assertLess(B.win_rate(WORLD, boss, "lucky", 20, [], 3, 200, 1, pers), 0.02)
-    for mid in ("yeti", "rock_golem", "great_eagle"):
-      elite = WORLD["monsters"][mid]
-      self.assertTrue(0.12 <= B.win_rate(WORLD, elite, "lucky", 15, [], 3, 600, 2, pers) <= 0.3, mid)
-      self.assertLess(B.win_rate(WORLD, elite, "lucky", 15, [], 3, 200, 1, pers), 0.02, mid)
+  def test_calibrate(self):
+    real = training.calibrate
+    with mock.patch.object(training, "calibrate", lambda w, k, n, mapper=None: real(w, k, n, steps=1, mapper=mapper)):
+      code, out = run("--calibrate", "boss", "-n", "1")
+    self.assertEqual(code, 0)
+    self.assertIn("一律の能力の合計", out)
+    self.assertIn(f"（今 {training.standard(WORLD, 'boss')['total']}）", out)
+    self.assertIn("いちばん勝てる組の、型の平均 ", out)
+    self.assertIn("（最高の平均）", out)
+    _, out = run("--enemy", "monster", "-n", "1")
+    self.assertIn("目安は全体の平均 80%", out)
 
-  def test_stat_traits_help_against_the_boss(self):
-    boss = WORLD["monsters"]["den_lord"]
-    base = B.even_strength(WORLD, boss, "lucky", 15, [], 3, 60)
-    gains = {t: B.even_strength(WORLD, boss, t, 15, [], 3, 60) / base for t in ("strong", "sturdy", "guard", "skilled")}
-    for t, g in gains.items():  # 能力の伸びる特性は、ふつうと同じか、より強い相手と五分に戦える
-      self.assertGreaterEqual(g, 1.0, t)
+  def test_parallel_jobs_give_the_same_table(self):
+    _, one = run("--enemy", "monster", "-n", "2")
+    _, two = run("--enemy", "monster", "-n", "2", "-j", "2")
+    self.assertEqual(one, two)
 
-  def test_shaped_keeps_the_ratio_and_other_stats(self):
-    dog = WORLD["monsters"]["wild_dog"]
-    m = B.shaped(dog, 0.5)
-    self.assertEqual((m["hp"], m["atk"], m["def"]), (10, 4, 1))  # 20・7・2 の半分（四捨五入。3.5 → 4）
-    self.assertEqual(B.shaped(dog, 0.625)["hp"], 13)  # 12.5 → 13（偶数に丸めない）
-    self.assertEqual((m["spd"], m["dex"], m.get("trait")), (dog["spd"], dog["dex"], dog.get("trait")))
-    self.assertEqual(B.shaped(dog, 0.01)["hp"], 1)  # HP と攻撃は 1 より下げない
-    self.assertEqual(B.shaped(dog, 0.01)["def"], 0)
+  def test_stats(self):
+    code, out = run("--stats", "40,60,70,50,60,40,40,40", "-n", "2")
+    self.assertEqual(code, 0)
+    self.assertIn("最大 HP 959", out)
+    self.assertEqual(out.count("対 "), len(WORLD["season"]["types"]))
+    with self.assertRaises(SystemExit):
+      run("--stats", "1,2,3")
 
-  def test_road_monsters_meet_the_hp_loss_goal(self):
-    # 道の物の怪は、同じ Lv のもののふ（強運・装備なし・丸薬なし）が勝つと HP が 20% 減る強さ（docs/BALANCE.md の 7）。
-    # 20:7:2 の比のまま整数にすると外れる物の怪は HP・攻撃を少しずらしたので、fit_hp_loss の結果ではなく、
-    # 勝率 99% 以上・減る HP 18〜22% を確かめる（#355）
-    ids = {m for i in WORLD["road_info"].values() for m, _ in i["monsters"]}
-    for mid in ids:
-      m = WORLD["monsters"][mid]
-      rate, lost = B.fight(WORLD, m, "lucky", m["level"], [], 0, 2000)
-      self.assertGreaterEqual(rate, 0.99, mid)
-      self.assertTrue(lost is not None and 0.18 <= lost <= 0.22, (mid, lost))
-
-  @unittest.skipUnless(os.environ.get("CRYEPIS_SLOW_TESTS"), "遅いテスト（1 分ほど）。CRYEPIS_SLOW_TESTS=1 で動かす")
-  def test_every_road_monster_meets_the_hp_loss_goal(self):
-    # 開放していない地方・海域の物の怪も、同じ基準（#355 で地方ごとに値を変えたので、開放した道だけでは確かめられない）
-    for mid, m in WORLD["monsters"].items():
-      if not W.on_road(m):
-        continue
-      rate, lost = B.fight(WORLD, m, "lucky", m["level"], [], 0, 2000)
-      self.assertGreaterEqual(rate, 0.99, mid)
-      self.assertTrue(lost is not None and 0.18 <= lost <= 0.22, (mid, lost))
-
-  def test_fit_finds_the_goal_for_a_road_monster(self):
-    dog = WORLD["monsters"]["wild_dog"]  # 送り犬は、20:7:2 の比のままで基準に合う
-    fit, capped = B.fit_hp_loss(WORLD, dog, 1, 0.2)
-    self.assertFalse(capped)
-    self.assertEqual((fit["hp"], fit["atk"], fit["def"]), (dog["hp"], dog["atk"], dog["def"]))
-
-  def test_meets_goal(self):
-    self.assertTrue(B.meets_goal(1.0, 0.18, 0.2))
-    self.assertTrue(B.meets_goal(0.99, 0.22, 0.2))
-    self.assertFalse(B.meets_goal(1.0, 0.229, 0.2))  # 減る HP が目標 ± 2% の外
-    self.assertFalse(B.meets_goal(0.98, 0.2, 0.2))  # 勝率が 99% 未満
-    self.assertFalse(B.meets_goal(0.0, None, 0.2))  # 一度も勝てない
-
-  def test_fit_reports_when_the_goal_is_out_of_range(self):
-    dog = WORLD["monsters"]["wild_dog"]
-    fit, capped = B.fit_hp_loss(WORLD, dog, 1, 0.001)  # いちばん弱くしても、HP が 0.1% より多く減る
-    self.assertTrue(capped)
-    self.assertLessEqual(fit["hp"], B.shaped(dog, B.FIT_LOW * 1.01)["hp"])
-
-  def test_is_capped(self):
-    self.assertTrue(B.is_capped(B.HIGH))
-    self.assertTrue(B.is_capped(B.LOW))
-    self.assertFalse(B.is_capped(1.0))
-
-  def test_reach_level(self):
-    self.assertEqual(B.reach_level({14: 0.0, 15: 0.55, 16: 1.0}), 15)
-    self.assertIsNone(B.reach_level({14: 0.0, 15: 0.4}))
+  def test_bad_arguments(self):
+    for argv in (("-n", "0"), ("-j", "0"), ("--calibrate", "dragon"), ("--enemy", "boss", "--calibrate", "boss")):
+      with self.subTest(argv=argv), self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+        run(*argv)
 
 
 if __name__ == "__main__":

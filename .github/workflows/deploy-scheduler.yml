@@ -1,0 +1,52 @@
+name: Deploy scheduler Worker
+
+# 毎日の実行を動かす Worker（cloudflare/scheduler。#325）を、develop に入ったら Cloudflare にデプロイする（#616）。
+# Worker のテスト（npm test）が通ってから、手元と同じ版の wrangler でデプロイする。
+# Worker は 1 つで、develop の内容を出す（起動するブランチはジョブごとに src/scheduler.js に書く。#636）。master への push では動かさない
+# （リリースのマージで、develop より古い Worker に戻さないため）。
+# Worker の Secret（GITHUB_TOKEN）はデプロイでは変わらない。初めてのデプロイと Secret は手元で置く（docs/SETUP.md の「5. 毎日の実行を動かす Worker」）。
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - "cloudflare/scheduler/**"
+      - ".github/workflows/deploy-scheduler.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-scheduler
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # 手動でも develop からだけ（ほかのブランチの Worker を出さない）
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: cloudflare/scheduler
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: Test
+        run: npm test
+
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?CLOUDFLARE_API_TOKEN を設定してください}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?CLOUDFLARE_ACCOUNT_ID を設定してください}"
+          npx --yes wrangler@4.168.0 deploy

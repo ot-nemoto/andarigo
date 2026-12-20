@@ -5,9 +5,9 @@
 
 | ファイル | 書き込み元 | 中身 |
 |---|---|---|
-| [`members.json`](#membersjson) | `scripts/rpg.py`（毎日の実行） | 加わったもののふと、これまでの名前 |
-| [`guild.json`](#guildjson) | `scripts/rpg.py`（毎日の実行） | 町ごとの口入れ屋の高札（日をまたいで残る。早い者勝ち） |
-| [`heroes/<id>.json`](#heroesidjson) | `scripts/rpg.py` | もののふごとの状態・持ち物・日誌・シーズンの記録 |
+| [`members.json`](#membersjson) | `scripts/rpg.py`（実行のたび） | 加わったもののふと、これまでの名前 |
+| [`guild.json`](#guildjson) | `scripts/rpg.py`（実行のたび） | 町ごとの口入れ屋の高札（日をまたいで残る。依頼は糶で決まる）と、いちばん新しい糶の結果 |
+| [`heroes/<id>.json`](#heroesidjson) | `scripts/rpg.py` | もののふごとの状態・スキル・日誌・番付 |
 
 共通の決まり:
 
@@ -15,15 +15,13 @@
 - インデント（2 スペース）付きの整形済み JSON（UTF-8）で保存する
 - リポジトリにはコミットせず、`.state/` の中身を tar.gz にまとめて Cloudflare R2 に置く（[SETUP.md](SETUP.md) の「4. ゲームの状態を R2 に置く」）。
   状態を直すときは R2 の最新を直す（取得して直し、置き換える）
-- 以前は最終実行日を `last-run` に書いていた（keepalive のコミット）。今は書かず、どこからも読まない（#325）。前の状態に残っていても使わない
-- 以前はもののふの一覧を `heroes.json` に持っていた（登録・引退）。今は名簿（`world/roster.json`）で代え、どこからも読まない（#328）。前の状態に残っていても使わない
-- 以前は番付の Gist の ID と URL を `board.json` に持っていた。Gist をやめたので、今は書かず、どこからも読まない（#331）。前の状態に残っていても使わない
+- ここにないファイル（`last-run`・`heroes.json`・`board.json` など）が残っていても、どこからも読まない
 
 ---
 
 ## members.json
 
-名簿（`world/roster.json`）から加わったもののふの ID と、これまでの名前（最後が今の名前）です。毎日の実行で書き換えます（#328）。
+名簿（`world/roster.json`）から加わったもののふの ID と、これまでの名前（最後が今の名前）です。実行のたびに書き換えます。
 
 ```json
 {"heroes": {"h1": ["GOLD HILDR", "千代"], "h26": ["孫市"]}}
@@ -31,43 +29,42 @@
 
 - ここにあるのに状態のファイル（`heroes/<id>.json`）がないもののふは、作り直さずに失敗にする（取得やマージで消えた。R2 のスナップショットから戻す）。ここにないもののふは、名簿に足したもののふとして状態を作る
 - 名前を変えると、日誌（何人かで戦った「A・Bで○○に挑んだ」）に残る前の名前を、読むたびに今の名前にする。置き換えるのは、名前の区切り（行の頭・「・」・空白のあとから「・」「で」の前まで）でまるごと一致するものだけ。前の名前が別のもののふの名前と同じなら置き換えない
-- ファイルがなければ（#328 より前の状態）、状態のファイルがあるもののふを加わったものとし、状態の名前を前の名前として記録する
+- ファイルがなければ（名簿より前の状態）、状態のファイルがあるもののふを加わったものとし、状態の名前を前の名前として記録する
 
 ---
 
 ## guild.json
 
-町ごとの口入れ屋の高札です。全員で共有し、日をまたいで残ります（早い者勝ち）。毎日の実行で書き換えます（依頼 1 件を 1 行で書きます）。
+町ごとの口入れ屋の高札です。全員で共有し、日をまたいで残ります（依頼は糶で決まります）。実行のたびに書き換えます（依頼 1 件を 1 行で書きます）。
 
 | 項目 | 内容 |
 |---|---|
-| `season` | 高札のシーズン。シーズンが変わったら全部貼り直す |
-| `refreshed` | 町の ID → その町の高札を朝の状態に貼り替えた日（町ごとに 1 日 1 回） |
+| `refreshed` | 町の ID → その町の高札を最後に張り出した回 `"日付#回"`（回は 0〜3。6・12・18・0 時。前の形式の日付だけの値は、その日の 0 回目を済ませたものとして読む） |
 | `towns` | 町の ID → 貼られている依頼の一覧。依頼の項目はもののふの `quest` と同じで、下の項目が増える |
-| `elite_kills` | 地方ごとの、大物を討った数（地方の ID → 数。例: `{"bando": 3, "tokai": 1}`）。大物の地方は、依頼を出した町の地方。`season.json` の `party.boss_after_elites` 体で、その地方の霊場の主が目覚め、その地方の数が消える（主を倒したときも、その地方の数が消える）。数が 0 の地方は書かない（どの地方も 0 なら空の `{}` か、項目がない）。#345 より前は地方を分けない数で、読むときは坂東の数にする（#72・#345） |
-| `awake` | 目覚めている主の物の怪の ID の一覧（霊場への山道がつながる町に、主の依頼が出る。倒すと外れる） |
+| `areas` | 地方の ID → `{"elites": その地方で討たれた大物の数（主が目覚めると 0 に戻す）, "woke": 主が最後に目覚めた日}` |
+| `auction` | いちばん新しい糶の結果（行動のバッチが行動ごとに書く。`date`・`slot` がこれから進める行動と違えば、糶をやり直す）。`date`（ゲームの日付）・`slot`（その日の何回目の行動の前の糶か。0 から）・`bidders`（糶に出たもののふの ID）・`won`（もののふの ID → 決まった依頼の ID）・`notes`（もののふの ID → 日誌に書く糶の様子）・`parties`（大物・主の依頼の ID → 組の `members`・`names` と、組ができたときに決めた戦いの結果 `battle`）。形が崩れていたら読むときに捨てる |
 
 | 依頼に増える項目 | 内容 |
 |---|---|
-| `posted` | 貼られた日（失敗して戻ったときは戻った日）。この日から `quest_open_days` 日、受け付ける |
-| `status` | `open`（受付中）/ `held`（受注中）/ `done`（達成。翌朝はがして新しい依頼を貼る）/ `failed`（失敗。翌朝、受付中に戻す） |
-| `holder` | 受けたもののふの ID（受付中は null） |
+| `posted` | 貼られた日（失敗して戻ったときは戻った日） |
+| `posted_tick` | 貼られた張り出しの回（日付の通し番号 × 4 ＋ その日の回）。この回から `quest_open_days` 回（キーの名前は days だが、張り出しの回の数）の張り出しの間、受け付ける。ない依頼（前の形式）は `posted` の日の 0 回目とする |
+| `status` | `open`（受付中）/ `held`（受注中）/ `done`（達成。次の張り出しではがして新しい依頼を貼る）/ `failed`（失敗。次の張り出しで受付中に戻す） |
+| `holder` | 受けたもののふの ID（受付中は null）。大物・主は組の全員の ID の一覧 |
 | `returned` | 前のもののふが失敗して、受付中に戻った依頼なら true |
-| `members` | 何人かで受ける依頼（`party` が 2 以上）の、受けたもののふの ID（`holder` は使わない） |
-| `arrived` | 何人かで受ける依頼の、狩り場（霊場）に着いて仲間を待っているもののふの ID |
-| `gather_until` | 何人かで受ける依頼の、集まる期限（最初の 1 人が受けた日から `party.gather_days` 日）。過ぎても全員そろって戦えなければ（受注中でも）、翌朝はがす（流れる） |
 
-依頼の ID は「貼られた日付-町の ID-番号」です。受けたもののふがその依頼を持っていない（名簿にいない・状態が戻ったなど）受注中の依頼は、毎日の実行の最後に失敗にします（翌朝、受付中に戻ります）。
+依頼の ID は「貼られた日付-町の ID-番号」です（大物・主は「貼られた日付-町の ID-`elite`／`boss`」）。6 時より後の張り出しで貼った依頼は、日付のあとに回が入ります（「日付-回-町の ID-番号」）。
+大物・主の依頼（`type` が `elite`・`boss`）は、町の枠とは別に貼り、`foe`（`monsters.json` の `elites`・`bosses` の ID）を持ちます。主は `woke`（目覚めた日）と `woke_tick`（目覚めた張り出しの回。受付はこの回から `open_days` 回の張り出しの間で、失敗して戻っても延びない）も持ちます。受けたもののふがその依頼を持っていない（名簿にいない・状態が戻ったなど）受注中の依頼は、実行の最後に失敗にします（次の張り出しで、受付中に戻ります）。
 前の形式（`{"taken": {...}}`）や、消した場合は、新しく貼り直します（受注中のもののふは依頼を続けられますが、高札には出なくなります）。
+レベル制のころ（master の v0.6.0）の依頼の `rank`（★）は、高札を読むときと張り出しのときに捨てます（受付中の依頼の報酬は、張り出しのときに今の式で作り直す）。
+シーズン・大物・主のあったころの項目（`season`・`elite_kills`・`awake`・`levels`）は、読むときに捨てます。何人かで受ける依頼（`party` が 2 以上）は、今の決まりにないので、はがします。
 
 ```json
 {
- "season": 1,
- "refreshed": {"edo":"2026-12-03"},
+ "refreshed": {"edo":"2026-12-03#1"},
  "towns": {
  "edo": [
-  {"type":"deliver","place":"kofu","report":"kofu",…,"id":"2026-12-01-edo-1","posted":"2026-12-01","status":"held","holder":"h2","returned":false},
-  {"type":"hunt","place":"odawara","report":"edo",…,"id":"2026-12-03-edo-0","posted":"2026-12-03","status":"open","holder":null,"returned":false}
+  {"type":"deliver","place":"kofu","report":"kofu",…,"id":"2026-12-01-edo-1","posted":"2026-12-01","posted_tick":2959804,"status":"held","holder":"h2","returned":false},
+  {"type":"hunt","place":"odawara","report":"edo",…,"id":"2026-12-03-1-edo-0","posted":"2026-12-03","posted_tick":2959813,"status":"open","holder":null,"returned":false}
  ]
  }
 }
@@ -77,71 +74,76 @@
 
 ## `heroes/<id>.json`
 
-もののふごとの状態です（テキスト RPG は [README](../README.md#もののふの冒険テキスト-rpg)）。`scripts/rpg.py` が毎日 1 日分進めて上書きします。
-世界の設定（MAP・敵・武具・依頼）は `world/` にあり、ここにはもののふの状態だけを持ちます。場所・敵・武具は `world/` の ID で参照します。
+もののふごとの状態です（テキスト RPG は [README](../README.md#もののふの冒険テキスト-rpg)）。`scripts/rpg.py` が行動を進めるたびに上書きします。
+世界の設定（MAP・物の怪・依頼）は `world/` にあり、ここにはもののふの状態だけを持ちます。場所・物の怪は `world/` の ID で参照します。
 
 ```json
 {
   "id": "h1",
   "name": "アリス",
-  "season": 2,
-  "season_day": 40,
+  "stats": {"spi": 64, "guard": 16, "might": 14, "art": 28, "vit": 28, "mob": 93, "wit": 30, "sight": 127},
+  "temper": "seeker",
+  "temper_dealt": true,
+  "skills": [{"stat": "wit", "kind": "flat", "value": 5}, {"stat": "sight", "kind": "rate", "value": 20}],
+  "tactics": ["wall"],
   "day": 130,
   "last_date": "2027-04-09",
-  "trait": "swift",
-  "personality": "careful",
-  "style": "hayate",
-  "hero": {"level": 12, "exp": 120, "max_hp": 118, "hp": 117, "base_atk": 24, "base_def": 15, "base_spd": 25, "base_dex": 20,
-           "gold": 1587, "potions": 3, "stored": 2},
-  "inventory": [{"id": "steel_sword", "skill": "pierce"}, {"id": "iron_sword", "skill": null}, {"id": "iron_shield", "skill": null}],
-  "storage": [{"id": "wooden_helm", "skill": null}],
+  "slots": 5,
+  "turn": {"learned": true},
+  "rest": 0,
+  "hero": {"hp": 520, "gold": 172, "potions": 2},
   "place": "edo",
   "home_town": "edo",
   "road": null,
-  "quest": {"type": "hunt", "name": "討伐", "template": "hunt", "town": "edo", "place": "odawara",
-            "report": "edo", "monster": "wild_dog", "count": 4, "progress": 1, "level": [1, 1],
-            "deadline": null, "reward": {"exp": 112, "gold": 140, "item": [["none", 85], ["common", 10], ["rare", 5]]}},
-  "season_stats": {"quests_done": 12, "quests_failed": 1, "kills": 61, "deaths": 0, "rares": []},
-  "last": {"date": "2027-04-09", "actions": 3, "events": ["送り犬を倒した (+17EXP)", "…"]},
-  "journal": [{"date": "2027-04-09", "actions": 3, "text": "送り犬を倒した (+17EXP) / …"}],
-  "seasons": [{"season": 1, "days": 90, "level": 21, "quests_done": 30, "quests_failed": 2, "kills": 144,
-               "deaths": 1, "rares": ["blue_flame_sword"], "ended_on": "2027-02-28"}]
+  "quest": {"type": "hunt", "name": "鎧猪の討伐", "template": "hunt", "town": "edo", "place": "odawara",
+            "report": "edo", "monster": "wild_boar", "count": 2, "progress": 1,
+            "steps": [["hunt", 1], ["back", 1]], "away": 1, "cost": 3, "deadline": null, "reward": {"gold": 72}},
+  "taken": ["2027-04-09-1-edo-1"],
+  "stay": {"town": "edo", "since": "2027-04-05", "since_tick": 2960304},
+  "record": {"kills": 152, "quests_done": 48, "quests_failed": 6, "hunts_done": 28, "delivers_done": 20,
+             "deaths": 7, "skills_learned": 10, "elites_won": 3, "bosses_won": 1, "duel_wins": 520, "duel_losses": 380},
+  "slain": {"wild_boar": 30, "wild_dog": 12, "rock_golem": 2, "nue": 1, "den_lord": 1},
+  "duel": {"date": "2027-04-08", "rank": 3, "wins": 40, "losses": 18, "of": 30},
+  "best_rank": 1,
+  "last": {"date": "2027-04-09", "actions": 5, "events": ["鎧猪を倒した（8秒）", "…"]},
+  "journal": [{"date": "2027-04-09", "actions": 5, "text": "鎧猪を倒した（8秒） / …"},
+              {"date": "2027-04-08", "actions": 12, "text": "… / 総当たりの番付: 3 位（40 勝 18 敗）"}]
 }
 ```
 
 | 項目 | 中身 |
 |---|---|
 | `id` / `name` | もののふの ID と名前（名前は名簿 `world/roster.json` のもの。読むたびに名簿に合わせる） |
-| `season` / `season_day` | 今のシーズンの番号（まだ一度も進めていなければ `null`。試しのシーズンは `0`。#383）/ そのシーズンで進めた日数 |
-| `day` | 通算の日数（シーズンをまたいで数える） |
-| `last_date` | 最後に進めた日（JST）。この日以前の日付では進めない（同じ日に再実行しても進まない） |
-| `hero` | レベル、経験値（次のレベルまでの途中の値）、HP、基本の最大 HP・攻撃力・防御力（装備なし）、所持金、丸薬、溜めた行動力（`stored`。シーズンが変わると 0） |
-| `inventory` | 持っている装備（1 つずつ `{"id": 武具, "skill": スキルか null}`）。部位ごとに `season.json` の `carry` の数まで。**シーズンをまたいで持ち越す**。ふだん着ける装備は、持ち物から部位ごとにいちばん強いものを毎回選ぶ（状態には持たない）。前の形式（ID → 個数）も読める |
-| `stones` | 地方ごとの原石の個数（`{地方: 個数}`）。シーズンをまたいで持ち越す |
-| `shards` | 地方ごとの原石のかけらの個数（`{地方: 個数}`。町の鍛冶屋で `season.json` の `shards` の `per_stone` 個と `price` 文を払うと原石 1 個になり、その分を引く。1 日 1 回。#401・#408）。シーズンをまたいで持ち越す |
-| `renown` | 町ごとの人望（`{町: 数}`）。手放す ★ の武具を社に奉納するとたまる。シーズンが変わると `{}` に戻る（#404） |
-| `storage` | 蔵の装備（形は `inventory` と同じ）。持てる数を超えた分を、町の口入れ屋で預ける。部位ごとに `season.json` の `storage_cap` まで（★★★★ は数えない。#405）。シーズンをまたいで持ち越す |
+| `stats` | もとの 8 つの能力（気力 `spi`・防御 `guard`・武力 `might`・武芸 `art`・体力 `vit`・機動 `mob`・軍略 `wit`・見切 `sight`）。整数で、合計は `world/season.json` の `hero.total`（400）。もののふの ID で決まり（`game.random_stats`）、変わらない |
+| `temper` | 気質（`world/season.json` の `tempers` の ID。地元 `local`・行商 `merchant`・腕試し `bold`・求道 `seeker`）。依頼の選び方と町にいる長さ（張り出しの回の数）が変わる。実行のたびに、名簿のもののふの間で人数がそろうように配り（`game.deal_tempers`）、配ったら変えない。気質のない状態・消えた気質は、読み込むときに仮に ID から付け（`game.temper_of`）、配り直す |
+| `temper_dealt` | 名簿のもののふの間で気質を配ったか（`true` なら、もう変えない） |
+| `skills` | 特性の一覧（`season.json` の `skills.size`（4）まで。同じ特性が重なってもよい）。特性は `{"stat": 能力, "kind": "flat"（+n）か "rate"（もとの能力の +n%）, "value": n}` |
+| `tactics` | 覚えた戦法の ID（覚えた順。`season.json` の `tactics.list`）。読み込むときに、今の world/ にない戦法と重なりを外す。戦法の枠の数は書かず、`slain` の大物・主の種類の数からその場で数える |
+| `day` | 進めた日数 |
+| `last_date` | 最後に進めた日（ゲームの日付。JST の 6 時に始まる）。この日より前の日付では進めない |
+| `slots` | `last_date` の日に済ませた行動の数（0〜`actions_per_day`。同じ日に再実行しても、済んだ行動は進めない）。ない状態（前の形式）は、`last_date` の日を済ませたものとして読む |
+| `turn` | 張り出しの回ごとの目印（`learned` 道場で学んだ・`tactic_learned` 戦法を覚えた・`reported` 依頼を報告した・`strolled` 散策した。値は `true`）。張り出しの回の始めに消す |
+| `rest` | 力尽きたあと、休む残りの行動の数（`fall_rest` から数える。0 になったら、同じ日のうちに行動を続ける） |
+| `hero` | 今の生命 `hp`・お金 `gold`（文。どの町でも使える。依頼で入り、道場・旅籠・丸薬に使うと減る）・持っている丸薬の数 `potions`（0〜`potion.keep`）。最大生命や戦いの能力は書かず、`stats` と `skills` からその場で作る（`game.stats`） |
 | `place` | 今いる町の ID（道の途中なら出発した町） |
-| `home_town` | 最後に寄った町（力尽きたらここで目を覚ます） |
-| `trait` | 特性の ID（season.json の `hero_traits`）。名簿のもの（読むたびに名簿に合わせ、能力も合わせる） |
-| `stay` | 今の町に着いた日 `{"town": 町, "since": 日付}`（最後に別の町に着いた日。討伐で同じ町に戻っても変わらない）。着いた日から `stay_days_max` 日たったら（着いた日を 0 日目として数える）旅に出る。シーズンが変わると `null` |
-| `personality` | 性格の ID（season.json の `personalities`）。名簿のもの（読むたびに名簿に合わせる） |
-| `style` | 流派の ID（season.json の `styles`。#414）。名簿のもの（読むたびに名簿に合わせる）。部位ごとの優先スキルを決める |
+| `home_town` | 最後に寄った町（力尽きたらここで、生命 1 で目を覚ます） |
 | `road` | 道を進んでいる途中なら `{"to": 行き先の町, "left": 残りの行動回数}`、町にいれば `null` |
-| `quest` | 受けている依頼（なければ `null`）。`type` は `hunt`（討伐）/ `deliver`（配達）/ `patrol`（となりの町への旅。報酬なし）。`place` が目的地（討伐は依頼の道の向こうの町）、`report` が報告する町（旅は `null`）、`progress` / `count` が進み具合、`cost` が必要な行動力、`steps` が討伐の残りの段取り（`[["go"/"hunt"/"back", 残りの行動力], ...]`）、`away` が討伐で町から何行動ぶん離れているか、`deadline` は使わない（`null`。期限はない）、`level` が依頼の Lv（討伐は狙う物の怪の Lv。配達は Lv を持たず `null`。旅は持たない）、`rank` がレアリティ（1〜4。★ の数）、`name` が依頼の名前、`text` が口入れ屋の言葉（町の依頼だけ）。大物・主の討伐は `party`（何人で受けるか）と `min_level`（受けられる Lv）を持ち、主の討伐の `place` は霊場。流れた依頼は `flowed` が true（戻ったら報告せずに終える） |
-| `inbox` | ほかのもののふの番で起きた出来事（一緒に戦った、など）。次に進めるときに、その日の出来事の最初に入れて消す |
-| `used_today` | 1 日 1 回のスキル（踏ん張り `endured`・身代わり `decoyed`）や、1 日 1 回の鍛冶屋（★★★★ の生成 `forged`・かけらを原石にする `refined`。#408）を使った日 `{"date": 日付, ...}`（仲間の番で一緒に戦うときも、同じ日にはもう使えない） |
-| `fell_on` | ほかのもののふの番で一緒に戦って力尽きた日（その日の分をまだ進めていなかったとき）。その日は動かずに休む |
-| `season_stats` | 今のシーズンの成績（達成・失敗した依頼の数、倒した敵の数、力尽きた回数、手に入れたレア武具の ID） |
-| `last` | 最後に進めた日の結果（`date` は進めた日、`actions` はその日の行動回数（season.json の actions_per_day）、`events` は出来事） |
+| `quest` | 受けている依頼（なければ `null`）。`type` は `hunt`（討伐）/ `deliver`（配達）/ `patrol`（となりの町への旅。報酬なし）/ `elite`（大物）/ `boss`（主）。`place` が目的地、`report` が報告する町（旅は `null`）、`progress` / `count` が進み具合、`cost` が必要な行動回数、`reward` が報酬 `{"gold": 値}`（お金。`town` は依頼を出した町）。討伐は `steps`（残りの段取り）と `away`（町から何行動離れているか。絵図に描く位置）、配達は `danger`（危なさ。道の物の怪の能力の倍率）と `cargo`（荷）。大物・主は `foe`（相手）、`members`（組の全員の ID）、`allies`（ほかのメンバーの名前）、`battle`（組ができた糶で決まった戦いの結果 `{"win", "time", "timeout", "hp": このもののふの戦いのあとの生命}`）、`steps`（`go`・`fight`・`back` の残りの段取り）と `away`。報酬はお金（`reward` が `{"gold": 値}`。#574 より前に受けた依頼の `skill`・`art` は使わない）。はじめて討った相手なら、戦法の枠が 1 つ開く |
+| `taken` | この行動で受けた依頼の ID（同じ依頼を 2 度受けないために使う。行動ごとに消す） |
+| `stay` | 今の町に着いた日 `{"town": 町, "since": 日付, "since_tick": 着いた張り出しの回}`。着いた回から、気質の `stay_days` 回（目指す町の外では `away_days` 回）の張り出しがたったら旅に出る（`since_tick` のない状態は `since` の日の 0 回目とする） |
+| `record` | これまでの成績（倒した物の怪・依頼の達成と失敗・討伐と配達ごとの達成・力尽きた回数・道場で学んだ特性の回数 `skills_learned`・大物と主を討った数 `elites_won`・`bosses_won`・総当たりの番付で勝った・負けた回数の通算 `duel_wins`・`duel_losses`（2026-12-19 から数える）） |
+| `slain` | 倒した物の怪と、討った大物・主（`monsters.json` の `monsters`・`elites`・`bosses` の ID → 回数）。物の怪は勝った回数（強い物の怪も同じ ID。逃げられたら数えない）で、2026-12-16 より前の討伐は数えていないので、合計は `record.kills` より少ないことがある。物の怪と大物・主の ID は重ならない（world のチェック） |
+| `duel` | 最後の総当たりの番付 `{"date", "rank", "wins", "losses", "of"（その日の人数）}`（まだなければ `null`） |
+| `best_rank` | これまでの最高の番付の順位（まだなければ `null`） |
+| `inbox` | 次に進めるときに、その日の出来事の最初に入れて消すお知らせ（決まりが変わった、など） |
+| `last` | 最後に進めた日の結果（`date` は進めた日、`actions` はその日に済ませた行動の数、`events` は出来事。番付のあとに、総当たりの番付の順位が入る） |
 | `journal` | 日誌。新しい順に直近 30 日分（`JOURNAL_DAYS`） |
-| `seasons` | 終わったシーズンの記録（日数、最後のレベル、成績、終わった日）。無制限に残す |
 
-- シーズンが変わった最初の実行で、`seasons` に記録を足し、`inventory`・`storage` 以外（`hero`・`place`・`quest`・`season_stats` など）を最初の状態に戻します。
-- workflow が動かなかった日は、次の実行で `last_date` の翌日から 1 日ずつ進めます（最大 7 日分。`CATCH_UP_DAYS`）。
-- 読み込むときに、足りない項目は初期値で補います。`world/` から消えた場所にいれば最初の町に戻し、消えた武具は持ち物から外し、
-  消えた場所・町・敵を参照する依頼は取り消します。
-- 前の形式（一本道の RPG。`season` がない）の状態は、読み込むときに新しい形式で最初から作り直します（ID と名前だけ引き継ぐ）。
+- workflow が動かなかった日は、次の実行で `last_date` の日の残りの行動と、その翌日から 1 日ずつ進めます（最大 7 日分。`CATCH_UP_DAYS`）。
+- 読み込むときに、足りない項目は初期値で補います。壊れたスキル・成績の値は外し、`world/` から消えた場所にいれば最初の町に戻し、
+  消えた場所・町・物の怪を参照する依頼は取り消します（日誌に知らせを残す）。
+- `hero.potions` がない・壊れている状態は 0 に、`potion.keep` を超えていれば `keep` にします（#620）。`hero.gold` が負や整数でなければ 0 にします。
+- `stats` がない・合計が違う状態（レベル制のころの状態。本番（master）の v0.6.0 の状態は、次のリリースのあと初めて読むときにここを通る）は、読み込むときに新しい形式で作り直します。引き継ぐのは名前・居場所（開放した町なら）・最後に寄った町・`day`・`last_date`・日誌で、能力は配り直し、生命は満タンにします（レベル・武具・特性・シーズンの記録は捨てる）。次の日の日誌に、決まりが変わったことを書きます。
 
 ---
 
@@ -153,8 +155,9 @@ import json
 with open(".state/heroes/h1.json", encoding="utf-8") as f:
   state = json.load(f)
 hero = state["hero"]
-print(f"シーズン{state['season']} {state['season_day']}日目 Lv.{hero['level']} 所持金 {hero['gold']}文")
-print("持ち物:", ", ".join(x["id"] + (f"〔{x['skill']}〕" if x["skill"] else "") for x in state["inventory"]))
-for r in state["seasons"]:
-  print(f"シーズン{r['season']}: Lv.{r['level']} 依頼達成 {r['quests_done']}")
+print(f"{state['day']}日目 生命 {hero['hp']} 番付 {(state['duel'] or {}).get('rank', '-')} 位")
+print("お金:", hero.get("gold", 0), "文")
+print("能力:", state["stats"])
+print("戦法:", state.get("tactics", []))
+print("特性:", state["skills"])
 ```

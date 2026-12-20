@@ -1,12 +1,11 @@
-"""シーズン制 RPG の世界（world/ の下のデータファイル）を読み込み、検証する。
+"""RPG の世界（world/ の下のデータファイル）を読み込み、検証する。
 
 world/
-  season.json   シーズンの長さ・初期ステータス・レベルアップ・1 日の行動回数（固定）など
+  season.json   戦いの係数・能力の配分の例（型）・スキル・気質・1 日の行動回数など
   map.json      地方（areas）、場所（町・霊場）と道（陸路・航路・霊場への道）、開放した町（open）
   map-base.svg  ベースの地図（地形の絵。map.json の layout.background）
-  monsters.json 敵（出る地形と性質）と、性質の一覧
-  items.json    武具（珍しさの一覧を含む）
-  quests.json   口入れ屋の依頼（レアリティ・共通のひな形・町ごとの依頼）
+  monsters.json 物の怪（生息地（地方・海域 × 地形）ごとに、型の違う 8 種）と、出番待ちの大物・主（drafts）
+  quests.json   口入れ屋の依頼（共通のひな形・町ごとの依頼・報酬・討伐と配達の文）
 
 参照はすべて ID で行う。データに誤りがあれば validate() がその一覧を返し、load_world() は止まる。
 """
@@ -15,19 +14,16 @@ from __future__ import annotations
 
 import base64
 import heapq
+import itertools
 import json
 import math
-from datetime import date
+import random
 from pathlib import Path
 
+import battle
 import common
 
 WORLD_DIR = common.ROOT / "world"
-# 兜の部位（helmet）は「頭」、盾の部位（shield）は「胴」と呼ぶ（#261・#263）
-SLOTS = ("weapon", "helmet", "shield", "accessory")
-# 属性を書ける部位（武器の属性で攻める。御守の属性は、武器に属性がないとき攻撃に付く）
-ELEMENT_SLOTS = ("weapon", "accessory")
-SLOT_NAMES = {"weapon": "武器", "helmet": "頭", "shield": "胴", "accessory": "御守"}
 PLACE_TYPES = ("town", "dungeon")
 # 道の種類: 陸路・航路は町どうしを結び、もののふが通る。霊場への道は地図に描くだけ（第 2 段階で使う）
 ROAD_KINDS = ("land", "sea", "trail")
@@ -44,40 +40,19 @@ TERRAIN_NAMES = {
   "volcano": "火山",
   "sea": "海",
 }
-TRAITS = (
-  "first_strike",
-  "poison",
-  "swarm",
-  "fierce",
-  "armored",
-  "thief",
-  "wounded",
-  "regen",
-  "phantom",
-  "bind",
-  "drain",
-  "trick",
-  "summon",
-  "curse",
-)
-# value（倍率・割合・確率）を使う性質（#362・#364・#368・#370）
-VALUE_TRAITS = ("wounded", "regen", "phantom", "thief", "bind", "drain", "trick", "summon", "curse")
-REWARD_STATS = ("hp", "atk", "def", "spd", "dex")  # 物の怪の強さ点に使う能力（season.json の monster_reward）
+HERO_STATS = battle.STATS  # もののふと物の怪の 8 つの能力（気力・防御・武力・武芸・体力・機動・軍略・見切）
+TYPE_COUNT = 8  # 生息地ごとの物の怪の種類（型の数）
+ENEMY_KINDS = (
+  "monster",
+  "elite",
+  "boss",
+)  # 敵の種類（物の怪・大物・主）。能力の合計は combat.standards の total（種類ごとに一律）
+MEASURES = {"hp": "もののふの残り生命（負けは 0）", "win": "勝つ割合"}  # 強さを測る値（combat.standards の measure）
 QUEST_TYPES = ("hunt", "deliver")
-ROAD_EVENTS = ("battle", "treasure", "nothing")
-STROLL_EVENTS = ("battle", "strong_battle", "treasure", "nothing")
-TREASURE_KINDS = ("common", "rare", "stone", "potion", "gold")  # 宝箱の中身（★ 武具・★★ 武具・原石・丸薬・お金。#405）
-PERSONALITY_SPARE = (
-  "rest",
-  "stroll",
-  "move",
-)  # その日の残りの行動（休む＝行動力を溜める・散策する・となりの町へ移動する）
-PERSONALITY_ORDER = ("level_high", "level_low", "rank_high", "rank_low")  # 依頼の選び方（game.QUEST_ORDER）
-STYLE_KINDS = {"attack": "攻め", "guard": "受け", "counter": "対策"}  # 流派の系統（#414）
-STATS = ("atk", "def", "hp")
-NONE = "none"  # ドロップ表の「何も出ない」
-COMMON = "common"  # 店で売り、どの町でも出る珍しさ（それ以外はレアで、決めた町の依頼でしか出ない）
-# ベースの地図（layout.background）に使える形式と、大きさの上限
+ROAD_EVENTS = ("battle", "nothing")  # 宝箱は #590 でなくした
+STROLL_EVENTS = ("battle", "strong_battle", "nothing")
+SKILL_KINDS = ("flat", "rate")  # スキルの種類（能力 +n・能力 +n%）
+SKILL_SIZE_MAX = 8  # 持てる特性の数（skills.size）の上限
 BACKGROUND_TYPES = {
   ".svg": "image/svg+xml",
   ".png": "image/png",
@@ -86,34 +61,79 @@ BACKGROUND_TYPES = {
   ".webp": "image/webp",
 }
 BACKGROUND_MAX_BYTES = 1024 * 1024
-ITEM_TEXT_MAX = 100  # 武具の説明（items.json の text）の長さの上限
 BIG = 10**9
 # season.json の必須項目: 名前 → (型, 最小, 最大)
 SEASON_KEYS = {
-  "months": (int, 1, 120),
-  "actions_per_day": (int, 1, 50),
+  "actions_per_day": (int, 1, 12),  # 1 日の行動の数（7 時から 2 時間ごと。#611）
+  "actions_per_auction": (int, 1, 12),  # 糶 1 回ぶんの行動の数（依頼を受ける・道場で学ぶのは、この間に 1 回。#611）
+  "fall_rest": (int, 0, 50),  # 力尽きたあと休む行動の数（#611）
   "rest_heal_rate": (float, 0, 1),
   "quest_open_days": (int, 1, 30),
   "deliver_range": (int, 1, BIG),
-  "max_level": (int, 1, BIG),
+  "strong_power": (float, 0.01, 100),
 }
 HERO_KEYS = {
-  "max_hp": (int, 1, BIG),
-  "gold": (int, 0, BIG),
-  "potions": (int, 0, BIG),
+  "total": (int, 8, BIG),  # 8 つの能力の合計（ランダムに配る）
+  "stat_max": (int, 1, BIG),  # もとの能力 1 つの上限（スキルの分は別）
 }
-LEVEL_UP_KEYS = {
-  "hp": (int, 0, BIG),
-  "exp_base": (float, 0.01, BIG),
-  "exp_power": (float, 0.01, 10),
+PREP_KEYS = {
+  "inn_below": (float, 0, 1),  # 旅籠に泊まる生命の割合
+  "potion_below": (float, 0, 1),  # 戦いのあと、丸薬を使う生命の割合（#620）
 }
-POTION_KEYS = {"price": (int, 1, BIG), "heal_rate": (float, 0.01, 1), "keep": (int, 0, BIG), "buy": (int, 0, BIG)}
-# 何人かで受ける依頼（#72）: 大物・主の人数、集まるのを待つ日数、主が目覚めるまでに討つ大物の数
-PARTY_KEYS = {
-  "elite": (int, 1, 10),
-  "boss": (int, 1, 10),
-  "gather_days": (int, 1, 30),
-  "boss_after_elites": (int, 1, BIG),
+POTION_KEYS = {  # 丸薬（#620。戦いの外で使う）
+  "price": (int, 0, BIG),  # 1 つの値段（文）
+  "heal_rate": (float, 0, 1),  # 戻る生命（最大生命の割合）
+  "keep": (int, 0, 10),  # 持てる数（町でこの数になるまで買う）
+}
+TEMPER_GOALS = {"": "目指さない", "home": "生まれた町（最初の町）", "dojo": "もとの能力がいちばん高い道場の町"}
+TEMPER_KEYS = {  # 気質ごとの決まり（#559）: 名前 → (型, 最小, 最大)
+  "weight": (float, 0, BIG),  # もののふに配る割合
+  "hunt": (float, 0.01, BIG),  # 討伐の選びやすさ
+  "deliver": (float, 0.01, BIG),  # 配達の選びやすさ
+  "bold": (float, 0, BIG),  # 手強い依頼ほど選びやすくする度合い（1 ＋ bold × 手強さ 0〜1）
+  "goal_rate": (float, 1, BIG),  # 目指す町（goal）の依頼の倍率
+  "stay_days": (int, 1, BIG),  # 同じ町にいる日数（過ぎたら旅に出る）
+  "away_days": (int, 1, BIG),  # 目指す町（goal）の外で、同じ町にいる日数（目指さない気質は stay_days と同じにする）
+}
+INN_KEYS = {"price": (int, 0, BIG)}  # 旅籠の代金（泊まると生命が全回復）
+QUEST_REWARD_KEYS = ("action", "kill")  # 依頼のお金（#558・#588）
+# 書けるキー（#629）: オブジェクトの種類 → キー。ここにないキーは、消した項目（宝箱・食料・★ など）や書き間違いとして
+# _check_keys が弾く（黙って無視しない）。項目を足したら、ここにも足す
+KNOWN_KEYS = {
+  "season": (
+    *SEASON_KEYS,
+    *("hero", "prep", "inn", "potion", "type_rule", "titles", "scenery", "road_events", "stroll_events"),
+    *("terrain_scenery", "types", "skills", "tactics", "tempers", "dojo", "combat"),
+  ),
+  "hero": tuple(HERO_KEYS),
+  "prep": tuple(PREP_KEYS),
+  "inn": tuple(INN_KEYS),
+  "potion": tuple(POTION_KEYS),
+  "type_rule": ("top",),
+  "road_events": ROAD_EVENTS,
+  "stroll_events": STROLL_EVENTS,
+  "skills": ("price", "size", "kinds", *SKILL_KINDS),
+  "skills.kinds": SKILL_KINDS,
+  "dojo": ("stats",),
+  "combat": ("coef", "standards", "standard_fights", "party", "duel_bouts"),
+  "type": ("name", "monster_name", "text", "stats"),
+  "map.json": ("areas", "seas", "layout", "places", "roads", "open", "starts"),
+  "layout": ("size", "background"),
+  "area": ("id", "name", "en"),
+  "place": ("id", "type", "name", "area", "alias", "region", "text", "en", "emoji", "pos", "label", "quests_per_day"),
+  "road": ("from", "to", "kind", "distance", "terrain", "sea", "path", "closed"),
+  "monsters.json": ("monsters", "drafts", "elites", "bosses"),
+  "monster": ("id", "name", "type", "terrain", "area", "sea", "text"),
+  "draft": ("id", "name", "kind", "home", "dungeon", "terrain"),
+  "elite": ("id", "name", "quest", "text", "type", "town"),
+  "boss": ("id", "name", "quest", "text", "type", "town", "dungeon"),
+  "quests.json": ("templates", "reward", "deliveries", "hunts", "towns"),
+  "template": ("id", "name", "type", "weight", "count"),
+  "town_quest": ("id", "name", "type", "to", "monster", "count", "text"),
+  "reward": QUEST_REWARD_KEYS,
+  "deliveries": ("dangers", "cargo"),
+  "danger": ("power", "texts"),
+  "hunts": ("places", "texts"),
 }
 
 
@@ -135,11 +155,10 @@ def _need(data, key: str, file: str):
 
 def load_raw(directory: Path | None = None) -> dict:
   d = directory or WORLD_DIR
-  items = read_json(d / "items.json")
   mp = read_json(d / "map.json")
   monsters = read_json(d / "monsters.json")
   quests = read_json(d / "quests.json")
-  for file, data in (("items.json", items), ("map.json", mp), ("monsters.json", monsters), ("quests.json", quests)):
+  for file, data in (("map.json", mp), ("monsters.json", monsters), ("quests.json", quests)):
     if not isinstance(data, dict):
       raise SystemExit(f"world/{file} は {{ ... }}（辞書）の形にしてください")
   background = None
@@ -152,19 +171,15 @@ def load_raw(directory: Path | None = None) -> dict:
     "map": mp,
     "background": background,
     "monsters": _need(monsters, "monsters", "monsters.json"),
-    "traits": monsters.get("traits", {}),
-    "elements": monsters.get("elements", {}),
-    "rarities": _need(items, "rarities", "items.json"),
-    "items": _need(items, "items", "items.json"),
-    "skills": items.get("skills", []),
-    "skill_prices": items.get("skill_prices", {}),
+    "monster_drafts": monsters.get("drafts", []),  # 出番待ちの大物・主（#421。ゲームには出さない）
+    "elites": monsters.get("elites", []),  # 大物（町ごとに 1 体。2 人で挑む依頼になる）
+    "bosses": monsters.get("bosses", []),  # 主（霊場ごとに 1 体。地方の大物が討たれると目覚め、3 人で挑む依頼になる）
     "quests": _need(quests, "templates", "quests.json"),
-    "quest_ranks": quests.get("ranks"),
     "quest_reward": quests.get("reward"),
-    "hunt_ranks": quests.get("hunt_ranks", []),
     "deliveries": quests.get("deliveries"),
     "hunts": quests.get("hunts"),
     "town_quests": quests.get("towns", {}),
+    "file_keys": {"monsters.json": list(monsters), "quests.json": list(quests)},  # 知らないキーを弾くため（#629）
   }
 
 
@@ -184,27 +199,11 @@ def _range_ok(value) -> bool:
 
 
 def _point_ok(value) -> bool:
-  return (
-    isinstance(value, list)
-    and len(value) == 2
-    and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in value)
-  )
+  return isinstance(value, list) and len(value) == 2 and all(_num(v) for v in value)
 
 
 def _weights_ok(pairs) -> bool:
-  return (
-    isinstance(pairs, list)
-    and pairs
-    and all(isinstance(p, list) and len(p) == 2 and isinstance(p[1], (int, float)) and p[1] > 0 for p in pairs)
-  )
-
-
-def stat_at(season: dict, stat: str, level: int) -> int:
-  """レベル level の基本能力値（装備なし・特性なし）。HP は level_up、ほかは growth の一覧。"""
-  if stat == "hp":
-    return season["hero"]["max_hp"] + season["level_up"]["hp"] * (level - 1)
-  table = season["growth"][stat]
-  return table[max(0, min(level, len(table)) - 1)]
+  return isinstance(pairs, list) and pairs and all(isinstance(p, list) and len(p) == 2 and _num_ok(p[1]) for p in pairs)
 
 
 def open_towns(mp: dict) -> set:
@@ -225,26 +224,6 @@ def road_open(r: dict, opened: set, places: dict) -> bool:
   if r.get("closed") is True:
     return False
   return all(r.get(e) in opened or places.get(r.get(e), {}).get("type") == "dungeon" for e in ("from", "to"))
-
-
-def boss_town(trails: list[dict], towns, dungeon: str | None) -> str | None:
-  """その霊場への山道がつながる、最初の開放した町。"""
-  for trail in trails:
-    a, b = trail.get("from"), trail.get("to")
-    if a == dungeon and b in towns:
-      return b
-    if b == dungeon and a in towns:
-      return a
-  return None
-
-
-def party_gear(items: dict, town: str) -> list[str]:
-  """大物・主の討伐で、その依頼元の町から出る★★★武具。"""
-  return sorted(
-    iid
-    for iid, item in items.items()
-    if item.get("rarity") == "epic" and isinstance(item.get("towns"), list) and town in item["towns"]
-  )
 
 
 def _rows(value) -> list:
@@ -279,31 +258,13 @@ class _Check:
     self.places = _index(self.mp.get("places"))
     self.roads = [r for r in _rows(self.mp.get("roads")) if isinstance(r, dict)]
     self.monsters = _index(raw.get("monsters"))
-    self.items = _index(raw.get("items"))
-    rarities = raw.get("rarities")
-    self.rarities = rarities if isinstance(rarities, list) else []
+    types = self.season.get("types")
+    self.types = types if isinstance(types, dict) else {}
     self.opened: set = set()  # _check_open_and_starts が決める（開放した町）
-    self.elements: dict = {}  # _check_elements が決める（属性）
     self.sea_ids: set | None = None  # _check_seas が決める（海域の ID。map.json に seas がなければ None）
 
   def err(self, msg: str) -> None:
     self.errors.append(msg)
-
-  def table_ok(self, where: str, table) -> None:
-    """[キー, 正の重み] の一覧（ドロップ表）が正しいか。"""
-    if not _weights_ok(table):
-      self.err(f"{where}: [キー, 正の重み] の一覧にしてください")
-      return
-    for key, _ in table:
-      if not _hashable(key):
-        self.err(f"{where}: キーは文字列にしてください: {key!r}")
-      elif key != NONE and key not in self.rarities and key not in self.items:
-        self.err(f"{where}: {key!r} は none・珍しさ・武具の ID のどれでもありません")
-
-
-def _rank_ok(err, ranks: list, where: str, rank) -> None:
-  if not isinstance(rank, int) or isinstance(rank, bool) or not 1 <= rank <= max(len(ranks), 1):
-    err(f"{where}: rank は 1〜{len(ranks)} の整数にしてください")
 
 
 def _check_shape(c: _Check):
@@ -333,10 +294,7 @@ def _check_shape(c: _Check):
   for name, data in (("season.json", raw.get("season")), ("map.json", raw.get("map"))):
     if not isinstance(data, dict):
       err(f"{name} は {{ ... }}（辞書）の形にしてください")
-  for i, p in enumerate(rows("map.json の places", mp.get("places"), False)):
-    keys(f"map.json の places[{i}] の shop", p.get("shop"))
-    if "legendary_forge" in p and not isinstance(p["legendary_forge"], bool):
-      err(f"map.json の places[{i}]: legendary_forge は true または false にしてください")
+  rows("map.json の places", mp.get("places"), False)
   for i, r in enumerate(rows("map.json の roads", mp.get("roads"), False)):
     where = f"map.json の roads[{i}]"
     for end in ("from", "to", "sea"):
@@ -347,16 +305,15 @@ def _check_shape(c: _Check):
       err(f"{where}: terrain は [地形（文字列）, 重み] の一覧にしてください")
   keys("map.json の open", mp.get("open"))
   keys("map.json の starts", mp.get("starts"))
+  for key in ("elites", "bosses"):
+    for i, m in enumerate(rows(f"monsters.json の {key}", raw.get(key), False)):
+      for k in ("id", "type", "town", "dungeon"):
+        if not _hashable(m.get(k)):
+          err(f"monsters.json の {key}[{i}]: {k} は文字列にしてください")
   for i, m in enumerate(rows("monsters.json の monsters", raw.get("monsters"))):
-    if not _hashable(m.get("terrain")):
-      err(f"monsters.json の monsters[{i}]: terrain は文字列にしてください")
-    for key in ("area", "sea"):
+    for key in ("terrain", "area", "sea", "type"):
       if not _hashable(m.get(key)):
         err(f"monsters.json の monsters[{i}]: {key} は文字列にしてください")
-  rows("items.json の items", raw.get("items"))
-  rarities = raw.get("rarities")
-  if isinstance(rarities, list) and not all(isinstance(r, str) for r in rarities):  # 文章に並べるので、文字列だけ
-    err("items.json の rarities は、文字列の一覧にしてください")
   rows("quests.json の templates", raw.get("quests"))
   towns = raw.get("town_quests")
   for tid, qs in (towns if isinstance(towns, dict) else {}).items():
@@ -367,12 +324,11 @@ def _check_shape(c: _Check):
 
 
 def _check_ids(c: _Check):
-  """ID の空・重複（places・monsters・items・quests）。"""
+  """ID の空・重複（places・monsters・quests）。"""
   err, mp, raw = c.err, c.mp, c.raw
   for label, rows in (
     ("map.json の places", _rows(mp.get("places"))),
     ("monsters.json", raw["monsters"]),
-    ("items.json", raw["items"]),
     ("quests.json", raw["quests"]),
   ):
     ids = [r.get("id") for r in rows if isinstance(r, dict)]
@@ -384,22 +340,14 @@ def _check_ids(c: _Check):
 
 
 def _check_season(c: _Check):
-  """season.json の基本の項目（start・数値の範囲・文章・宝箱・道の出来事など）。"""
+  """season.json の基本の項目（数値の範囲・文章・道の出来事など）。"""
   err, season = c.err, c.season
-  # season.json
-  if "start" not in season:  # 書き忘れ・書き間違いで、気づかずにシーズン 0 のままにならないように
-    err("season.json: start がありません（シーズン 1 の始まりが未定なら null と書いてください）")
-  try:  # start は null でよい。null のあいだは、試しのシーズン 0（#383）
-    if season.get("start") is not None and date.fromisoformat(season["start"]).day > 28:
-      err("season.json: start の日は 1〜28 にしてください")  # どの月にもある日でないと、シーズンの区切りが作れない
-  except (TypeError, ValueError):
-    err("season.json: start は YYYY-MM-DD か null で指定してください")
   for where, obj, spec in (
     ("season.json", season, SEASON_KEYS),
     ("season.json の hero", season.get("hero"), HERO_KEYS),
-    ("season.json の level_up", season.get("level_up"), LEVEL_UP_KEYS),
+    ("season.json の prep", season.get("prep"), PREP_KEYS),
+    ("season.json の inn", season.get("inn"), INN_KEYS),
     ("season.json の potion", season.get("potion"), POTION_KEYS),
-    ("season.json の party", season.get("party"), PARTY_KEYS),
   ):
     if not isinstance(obj, dict):
       err(f"{where} がありません")
@@ -410,67 +358,19 @@ def _check_season(c: _Check):
       if not ok or isinstance(value, bool) or not low <= value <= high:
         name = "整数" if kind is int else "数"
         err(f"{where}: {key} は {low}〜{high} の{name}にしてください")
-  potion = season.get("potion")
-  if isinstance(potion, dict) and type(potion.get("buy")) is int and type(potion.get("keep")) is int:
-    if potion["buy"] > potion["keep"]:
-      err("season.json: potion の buy（店で買う丸薬の数）は keep（持てる数）以下にしてください")
-  for key in ("rest", "scenery"):
-    texts = season.get(key)
-    if not isinstance(texts, list) or not texts or not all(isinstance(t, str) and t for t in texts):
-      err(f"season.json: {key} は文字列の一覧（1 つ以上）にしてください")
-  for key in ("stroll_treasure", "road_treasure"):
-    if not _weights_dict_ok(season.get(key), TREASURE_KINDS):
-      err(f"season.json: {key} は {'/'.join(TREASURE_KINDS)} の重み（0 以上、合計が正）にしてください")
-  stones = season.get("party_stones")
-  if (
-    not isinstance(stones, dict)
-    or set(stones) != {"elite", "boss"}
-    or not all(type(n) is int and n > 0 for n in stones.values())
-  ):
-    err("season.json: party_stones の elite・boss は石の個数（正の整数）にしてください")
-  shards = season.get("shards")
-  if (
-    not isinstance(shards, dict)
-    or set(shards) != {"rare", "epic", "per_stone", "price"}
-    or not all(type(n) is int and n > 0 for n in shards.values())
-  ):
-    err(
-      "season.json: shards の rare・epic・per_stone（かけらの個数）と price（原石にする代金）は、正の整数にしてください"
-    )
-  renown = season.get("renown")
-  if (
-    not isinstance(renown, dict)
-    or set(renown) != {"offer", "first_call"}
-    or not all(type(n) is int and n > 0 for n in renown.values())
-  ):
-    err("season.json: renown の offer・first_call は人望の数（正の整数）にしてください")
-  gold = season.get("treasure_gold")
-  if (
-    not isinstance(gold, list)
-    or len(gold) != 2
-    or not all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in gold)
-    or gold[0] > gold[1]
-  ):
-    err("season.json: treasure_gold は宝箱のお金 [下, 上]（0 以上の整数。下 ≦ 上）にしてください")
-  if not isinstance(season.get("rare_drops", True), bool):
-    err("season.json: rare_drops は true か false にしてください（false ならレアの武具を出さない）")
-  levels = season.get("encounter_levels")
-  if (
-    not isinstance(levels, list)
-    or len(levels) != 2
-    or not all(isinstance(v, int) and not isinstance(v, bool) for v in levels)
-    or levels[0] > levels[1]
-  ):
-    err("season.json: encounter_levels は [下, 上]（もののふの Lv との差。整数で、下 ≦ 上）にしてください")
-  events = season.get("road_events")
-  if (
-    not isinstance(events, dict)
-    or not events
-    or any(k not in ROAD_EVENTS or not isinstance(v, (int, float)) or v < 0 for k, v in events.items())
-    or sum(events.values()) <= 0
-  ):
-    err(f"season.json: road_events は {'/'.join(ROAD_EVENTS)} の重み（0 以上、合計が正）にしてください")
-  elif not events.get("battle", 0) > 0:  # 戦闘が起きないと、討伐の依頼がこなせない
+  _check_type_rule(season, season.get("type_rule"), err)
+  _check_titles(season.get("titles"), err)
+  hero = season.get("hero")
+  if isinstance(hero, dict) and type(hero.get("total")) is int and type(hero.get("stat_max")) is int:
+    if hero["stat_max"] * len(HERO_STATS) < hero["total"]:
+      err(f"season.json: hero の stat_max（もとの能力の上限）× {len(HERO_STATS)} が total に届かず、配りきれません")
+  texts = season.get("scenery")
+  if not isinstance(texts, list) or not texts or not all(isinstance(t, str) and t for t in texts):
+    err("season.json: scenery は文字列の一覧（1 つ以上）にしてください")
+  for key, kinds in (("road_events", ROAD_EVENTS), ("stroll_events", STROLL_EVENTS)):
+    if not _weights_dict_ok(season.get(key), kinds):
+      err(f"season.json: {key} は {'/'.join(kinds)} の重み（0 以上、合計が正）にしてください")
+  if isinstance(season.get("road_events"), dict) and not _num_ok(season["road_events"].get("battle", 0)):
     err("season.json: road_events の battle は正の数にしてください（0 だと討伐の依頼が終わりません）")
   scenery = season.get("terrain_scenery", {})
   if not isinstance(scenery, dict):
@@ -479,6 +379,218 @@ def _check_season(c: _Check):
   for key, texts in scenery.items():
     if key not in TERRAINS or not isinstance(texts, list) or not all(isinstance(t, str) and t for t in texts):
       err(f"season.json: terrain_scenery の {key!r} は地形（{'/'.join(TERRAINS)}）と文字列の一覧にしてください")
+
+
+def _weights_dict_ok(table, keys) -> bool:
+  """{キー: 0 以上の重み} で、キーは keys のどれかで、合計が正。"""
+  return (
+    isinstance(table, dict)
+    and bool(table)
+    and all(k in keys and _num(v) and v >= 0 for k, v in table.items())
+    and sum(table.values()) > 0
+  )
+
+
+TITLE_WIDTH_MAX = 12  # 二つ名の表示幅（「〜の」まで含める。全角 = 2）
+
+
+def _title_ok(title) -> bool:
+  return (
+    isinstance(title, str) and title.isprintable() and title == title.strip() and common.width(title) <= TITLE_WIDTH_MAX
+  )
+
+
+def _check_titles(titles, err) -> None:
+  """titles（もとの能力で決まる二つ名の候補。game.hero_titles）。"""
+  where = "season.json: titles"
+  if not isinstance(titles, dict) or set(titles) != {"top_min", "flat_max", "top", "stat", "flat"}:
+    err(f"{where} は {{top_min, flat_max, top, stat, flat}} にしてください")
+    return
+  if not (
+    type(titles["top_min"]) is int and type(titles["flat_max"]) is int and 0 < titles["flat_max"] < titles["top_min"]
+  ):
+    err(
+      f"{where} の top_min（突出型の下限）と flat_max（平らな型の上限）は、0 < flat_max < top_min の整数にしてください"
+    )
+  pools = [(f"top.{k}", v) for k, v in titles["top"].items()] if isinstance(titles["top"], dict) else []
+  pools += [(f"stat.{k}", v) for k, v in titles["stat"].items()] if isinstance(titles["stat"], dict) else []
+  for key in ("top", "stat"):
+    if not isinstance(titles[key], dict) or set(titles[key]) != set(HERO_STATS):
+      err(f"{where} の {key} には、8 つの能力（{'・'.join(HERO_STATS)}）ごとに二つ名の候補を書いてください")
+  for name, pool in [*pools, ("flat", titles["flat"])]:
+    if not isinstance(pool, list) or not pool or not all(_title_ok(t) and t for t in pool):
+      err(f"{where} の {name} は、二つ名（表示幅 {TITLE_WIDTH_MAX} まで）の 1 つ以上の一覧にしてください")
+    elif len(set(pool)) != len(pool):
+      err(f"{where} の {name} に、同じ二つ名が重なっています")
+
+
+def _check_type_rule(season: dict, rule, err) -> None:
+  """type_rule（物の怪・大物・主の型の条件）と、型の要の能力（key_stats）が決まりどおりか。誤りはまとめて知らせる
+  （top が要る検査だけは、top が正しいときに行う）。"""
+  types = season.get("types") if isinstance(season.get("types"), dict) else {}
+  rule = rule if isinstance(rule, dict) else {}
+  top = rule.get("top")
+  top_ok = type(top) is int and 2 <= top < len(HERO_STATS)
+  if not top_ok:
+    err(f"season.json: type_rule の top（要の能力が入る上位の数）は 2〜{len(HERO_STATS) - 1} の整数にしてください")
+  bases = {
+    tid: t["stats"]
+    for tid, t in types.items()
+    if isinstance(t, dict)
+    and isinstance(t.get("stats"), dict)
+    and all(isinstance(t["stats"].get(k), (int, float)) for k in battle.STATS)
+  }
+  for tid, base in bases.items():
+    values = sorted((base[k] for k in battle.STATS), reverse=True)
+    if values[1] == values[2]:
+      err(f"season.json: types の {tid} は、配分の 2 番目と 3 番目が同じ値で、要の能力が決まりません")
+  if not top_ok:
+    return
+  keys = {tid: set(key_stats(season, tid)) for tid in bases}
+  for stats in itertools.combinations(battle.STATS, top):  # 上位 top の能力の組ごとに、当てはまる型の数
+    hit = [tid for tid, k in keys.items() if k <= set(stats)]
+    if len(hit) > 2:
+      err(
+        f"season.json: types の {'・'.join(hit)} は、要の能力が上位 {top} つに同時に入り、型が 3 つ以上つきます"
+        "（型は 2 つまで。type_rule の top を小さくするか、型の配分を変えてください）"
+      )
+
+
+def _check_types(c: _Check):
+  """season.json の types（能力の配分の例。物の怪の型にも使う）。"""
+  err, types = c.err, c.season.get("types")
+  if not isinstance(types, dict) or len(types) != TYPE_COUNT:
+    err(f"season.json: types には、能力の配分の例（型）を {TYPE_COUNT} つ書いてください")
+    return
+  for tid, t in types.items():
+    where = f"season.json の types の {tid}"
+    stats = t.get("stats") if isinstance(t, dict) else None
+    if not isinstance(t, dict) or not isinstance(t.get("name"), str) or not t["name"]:
+      err(f"{where}: name（型の名前）を書いてください")
+      continue
+    if not isinstance(t.get("monster_name"), str) or not t["monster_name"]:
+      err(f"{where}: monster_name（物の怪・大物・主に出す型の名前）を書いてください")
+    if (
+      not isinstance(stats, dict)
+      or set(stats) != set(HERO_STATS)
+      or not all(_num(v) and v >= 0 for v in stats.values())
+    ):
+      err(f"{where}: stats には {'・'.join(HERO_STATS)}（0 以上の数）を書いてください")
+    elif not _num_ok(sum(stats.values())):
+      err(f"{where}: stats の合計は正の数にしてください")
+    if "text" in t and not isinstance(t["text"], str):
+      err(f"{where}: text は文字列にしてください")
+  monster_names = [t.get("monster_name") for t in types.values() if isinstance(t, dict)]
+  dup = sorted({n for n in monster_names if isinstance(n, str) and n and monster_names.count(n) > 1})
+  if dup:
+    err(f"season.json の types: monster_name が重なっています（{'・'.join(dup)}）")
+
+
+def _check_skills(c: _Check):
+  """season.json の skills（道場で学ぶ特性。値段・持てる数・種類の重み・値の重み）。"""
+  err, sk = c.err, c.season.get("skills")
+  if not isinstance(sk, dict):
+    err("season.json: skills（道場で学ぶスキル）がありません")
+    return
+  if type(sk.get("price")) is not int or sk["price"] < 0:
+    err("season.json: skills の price（学ぶ代金）は 0 以上の整数にしてください")
+  if type(sk.get("size")) is not int or not 1 <= sk["size"] <= SKILL_SIZE_MAX:
+    err(f"season.json: skills の size（持てる特性の数）は 1〜{SKILL_SIZE_MAX} の整数にしてください")
+  if not _weights_dict_ok(sk.get("kinds"), SKILL_KINDS):
+    err(f"season.json: skills の kinds は {'/'.join(SKILL_KINDS)} の重み（0 以上、合計が正）にしてください")
+  for table, where in [(sk.get(k), k) for k in SKILL_KINDS]:
+    if not _weights_ok(table) or not all(type(v) is int and v > 0 for v, _ in table):
+      err(f"season.json: skills の {where} は [値（正の整数）, 正の重み] の一覧にしてください")
+
+
+def _check_tactics(c: _Check) -> None:
+  """season.json の tactics（戦法。#574・#578）: 覚えるのに要る討伐の数（kills。大物の戦法 elite・主の戦法 boss）と、
+  大物・主ごとの戦法の一覧（list）。foe は monsters.json の大物・主の ID で、どの大物・主にも 1 つずつ書く。
+  効き方（effect）は battle.ARTS。"""
+  err, t = c.err, c.season.get("tactics")
+  if not isinstance(t, dict) or set(t) != {"kills", "list"}:
+    err("season.json: tactics は {kills（覚えるのに要る、その型の討伐の数）, list（戦法の一覧）} にしてください")
+    return
+  kills = t["kills"]
+  if (
+    not isinstance(kills, dict)
+    or set(kills) != {"elite", "boss"}
+    or not all(type(v) is int and v >= 1 for v in kills.values())
+  ):
+    err("season.json: tactics.kills は {elite（大物の戦法）, boss（主の戦法）: 1 以上の整数} にしてください")
+  if not isinstance(t["list"], dict) or not t["list"]:
+    err("season.json: tactics.list は {戦法の ID: 戦法} にしてください")
+    return
+  foes = _index(c.raw.get("elites")) | _index(c.raw.get("bosses"))
+  names: set = set()
+  given: dict = {}
+  for tid, x in t["list"].items():
+    where = f"season.json: tactics.list.{tid}"
+    if not isinstance(x, dict) or set(x) != {"name", "foe", "effect", "value", "text"}:
+      err(f"{where} には name・foe・effect・value・text を書いてください")
+      continue
+    if not isinstance(x["name"], str) or not x["name"] or x["name"] in names:
+      err(f"{where}.name は、ほかの戦法と重ならない名前にしてください")
+    names.add(x["name"] if isinstance(x["name"], str) else None)
+    if not isinstance(x["text"], str) or not x["text"]:
+      err(f"{where}.text（戦法の説明）を書いてください")
+    if not _hashable(x["foe"]) or x["foe"] not in foes:
+      err(f"{where}.foe は monsters.json の大物・主の ID にしてください")
+    elif x["foe"] in given:
+      err(f"{where}: {x['foe']} の戦法は 1 つまでです（{given[x['foe']]} と重なっています）")
+    else:
+      given[x["foe"]] = tid
+    if not _hashable(x["effect"]) or x["effect"] not in battle.ARTS:
+      err(f"{where}.effect（効き方）は {'・'.join(battle.ARTS)} のどれかにしてください")
+    if not (_num(x["value"]) and 0 < x["value"] <= 1):
+      err(f"{where}.value（効き）は 0 より大きく 1 以下の数にしてください")
+  for fid in foes:
+    if fid not in given:
+      err(f"season.json: tactics.list に、大物・主 {fid} の戦法を書いてください")
+
+
+def _check_tempers(c: _Check) -> None:
+  """season.json の tempers（もののふの気質。#559）。"""
+  err, season = c.err, c.season
+  ts = season.get("tempers")
+  if not isinstance(ts, dict) or not ts:
+    err("season.json: tempers（気質の一覧 {ID: {name, text, goal, " + ", ".join(TEMPER_KEYS) + "}}）を書いてください")
+    return
+  for tid, t in ts.items():
+    where = f"season.json の tempers の {tid!r}"
+    if not isinstance(t, dict) or set(t) != {"name", "text", "goal", *TEMPER_KEYS}:
+      err(f"{where}: name・text・goal・{'・'.join(TEMPER_KEYS)} を書いてください")
+      continue
+    if t["goal"] not in TEMPER_GOALS:
+      err(f"{where}: goal（目指す町）は {' か '.join(repr(g) for g in TEMPER_GOALS)} にしてください")
+    if not isinstance(t["name"], str) or not t["name"] or not isinstance(t["text"], str):
+      err(f"{where}: name（表示名）と text（説明）は文字列にしてください")
+    for key, (kind, low, high) in TEMPER_KEYS.items():
+      v = t[key]
+      ok = isinstance(v, int if kind is int else (int, float)) and not isinstance(v, bool) and low <= v <= high
+      if not ok:
+        err(f"{where}: {key} は {low} 以上の{'整数' if kind is int else '数'}にしてください")
+  if not sum(t["weight"] for t in ts.values() if isinstance(t, dict) and _num(t.get("weight"))) > 0:
+    err("season.json: tempers の weight の合計は正にしてください")
+
+
+def _check_dojo(c: _Check, area_ids: set | None) -> None:
+  """season.json の dojo（町の道場で学べる特性）。stats は地方 → 能力（すべての地方に書く）。
+  道場ごとの枠（slots）はやめた（#576）。"""
+  err, places = c.err, c.places
+  dojo = c.season.get("dojo")
+  if not isinstance(dojo, dict) or "stats" not in dojo:
+    err("season.json: dojo（道場で学べる特性）は {stats: {地方: 能力}} にしてください")
+    return
+  stats = dojo["stats"]
+  if not isinstance(stats, dict) or not all(isinstance(v, str) and v in HERO_STATS for v in stats.values()):
+    err(f"season.json: dojo の stats は {{地方: 能力（{'・'.join(HERO_STATS)}）}} にしてください")
+  elif area_ids is not None and set(stats) != area_ids:
+    err(f"season.json: dojo の stats には、すべての地方（{'・'.join(sorted(area_ids))}）の能力を書いてください")
+  for town in sorted(getattr(c, "opened", None) or []):
+    area = places.get(town, {}).get("area")
+    if isinstance(stats, dict) and (not isinstance(area, str) or area not in stats):
+      err(f"season.json: dojo の stats に、開放した町 {town} の地方（{area}）の能力を書いてください")
 
 
 def _check_areas(c: _Check) -> set | None:
@@ -506,16 +618,12 @@ def _check_areas(c: _Check) -> set | None:
         err(f"map.json の areas[{i}]: id は _ で始めず、町・霊場の ID と違うものにしてください")
       if "en" in a and (not isinstance(a["en"], str) or not a["en"]):
         err(f"map.json の areas[{i}]: en（英語名）は空でない文字列にしてください")
-      if "stone" in a and (not isinstance(a["stone"], str) or not a["stone"]):
-        err(f"map.json の areas[{i}]: stone（地方の原石名）は空でない文字列にしてください")
-      if "stone_effect" in a and (not isinstance(a["stone_effect"], str) or not a["stone_effect"]):
-        err(f"map.json の areas[{i}]: stone_effect（原石の性質）は空でない文字列にしてください")
       area_ids.add(a["id"])
   return area_ids if has_areas else None
 
 
 def _check_seas(c: _Check, area_ids: set | None) -> None:
-  """map.json の seas（海域。#347）。航路と海の物の怪の区分で、町・原石は持たない。ID の集合を c.sea_ids に置く。"""
+  """map.json の seas（海域。#347）。航路と海の物の怪の区分で、町は持たない。ID の集合を c.sea_ids に置く。"""
   err, mp, places = c.err, c.mp, c.places
   if "seas" not in mp:
     return
@@ -539,9 +647,6 @@ def _check_seas(c: _Check, area_ids: set | None) -> None:
       err(f"map.json の seas[{i}]: id は _ で始めず、町・霊場・地方の ID と違うものにしてください")
     if "en" in s and (not isinstance(s["en"], str) or not s["en"]):
       err(f"map.json の seas[{i}]: en（英語名）は空でない文字列にしてください")
-    for key in ("stone", "stone_effect"):
-      if key in s:
-        err(f"map.json の seas[{i}]: 海域には {key} を書かないでください（原石は陸の地方だけ）")
     sea_ids.add(s["id"])
   c.sea_ids = sea_ids
 
@@ -571,8 +676,8 @@ def _check_open_and_starts(c: _Check) -> str | None:
 
 
 def _check_places(c: _Check, area_ids: set | None):
-  """map.json の places（名前・地方・座標・口入れ屋の規模・店）。area_ids が None なら、地方は調べない。"""
-  err, places, items = c.err, c.places, c.items
+  """map.json の places（名前・地方・座標・口入れ屋の規模）。area_ids が None なら、地方は調べない。"""
+  err, places = c.err, c.places
   for pid, p in places.items():
     where = f"map.json の {pid}"
     if p.get("type") not in PLACE_TYPES:
@@ -597,13 +702,6 @@ def _check_places(c: _Check, area_ids: set | None):
     if p.get("type") == "town":
       if "quests_per_day" not in p:
         err(f"{where}: quests_per_day（口入れ屋の規模。高札の依頼の枠の数）を書いてください")
-      if "shop" in p and not isinstance(p["shop"], list):
-        err(f"{where}: shop は店で売る武具の ID の一覧にしてください")
-      for iid in _rows(p.get("shop")):
-        if iid not in items:
-          err(f"{where}: 店の {iid!r} が items.json にありません")
-        elif not isinstance(items[iid].get("price"), int) or items[iid]["price"] <= 0:
-          err(f"{where}: 店の {iid!r} に price（正の整数）がありません")
 
 
 def _check_layout(c: _Check):
@@ -637,9 +735,9 @@ def _check_layout(c: _Check):
 def _check_roads(c: _Check):
   """map.json の roads（種類・両端・距離・地形の割合・線）。"""
   err, places, monsters = c.err, c.places, c.monsters
-  # 主・大物は道に出ない。海域の物の怪は航路だけ（#347）
-  homes = {(m.get("area"), m.get("terrain")) for m in monsters.values() if on_road(m) and "sea" not in m}
-  sea_homes = {m.get("sea") for m in monsters.values() if on_road(m) and "sea" in m}
+  # 海域の物の怪は航路だけ（#347）
+  homes = {(m.get("area"), m.get("terrain")) for m in monsters.values() if "sea" not in m}
+  sea_homes = {m.get("sea") for m in monsters.values() if "sea" in m}
   for i, r in enumerate(c.roads):
     where = f"map.json の roads[{i}]"
     kind = r.get("kind", "land")
@@ -675,7 +773,7 @@ def _check_roads(c: _Check):
       if r["sea"] not in sea_homes:
         err(f"{where}: 海域（{r['sea']}）に、道の物の怪がいません（monsters.json の sea）")
     elif not {(places.get(r.get(e), {}).get("area"), t) for e in ("from", "to") for t, _ in terrain} & homes:
-      err(f"{where}: 両端の町の地方に、terrain のどの地形にも住む道の物の怪がいません（主・大物以外。monsters.json）")
+      err(f"{where}: 両端の町の地方に、terrain のどの地形にも住む物の怪がいません（monsters.json）")
     path = r.get("path")
     if path is not None and (not isinstance(path, list) or len(path) < 2 or not all(_point_ok(p) for p in path)):
       err(f"{where}: path（地図に描く線）は [x, y] の一覧（2 点以上）にしてください")
@@ -704,560 +802,93 @@ def _check_connectivity(c: _Check, start: str | None):
       err(f"map.json: {pid} に最初の町から行けません（開放した町どうしの陸路・航路がつながっていません）")
 
 
-def _check_elements(c: _Check):
-  """monsters.json の elements（属性と相性）。属性を c.elements に決める。"""
-  err, raw = c.err, c.raw
-  # 属性（monsters.json の elements）と相性の倍率（season.json の element_rates）
-  elements = raw.get("elements") or {}
-  if not isinstance(elements, dict):
-    err("monsters.json: elements は {属性の ID: {name, strong}} にしてください")
-    elements = {}
-  for eid, e in elements.items():
-    strong = e.get("strong") if isinstance(e, dict) else None
-    if (
-      not isinstance(e, dict)
-      or not isinstance(e.get("name"), str)
-      or not e["name"]
-      or not isinstance(strong, str)
-      or strong not in elements
-      or strong == eid
-    ):
-      err(
-        f"monsters.json の elements の {eid}: name（文字列）と strong（自分以外の、強い相手の属性の ID）を書いてください"
-      )
-    elif "ore" in e and (not isinstance(e["ore"], str) or not e["ore"]):
-      err(f"monsters.json の elements の {eid}: ore（その属性の力を持つ鉱石の名前）は文字列にしてください")
-  c.elements = elements
-
-
-def _check_critical(c: _Check):
-  """season.json の critical（会心の一撃）。"""
-  err, season = c.err, c.season
-  crit = season.get("critical")
-  if (
-    not isinstance(crit, dict)
-    or not isinstance(crit.get("dex_divisor"), (int, float))
-    or isinstance(crit.get("dex_divisor"), bool)
-    or crit["dex_divisor"] <= 0
-    or not isinstance(crit.get("multiplier"), int)
-    or isinstance(crit.get("multiplier"), bool)
-    or crit["multiplier"] < 1
-  ):
-    err(
-      "season.json: critical には dex_divisor（器用さをこれで割った値が会心率。正の数）と multiplier（倍率。1 以上の整数）を書いてください"
-    )
-
-
-def _check_growth(c: _Check):
-  """season.json の growth（能力の伸び）。"""
-  err, season = c.err, c.season
-  # 能力の伸び（season.json の growth）: 攻撃・防御・素早さ・器用さの Lv1〜最大レベルの一覧（下がらない整数）
-  growth = season.get("growth")
-  levels = season.get("max_level") if isinstance(season.get("max_level"), int) else 0
-  for stat in ("atk", "def", "spd", "dex"):
-    table = growth.get(stat) if isinstance(growth, dict) else None
-    if (
-      not isinstance(table, list)
-      or len(table) != levels
-      or not all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in table)
-      or any(b < a for a, b in zip(table, table[1:]))
-    ):
-      err(f"season.json: growth の {stat} は、Lv1〜{levels} の値（0 以上の整数・下がらない）の一覧にしてください")
-
-
-def _check_element_rates(c: _Check):
-  """season.json の element_rates（属性の相性の倍率）。"""
-  err, season = c.err, c.season
-  rates = season.get("element_rates")
-  if not isinstance(rates, dict) or any(
-    not isinstance(rates.get(k), (int, float)) or isinstance(rates.get(k), bool) or rates[k] <= 0
-    for k in ("strong", "weak")
-  ):
-    err("season.json: element_rates には strong と weak（正の数）を書いてください")
-
-
-def _check_hero_traits(c: _Check):
-  """season.json の hero_traits（もののふの特性）。"""
-  err, season = c.err, c.season
-  # もののふの特性（season.json の hero_traits）。growth は Lv1 からの伸びにかける倍率、luck は引き直し
-  table = season.get("hero_traits")
-  if not isinstance(table, dict) or not table:
-    err("season.json: hero_traits を 1 つ以上書いてください（name・text、growth か luck）")
-    table = {}
-  for tid, t in table.items():
-    where = f"season.json の hero_traits の {tid}"
-    if (
-      not isinstance(t, dict)
-      or not isinstance(t.get("name"), str)
-      or not t["name"]
-      or not isinstance(t.get("text"), str)
-    ):
-      err(f"{where}: name と text（文字列）を書いてください")
-      continue
-    mult = t.get("growth", {})
-    if not isinstance(mult, dict) or any(
-      k not in ("hp", "atk", "def", "spd", "dex") or not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0
-      for k, v in mult.items()
-    ):
-      err(f"{where}: growth は {{hp/atk/def/spd/dex: 伸びの倍率（0 以上の数）}} にしてください")
-    if "luck" in t and not isinstance(t["luck"], bool):
-      err(f"{where}: luck は true か false にしてください")
-    for key in ("strong_stat", "weak_stat"):  # 同じ点数の装備を選ぶときの得意・不得意（#244）
-      if key in t and t[key] not in ("hp", "atk", "def", "spd", "dex"):
-        err(f"{where}: {key} は hp/atk/def/spd/dex のどれかにしてください")
-
-
-def _weights_dict_ok(table, keys) -> bool:
-  """{名前: 重み}（名前は keys のどれか、重みは 0 以上、合計が正）か。"""
-  return (
-    isinstance(table, dict)
-    and bool(table)
-    and all(k in keys and isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0 for k, v in table.items())
-    and sum(table.values()) > 0
-  )
-
-
-def _rate_ok(value) -> bool:
-  return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 1
-
-
-def _check_personalities(c: _Check):
-  """season.json の旅籠（inn）・溜める行動力（stored_days）・散策の表・性格（personalities）。"""
-  err, season = c.err, c.season
-  if not _weights_dict_ok(season.get("stroll_events"), STROLL_EVENTS):
-    err(f"season.json: stroll_events は {'/'.join(STROLL_EVENTS)} の重み（0 以上、合計が正）にしてください")
-  levels = season.get("stroll_strong_levels")
-  if (
-    not isinstance(levels, list)
-    or len(levels) != 2
-    or not all(isinstance(v, int) and not isinstance(v, bool) for v in levels)
-    or levels[0] > levels[1]
-  ):
-    err("season.json: stroll_strong_levels は [下, 上]（もののふの Lv との差。整数で、下 ≦ 上）にしてください")
-  inn = season.get("inn")
-  price = inn.get("price") if isinstance(inn, dict) else None
-  if not isinstance(price, int) or isinstance(price, bool) or price < 0:
-    err('season.json: inn は {"price": 旅籠代（0 以上の整数）} にしてください')
-  carry = season.get("carry")
-  if (
-    not isinstance(carry, dict)
-    or any(k not in SLOTS or not isinstance(v, int) or isinstance(v, bool) or v < 1 for k, v in carry.items())
-    or set(carry) != set(SLOTS)
-  ):
-    err(f"season.json: carry（部位ごとに持てる数）は {'/'.join(SLOTS)} それぞれに 1 以上の整数を書いてください")
-  cap = season.get("storage_cap")
-  if not isinstance(cap, int) or isinstance(cap, bool) or cap < 0:
-    err("season.json: storage_cap（部位ごとに蔵に置ける数。★★★★ は数えない）は 0 以上の整数にしてください")
-  stay = season.get("stay_days_max")
-  if not isinstance(stay, int) or isinstance(stay, bool) or stay < 0:
-    err("season.json: stay_days_max（同じ町にいられる日数。0 なら旅に出さない）は 0 以上の整数にしてください")
-  days = season.get("stored_days")
-  if not isinstance(days, int) or isinstance(days, bool) or days < 0:
-    err("season.json: stored_days（行動力を溜められる日数）は 0 以上の整数にしてください")
-  table = season.get("personalities")
-  if not isinstance(table, dict) or not table:
-    err("season.json: personalities（もののふの性格）を 1 つ以上書いてください")
+def _check_monster_drafts(c: _Check, area_ids: set | None):
+  """monsters.json の drafts（出番待ちの大物・主。#421）。名前を取っておく一覧で、world の monsters には入れない
+  （道・依頼・霊場・サイトに出ない）。出すときに、能力・依頼・報酬を決める。"""
+  err, places, monsters = c.err, c.places, c.monsters
+  drafts = c.raw.get("monster_drafts", [])
+  if not isinstance(drafts, list):
+    err("monsters.json: drafts は、辞書の一覧にしてください")
     return
-  for pid, p in table.items():
-    where = f"season.json の personalities の {pid}"
-    if (
-      not isinstance(p, dict)
-      or not isinstance(p.get("name"), str)
-      or not p["name"]
-      or not isinstance(p.get("text"), str)
-    ):
-      err(f"{where}: name と text（文字列）を書いてください")
+  homes = (area_ids or set()) | (c.sea_ids or set())
+  names = {m.get("name") for m in monsters.values()}
+  seen: set = set()
+  for i, d in enumerate(drafts):
+    if not isinstance(d, dict):
+      err(f"monsters.json の drafts[{i}]: 辞書にしてください")
       continue
-    for key in ("inn_below", "potion_below"):
-      if not _rate_ok(p.get(key)):
-        err(f"{where}: {key} は 0〜1 の数（HP の割合）にしてください")
-    quest = p.get("quest")
-    lv = quest.get("levels") if isinstance(quest, dict) else None
-    if (
-      not isinstance(lv, list)
-      or len(lv) != 2
-      or not all(v is None or (isinstance(v, int) and not isinstance(v, bool)) for v in lv)
-      or not isinstance(lv[1], int)
-      or (lv[0] is not None and lv[0] > lv[1])
-    ):
-      err(f"{where}: quest.levels は [下, 上]（もののふの Lv との差。下は null で下限なし。下 ≦ 上）にしてください")
-    order = quest.get("order") if isinstance(quest, dict) else None
-    if not isinstance(order, list) or any(o not in PERSONALITY_ORDER for o in order):
-      err(f"{where}: quest.order は {'/'.join(PERSONALITY_ORDER)} の一覧にしてください")
-    if "gear" in p and p["gear"] not in ("grow", "cover", "balance"):  # 書かなければ無難
-      err(f"{where}: gear（同じ点数の装備の選び方）は grow（伸ばす）・cover（補う）・balance のどれかにしてください")
-    if p.get("spare") not in PERSONALITY_SPARE:
-      err(f"{where}: spare（その日の残りの行動）は {'/'.join(PERSONALITY_SPARE)} のどれかにしてください")
-    if "when_full" in p and p["when_full"] not in ("stroll", "move"):
-      err(f"{where}: when_full（溜まりきっていたら）は stroll か move にしてください")
-    if "stroll_hp" in p and not _rate_ok(p["stroll_hp"]):
-      err(f"{where}: stroll_hp は 0〜1 の数（散策する HP の割合）にしてください")
-    sk = p.get("skill")
-    rarities = c.raw.get("rarities") if isinstance(c.raw.get("rarities"), list) else []
-    if not isinstance(sk, dict) or set(sk) != {"from"}:
-      err(
-        f'{where}: skill は {{"from": 珍しさ}}（スキルを付ける装備の珍しさの下限）にしてください（優先スキルは流派。#414）'
-      )
-    elif sk.get("from") not in rarities or sk.get("from") == COMMON:
-      err(f"{where}: skill.from は、スキルを付ける装備の珍しさの下限（common 以外）にしてください")
-
-
-def _check_styles(c: _Check):
-  """season.json の流派（styles。戦い方と、部位ごとの優先スキル。#414）。"""
-  err = c.err
-  table = c.season.get("styles")
-  if not isinstance(table, dict) or not table:
-    err("season.json: styles（流派）を 1 つ以上書いてください")
-    return
-  slots_of = {k.get("id"): k.get("slot") for k in (c.raw.get("skills") or []) if isinstance(k, dict) and k.get("id")}
-  for sid, st in table.items():
-    where = f"season.json の styles の {sid}"
-    if not isinstance(st, dict) or not all(isinstance(st.get(k), str) and st[k] for k in ("name", "reading", "text")):
-      err(f"{where}: name・reading・text（文字列）を書いてください")
-      continue
-    if st.get("kind") not in STYLE_KINDS:
-      err(f"{where}: kind は {'/'.join(STYLE_KINDS)} のどれかにしてください")
-    prefer = st.get("prefer")
-    if not isinstance(prefer, dict) or set(prefer) != set(SLOTS):
-      err(f"{where}: prefer は {'/'.join(SLOTS)} ごとの優先スキルの一覧にしてください")
-      continue
-    for slot, ids in prefer.items():
-      if not isinstance(ids, list) or not ids or any(slots_of.get(i) != slot for i in ids):
-        err(f"{where}: prefer の {slot} は、その部位のスキルの ID の一覧（1 つ以上）にしてください")
-
-
-def _check_skills(c: _Check):
-  """items.json の skills（装備のスキル。#233）・skill_prices。"""
-  err, raw = c.err, c.raw
-  prices = raw.get("skill_prices")
-  rarities = raw.get("rarities") if isinstance(raw.get("rarities"), list) else []
-  if not isinstance(prices, dict) or any(
-    k not in rarities or k == COMMON or not isinstance(v, int) or isinstance(v, bool) or v < 0
-    for k, v in prices.items()
-  ):
-    err("items.json: skill_prices は {珍しさ（common 以外）: 付ける代金（0 以上の整数）} にしてください")
-  skills = raw.get("skills")
-  if not isinstance(skills, list):
-    err("items.json: skills はスキルの一覧にしてください")
-    return
-  seen = set()
-  for k in skills:
-    if not isinstance(k, dict) or not isinstance(k.get("id"), str):
-      err("items.json の skills: id のないスキルがあります")
-      continue
-    where = f"items.json の skills の {k['id']}"
-    if k["id"] in seen:
-      err(f"{where}: id が重なっています")
-    seen.add(k["id"])
-    for key in ("name", "text", "logic"):
-      if not isinstance(k.get(key), str) or not k[key]:
-        err(f"{where}: {key}（文字列）を書いてください")
-    if k.get("slot") not in SLOTS:
-      err(f"{where}: slot は {'/'.join(SLOTS)} のどれかにしてください")
-    if "value" in k and (not isinstance(k["value"], (int, float)) or isinstance(k["value"], bool)):
-      err(f"{where}: value は数にしてください")
-    if "value" not in k and "value" in str(k.get("logic", "")):  # しくみに value を使うスキルは、値がいる
-      err(f"{where}: logic に value を使うので、value（数）を書いてください")
-    counter = k.get("counter")
-    if counter is not None and not (
-      isinstance(counter, dict)
-      and (counter.get("trait") in (raw.get("traits") or {}) or counter.get("element") is True)
-    ):
-      err(f'{where}: counter は {{"trait": 物の怪の性質}} か {{"element": true}} にしてください')
-
-
-def _check_monster_reward(c: _Check):
-  """season.json の monster_reward（物の怪の経験値とお金の計算）。"""
-  err, season = c.err, c.season
-  reward_cfg = season.get("monster_reward")
-  weights = reward_cfg.get("weights") if isinstance(reward_cfg, dict) else None
-  if (
-    not isinstance(weights, dict)
-    or not weights
-    or any(k not in REWARD_STATS or not _num(v) or v < 0 for k, v in weights.items())
-    or not _num(reward_cfg.get("exp_divisor"))
-    or reward_cfg["exp_divisor"] <= 0
-    or not _num(reward_cfg.get("gold_rate"))
-    or reward_cfg["gold_rate"] < 0
-  ):
-    err(
-      "season.json: monster_reward は {weights: {hp/atk/def/spd/dex: 重み（0 以上）}, exp_divisor: 正の数, "
-      "gold_rate: 0 以上の数} にしてください"
-    )
-
-
-def _check_monster_traits(c: _Check):
-  """monsters.json の traits（物の怪の性質）。"""
-  err, raw = c.err, c.raw
-  traits = raw.get("traits") or {}
-  if not isinstance(traits, dict):
-    err("monsters.json の traits は {性質の ID: {name, ...}} にしてください")
-    return
-  for key in TRAITS:
-    if not isinstance(traits.get(key), dict) or not traits[key].get("name"):
-      err(f"monsters.json: traits に {key}（name のある項目）を書いてください")
-    elif "score" in traits[key] and (
-      not isinstance(traits[key]["score"], dict)
-      or any(k not in REWARD_STATS or not _num(v) for k, v in traits[key]["score"].items())
-    ):
-      err(f"monsters.json の traits の {key}: score は {{hp/atk/def/spd/dex: 強さ点で足す値}} にしてください")
-    if isinstance(traits.get(key), dict) and (
-      "gold_rate" in traits[key] and (not _num(traits[key]["gold_rate"]) or traits[key]["gold_rate"] < 0)
-    ):
-      err(f"monsters.json の traits の {key}: gold_rate（倒したときのお金の倍率）は 0 以上の数にしてください")
-    if not isinstance(traits.get(key), dict):
-      continue
-    t = traits[key]
-    if not isinstance(t.get("logic"), str) or not t["logic"]:  # しくみ（スキルの logic と同じ。#362）
-      err(f"monsters.json の traits の {key}: logic（しくみ。文字列）を書いてください")
-    if "value" in t and (not _num(t["value"]) or t["value"] <= 0):
-      err(f"monsters.json の traits の {key}: value は正の数にしてください")
-    elif "value" not in t and ("value" in str(t.get("logic", "")) or key in VALUE_TRAITS):
-      err(f"monsters.json の traits の {key}: value（数）を書いてください")
-    elif key in ("regen", "phantom", "bind", "drain", "trick", "summon", "curse") and t["value"] >= 1:
-      err(f"monsters.json の traits の {key}: value は 1 より小さい割合にしてください")
-    elif key == "wounded" and t["value"] <= 1:
-      err(f"monsters.json の traits の {key}: value は 1 より大きい倍率にしてください（攻撃が強くなる）")
-    elif key == "thief" and t["value"] > 1:
-      err(f"monsters.json の traits の {key}: value（盗む確率）は 1 以下にしてください")
-    steal = t.get("steal")
-    if key == "thief" and not (
-      isinstance(steal, list)
-      and len(steal) == 2
-      and all(isinstance(v, int) and not isinstance(v, bool) and v >= 1 for v in steal)
-      and steal[0] <= steal[1]
-    ):
-      err(
-        f"monsters.json の traits の {key}: steal（盗む銭の範囲）は [少ないほう, 多いほう]（1 以上の整数）にしてください"
-      )
-    for name in ("steal", "gold_rate"):  # しくみに名前で書いた値は、データにいる（手引きで値にする。#364）
-      if name in str(t.get("logic", "")) and name not in t:
-        err(f"monsters.json の traits の {key}: logic に {name} を使うので、{name} を書いてください")
+    did = d.get("id")
+    where = f"monsters.json の drafts の {did}" if isinstance(did, str) and did else f"monsters.json の drafts[{i}]"
+    if not isinstance(did, str) or not did or did in monsters or did in seen:
+      err(f"{where}: id は、monsters・drafts のほかの物の怪と重ならない文字列にしてください")
+    if not isinstance(d.get("name"), str) or not d["name"] or d["name"] in names:
+      err(f"{where}: name は、ほかの物の怪と重ならない名前にしてください")
+    seen.add(did if _hashable(did) else None)
+    names.add(d.get("name") if _hashable(d.get("name")) else None)
+    if d.get("kind") not in ("elite", "boss"):
+      err(f"{where}: kind は elite（大物）か boss（主）にしてください")
+    home = d.get("home") if _hashable(d.get("home")) else None
+    if "home" in d and area_ids is not None and home not in homes:
+      err(f"{where}: home（もとの地方・海域）は map.json の areas か seas の ID にしてください")
+    elif home is not None and (home in (c.sea_ids or set())) != (d.get("terrain") == "sea"):
+      err(f"{where}: terrain は、home が海域なら sea、地方なら sea 以外にしてください")
+    dungeon = d.get("dungeon") if _hashable(d.get("dungeon")) else None
+    if "dungeon" in d and (d.get("kind") != "boss" or places.get(dungeon, {}).get("type") != "dungeon"):
+      err(f"{where}: dungeon は主（kind が boss）だけに、霊場の ID で書いてください")
+    if d.get("terrain") not in TERRAINS:
+      err(f"{where}: terrain は {'/'.join(TERRAINS)} のどれかにしてください")
 
 
 def _check_monsters(c: _Check, area_ids: set | None):
-  """monsters.json の物の怪（能力・地形・地方・性質・属性・主・大物）。area_ids が None（map.json に areas がない）なら、
-  地方は調べない（道の物の怪は、地方のない町どうしの道に、地方のない物の怪として出る）。"""
-  err, places, monsters, opened, elements, raw = c.err, c.places, c.monsters, c.opened, c.elements, c.raw
+  """monsters.json の物の怪（名前・型・地形・地方か海域）。生息地（地方・海域 × 地形）ごとに、型の違う 8 種にする。
+  area_ids が None（map.json に areas がない）なら、地方は調べない。"""
+  err, places, monsters, types = c.err, c.places, c.monsters, c.types
   area_terrains: dict = {}  # 地方ごとの、町につながる陸路・航路の地形（開放していない道も入れる）
   for r in c.roads:
     if r.get("kind", "land") != "trail" and _weights_ok(r.get("terrain")):
       for e in ("from", "to"):
         area_terrains.setdefault(places.get(r.get(e), {}).get("area"), set()).update(t for t, _ in r["terrain"])
+  habitats: dict = {}
   for mid, m in monsters.items():
+    where = f"monsters.json の {mid}"
     if not m.get("name"):
-      err(f"monsters.json の {mid}: name がありません")
+      err(f"{where}: name がありません")
+    if m.get("type") not in types:
+      err(f"{where}: type は season.json の types の ID（{'/'.join(types)}）にしてください")
     if m.get("terrain") not in TERRAINS:
-      err(f"monsters.json の {mid}: terrain は {'/'.join(TERRAINS)} のどれかにしてください")
+      err(f"{where}: terrain は {'/'.join(TERRAINS)} のどれかにしてください")
     if "sea" in m:  # 海域の物の怪（#347。航路だけに出る）
-      if not on_road(m):
-        err(f"monsters.json の {mid}: 主・大物には sea を書かないでください（道に出ないため）")
-      elif c.sea_ids is not None and m["sea"] not in c.sea_ids:
-        err(f"monsters.json の {mid}: sea（航路で出会う海域）は map.json の seas の ID にしてください")
+      if c.sea_ids is not None and m["sea"] not in c.sea_ids:
+        err(f"{where}: sea（航路で出会う海域）は map.json の seas の ID にしてください")
       if "area" in m:
-        err(f"monsters.json の {mid}: area と sea の両方は書けません（海の物の怪は sea だけ）")
+        err(f"{where}: area と sea の両方は書けません（海の物の怪は sea だけ）")
       if m.get("terrain") != "sea":
-        err(f"monsters.json の {mid}: 海域の物の怪の terrain は sea にしてください")
-    elif c.sea_ids is not None and on_road(m) and m.get("terrain") == "sea":
-      err(f"monsters.json の {mid}: 海に住む物の怪は、地方（area）ではなく海域（sea）に入れてください（#347）")
-    elif area_ids is not None and on_road(m) and m.get("area") not in area_ids:
-      err(f"monsters.json の {mid}: area（道で出会う地方）は map.json の areas の ID にしてください")
-    elif (
-      on_road(m) and m.get("terrain") in TERRAINS and m.get("terrain") not in area_terrains.get(m.get("area"), set())
-    ):
+        err(f"{where}: 海域の物の怪の terrain は sea にしてください")
+    elif c.sea_ids is not None and m.get("terrain") == "sea":
+      err(f"{where}: 海に住む物の怪は、地方（area）ではなく海域（sea）に入れてください（#347）")
+    elif area_ids is not None and m.get("area") not in area_ids:
+      err(f"{where}: area（道で出会う地方）は map.json の areas の ID にしてください")
+    elif m.get("terrain") in TERRAINS and m.get("terrain") not in area_terrains.get(m.get("area"), set()):
       err(
-        f"monsters.json の {mid}: terrain の {m['terrain']!r} は、その地方（{m.get('area')}）の町につながる陸路・航路にない地形です"
+        f"{where}: terrain の {m['terrain']!r} は、その地方（{m.get('area')}）の町につながる陸路・航路にない地形です"
         "（その地方にある地形の物の怪にしてください）"
       )
-    elif not on_road(m) and "area" in m:
-      err(f"monsters.json の {mid}: 主・大物には area を書かないでください（道に出ないため）")
-    if "trait" in m and m["trait"] not in TRAITS:
-      err(f"monsters.json の {mid}: trait は {'/'.join(TRAITS)} のどれかにしてください")
-    for key, low in (("level", 1), ("hp", 1), ("atk", 0), ("def", 0), ("spd", 1), ("dex", 0)):
-      if not isinstance(m.get(key), int) or isinstance(m.get(key), bool) or m[key] < low:
-        err(f"monsters.json の {mid}: {key} は {low} 以上の整数にしてください")
-    for key in ("exp", "gold"):
-      if key in m:
-        err(f"monsters.json の {mid}: {key} は書かないでください（能力から計算する。season.json の monster_reward）")
-    if "boss" in m and (not isinstance(m["boss"], str) or places.get(m["boss"], {}).get("type") != "dungeon"):
-      err(f"monsters.json の {mid}: boss は、その主がいる霊場の ID にしてください")
-    if "elite" in m and (not isinstance(m["elite"], bool) or (m["elite"] and "boss" in m)):
-      err(f"monsters.json の {mid}: elite（大物。道に出ず、討伐の依頼で狙う）は true か false。主には付けない")
-    elif m.get("elite") and not any(
-      q.get("type") == "hunt" and q.get("monster") == mid
-      for town, qs in (raw["town_quests"] if isinstance(raw.get("town_quests"), dict) else {}).items()
-      if town in opened and isinstance(qs, list)
-      for q in qs
-      if isinstance(q, dict)
-    ):
-      err(
-        f"monsters.json の {mid}: 大物（elite）は、開放した町の討伐の依頼で狙えるようにしてください（道では出会わないため）"
-      )
     if "text" in m and (not isinstance(m["text"], str) or not m["text"]):
-      err(f"monsters.json の {mid}: text は空でない文字列にしてください")
-    if "element" in m and (not isinstance(m["element"], str) or m["element"] not in elements):
-      err(f"monsters.json の {mid}: element は {'/'.join(elements)} のどれかにしてください（属性なしなら書かない）")
-
-
-def _check_items(c: _Check):
-  """items.json の rarities と武具（スロット・能力・属性・町・値段）。"""
-  err, places, items, rarities, opened, elements = c.err, c.places, c.items, c.rarities, c.opened, c.elements
-  skills = _index(c.raw.get("skills"))
-  # items.json
-  if not rarities or len(set(rarities)) != len(rarities) or NONE in rarities or COMMON not in rarities:
-    err(f"items.json: rarities は重複のない一覧にし、{COMMON} を入れてください（none は使えません）")
-  for iid, it in items.items():
-    where = f"items.json の {iid}"
-    if iid in rarities:
-      err(f"{where}: ID に珍しさの名前は使えません")
-    if not it.get("name"):
-      err(f"{where}: name がありません")
-    if "text" in it and (not isinstance(it["text"], str) or not it["text"].strip() or len(it["text"]) > ITEM_TEXT_MAX):
-      err(f"{where}: text（説明）は、空でない {ITEM_TEXT_MAX} 文字以内の文字列にしてください")
-    if it.get("slot") not in SLOTS:
-      err(f"{where}: slot は {'/'.join(SLOTS)} のどれかにしてください")
-    if it.get("rarity") not in rarities:
-      err(f"{where}: rarity は {'/'.join(rarities)} のどれかにしてください")
-    for key in STATS:
-      if key in it and (not isinstance(it[key], int) or it[key] < 0):
-        err(f"{where}: {key} は 0 以上の整数にしてください")
-    if "spd" in it and (not isinstance(it["spd"], int) or isinstance(it["spd"], bool)):
-      err(f"{where}: spd（素早さの増減。重い装備はマイナス）は整数にしてください")
-    if "dex" in it and (not isinstance(it["dex"], int) or isinstance(it["dex"], bool) or it["dex"] < 0):
-      err(f"{where}: dex（器用さ）は 0 以上の整数にしてください")
-    if "element" in it and (
-      it.get("slot") not in ELEMENT_SLOTS or not isinstance(it["element"], str) or it["element"] not in elements
-    ):
-      err(f"{where}: element は武器と御守だけに、{'/'.join(elements)} のどれかで書いてください")
-    if "fixed_skill" in it:
-      fixed = it["fixed_skill"]
-      if it.get("rarity") not in rarities[2:]:
-        err(f"{where}: fixed_skill は ★★★ 以上の武具に書いてください")
-      if not isinstance(fixed, str) or fixed not in skills or skills[fixed].get("slot") != it.get("slot"):
-        err(f"{where}: fixed_skill は武具の部位に合うスキルの ID にしてください")
-      elif not any(sid != fixed and sk.get("slot") == it.get("slot") for sid, sk in skills.items()):
-        err(f"{where}: fixed_skill と異なる同じ部位の追加スキルを1つ以上用意してください")
-    if "drop_level" in it:
-      err(f"{where}: drop_level はもう使いません（出やすさはドロップ表の重みで決める）")
-    towns = it.get("towns")
-    forge_town = it.get("forge_town")
-    if forge_town is not None:
-      if it.get("rarity") != "legendary" or not isinstance(forge_town, str):
-        err(f"{where}: forge_town は legendary の鍛造場所にしてください")
-      elif places.get(forge_town, {}).get("type") != "town" or forge_town not in opened:
-        err(f"{where}: forge_town は開放した町の ID にしてください")
-    if it.get("rarity") == COMMON:
-      if towns is not None:
-        err(f"{where}: common に towns は書けません（common は店で売る）")
-    elif it.get("rarity") in rarities:
-      craft_only = it.get("rarity") == "legendary" and isinstance(forge_town, str)
-      if towns is None:
-        if not craft_only:
-          err(f"{where}: レアには towns（宝箱や依頼で出る町の ID の一覧）を書いてください")
-      elif not isinstance(towns, list):
-        err(f"{where}: towns（武具を入手できる町の ID の一覧）は配列にしてください")
-      elif not towns and not craft_only:
-        err(f"{where}: レアには towns（宝箱や依頼で出る町の ID の一覧）を書いてください")
-      elif isinstance(towns, list):
-        for tid in towns:
-          if not isinstance(tid, str) or places.get(tid, {}).get("type") != "town":
-            err(f"{where}: towns の {tid!r} は町の ID にしてください")
-          elif tid not in opened:
-            err(f"{where}: towns の {tid!r} は開放した町（open）にしてください（ほかの町の依頼は出ないため）")
-    if "price" in it and (not isinstance(it["price"], int) or it["price"] <= 0):
-      err(f"{where}: price は正の整数にしてください")
-
-  forge_areas: dict[str, list[str]] = {}
-  for tid, town in places.items():
-    if not town.get("legendary_forge"):
-      continue
-    area = town.get("area")
-    if isinstance(area, str):
-      forge_areas.setdefault(area, []).append(tid)
-    crafted = [it for it in items.values() if it.get("forge_town") == tid]
-    slots = [it.get("slot") for it in crafted]
-    if len(crafted) != 4 or any(slot not in SLOTS for slot in slots) or set(slots) != set(SLOTS):
-      err(f"map.json の {tid}: legendary_forge の町には、4 部位の legendary 武具を1つずつ用意してください")
-  for area, towns in forge_areas.items():
-    if len(towns) > 1:
-      err(f"map.json の {area}: 地方に legendary_forge は1か所だけにしてください")
-  for iid, it in items.items():
-    forge_town = it.get("forge_town")
-    if isinstance(forge_town, str) and forge_town and not places.get(forge_town, {}).get("legendary_forge"):
-      err(f"items.json の {iid}: forge_town の町に legendary_forge がありません")
-
-
-def _check_lowest_rare(c: _Check):
-  """開放したどの町にも、いちばん下のレアの報酬がある（上のレアがない町で 1 つ下に落とすため）。"""
-  err, items, rarities, opened = c.err, c.items, c.rarities, c.opened
-  # どの町の依頼にも、いちばん下のレア（rare）がある（上のレアがない町では、当たったら 1 つ下に落とすため）
-  if COMMON in rarities and rarities.index(COMMON) + 1 < len(rarities):
-    lowest = rarities[rarities.index(COMMON) + 1]
-    have = {
-      t
-      for it in items.values()
-      if it.get("rarity") == lowest and isinstance(it.get("towns"), list)
-      for t in it["towns"]
-      if isinstance(t, str)
-    }
-    for pid in sorted(opened - have):
-      err(f"items.json: {pid} の依頼で出る {lowest} がありません（開放したどの町にも 1 つ以上置いてください）")
-
-
-def _check_quest_ranks(c: _Check) -> list:
-  """quests.json の ranks（依頼のレアリティ）。ranks を返す。"""
-  err, raw = c.err, c.raw
-  # quests.json
-  ranks = raw.get("quest_ranks") or []
-  if not isinstance(ranks, list) or not ranks:
-    err("quests.json: ranks（依頼のレアリティの一覧）を 1 つ以上書いてください")
-    ranks = []
-  for n, r in enumerate(ranks, 1):
-    where = f"quests.json の ranks[{n}]"
-    if not isinstance(r, dict) or not r.get("mark"):
-      err(f"{where}: mark（★ の表示）を書いてください")
-      continue
-    for key in ("weight", "reward"):
-      if not isinstance(r.get(key), (int, float)) or isinstance(r.get(key), bool) or r[key] <= 0:
-        err(f"{where}: {key} は正の数にしてください")
-    c.table_ok(f"{where} の item", r.get("item"))
-  return ranks
+      err(f"{where}: text は空でない文字列にしてください")
+    habitats.setdefault((m.get("sea", m.get("area")), m.get("terrain")), []).append(m.get("type"))
+  for (home, terrain), kinds in habitats.items():
+    if sorted(map(str, kinds)) != sorted(types):
+      err(f"monsters.json: 生息地（{home}・{terrain}）の物の怪は、型（types）を 1 種ずつ {len(types)} 種にしてください")
 
 
 def _check_quest_reward(c: _Check):
-  """quests.json の reward（1 行動あたりの報酬）。"""
+  """quests.json の reward（依頼のお金。討伐 = action × 3 行動 + kill × 倒す数、配達 = action × 距離 × 危なさの倍率）。"""
   err, raw = c.err, c.raw
-  base = raw.get("quest_reward")  # 1 行動あたりの報酬（× 必要な行動力 × レアリティの倍率）
-  if not isinstance(base, dict) or any(
-    not isinstance(base.get(k), (int, float)) or isinstance(base.get(k), bool) or base[k] < 0 for k in ("exp", "gold")
-  ):
-    err("quests.json: reward には、1 行動あたりの exp と gold（0 以上の数）を書いてください")
-  elif "deliver_rate" in base and (not _num(base["deliver_rate"]) or base["deliver_rate"] <= 0):
-    err("quests.json: reward の deliver_rate（配達のお金の倍率）は正の数にしてください")
-  if isinstance(base, dict):
-    party_gold = base.get("party_gold")
-    if (
-      not isinstance(party_gold, dict)
-      or set(party_gold) != {"elite", "boss"}
-      or any(not isinstance(v, int) or isinstance(v, bool) or v < 0 for v in party_gold.values())
-    ):
-      err(
-        "quests.json: reward の party_gold には、大物（elite）・主（boss）の達成報酬のお金（0 以上の整数）を書いてください"
-      )
-
-
-def _check_hunt_ranks(c: _Check, ranks: list):
-  """quests.json の hunt_ranks（共通の討伐の ★ の区切り）。"""
-  err, raw = c.err, c.raw
-  # 共通の討伐の ★: 点数 = 物の怪の Lv ×（数 + 1）が hunt_ranks[0] 以下なら ★、hunt_ranks[1] 以下なら ★★ …
-  hunt_ranks = raw.get("hunt_ranks")
-  if (
-    not isinstance(hunt_ranks, list)
-    or not all(_num(v) and v > 0 for v in hunt_ranks)
-    or hunt_ranks != sorted(hunt_ranks)
-    or len(hunt_ranks) >= max(len(ranks), 1)
-  ):
-    err(f"quests.json: hunt_ranks は小さい順の正の数の一覧（{max(len(ranks) - 1, 0)} 個まで）にしてください")
+  base = raw.get("quest_reward")
+  if not isinstance(base, dict) or not all(_num(base.get(k)) for k in QUEST_REWARD_KEYS):
+    err("quests.json: reward は {action（1 行動あたりのお金）, kill（討伐の 1 体あたりのお金）} にしてください")
+  elif base["action"] < 0 or base["kill"] < 0:
+    err("quests.json: reward の action・kill は 0 以上にしてください")
 
 
 def _check_quest_templates(c: _Check):
@@ -1267,9 +898,7 @@ def _check_quest_templates(c: _Check):
     where = f"quests.json の {q.get('id')}"
     if q.get("type") not in QUEST_TYPES:
       err(f"{where}: type は {'/'.join(QUEST_TYPES)} のどれかにしてください")
-    if "rank" in q:  # 共通の依頼の ★ は計算で決める（討伐は物の怪の Lv と数、配達は距離と危なさ）
-      err(f"{where}: rank は書かないでください（★ は、討伐は物の怪の Lv と数、配達は距離と危なさで決まる）")
-    if not isinstance(q.get("weight"), (int, float)) or q["weight"] <= 0:
+    if not _num_ok(q.get("weight")):
       err(f"{where}: weight は正の数にしてください")
     if q.get("type") == "hunt" and not _range_ok(q.get("count")):
       err(f"{where}: count は [最小, 最大]（1 以上）にしてください")
@@ -1277,18 +906,18 @@ def _check_quest_templates(c: _Check):
     err("quests.json: 共通の依頼（templates）を 1 つ以上書いてください（高札の空いた枠に入る）")
 
 
-def _check_deliveries(c: _Check, ranks: list):
-  """quests.json の deliveries（配達の ★・危なさ・荷物）。"""
+def _check_deliveries(c: _Check):
+  """quests.json の deliveries（配達の危なさ・荷物）。"""
   err, places, raw = c.err, c.places, c.raw
-  # 配達（quests.json の deliveries）: ★ の区切り、危なさごとの物の怪の Lv のずらし・受けられる Lv・説明の文、町ごとの荷物
+  # 配達（quests.json の deliveries）: 危なさごとの物の怪の強さの倍率・説明の文、町ごとの荷物
   if any(q.get("type") == "deliver" for q in raw["quests"]):
-    deliveries_ok(raw.get("deliveries"), len(ranks), places, err)
+    deliveries_ok(raw.get("deliveries"), places, err)
 
 
 def _check_hunt_texts(c: _Check):
   """quests.json の hunts（討伐の説明の文）。"""
   err, places, raw = c.err, c.places, c.raw
-  # 討伐の説明（quests.json の hunts）: 町ごとの困りごとと、★ ごとの頼み方
+  # 討伐の説明（quests.json の hunts）: 町ごとの困りごとと、倒す数の段階ごとの頼み方（少ない順）
   hs = raw.get("hunts")
   if hs is not None:
     hp, ht = (hs.get("places"), hs.get("texts")) if isinstance(hs, dict) else (None, None)
@@ -1310,12 +939,12 @@ def _check_hunt_texts(c: _Check):
       for x in ht
     ):
       err(
-        "quests.json: hunts の texts は ★ ごとに、{place} と {monster} を入れた文の一覧にしてください"
+        "quests.json: hunts の texts は倒す数の段階ごと（少ない順）に、{place} と {monster} を入れた文の一覧にしてください"
         "（ほかに使えるのは {count} だけ）"
       )
 
 
-def _check_town_quests(c: _Check, ranks: list):
+def _check_town_quests(c: _Check):
   """quests.json の towns（町の依頼）。"""
   err, places, monsters, opened, raw = c.err, c.places, c.monsters, c.opened, c.raw
   # 町の依頼: 討伐は町から出る道（陸路・航路）と、その道に出る物の怪。配達は別の町へ
@@ -1329,7 +958,6 @@ def _check_town_quests(c: _Check, ranks: list):
     err("quests.json: towns は {町の ID: 依頼の一覧} にしてください")
     town_quests = {}
   seen_ids = [q.get("id") for q in raw["quests"]]
-  party_towns = set()
   for tid, qs in town_quests.items():
     if places.get(tid, {}).get("type") != "town":
       err(f"quests.json の towns: {tid!r} は町の ID にしてください")
@@ -1344,16 +972,12 @@ def _check_town_quests(c: _Check, ranks: list):
       seen_ids.append(q.get("id"))
       if not q.get("name"):
         err(f"{where}: name がありません")
-      _rank_ok(err, ranks, where, q.get("rank"))
       to = q.get("to")
       if q.get("type") == "hunt":
-        target = monsters.get(q.get("monster"), {})
-        if target.get("elite"):
-          party_towns.add(tid)
         if (tid, to) not in road_foes:
           err(f"{where}: to の {to!r} は、{tid} から陸路・航路で直接つながる開放した町にしてください")
-        elif q.get("monster") not in road_foes[(tid, to)] and not target.get("elite"):
-          err(f"{where}: monster の {q.get('monster')!r} は、その道に出る物の怪か大物にしてください（主は狙えない）")
+        elif q.get("monster") not in road_foes[(tid, to)]:
+          err(f"{where}: monster の {q.get('monster')!r} は、その道に出る物の怪にしてください")
         if not isinstance(q.get("count"), int) or q["count"] < 1:
           err(f"{where}: count は 1 以上の整数にしてください")
       elif q.get("type") == "deliver":
@@ -1361,43 +985,6 @@ def _check_town_quests(c: _Check, ranks: list):
           err(f"{where}: to は開放した別の町の ID にしてください")
       else:
         err(f"{where}: type は {'/'.join(QUEST_TYPES)} のどれかにしてください")
-
-  if c.season.get("rare_drops", True):
-    trails = [r for r in c.roads if r.get("kind") == "trail" and road_open(r, opened, places)]
-    boss_towns = {boss_town(trails, opened, m["boss"]) for m in monsters.values() if isinstance(m.get("boss"), str)}
-    for town in sorted(party_towns | (boss_towns - {None})):
-      if not party_gear(c.items, town):
-        err(f"items.json: {town} の大物・主の討伐で出る ★★★ 武具（epic）がありません")
-
-
-def _check_item_points(c: _Check):
-  """season.json の item_points と、武具の点数が珍しさの範囲に入っているか。"""
-  err, errors, season, items, rarities = c.err, c.errors, c.season, c.items, c.rarities
-  # 強さ: 武具の点数（season.json の item_points）が、0 点から珍しさごとの上限（max）までに入る
-  points = season.get("item_points")
-  weights = points.get("weights") if isinstance(points, dict) else None
-  caps = points.get("max") if isinstance(points, dict) else None
-  if (
-    not isinstance(weights, dict)
-    or set(weights) != set(REWARD_STATS)
-    or any(not _num(v) or v <= 0 for v in weights.values())  # 0 だと、その能力をいくら足しても点数が増えない
-    or not _num(points.get("element"))
-    or points["element"] < 0
-    or not isinstance(caps, dict)
-    or set(caps) != set(rarities)
-    or any(not _num(v) or v < 0 for v in caps.values())
-  ):
-    err(
-      "season.json: item_points は {weights: {hp/atk/def/spd/dex: 能力 +1 の点数（0 より大きい数）}, "
-      f"element: 属性の点数（0 以上）, max: {{{'/'.join(rarities)}: 点数の上限（0 以上）}}}} にしてください"
-    )
-  elif not errors:
-    for iid, it in items.items():
-      pts, cap = item_points(it, points), caps[it["rarity"]]
-      if not -1e-9 <= pts <= cap + 1e-9:
-        err(f"items.json の {iid}: 点数 {pts:g} が、{it['rarity']} の範囲（0〜{cap:g} 点）に入っていません")
-      if "element" in it and it["rarity"] == COMMON:
-        err(f"items.json の {iid}: 属性は common には付けられません（rare から）")
 
 
 def _run(c: _Check, check, *args):
@@ -1411,6 +998,225 @@ def _run(c: _Check, check, *args):
     return None
 
 
+def _num_ok(value, low: float = 0.0) -> bool:
+  """low より大きい有限の数（真偽値は数にしない。JSON の Infinity・NaN も通さない）。
+  小数にできないほど大きな整数（400 桁ほど）も通さない。計算に使えず、math.isfinite も OverflowError になるため（#460）。"""
+  return _num(value) and value > low
+
+
+def _check_combat(c: _Check):
+  """season.json の combat（戦いの計算の係数と、総当たりの番付の戦う回数）。"""
+  err, combat = c.err, c.season.get("combat")
+  if not isinstance(combat, dict):
+    err("season.json: combat がありません（coef と duel_bouts）")
+    return
+  coef = combat.get("coef")
+  keys = list(battle.DEFAULT_COEF)
+  zero_ok = ("taunt",)  # 0 でもよい係数（大物・主の狙い。0 ならランダム。#586）
+
+  def ok(k: str) -> bool:
+    v = coef.get(k)
+    return _num_ok(v) or (k in zero_ok and _num(v) and v == 0)
+
+  if not isinstance(coef, dict) or set(coef) != set(keys) or any(not ok(k) for k in keys):
+    err(f"season.json: combat.coef には {'・'.join(keys)}（正の数。taunt は 0 でもよい）を書いてください")
+  elif coef["dt"] >= coef["time_limit"]:
+    err("season.json: combat.coef の dt（時間の刻み）は time_limit（時間切れ）より小さくしてください")
+  elif coef["dt"] >= coef["party_time_limit"]:
+    err(
+      "season.json: combat.coef の dt（時間の刻み）は party_time_limit（何人かで戦うときの時間切れ）より小さくしてください"
+    )
+  standards = combat.get("standards")
+  if not isinstance(standards, dict) or set(standards) != set(ENEMY_KINDS):
+    err(f"season.json: combat.standards には {'・'.join(ENEMY_KINDS)}（強さの作り方の基準）を書いてください")
+  else:
+    for kind, v in standards.items():
+      ok = (
+        isinstance(v, dict)
+        and set(v) - {"stat_max", "key_min", "other_max"}
+        == {"name", "size", "total", "measure", "target" if kind == "monster" else "best"}
+        and _num_ok(v["total"])
+        and ("stat_max" not in v or (type(v["stat_max"]) is int and v["stat_max"] * len(battle.STATS) >= v["total"]))
+        and ("key_min" in v) == ("other_max" in v)
+        and (
+          "key_min" not in v
+          or (
+            type(v["key_min"]) is int
+            and type(v["other_max"]) is int
+            and 0 <= v["other_max"] < v["key_min"] <= v.get("stat_max", v["total"])
+            and 2 * v["key_min"]
+            <= v["total"]
+            <= 2 * v.get("stat_max", v["total"]) + (len(battle.STATS) - 2) * v["other_max"]
+          )
+        )
+        and isinstance(v["name"], str)
+        and v["name"]
+        and type(v["size"]) is int
+        and (v["size"] == 1 if kind == "monster" else 2 <= v["size"] <= 5)
+        and v["measure"] in MEASURES
+        and (kind != "monster" or (_num_ok(v["target"]) and v["target"] < 1))
+        and (kind == "monster" or (v["measure"] == "win" and _num_ok(v["best"]) and v["best"] < 1))
+      )
+      if not ok:
+        size = "1" if kind == "monster" else "2〜5 の整数"
+        aim = (
+          "target（全体の平均の目安。0〜1）"
+          if kind == "monster"
+          else "best（いちばん勝てる組の勝つ割合の目安。0〜1。measure は win）"
+        )
+        err(
+          f"season.json: combat.standards.{kind} は {{name（呼び名）, size（挑む人数。{size}）, total（能力の合計。正の数）, "
+          f"measure（{' か '.join(MEASURES)}）, {aim}}} にしてください（stat_max（能力 1 つの上限。整数で、"
+          f"× {len(battle.STATS)} が total に届く値）と、key_min・other_max（型の要の 2 つの下限と、それ以外の上限。"
+          "2 つそろえて書く整数で、その条件で total を配りきれる値）は書いても書かなくてもよい）"
+        )
+  fights = combat.get("standard_fights")
+  if type(fights) is not int or not 100 <= fights <= 1_000_000:
+    err(
+      "season.json: combat.standard_fights（強さを測るときに、全組み合わせ合わせて戦う回数）は 100〜1000000 の整数にしてください"
+    )
+  _check_party(c, combat.get("party"))
+  bouts = combat.get("duel_bouts")
+  if type(bouts) is not int or not 1 <= bouts <= 20:
+    err("season.json: combat.duel_bouts（番付の総当たりで、1 組が戦う回数）は 1〜20 の整数にしてください")
+
+
+def _check_party(c: _Check, party) -> None:
+  """season.json の combat.party（大物・主の依頼の出し方と報酬）。"""
+  err = c.err
+  if not isinstance(party, dict) or set(party) != {"elite", "boss"}:
+    err("season.json: combat.party には elite（大物）と boss（主）の依頼の決まりを書いてください")
+    return
+  need = {
+    "elite": {"post_chance", "bid_rate", "steps", "reward"},
+    "boss": {"wake_after", "open_days", "bid_rate", "steps", "reward"},
+  }
+  for kind, v in party.items():
+    where = f"season.json: combat.party.{kind}"
+    if not isinstance(v, dict) or set(v) != need[kind]:
+      err(f"{where} には {'・'.join(sorted(need[kind]))} を書いてください")
+      continue
+    for key in ("post_chance", "bid_rate"):
+      if key in v and not (_num(v[key]) and 0 < v[key] <= 1):
+        err(f"{where}.{key} は 0 より大きく 1 以下の数にしてください")
+    for key in ("wake_after", "open_days"):
+      if key in v and (type(v[key]) is not int or v[key] < 1):
+        err(f"{where}.{key} は 1 以上の整数にしてください")
+    steps = v["steps"]
+    if (
+      not isinstance(steps, list)
+      or [p[0] if isinstance(p, list) and p else None for p in steps] != ["go", "fight", "back"]
+      or not all(len(p) == 2 and type(p[1]) is int and p[1] >= 1 for p in steps)
+      or steps[1][1] != 1
+    ):
+      err(f'{where}.steps は [["go", 行動], ["fight", 1], ["back", 行動]] にしてください')
+    reward = v["reward"]
+    if (
+      not isinstance(reward, dict)
+      or set(reward) != {"gold"}
+      or type(reward.get("gold")) is not int
+      or reward["gold"] < 0
+    ):
+      err(f"{where}.reward は {{gold（お金。0 以上の整数）}} にしてください（褒美はお金と戦法の枠だけ。#574）")
+
+
+def _check_party_foes(c: _Check):
+  """monsters.json の elites（大物。町ごとに 1 体まで）と bosses（主。霊場ごとに 1 体、地方ごとに 1 体まで）。"""
+  err, places, monsters = c.err, c.places, c.monsters
+  types = c.season.get("types") if isinstance(c.season.get("types"), dict) else {}
+  names = {m.get("name") for m in monsters.values()}
+  ids: set = set(monsters)
+  towns: set = set()
+  areas: set = set()
+  for key in ("elites", "bosses"):
+    for i, m in enumerate(c.raw.get(key) or []):
+      mid = m.get("id")
+      where = f"monsters.json の {key} の {mid}" if isinstance(mid, str) and mid else f"monsters.json の {key}[{i}]"
+      if not isinstance(mid, str) or not mid or mid in ids:
+        err(f"{where}: id は、ほかの物の怪と重ならない文字列にしてください")
+      ids.add(mid)
+      for k in ("name", "quest"):
+        if not isinstance(m.get(k), str) or not m[k]:
+          err(f"{where}: {k}（{'名前' if k == 'name' else '依頼の名前'}）を書いてください")
+      if m.get("name") in names:
+        err(f"{where}: name は、ほかの物の怪と重ならない名前にしてください")
+      names.add(m.get("name") if _hashable(m.get("name")) else None)
+      if "text" in m and not isinstance(m["text"], str):
+        err(f"{where}: text は文字列にしてください")
+      if m.get("type") not in types:
+        err(f"{where}: type は season.json の types の型にしてください")
+      town = m.get("town")
+      if places.get(town, {}).get("type") != "town":
+        err(f"{where}: town（依頼を出す町）は町の ID にしてください")
+      if key == "elites":
+        if town in towns:
+          err(f"{where}: 大物は 1 つの町に 1 体までです（{town}）")
+        towns.add(town)
+      else:
+        dungeon = m.get("dungeon")
+        if places.get(dungeon, {}).get("type") != "dungeon":
+          err(f"{where}: dungeon は霊場の ID にしてください")
+        else:
+          area = places[dungeon].get("area")
+          if places.get(town, {}).get("area") != area:
+            err(f"{where}: town は、霊場と同じ地方の町にしてください")
+          if area in areas:
+            err(f"{where}: 主は 1 つの地方に 1 体までです（{area}）")
+          areas.add(area)
+
+
+def _check_keys(c: _Check):
+  """知らないキー（KNOWN_KEYS にないもの）。消した項目や書き間違いを、黙って無視しないで知らせる（#629）。"""
+  err, raw, season, mp = c.err, c.raw, c.season, c.mp
+
+  def known(where: str, obj, kind: str) -> None:
+    if isinstance(obj, dict):
+      for key in sorted(set(obj) - set(KNOWN_KEYS[kind]), key=str):
+        err(f"{where}: {key} は書けません")
+
+  def named(file: str, group: str, i: int, row) -> str:
+    """一覧の行の場所（ID があれば ID、なければ番号）。"""
+    rid = row.get("id") if isinstance(row, dict) else None
+    return f"{file} の {group} の {rid}" if isinstance(rid, str) and rid else f"{file} の {group}[{i}]"
+
+  known("season.json", season, "season")
+  for key in ("hero", "prep", "inn", "potion", "type_rule", "road_events", "stroll_events", "skills", "dojo", "combat"):
+    known(f"season.json の {key}", season.get(key), key)
+  if isinstance(season.get("skills"), dict):
+    known("season.json の skills の kinds", season["skills"].get("kinds"), "skills.kinds")
+  for tid, t in (season.get("types") if isinstance(season.get("types"), dict) else {}).items():
+    known(f"season.json の types の {tid}", t, "type")
+  known("map.json", mp, "map.json")
+  known("map.json の layout", mp.get("layout"), "layout")
+  for group in ("areas", "seas"):
+    for i, a in enumerate(_rows(mp.get(group))):
+      known(f"map.json の {group}[{i}]", a, "area")
+  for i, p in enumerate(_rows(mp.get("places"))):
+    known(named("map.json", "places", i, p), p, "place")
+  for i, r in enumerate(_rows(mp.get("roads"))):
+    known(f"map.json の roads[{i}]", r, "road")
+  file_keys = raw.get("file_keys")
+  for file in ("monsters.json", "quests.json"):
+    keys = file_keys.get(file) if isinstance(file_keys, dict) else None
+    known(file, dict.fromkeys(k for k in keys if _hashable(k)) if isinstance(keys, list) else None, file)
+  for key, kind in (("monsters", "monster"), ("monster_drafts", "draft"), ("elites", "elite"), ("bosses", "boss")):
+    group = "drafts" if key == "monster_drafts" else key
+    for i, m in enumerate(_rows(raw.get(key))):
+      known(named("monsters.json", group, i, m), m, kind)
+  for i, q in enumerate(_rows(raw.get("quests"))):
+    known(named("quests.json", "templates", i, q), q, "template")
+  towns = raw.get("town_quests")
+  for tid, qs in (towns if isinstance(towns, dict) else {}).items():
+    for i, q in enumerate(_rows(qs)):
+      known(named("quests.json", f"towns の {tid}", i, q), q, "town_quest")
+  known("quests.json の reward", raw.get("quest_reward"), "reward")
+  dv = raw.get("deliveries")
+  known("quests.json の deliveries", dv, "deliveries")
+  for i, dg in enumerate(_rows(dv.get("dangers") if isinstance(dv, dict) else None)):
+    known(f"quests.json の deliveries の dangers[{i}]", dg, "danger")
+  known("quests.json の hunts", raw.get("hunts"), "hunts")
+
+
 def validate(raw: dict) -> list[str]:
   """データの誤りの一覧（空なら問題なし）。データがどんな形でも、例外ではなく誤りの一覧を返す。"""
   c = _Check(raw)
@@ -1419,6 +1225,9 @@ def validate(raw: dict) -> list[str]:
     return c.errors
   _run(c, _check_ids)
   _run(c, _check_season)
+  _run(c, _check_types)
+  _run(c, _check_skills)
+  _run(c, _check_tactics)
   area_ids = _run(c, _check_areas)
   _run(c, _check_seas, area_ids)
   start = _run(c, _check_open_and_starts)
@@ -1426,35 +1235,19 @@ def validate(raw: dict) -> list[str]:
   _run(c, _check_layout)
   _run(c, _check_roads)
   _run(c, _check_connectivity, start)
-  _run(c, _check_elements)
-  _run(c, _check_critical)
-  _run(c, _check_growth)
-  _run(c, _check_element_rates)
-  _run(c, _check_hero_traits)
-  _run(c, _check_personalities)
-  _run(c, _check_styles)
-  _run(c, _check_skills)
-  _run(c, _check_monster_reward)
-  _run(c, _check_monster_traits)
+  _run(c, _check_dojo, area_ids)
+  _run(c, _check_tempers)
   _run(c, _check_monsters, area_ids)
-  _run(c, _check_items)
-  _run(c, _check_lowest_rare)
-  ranks = _run(c, _check_quest_ranks) or []
+  _run(c, _check_monster_drafts, area_ids)
+  _run(c, _check_party_foes)
   _run(c, _check_quest_reward)
-  _run(c, _check_hunt_ranks, ranks)
   _run(c, _check_quest_templates)
-  _run(c, _check_deliveries, ranks)
+  _run(c, _check_deliveries)
   _run(c, _check_hunt_texts)
-  _run(c, _check_town_quests, ranks)
-  _run(c, _check_item_points)
+  _run(c, _check_town_quests)
+  _run(c, _check_combat)
+  _run(c, _check_keys)
   return c.errors
-
-
-def item_points(item: dict, cfg: dict) -> float:
-  """武具の点数（能力の増減 × season.json の item_points.weights の合計。マイナスの能力も同じ重みで引く）。
-  属性があれば item_points.element を足す。"""
-  stats = sum(cfg["weights"].get(k, 0) * item.get(k, 0) for k in REWARD_STATS)
-  return stats + (cfg.get("element", 0) if item.get("element") else 0)
 
 
 # ---- 組み立て -------------------------------------------------------------------------
@@ -1474,11 +1267,11 @@ def road_monsters(road: dict, places: dict, monsters: list[dict]) -> list[tuple[
   if not _weights_ok(road.get("terrain")):
     return []
   if road.get("sea") is not None:
-    ids = [m["id"] for m in monsters if on_road(m) and m.get("sea") == road["sea"]]
+    ids = [m["id"] for m in monsters if m.get("sea") == road["sea"]]
     return [(mid, 1 / len(ids)) for mid in ids]
-  homes: dict = {}  # (地方, 地形) → 物の怪（主・大物・海域の物の怪は陸路には出ない）
+  homes: dict = {}  # (地方, 地形) → 物の怪（海域の物の怪は陸路には出ない）
   for m in monsters:
-    if on_road(m) and "sea" not in m:
+    if "sea" not in m:
       homes.setdefault((m.get("area"), m.get("terrain")), []).append(m["id"])
   areas = [
     a
@@ -1494,11 +1287,6 @@ def road_monsters(road: dict, places: dict, monsters: list[dict]) -> list[tuple[
   return pool
 
 
-def on_road(monster: dict) -> bool:
-  """道で出会う物の怪か（主と大物は道に出ない。大物は町の討伐の依頼で狙って戦う）。"""
-  return not monster.get("boss") and not monster.get("elite")
-
-
 def format_ok(text: str, **values) -> bool:
   """説明の文に、values のほかの {…} がなく、{ } の書き方が正しいか（依頼を作るときに落ちないように）。"""
   try:
@@ -1508,27 +1296,19 @@ def format_ok(text: str, **values) -> bool:
   return True
 
 
-def deliveries_ok(dv, n_ranks: int, places: dict, err) -> None:
+def deliveries_ok(dv, places: dict, err) -> None:
   """quests.json の deliveries を確かめる（誤りは err に渡す）。"""
   if not isinstance(dv, dict):
-    err("quests.json: deliveries（配達の ★・危なさ・荷物）を書いてください")
+    err("quests.json: deliveries（配達の危なさ・荷物）を書いてください")
     return
-  dr = dv.get("ranks")
-  if (
-    not isinstance(dr, list) or not all(_num(v) and v > 0 for v in dr) or dr != sorted(dr) or len(dr) >= max(n_ranks, 1)
-  ):
-    err(f"quests.json: deliveries の ranks は小さい順の正の数の一覧（{max(n_ranks - 1, 0)} 個まで）にしてください")
   dangers = dv.get("dangers")
   if not isinstance(dangers, list) or not dangers:
     err("quests.json: deliveries の dangers（危なさの段階）を 1 つ以上書いてください")
     dangers = []
   for n, dg in enumerate(dangers):
     where = f"quests.json の deliveries の dangers[{n}]"
-    ints = isinstance(dg, dict) and all(
-      isinstance(dg.get(k), int) and not isinstance(dg.get(k), bool) for k in ("shift", "min_level")
-    )
-    if not ints or dg["min_level"] < 0:
-      err(f"{where}: shift（物の怪の Lv のずらし。整数）と min_level（受けられる Lv。0 以上の整数）を書いてください")
+    if not isinstance(dg, dict) or not _num_ok(dg.get("power")):
+      err(f"{where}: power（運ぶあいだに出会う物の怪の強さの倍率。正の数）を書いてください")
     texts = dg.get("texts") if isinstance(dg, dict) else None
     if (
       not isinstance(texts, list)
@@ -1557,28 +1337,13 @@ def deliveries_ok(dv, n_ranks: int, places: dict, err) -> None:
 
 
 def _num(v) -> bool:
-  return isinstance(v, (int, float)) and not isinstance(v, bool)
-
-
-def trait_effect(monster: dict) -> dict:
-  """性質で変わる、戦いで効く値 {hp, atk, guard, hits}（凶暴・硬い・群れ）。戦い（game.Day.battle）と報酬の計算で使う。"""
-  hp, atk, guard, hits = monster["hp"], monster["atk"], monster["def"], 1
-  trait = monster.get("trait")
-  if trait == "fierce":  # 凶暴: 攻撃が強いが、守りが弱い
-    atk, guard = round(atk * 1.3), guard // 2
-  elif trait == "armored":  # 硬い: 守りが固く、攻撃は少し弱い
-    atk, guard = max(1, round(atk * 0.9)), guard * 2 + 1
-  elif trait == "swarm":  # 群れ: 数が多い（倒すのに手間がかかり、攻撃の回数が多い）
-    hp, atk, hits = round(hp * 1.5), max(1, round(atk * 0.6)), 2
-  return {"hp": hp, "atk": atk, "guard": guard, "hits": hits}
-
-
-def monster_score(monster: dict, traits: dict, cfg: dict) -> float:
-  """物の怪の強さ点: 戦いで効く値（性質の効果のあと。攻撃は 1 回の番の合計）に、性質の score を足して、重みをかけて足す。"""
-  e = trait_effect(monster)
-  stats = {"hp": e["hp"], "atk": e["atk"] * e["hits"], "def": e["guard"], "spd": monster["spd"], "dex": monster["dex"]}
-  bonus = traits.get(monster.get("trait"), {}).get("score", {})
-  return sum(w * (stats[k] + bonus.get(k, 0)) for k, w in cfg["weights"].items())
+  """有限の数（真偽値は数にしない）。JSON の Infinity・NaN と、小数にできないほど大きな整数も通さない（#460）。"""
+  if not isinstance(v, (int, float)) or isinstance(v, bool):
+    return False
+  try:
+    return math.isfinite(v)
+  except OverflowError:
+    return False
 
 
 def half_up(x: float) -> int:
@@ -1586,16 +1351,153 @@ def half_up(x: float) -> int:
   return math.floor(x + 0.5)
 
 
-def monster_reward(monster: dict, traits: dict, cfg: dict) -> tuple[int, int]:
-  """倒したときの経験値とお金: 経験値 = 強さ点² ÷ exp_divisor、お金 = 経験値 × gold_rate × 性質の gold_rate
-  （盗みは多い。どちらも四捨五入）。強さ点は 0 より小さくしない（性質の score をマイナスにしても、2 乗で報酬が増えないように）。"""
-  score = max(0.0, monster_score(monster, traits, cfg))
-  exp = half_up(score * score / cfg["exp_divisor"])
-  return exp, half_up(exp * cfg["gold_rate"] * traits.get(monster.get("trait"), {}).get("gold_rate", 1))
+DEAL_TRIES = 1000  # 敵の能力を、型の条件に合うまで配り直す回数の上限（合わなければ、型の基準値をのばしたもの）
+
+
+def deal_shares(total: float, cap: float, rng: random.Random) -> list[float]:
+  """合計 total を 8 つの能力に、乱数 rng で配った値（小数）。能力ごとの重みはガンマ分布（形 2）で、平均は total / 8。
+  1 つの能力は cap まで。超えた分は、上限に届いていない能力に、重みの割合で配り直す。"""
+  weights = [rng.gammavariate(2.0, 1.0) for _ in battle.STATS]
+  shares = [0.0] * len(weights)
+  free = set(range(len(weights)))  # まだ上限に届いていない能力
+  left = float(total)
+  while free and left > 1e-9:
+    w = sum(weights[i] for i in free)
+    for i in free:
+      shares[i] += left * weights[i] / w
+    left = sum(max(0.0, x - cap) for x in shares)
+    for i in [i for i in free if shares[i] >= cap]:
+      shares[i] = float(cap)
+      free.discard(i)
+  return shares
+
+
+def whole_stats(shares: list[float], total: int, cap: float) -> dict[str, int]:
+  """deal_shares の値を整数にした能力（合計はちょうど total）。端数の大きい順に 1 ずつ足す（上限の能力には足さない）。"""
+  out = [math.floor(x) for x in shares]
+  short = [i for i in sorted(range(len(out)), key=lambda i: (out[i] - shares[i], i)) if out[i] + 1 <= cap]
+  for i in short[: total - sum(out)]:
+    out[i] += 1
+  return dict(zip(battle.STATS, out, strict=True))
+
+
+def stat_cap(season: dict, total: float, kind: str | None = None) -> float:
+  """敵の種類 kind の能力 1 つの上限: combat.standards の stat_max。書いていなければ（kind がなければ）、
+  hero.stat_max を合計 total の比でのばした値。"""
+  std = season["combat"]["standards"].get(kind, {}) if kind else {}
+  if "stat_max" in std:
+    return std["stat_max"]
+  hero = season["hero"]
+  return hero["stat_max"] * total / hero["total"]
+
+
+def deal_stats(season: dict, total: float, seed: str, kind: str | None = None) -> dict:
+  """合計 total の能力を、seed で決まる乱数で配る。1 つの能力の上限は stat_cap（敵の種類 kind の stat_max か、
+  hero.stat_max を合計の比でのばした値）。
+  total が整数なら整数の能力（合計はちょうど total）、そうでなければ小数（調練で合計を探すとき）。"""
+  cap = stat_cap(season, total, kind)
+  shares = deal_shares(total, cap, random.Random(seed))
+  if float(total).is_integer():
+    return whole_stats(shares, int(total), cap)
+  return dict(zip(battle.STATS, shares, strict=True))
+
+
+def key_stats(season: dict, tid: str) -> list[str]:
+  """型の要の能力（基準値の上位 2 つ。2 位と 3 位が同じ値にならないよう season を検査する）。"""
+  base = season["types"][tid]["stats"]
+  return sorted(battle.STATS, key=lambda k: (-base[k], battle.STATS.index(k)))[:2]
+
+
+def types_of(season: dict, stats: dict) -> list[str]:
+  """能力が当てはまる型の ID（season.json の type_rule。並びは型の順。当てはまらなければ空）。物の怪・大物・主の能力を作るときに使う
+  （foe_stats。もののふには型をつけない）。型の要の能力の 2 つが、どちらも能力の上位 top に入る型（すべて）。
+  上位 top の境目で同じ値が並ぶ能力は、上位に入れない。top が 2 なら、当てはまる型は 1 つまで（#580）。"""
+  edge = sorted((stats[k] for k in battle.STATS), reverse=True)[season["type_rule"]["top"]]  # 上位 top のすぐ下の値
+  return [tid for tid in season["types"] if all(stats[k] > edge for k in key_stats(season, tid))]
+
+
+def fits_type(season: dict, tid: str, stats: dict, kind: str | None = None) -> bool:
+  """能力 stats が型 tid の条件に合うか: types_of に入り、敵の種類 kind の standards に key_min・other_max があれば、
+  型の要の 2 つがどちらも key_min 以上、それ以外の能力がどれも other_max 以下。"""
+  if tid not in types_of(season, stats):
+    return False
+  std = season["combat"]["standards"].get(kind, {}) if kind else {}
+  if "key_min" not in std:
+    return True
+  keys = key_stats(season, tid)
+  return all(stats[k] >= std["key_min"] if k in keys else stats[k] <= std["other_max"] for k in battle.STATS)
+
+
+def foe_stats(season: dict, tid: str, total: float, seed: str, kind: str | None = None) -> dict:
+  """型 tid の敵の能力: 合計 total を seed で決まる乱数で配り、型 tid の条件に合う（fits_type）まで配り直したもの。
+  1 つの能力の上限は、敵の種類 kind の stat_cap。DEAL_TRIES 回で合わなければ、型の基準値を合計 total にのばしたもの
+  （kind に key_min・other_max があれば、その条件と上限に収める。fitted_base）。"""
+  for i in range(DEAL_TRIES):
+    stats = deal_stats(season, total, f"{seed}-{i}", kind)
+    if fits_type(season, tid, stats, kind):
+      return stats
+  return fitted_base(season, tid, total, kind)
+
+
+def fitted_base(season: dict, tid: str, total: float, kind: str | None = None) -> dict:
+  """型 tid の基準値を合計 total にのばしたもの。敵の種類 kind の standards に key_min・other_max があれば、
+  能力ごとに範囲（要の 2 つは key_min〜上限、それ以外は 0〜other_max と上限の小さいほう）に収め、合計が total に
+  なるよう、範囲に余裕のある能力へ比で配り直す（total が整数なら整数にする）。範囲で total を配りきれることは
+  season.json の検査で確かめてある。"""
+  base = season["types"][tid]["stats"]
+  stats = battle.scaled(base, total / sum(base.values()))
+  std = season["combat"]["standards"].get(kind, {}) if kind else {}
+  if "key_min" not in std:
+    return stats
+  cap = stat_cap(season, total, kind)
+  keys = key_stats(season, tid)
+  low = {k: std["key_min"] if k in keys else 0.0 for k in battle.STATS}
+  high = {k: cap if k in keys else min(cap, std["other_max"]) for k in battle.STATS}
+  x = {k: min(high[k], max(low[k], stats[k])) for k in battle.STATS}
+  for _ in range(len(battle.STATS) + 1):  # 足りない分（余る分）を、余裕のある能力に比で配る
+    gap = total - sum(x.values())
+    room = {k: (high[k] - x[k]) if gap > 0 else (x[k] - low[k]) for k in battle.STATS}
+    space = sum(room.values())
+    if abs(gap) < 1e-9 or space <= 0:
+      break
+    for k in battle.STATS:
+      x[k] += gap * room[k] / space if abs(gap) <= space else (room[k] if gap > 0 else -room[k])
+  if not float(total).is_integer():
+    return x
+  out = {k: math.floor(x[k] + 1e-9) for k in battle.STATS}
+  for k in sorted(battle.STATS, key=lambda k: (out[k] - x[k], battle.STATS.index(k))):  # 端数の大きい能力から 1 ずつ
+    if sum(out.values()) >= int(total):
+      break
+    if out[k] + 1 <= high[k]:
+      out[k] += 1
+  return out
+
+
+def deal_seed(kind: str, mid: str) -> str:
+  """敵の能力を配る乱数の種（敵の種類と ID で決まる）。"""
+  return f"{kind}-{mid}"
+
+
+def monster_stats(season: dict, monster: dict, kind: str = "monster") -> dict:
+  """敵の 8 つの能力: 敵の種類 kind（物の怪・大物・主）の一律の合計 total（combat.standards）を、敵の種類と ID で
+  決まる乱数で配り、その敵の型の条件に合うまで配り直したもの（foe_stats）。同じ型でも、敵ごとに能力は違う。
+  大物・主の強さは合わせない（型の条件に合う配分を、ID で決まる乱数で選ぶだけ）。"""
+  total = season["combat"]["standards"][kind]["total"]
+  return foe_stats(season, monster["type"], total, deal_seed(kind, monster["id"]), kind)
+
+
+def party_foe(season: dict, places: dict, m: dict, kind: str) -> dict:
+  """大物・主の、ゲームで使う形（能力・種類・地方。地方は、大物は町の、主は霊場の地方）。"""
+  where = m.get("dungeon") or m["town"]
+  return m | {
+    "kind": kind,
+    "stats": monster_stats(season, m, kind),
+    "area": places[where].get("area"),
+  }
 
 
 def build(raw: dict) -> dict:
-  mp = raw["map"]
+  mp, season = raw["map"], raw["season"]
   places = {p["id"]: p for p in mp["places"]}
   opened = open_towns(mp)
   towns = [pid for pid, p in places.items() if p["type"] == "town" and pid in opened]  # もののふが行ける町だけ
@@ -1638,7 +1540,7 @@ def build(raw: dict) -> dict:
           heapq.heappush(heap, (d[v], order[v], v))
     dist[src], nxt[src] = d, first
   return {
-    "season": raw["season"],
+    "season": season,
     "starts": list(mp["starts"]),
     "layout": mp.get("layout"),
     "background": background_uri(raw.get("background")),
@@ -1653,22 +1555,13 @@ def build(raw: dict) -> dict:
     "neighbors": {t: sorted((b for (a, b) in roads if a == t), key=lambda b: order[b]) for t in towns},
     "dist": dist,
     "next": nxt,
-    "monsters": {
-      m["id"]: m | dict(zip(("exp", "gold"), monster_reward(m, raw.get("traits", {}), raw["season"]["monster_reward"])))
-      for m in raw["monsters"]
+    "monsters": {m["id"]: m | {"stats": monster_stats(season, m)} for m in raw["monsters"]},
+    "elites": {  # 開放した町の大物だけ（町 → 大物の ID は elite_of）
+      m["id"]: party_foe(season, places, m, "elite") for m in raw.get("elites") or [] if m["town"] in towns
     },
-    "traits": raw.get("traits", {}),
-    "elements": raw.get("elements", {}),
-    "rarities": raw["rarities"],
-    "items": {i["id"]: i for i in raw["items"]},
-    "skills": {k["id"]: k for k in raw.get("skills") or []},
-    "skill_prices": dict(raw.get("skill_prices") or {}),
-    # 開放した地域の common（開放した町の店で売っている品）
-    "region_items": sorted({iid for t in towns for iid in places[t].get("shop", [])}),
+    "bosses": {m["id"]: party_foe(season, places, m, "boss") for m in raw.get("bosses") or [] if m["town"] in towns},
     "quests": raw["quests"],
-    "quest_ranks": raw["quest_ranks"],
     "quest_reward": raw["quest_reward"],
-    "hunt_ranks": raw.get("hunt_ranks", []),
     "deliveries": raw.get("deliveries"),
     "hunts": raw.get("hunts"),
     "town_quests": raw.get("town_quests", {}),

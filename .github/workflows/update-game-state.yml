@@ -15,6 +15,11 @@ on:
         required: false
         type: string
         default: advance
+      # 動かすバッチ（scripts/rpg.py の --batch。all・board・auction・act・duel。#610）。省くと all（全部をまとめて）
+      batch:
+        required: false
+        type: string
+        default: all
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: false
@@ -139,18 +144,19 @@ jobs:
         with:
           python-version: "3.12"
 
-      - id: tests
-        name: Test
-        run: python -m unittest discover -s tests
-
-      - name: Advance game
+      # テストは流さない（コードだけを確かめ、状態も日付も読まないので、push・PR のときの CI と同じ結果になる。
+      # develop・master は、ルールセットで lint・test の成功を要する。#607）
+      - id: advance
+        name: Advance game
         if: inputs.branch == 'master' || inputs.branch == 'develop'
-        run: python scripts/rpg.py
+        env:
+          BATCH: ${{ inputs.batch }}
+        run: python scripts/rpg.py --batch "$BATCH"
 
       # 一部のもののふが失敗しても、進められた分の日次セーブは渡す。
       - id: upload
         uses: actions/upload-artifact@v6
-        if: ${{ !cancelled() && (success() || steps.tests.outcome != 'skipped') }}
+        if: ${{ !cancelled() && (success() || steps.advance.outcome != 'skipped') }}
         with:
           name: game-state-${{ inputs.branch }}-${{ github.run_attempt }}
           path: .state/

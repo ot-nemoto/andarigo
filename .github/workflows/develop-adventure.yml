@@ -1,8 +1,21 @@
 name: Advance development game
 
-# 毎日 7:17 JST に、本番と同じく Cloudflare の Worker（cloudflare/scheduler）が workflow_dispatch で動かす（#299・#325）
+# #636 から、開発のゲームは adventure.yml で動かす。Worker はもうこのファイルを動かさない。
+# 切り替えの途中（Worker のデプロイが終わる前）に古い Worker が動かしても失敗しないように残している。#637 で消す
+
+# 本番と同じく Cloudflare の Worker（cloudflare/scheduler）が workflow_dispatch で動かす（#299・#325）。
+# バッチごとに時刻が決まっている（JST。高札の張り出し 6・12・18・0 時・行動 7 時から 2 時間ごと（行動の前に糶）・番付 2 時。どれも 17 分。#610〜#612）
 on:
   workflow_dispatch:
+    inputs:
+      batch:
+        description: "動かすバッチ（all は全部をまとめて）"
+        type: choice
+        options: [all, board, act, duel]
+        default: all
+
+# 実行の名前にバッチを入れる（pages.yml が、張り出しのバッチのあとは公開しないために読む）
+run-name: Advance development game (${{ inputs.batch || 'all' }})
 
 permissions:
   contents: read
@@ -35,6 +48,7 @@ jobs:
     with:
       branch: develop
       operation: advance
+      batch: ${{ inputs.batch || 'all' }}
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import functools
 import json
 import math
 import os
@@ -31,7 +32,7 @@ import sys
 from datetime import UTC, date, datetime
 from html import escape
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 sys.path.insert(0, os.path.dirname(__file__))
 import battle as B  # noqa: E402
@@ -47,6 +48,11 @@ TITLE = common.SITE_TITLE
 TITLE_EN = "Warriors on the Road"
 # サイトに表示する版（--version。ワークフローが tools/version.py で決める。手元では dev。#315）
 VERSION = "dev"
+# ブラウザのアイコン（#663）: 「道」の字（assets/icon/michi.svg）に、地の色と金の縁取りを足す。
+# 地の色は、本番（master）が朱、開発（develop。版に dev が入る）と手元が藍
+ICON_GLYPH = Path(__file__).resolve().parent.parent / "assets" / "icon" / "michi.svg"
+ICON_COLORS = {"production": "#b91c1c", "development": "#1d5fa8"}
+ICON_FRAME = "#f2c14e"
 PAGES = (
   ("index.html", "絵図"),
   ("ranking.html", "番付"),
@@ -331,6 +337,30 @@ if(window.ResizeObserver)new ResizeObserver(sync).observe(header);
 """
 
 
+def icon_color(version: str) -> str:
+  """ブラウザのアイコンの地の色（版に dev が入れば開発の藍、そうでなければ本番の朱。#663）。"""
+  return ICON_COLORS["development" if "dev" in version else "production"]
+
+
+@functools.cache
+def favicon(version: str) -> str:
+  """ブラウザのアイコンの SVG（32×32。角丸の地に金の縁取りと「道」の字。#663）。"""
+  text = ICON_GLYPH.read_text(encoding="utf-8")
+  glyph = text[text.index(">") + 1 : text.rindex("</svg>")].strip()
+  return (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+    f'<rect width="32" height="32" rx="7" fill="{icon_color(version)}"/>'
+    f'<rect x="2.2" y="2.2" width="27.6" height="27.6" rx="5" fill="none" stroke="{ICON_FRAME}" stroke-width="1.2"/>'
+    f"{glyph}</svg>"
+  )
+
+
+def favicon_link(version: str) -> str:
+  """ページの <head> に入れるアイコンの指定（SVG を data URI で埋め込む。ファイルは増やさない。#663）。"""
+  uri = "data:image/svg+xml," + quote(favicon(version), safe=" =:/")  # 空白などは残して短くする（" は %22 になる）
+  return f'<link rel="icon" type="image/svg+xml" href="{uri}">'
+
+
 def page(title: str, body: str, current: str, depth: int = 0, script: str = "") -> str:
   """ページの HTML（depth はサイトの一番上からの深さ。リンクの先頭に ../ をつける）。"""
   up = "../" * depth
@@ -341,7 +371,7 @@ def page(title: str, body: str, current: str, depth: int = 0, script: str = "") 
   return (
     f'<!doctype html>\n<html lang="ja"><head><meta charset="utf-8">'
     f'<meta name="viewport" content="width=device-width,initial-scale=1">'
-    f"<title>{escape(title)} | {TITLE}</title><style>{CSS}</style></head><body>"
+    f"<title>{escape(title)} | {TITLE}</title>{favicon_link(VERSION)}<style>{CSS}</style></head><body>"
     f'<header><div class="wrap"><h1><a href="{up}index.html">{escape(TITLE)} '
     f'<span class="site-title-en" lang="en">{escape(TITLE_EN)}</span></a></h1><nav>{nav}</nav></div></header>'
     f'<main class="wrap">{body}<footer class="site-version">{escape(VERSION)}</footer></main>'

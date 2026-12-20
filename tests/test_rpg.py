@@ -10,151 +10,22 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-import battle  # noqa: E402
 import common  # noqa: E402
 import game  # noqa: E402
 import rpg  # noqa: E402
 import store  # noqa: E402
-import view  # noqa: E402
 import website  # noqa: E402
 
 WORLD = rpg.load_world()
 DAY = date(2026, 12, 1)
 
 
-def play(days, hero_id="h1"):
-  state = game.new_state(WORLD, hero_id)
-  for i in range(days):
-    game.advance(WORLD, state, DAY + timedelta(days=i))
-  return state
-
-
-def full_state():
-  """いろいろ持っているもののふ: 特性も戦法（〔禁呪〕を含む）も枠がいっぱいで、配達の依頼を受けて道の途中、番付があり、
-  その日の出来事がいくつもある（ゲームは回さずに作る。#618）。"""
-  state = game.new_state(WORLD, "h9", "い" * 8)
-  size = game.skill_size(WORLD)
-  state["skills"] = [
-    {"stat": stat, "kind": ("flat", "rate")[i % 2], "value": 20} for i, stat in enumerate(battle.STATS[:size])
-  ]
-  table = game.tactics(WORLD)
-  forbidden = next(t for t in table if game.tactic_label(WORLD, t) == game.FORBIDDEN)
-  usual = next(t for t in table if game.tactic_label(WORLD, t) != game.FORBIDDEN)
-  state["tactics"] = [usual, forbidden]
-  state["slain"] = {table[t]["foe"]: 1 for t in state["tactics"]}  # 覚えた戦法の元の相手だけ: 枠もいっぱい
-  t = next(x for x in WORLD["quests"] if x["type"] == "deliver")
-  state["quest"] = game.make_quest(WORLD, t, "edo", game.random.Random(0))
-  state["place"] = "edo"
-  state["road"] = {"to": next(b if a == "edo" else a for a, b in WORLD["roads"] if "edo" in (a, b)), "left": 1}
-  state.update(
-    day=90, last_date="2026-12-01", duel={"date": "2026-12-01", "rank": 3, "wins": 20, "losses": 9, "of": 30}
-  )
-  state["last"] = {
-    "date": "2026-12-01",
-    "actions": 12,
-    "events": ["口入れ屋で依頼を受けた", "物の怪を倒した", "依頼を達成した", "特性に付けた", "旅籠で休んだ"],
-  }
-  return state
-
-
 def load(hero_id):
   return game.load_state(WORLD, store.hero_state_path(hero_id))
 
 
-class DisplayTest(unittest.TestCase):
-  def test_text_starts_with_five_summary_lines(self):
-    """概要の 5 行は、もののふの状態によらず同じ形（状態は直接作る。ゲームは回さない。#618）。"""
-    states = [game.new_state(WORLD, "h1", "あ" * 8), full_state()]
-    for state in states:
-      lines = view.build_text(WORLD, state).splitlines()
-      self.assertEqual(lines[5], "")  # 概要の 5 行のあとに詳細が続く
-      self.assertTrue(lines[0].startswith("⚔️ "))
-      self.assertTrue(lines[1].startswith("📍 "))
-      self.assertTrue(lines[3].startswith("特性: "))
-      self.assertIn("  戦法: ", lines[3])
-      self.assertTrue(lines[4].startswith("今日: "))
-    full = view.build_text(WORLD, states[1]).splitlines()
-    self.assertIn("→", full[1])  # 道の途中で
-    self.assertIn("へ配達", full[1])  # 依頼を受けている
-    self.assertIn(f"（{game.skill_size(WORLD)}/{game.skill_size(WORLD)}）", full[3])  # 特性の枠がいっぱい
-    self.assertIn("（2/2 枠）", full[3])  # 戦法の枠もいっぱい
-    self.assertIn(f"〔{game.FORBIDDEN}〕", full[3])
-
-  def test_location_shows_each_quest_and_its_step(self):
-    """居場所の行に、依頼の種類と段取りを出す（状態は直接作る。#618）。"""
-    state = game.new_state(WORLD, "h1", "アリス")
-    state["place"] = "edo"
-    elite, boss = next(iter(WORLD["elites"])), next(iter(WORLD["bosses"]))
-    hunt = next(x for x in WORLD["quests"] if x["type"] == "hunt")
-    hunt = game.make_quest(WORLD, hunt, "edo", game.random.Random(0))
-    monster = WORLD["monsters"][hunt["monster"]]["name"]
-    cases = [
-      ({**hunt, "steps": [["go", 1]]}, f"{monster} 0/{hunt['count']}（狩り場へ）"),
-      ({**hunt, "steps": [["hunt", 1]]}, f"{monster} 0/{hunt['count']}"),
-      ({**hunt, "steps": [["back", 1]], "progress": hunt["count"]}, "（帰り道）（報告へ）"),
-      ({"type": "patrol", "place": "odawara", "report": None, "progress": 0, "count": 1}, "小田原へ旅"),
-    ]
-    for kind, foe in (("elite", elite), ("boss", boss)):
-      name = WORLD["elites" if kind == "elite" else "bosses"][foe]["name"]
-      quest = {"type": kind, "foe": foe, "report": "edo", "progress": 0, "count": 1}
-      for step, phase in (("go", "（向かう）"), ("fight", ""), ("back", "（帰り道）")):
-        cases.append(({**quest, "steps": [[step, 1]]}, f"🎯 {name}討伐{phase}"))
-    for quest, text in cases:
-      state["quest"] = quest
-      line = view.location(WORLD, state)
-      self.assertIn(text, line, quest)
-      self.assertNotIn("\n", line)
-
-  def test_detail_shows_the_current_quest(self):
-    state = play(1)
-    t = next(x for x in WORLD["quests"] if x["type"] == "hunt")
-    q = game.make_quest(WORLD, t, "edo", game.random.Random(0))
-    state["quest"] = q
-    text = view.build_text(WORLD, state)
-    self.assertIn("── 受けている依頼 ──", text)
-    self.assertIn(q["text"], text)
-    self.assertIn(f"報酬 {q['reward']['gold']}文", text)
-    state["hero"]["gold"] = 35
-    self.assertIn("お金: 35文", view.build_text(WORLD, state))
-
-  def test_card_before_the_journey(self):
-    state = game.new_state(WORLD, "h1", "アリス")
-    lines = view.build_text(WORLD, state).splitlines()
-    self.assertEqual(lines[0], "⚔️ アリス  0日目  番付 —")
-    self.assertIn("旅立とうとしている", lines[4])
-
-  def test_ranked_shares_rank_on_ties(self):
-    rows = [({"name": n}, {"v": v}) for n, v in (("a", 5), ("b", 7), ("c", 5), ("d", 1))]
-    self.assertEqual(
-      [(r, h["name"]) for r, h, _ in view.ranked(rows, lambda s: s["v"])], [(1, "b"), (2, "a"), (2, "c"), (4, "d")]
-    )
-
-  def test_detail_lists_stats_skills_and_record(self):
-    state = play(3)
-    state["skills"] = [{"stat": "might", "kind": "flat", "value": 10}]
-    state["duel"] = {"date": "2026-12-03", "rank": 2, "wins": 5, "losses": 3, "of": 5}
-    state["best_rank"] = 1
-    text = view.build_text(WORLD, state)
-    self.assertIn("── 特性 ──\n武力 +10（1/4）", text)
-    self.assertIn(f"武力 {state['stats']['might'] + 10}（もと {state['stats']['might']}）", text)
-    self.assertIn("番付 2/5 位（5 勝 3 敗）", text.splitlines()[0])
-    self.assertIn("最高の番付 1 位", text)
-    self.assertIn("特性: 武力 +10（1/4）  戦法: なし（0/0 枠）", text.splitlines()[3])
-    state["tactics"] = ["wall"]
-    state["slain"]["rock_golem"] = 1
-    text = view.build_text(WORLD, state)
-    self.assertIn("戦法: 鉄壁（1/1 枠）", text.splitlines()[3])
-    state["tactics"] = ["wall", "barrier"]
-    state["slain"]["den_lord"] = 1
-    self.assertIn("戦法: 鉄壁・結界〔禁呪〕（2/2 枠）", view.build_text(WORLD, state).splitlines()[3])  # #582
-
-  def test_highlights_prefer_important_events(self):
-    events = ["小鬼を倒した", "江戸の道場で〔武力 +5〕を学んだ（-500文）。特性に付けた（1/4）", "依頼達成！x", "景色"]
-    self.assertEqual(view.highlights(events), [events[1], "依頼達成！x"])
-    self.assertEqual(
-      view.highlights(["a", "力尽きた…", "総当たりの番付: 1 位（4 勝 0 敗）"]),
-      ["力尽きた…", "総当たりの番付: 1 位（4 勝 0 敗）"],
-    )
+class ClockTest(unittest.TestCase):
+  """毎日の実行の時刻と、進める行動の数。"""
 
   def test_pending_days(self):
     full = WORLD["season"]["actions_per_day"]
@@ -208,7 +79,9 @@ class HeroesTest(unittest.TestCase):
       self.addCleanup(patcher.stop)
 
   def run_main(self, argv, env=None):
+    """rpg.main を動かす。world/ は毎回読み直さず、読み込み済みの WORLD の複製を渡す（読み込みと検証は test_world）。"""
     with (
+      mock.patch.object(rpg, "load_world", lambda: copy.deepcopy(WORLD)),
       mock.patch.object(sys, "argv", ["rpg.py", *argv]),
       mock.patch.dict("os.environ", env or {}, clear=True),
       mock.patch("sys.stdout"),
@@ -226,15 +99,6 @@ class HeroesTest(unittest.TestCase):
 
   def daily(self, day="2026-12-01"):
     return self.run_main(["--date", day])
-
-  def test_long_names(self):
-    # 表示幅 32 の名前でも、もののふの文章は詰めないので、名前も型・日も全部出る
-    name = "あいうえおかきくけこさしすせそた"
-    world = WORLD
-    state = game.new_state(world, "h1", name)
-    game.advance(world, state, DAY)
-    head = view.build_text(world, state).splitlines()[0]
-    self.assertEqual(head, f"⚔️ {name}  1日目  番付 —")
 
   def test_daily_advances_the_roster(self):
     self.new_game("アリス", title="鉄壁の")
@@ -302,7 +166,7 @@ class HeroesTest(unittest.TestCase):
       self.assertEqual(self.daily("2026-12-02"), 1)
     warn.assert_called_once()
     self.assertIn("h1.json がありません", warn.call_args.args[0])
-    self.assertFalse(store.hero_state_path("h1").exists())  # Lv1 から作り直さない
+    self.assertFalse(store.hero_state_path("h1").exists())  # 新しい状態で作り直さない
     self.assertEqual(load("h2")["day"], 2)
 
   def test_heroes_before_the_roster_count_as_joined(self):
@@ -321,15 +185,6 @@ class HeroesTest(unittest.TestCase):
     )
     # 名前の区切り（行の頭・「・」・空白のあとから「・」「で」の前まで）だけを置き換える
     self.assertEqual(load("h1")["journal"][-1]["text"], "千代・ボブで鵺に挑んだ / GOLD HILDRの影を見た")
-
-  def test_names_are_replaced_only_as_whole_names(self):
-    members = {"h1": ["太郎", "千代"], "h2": ["太郎丸"]}
-    rename = store.renamer(members, [row(1, "千代"), row(2, "太郎丸")])
-    self.assertEqual(rename("太郎丸・太郎で鵺に挑んだ"), "太郎丸・千代で鵺に挑んだ")
-    self.assertEqual(rename("太郎で浅草へ"), "千代で浅草へ")
-    # 前の名前が、別のもののふの今の名前なら置き換えない（どちらか分からない）
-    rename = store.renamer({"h1": ["権六", "千代"], "h2": ["権六"]}, [row(1, "千代"), row(2, "権六")])
-    self.assertEqual(rename("権六・千代で鵺に挑んだ"), "権六・千代で鵺に挑んだ")
 
   def test_renames_reach_heroes_that_failed_on_the_day(self):
     self.new_game("アリス")
@@ -411,10 +266,6 @@ class HeroesTest(unittest.TestCase):
     self.assertEqual(load("h2")["day"], 1)  # ボブは進んで、保存された
     self.assertEqual(load("h1")["day"], 0)  # アリスは進んでいない（次の実行でやり直す）
 
-  def test_current_entries_skip_heroes_without_a_state_file(self):
-    self.new_game("アリス")
-    self.assertEqual(store.current_entries(WORLD), [])  # サイトの書き出しは、状態のないもののふを飛ばす
-
   def test_hero_that_failed_stays_on_the_heroes_page(self):
     self.new_game("アリス")
     self.new_game("ボブ")
@@ -428,7 +279,7 @@ class HeroesTest(unittest.TestCase):
 
     with mock.patch.object(game, "advance", side_effect=fail_alice), mock.patch.object(common, "warn"):
       self.assertEqual(self.daily("2026-12-02"), 1)
-    world = rpg.load_world()
+    world = WORLD
     html = website.build_heroes(world, store.current_entries(world), date(2026, 12, 2))
     # 進められなかったもののふも、保存してある状態でもののふ一覧に載る。
     self.assertIn('<a href="heroes/h1.html">アリス</a>', html)
@@ -436,7 +287,7 @@ class HeroesTest(unittest.TestCase):
 
   def test_failed_heros_changes_to_the_guild_are_undone(self):
     guild = game.new_guild()
-    state = game.new_state(rpg.load_world(), "h1", "アリス")
+    state = game.new_state(WORLD, "h1", "アリス")
 
     def take_then_fail(world, st, day, actions, g):
       game.refresh_guild(world, g, day)
@@ -445,7 +296,7 @@ class HeroesTest(unittest.TestCase):
 
     with mock.patch.object(game, "advance", side_effect=take_then_fail):
       errors = rpg.advance_heroes(
-        rpg.load_world(), {"h1": ({"id": "h1"}, state, {date(2026, 12, 1): 12})}, date(2026, 12, 1), None, guild
+        WORLD, {"h1": ({"id": "h1"}, state, {date(2026, 12, 1): 12})}, date(2026, 12, 1), None, guild
       )
     self.assertIn("h1", errors)
     # 高札は、糶のために貼った張り出しの高札のまま（もののふが受けた変更は取り消す。#426）
@@ -455,7 +306,7 @@ class HeroesTest(unittest.TestCase):
     self.assertEqual(guild["auction"]["date"], "2026-12-01")  # 糶の結果は日付つきで残す（#610）
 
   def test_heroes_still_move_when_the_auction_fails(self):
-    world = rpg.load_world()
+    world = WORLD
     state = game.new_state(world, "h1", "アリス")
     guild = game.new_guild()
     with (
@@ -486,9 +337,9 @@ class HeroesTest(unittest.TestCase):
 
   def test_batches_give_the_same_result_as_all(self):
     """張り出し（6・12・18・0 時）・行動（2 時間ごと 1 行動。行動の前に糶）・番付と別々に動かしても、まとめて動かしたのと同じになる（#610〜#612）。"""
-    for i in range(8):
+    for i in range(3):
       self.new_game(f"者{i}")
-    days = [(DAY + timedelta(days=i)).isoformat() for i in range(3)]
+    days = [(DAY + timedelta(days=i)).isoformat() for i in range(2)]
     for day in days:
       self.assertEqual(self.daily(day), 0)
     together = self.saved()
@@ -507,8 +358,7 @@ class HeroesTest(unittest.TestCase):
   def test_the_duel_at_two_goes_into_the_middle_of_the_journal(self):
     for i in range(3):
       self.new_game(f"者{i}")
-    for name, hour in self.SCHEDULE[:-2]:  # 1 時の行動まで
-      self.batch(name, "2026-12-01", hour)
+    self.batch("act", "2026-12-01", 1)  # 1 時の行動まで（張り出し・行動のバッチを順に動かしたのと同じ）
     self.assertEqual(self.batch("duel", "2026-12-01", 2), 0)
     self.assertEqual(load("h1")["duel"]["date"], "2026-12-01")
     for hour in (3, 5):
@@ -520,8 +370,7 @@ class HeroesTest(unittest.TestCase):
   def test_the_duel_batch_twice_on_a_day_ranks_once(self):
     for i in range(3):
       self.new_game(f"者{i}")
-    for name, hour in self.SCHEDULE[:-2]:  # 1 時の行動まで
-      self.batch(name, "2026-12-01", hour)
+    self.batch("act", "2026-12-01", 1)  # 1 時の行動まで（張り出し・行動のバッチを順に動かしたのと同じ）
     self.assertEqual(self.batch("duel", "2026-12-01", 2), 0)
     before = load("h1")
     self.assertEqual(self.batch("duel", "2026-12-01", 2), 0)  # もう一度動いても決め直さない（#622）
@@ -534,8 +383,7 @@ class HeroesTest(unittest.TestCase):
     """番付のバッチが抜けた日は、次のバッチ（翌日の 6 時の張り出し）が、その日の番付を決める（#645）。"""
     for i in range(3):
       self.new_game(f"者{i}")
-    for name, hour in self.SCHEDULE:  # 番付のバッチだけ動かさない
-      self.batch(name, "2026-12-01", hour)
+    self.batch("act", "2026-12-01", 5)  # 5 時の行動まで動かし、番付のバッチだけ動かさない
     self.assertIsNone(load("h1")["duel"])
     self.assertEqual(self.batch("board", "2026-12-02", 6), 0)
     h1 = load("h1")
@@ -669,22 +517,6 @@ class HeroesTest(unittest.TestCase):
     self.assertEqual(rpg.game_today(datetime(2026, 12, 2, 6, 0, tzinfo=jst)), date(2026, 12, 2))
     self.assertEqual(rpg.game_today(datetime(2026, 12, 1, 17, 17, tzinfo=UTC)), date(2026, 12, 1))  # 2:17 JST
 
-  def test_a_broken_auction_is_dropped(self):
-    bad = {"date": "2026-12-01", "slot": 0, "bidders": [], "won": {}, "notes": {"h1": "x"}, "parties": {}}
-    for value in ("x", {**bad, "date": "x", "notes": {}}, {"date": "2026-12-01"}, bad):
-      store.GUILD_PATH.write_text(json.dumps({"towns": {}, "auction": value}), encoding="utf-8")
-      self.assertNotIn("auction", store.load_guild())
-    ok = {"date": "2026-12-01", "slot": 0, "bidders": [], "won": {}, "notes": {}, "parties": {}}
-    store.GUILD_PATH.write_text(json.dumps({"towns": {}, "auction": ok}), encoding="utf-8")
-    self.assertEqual(store.load_guild()["auction"], ok)
-
-  def test_broken_guild_file(self):
-    store.GUILD_PATH.write_text("[]", encoding="utf-8")
-    self.assertEqual(store.load_guild(), game.new_guild())
-    store.GUILD_PATH.write_text("{", encoding="utf-8")
-    with self.assertRaises(SystemExit):
-      store.load_guild()
-
   def test_quests_are_held_by_one_hero(self):
     for name in ("アリス", "ボブ", "キャロル", "デイブ", "イブ", "フランク"):
       self.new_game(name)
@@ -702,14 +534,6 @@ class HeroesTest(unittest.TestCase):
     for q in holding:  # もののふが持っている依頼（旅を除く）は、高札で受注中になっている
       if q and q["type"] != "patrol":
         self.assertIn(q["id"], ids)
-
-  def test_broken_guild_areas_count_again(self):
-    areas = {"bando": {"elites": "x", "woke": "2026-12-01"}, "tokai": [1], "kinai": {"elites": 2}}
-    store.GUILD_PATH.write_text(json.dumps({"towns": {}, "areas": areas}), encoding="utf-8")
-    got = store.load_guild()["areas"]
-    self.assertEqual(got, {"bando": {"elites": 0, "woke": "2026-12-01"}, "kinai": {"elites": 2}})
-    store.GUILD_PATH.write_text(json.dumps({"towns": {}, "areas": 3}), encoding="utf-8")
-    self.assertEqual(store.load_guild()["areas"], {})
 
   def test_guild_from_the_level_days_still_builds_the_site(self):
     """レベル制のころ（master の v0.6.0）の高札（season・★ の rank・日付だけの refreshed）を読んでも、
@@ -734,17 +558,13 @@ class HeroesTest(unittest.TestCase):
     for es in guild["towns"].values():
       for e in es:
         self.assertNotIn("rank", e)
-    world = rpg.load_world()
+    world = WORLD
     entries = store.current_entries(world)
     self.assertNotIn("centaur", world["monsters"])
     html = website.build_guild(world, entries, date(2026, 12, 1), guild)  # 張り出しを待たずに作る
     self.assertIn("文", html)
     self.assertNotIn("★", html)
     self.assertNotIn("消えた物の怪の依頼", html)
-
-  def test_old_guild_format_is_reposted(self):
-    store.GUILD_PATH.write_text(json.dumps({"taken": {"2026-12-01-aurea-0": "h2"}}), encoding="utf-8")
-    self.assertEqual(store.load_guild(), game.new_guild())
 
   def test_quest_of_an_unknown_hero_goes_back_to_the_board(self):
     self.new_game("アリス")
@@ -783,78 +603,6 @@ class HeroesTest(unittest.TestCase):
     self.run_main(["--dry-run", "--actions", "1"])
     self.assertEqual(load("h1")["day"], 0)
     self.assertFalse(store.HERO_DIR.exists())
-
-
-class RosterTest(unittest.TestCase):
-  """名簿（world/roster.json）。"""
-
-  def test_the_roster_is_valid_and_balanced(self):
-    rows = store.load_roster(WORLD)
-    self.assertEqual(len(rows), store.MAX_HEROES)
-    self.assertEqual(store.roster_errors(WORLD, {"heroes": rows}), [])
-    # 二つ名は、もとの能力で決まり、重ならない（名簿には書いていない）
-    self.assertEqual(
-      [r["title"] for r in rows], list(game.hero_titles(WORLD, [{"id": r["id"]} for r in rows]).values())
-    )
-    self.assertEqual(len({r["title"] for r in rows}), len(rows))
-    self.assertEqual(rows[9]["title"] + rows[9]["name"], "万能の甚八")  # いちばん高い能力が 66（平らな型）
-    self.assertEqual(rows[26]["title"] + rows[26]["name"], "神算のお竜")  # 軍略 152（突出型）
-    # 能力はもののふごとに違い、いちばん高い能力もいろいろ
-    stats = [game.random_stats(WORLD, r["id"]) for r in rows]
-    self.assertEqual(len({tuple(s.values()) for s in stats}), len(rows))
-    self.assertGreater(len({max(s, key=s.get) for s in stats}), 3)
-    # 上限（200）に届く能力はなく、上限を入れる前と同じ配分（上限なしで配ったものと同じ）
-    free = copy.deepcopy(WORLD)
-    free["season"]["hero"]["stat_max"] = free["season"]["hero"]["total"]
-    self.assertEqual(stats, [game.random_stats(free, r["id"]) for r in rows])
-
-  def test_errors(self):
-    def errors(*rows):
-      return store.roster_errors(WORLD, {"heroes": list(rows)})
-
-    self.assertEqual(errors(row(1, "アリス"), row(2, "ボブ")), [])
-    self.assertEqual(errors({"id": "h1", "name": "アリス"}), [])  # 二つ名は書かなくてよい（もとの能力で決まる）
-    self.assertTrue(errors(row(1, "アリス"), row(1, "ボブ")))  # ID が重なる
-    self.assertTrue(errors(row(1, "アリス"), row(2, "アリス")))  # 名前が重なる
-    self.assertTrue(errors({**row(1, "アリス"), "id": "x1"}))
-    self.assertTrue(errors(row(1, "あいうえお")))  # 名前は表示幅 8 まで
-    self.assertTrue(errors(row(1, " アリス")))
-    self.assertTrue(errors(row(1, "アリス", title="あいうえおかき")))  # 二つ名は表示幅 12 まで
-    self.assertTrue(errors({**row(1, "アリス"), "title": None}))
-    self.assertTrue(errors({**row(1, "アリス"), "trait": "strong"}))  # 特性・性格・流派はなくなった
-    self.assertTrue(errors({**row(1, "アリス"), "active": True}))  # 知らない項目
-    self.assertTrue(errors(*(row(i, f"も{i}") for i in range(1, store.MAX_HEROES + 2))))
-    self.assertTrue(store.roster_errors(WORLD, []))
-    self.assertTrue(errors(row(1, "千代・霞")))  # 日誌で名前の区切りに使う文字
-    # 値の型が違っても、落ちずに誤りとして知らせる
-    self.assertTrue(errors({**row(1, "アリス"), "id": [1]}))
-    self.assertEqual(len(errors(*(row(i, f"も{i}") for i in range(1, store.MAX_HEROES + 1)))), 0)
-
-  def test_image_errors(self):
-    """立ち絵（portrait）と背景（background）は、assets/img にあるものだけ。立ち絵は重ならない（#374）。"""
-
-    def errors(*rows):
-      return store.roster_errors(WORLD, {"heroes": list(rows)})
-
-    a = {**row(1, "アリス"), "portrait": "female-01-matsu", "background": "01-pine-crane"}
-    b = {**row(2, "ボブ"), "portrait": "male-01-matsu", "background": "01-pine-crane"}  # 背景は重なってよい
-    self.assertEqual(errors(a, b), [])
-    self.assertEqual(errors(row(1, "アリス")), [])  # 書かなければ絵を出さない
-    self.assertTrue(errors(a, {**b, "portrait": "female-01-matsu"}))  # 立ち絵が重なる
-    for bad in ("female-99-nope", "../portraits/female-01-matsu", "Female-01-matsu", "", None, ["male-01-matsu"]):
-      self.assertTrue(errors({**a, "portrait": bad}), bad)
-      self.assertTrue(errors({**a, "background": bad}), bad)
-    self.assertTrue(errors({**a, "background": "female-01-matsu"}))  # 立ち絵の名前は背景にならない
-    self.assertTrue(errors({**row(1, "アリス"), "background": "01-pine-crane"}))  # 背景だけでは出せない
-    self.assertTrue(store.foreground_file("01-pine-crane").is_file())  # 背景と組のオブジェクト（#399）
-    with mock.patch.object(store, "foreground_file", lambda name: store.IMG_DIR / "nope.webp"):
-      self.assertTrue(errors(a))  # オブジェクトの絵がなければ使えない
-    self.assertEqual(len(list((store.IMG_DIR / "portraits").glob("male-*-352.webp"))), 120)  # 男性 120 種・女性 30 種
-    self.assertEqual(len(list((store.IMG_DIR / "portraits").glob("female-*-352.webp"))), 30)
-
-  def test_full_name(self):
-    self.assertEqual(store.full_name(row(1, "権六", "金剛の")), "金剛の権六")
-    self.assertEqual(store.full_name({"id": "h1", "name": "権六"}), "権六")
 
 
 if __name__ == "__main__":

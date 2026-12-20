@@ -19,20 +19,19 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import test_worldgen as T  # noqa: E402  地形を読み込むモジュールを、小さな地形で読み込んである
-
-actions, build_world, land, paths, roads, sea, terrain, vectorize = (
-  T.actions,
-  T.build_world,
-  T.land,
-  T.paths,
-  T.roads,
-  T.sea,
-  T.terrain,
-  T.vectorize,
+from worldgen_helper import (  # noqa: E402  地形を読み込むモジュールは、小さな地形で読み込んである
+  actions,
+  build_world,
+  land,
+  paths,
+  roads,
+  sea,
+  terrain,
+  vectorize,
 )
+
 _saved_path = list(sys.path)
-import make  # noqa: E402  tools/worldgen は、test_worldgen が sys.path に入れてある
+import make  # noqa: E402  tools/worldgen は、worldgen_helper が sys.path に入れてある
 
 sys.path[:] = _saved_path  # make.py は、読み込むときに tools/worldgen を sys.path の先頭に入れる（持ち込まない）
 
@@ -122,14 +121,17 @@ class SmallLand(unittest.TestCase):
 
   W, H = 160, 100
 
-  def setUp(self):
+  @classmethod
+  def small_land(cls):
+    """land・terrain を小さくする差し替え（with で使う）。"""
+    stack = contextlib.ExitStack()
     for module in (land, terrain):
-      patcher = mock.patch.multiple(module, W=self.W, H=self.H, GW=self.W // 2, GH=self.H // 2)
-      patcher.start()
-      self.addCleanup(patcher.stop)
-    patcher = mock.patch.multiple(land, CX=80, CY=50, SX=1.6)
-    patcher.start()
-    self.addCleanup(patcher.stop)
+      stack.enter_context(mock.patch.multiple(module, W=cls.W, H=cls.H, GW=cls.W // 2, GH=cls.H // 2))
+    stack.enter_context(mock.patch.multiple(land, CX=80, CY=50, SX=1.6))
+    return stack
+
+  def setUp(self):
+    self.enterContext(self.small_land())
 
 
 class LandGenerateTest(SmallLand):
@@ -180,8 +182,15 @@ class LandGenerateTest(SmallLand):
 
 
 class TerrainGenerateTest(SmallLand):
+  @classmethod
+  def setUpClass(cls):
+    """地形の生成は遅いので、クラスで 1 回だけ生成して使い回す（同じ地形になることは、もう 1 回生成して確かめる）。"""
+    with cls.small_land():
+      cls.kind, cls.height = terrain.generate()
+      cls.rivers = terrain.generate.rivers
+
   def test_terrain_is_painted_on_the_land_and_is_repeatable(self):
-    kind, height = terrain.generate()
+    kind, height = self.kind, self.height
     self.assertEqual((len(kind), len(kind[0])), (terrain.GH, terrain.GW))
     self.assertEqual((len(height), len(height[0])), (terrain.GH, terrain.GW))
     self.assertTrue(set(row_k for row in kind for row_k in row) <= set(terrain.COLOR))
@@ -191,13 +200,12 @@ class TerrainGenerateTest(SmallLand):
     self.assertTrue(all(0 <= h <= 1 for row in height for h in row))
 
   def test_rivers_are_recorded_for_the_vector_map(self):
-    terrain.generate()
-    rivers = terrain.generate.rivers
+    rivers = self.rivers
     self.assertEqual(len(rivers), len(terrain.RIVERS))
     self.assertTrue(all(len(pts) > len(line) for pts, line in zip(rivers, terrain.RIVERS)))  # 曲げて細かくしてある
 
   def test_write_png_and_labels(self):
-    kind, height = terrain.generate()
+    kind, height = self.kind, self.height
     with tempfile.TemporaryDirectory() as tmp:
       tmp = Path(tmp)
       size, colors = terrain.write_png(tmp / "t.png", kind, height)

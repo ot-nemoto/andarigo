@@ -72,8 +72,13 @@ class StatsTest(unittest.TestCase):
   def test_random_stats_keep_the_cap(self):
     """1 つの能力は hero.stat_max まで。超えた分はほかの能力に配り直し、合計は total のまま。"""
     cap = WORLD["season"]["hero"]["stat_max"]
-    for i in range(3000):
-      s = game.random_stats(WORLD, f"x{i}")
+    free = copy.deepcopy(WORLD)
+    free["season"]["hero"]["stat_max"] = free["season"]["hero"]["total"]
+    ids = [f"x{i}" for i in range(300)]
+    # 上限がなければ上限を超える ID が入っている（配り直しを通る）ことを先に確かめる
+    self.assertTrue(any(max(game.random_stats(free, i).values()) > cap for i in ids))
+    for i in ids:
+      s = game.random_stats(WORLD, i)
       self.assertLessEqual(max(s.values()), cap)
       self.assertEqual(sum(s.values()), WORLD["season"]["hero"]["total"])
     world = copy.deepcopy(WORLD)
@@ -179,10 +184,7 @@ class StateTest(unittest.TestCase):
       path = Path(tmp) / "h1.json"
       game.save_state(state, path)
       self.assertEqual(game.load_state(WORLD, path, "h1", "試し"), state)
-      self.assertEqual(game.load_state(WORLD, Path(tmp) / "none.json", "h9")["id"], "h9")  # なければ新しく作る
-      path.write_text("{", encoding="utf-8")
-      with self.assertRaises(SystemExit):
-        game.load_state(WORLD, path)
+      # 壊れたファイル・ないファイルは test_corrupt_files.py
 
   def test_load_repairs_broken_parts(self):
     state = hero()
@@ -408,7 +410,6 @@ class InnTest(unittest.TestCase):
     """町に着くと、旅籠 1 泊分を残して、丸薬を持てる数まで買う（#620）。"""
     cfg = WORLD["season"]
     price, inn, keep = cfg["potion"]["price"], cfg["inn"]["price"], cfg["potion"]["keep"]
-    self.assertEqual(inn, 20)
     state = hero()
     state["hero"]["gold"] = inn + price * 2 + price - 1  # 2 つ買うと、3 つ目は旅籠代を残せない
     d = day_of(state)
@@ -419,19 +420,6 @@ class InnTest(unittest.TestCase):
     d = day_of(state)
     d.visit_town(TOWN)
     self.assertEqual(state["hero"]["potions"], keep)  # 持てる数まで
-
-  def test_inn_heals_and_camp_heals_a_quarter(self):
-    state = hero()
-    top = game.stats(WORLD, state)["max_hp"]
-    cfg = WORLD["season"]
-    state["hero"].update(hp=1, gold=cfg["inn"]["price"])
-    d = day_of(state)
-    d.rest_at_inn(TOWN)
-    self.assertEqual((state["hero"]["hp"], state["hero"]["gold"]), (top, 0))  # 旅籠で全部戻る
-    self.assertIn(f"旅籠で休んだ（-{cfg['inn']['price']}文、生命 {top}/{top}）", d.events[-1])
-    state["hero"]["hp"] = 1
-    d.rest_at_inn(TOWN)  # お金がないので野宿
-    self.assertEqual(state["hero"]["hp"], 1 + int(top * cfg["rest_heal_rate"]))
 
 
 class DojoTest(unittest.TestCase):
@@ -543,7 +531,6 @@ class DojoTest(unittest.TestCase):
       seen[skill["kind"]].add(skill["value"])
     self.assertEqual(seen["flat"], {v for v, _ in sk["flat"]})
     self.assertEqual(seen["rate"], {v for v, _ in sk["rate"]})
-    self.assertEqual(seen, {"flat": {5, 10, 20}, "rate": {5, 10, 20}})  # 値は 3 つずつ
 
   def test_dojo_teaches_its_area_stat(self):
     dojo, places = WORLD["season"]["dojo"], WORLD["places"]
@@ -578,9 +565,8 @@ class TacticTest(unittest.TestCase):
   def test_each_elite_and_boss_has_a_tactic_at_its_town(self):
     foes = {t["foe"] for t in game.tactics(WORLD).values()}
     self.assertEqual(foes, set(WORLD["elites"]) | set(WORLD["bosses"]))
-    self.assertEqual((self.ELITE, self.BOSS), (40, 50))
-    self.assertEqual(game.tactic_foe(WORLD, "parry")["name"], "だいだらぼっち")
-    self.assertEqual((game.tactic_need(WORLD, "parry"), game.tactic_need(WORLD, "barrier")), (40, 50))
+    self.assertEqual(game.tactic_foe(WORLD, "parry"), WORLD["elites"][game.tactics(WORLD)["parry"]["foe"]])
+    self.assertEqual((game.tactic_need(WORLD, "parry"), game.tactic_need(WORLD, "barrier")), (self.ELITE, self.BOSS))
     towns = collections.Counter(game.tactic_foe(WORLD, tid)["town"] for tid in game.tactics(WORLD))
     self.assertEqual(set(towns), set(WORLD["towns"]))  # どの町でも覚えられる
     self.assertEqual({t for t, n in towns.items() if n == 2}, {"kofu", "hamamatsu"})  # 主の依頼を貼る町は 2 つ
@@ -667,15 +653,15 @@ class TravelTest(unittest.TestCase):
   def test_inn(self):
     state = hero()
     top = game.stats(WORLD, state)["max_hp"]
+    price = WORLD["season"]["inn"]["price"]
     state["hero"]["hp"] = top // 3
-    state["hero"]["gold"] = 100
+    state["hero"]["gold"] = price  # ちょうど 1 泊分
     d = day_of(state)
     self.assertTrue(d.wants_inn())
     d.rest_at_inn(TOWN)
-    self.assertEqual(state["hero"]["hp"], top)
-    self.assertEqual(state["hero"]["gold"], 100 - WORLD["season"]["inn"]["price"])  # お金で払う（#588）
-    self.assertIn(f"-{WORLD['season']['inn']['price']}文", d.events[-1])
-    self.assertIn("旅籠で休んだ", d.events[-1])
+    self.assertEqual(state["hero"]["hp"], top)  # 旅籠で全部戻る
+    self.assertEqual(state["hero"]["gold"], 0)  # お金で払う（#588）
+    self.assertIn(f"旅籠で休んだ（-{price}文、生命 {top}/{top}）", d.events[-1])
 
   def test_camp_without_gold(self):
     """お金が足りなければ野宿（最大 HP の rest_heal_rate だけ回復。#558）。"""

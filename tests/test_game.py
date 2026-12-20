@@ -1219,9 +1219,9 @@ class PartyTest(unittest.TestCase):
     self.assertEqual(game.tactic_slots(WORLD, day.state), 1)
     self.assertEqual(day.state["skills"], [])  # 特性は授からない
 
-  def test_boss_takes_two_auction_periods(self):
-    """主は 3 人で糶 2 回ぶん（行き 2・戦い 1・帰り 2。1 回目に霊場へ向かって戦い、2 回目に戻る。#604）。1 回目の終わりも依頼を持つ。
-    勝った時点で討った扱いなので、高札は達成になっている（#606）。"""
+  def test_boss_takes_three_auction_periods(self):
+    """主は 3 人で糶 3 回ぶん（行き 4・戦い 1・帰り 4。#673 で山道の距離に合わせて倍にした。#604）。
+    1 回目は霊場へ向かう途中、2 回目に着いて戦い、3 回目に戻る。勝った時点で討った扱いなので、高札は達成になる（#606）。"""
     world = party_world()
     world["season"]["combat"]["party"]["elite"].update(post_chance=0.01)
     states = {h: hero(h, place=PARTY_TOWN, home_town=PARTY_TOWN) for h in ("h1", "h2", "h3")}
@@ -1238,15 +1238,22 @@ class PartyTest(unittest.TestCase):
       play_slots(world, states, guild, DAY, 0, size)
       guild.pop("auction")
       for s in states.values():
+        self.assertEqual(s["quest"]["steps"], [["go", 1], ["fight", 1], ["back", 4]])  # まだ霊場へ向かう途中
+        self.assertEqual(s["record"]["bosses_won"], 0)
+      game.auction_for_slot(world, guild, DAY, states, list(states), 1)
+      self.assertFalse(set(guild["auction"]["bidders"]) & set(states))  # 依頼の途中なので糶に出ない
+      play_slots(world, states, guild, DAY, size, 2 * size)
+      guild.pop("auction")
+      for s in states.values():
         self.assertEqual(s["quest"]["id"], eid)  # まだ帰っていない
-        self.assertEqual(s["quest"]["steps"], [["back", 2]])  # 帰り 2（富士山・秋葉山への山道の距離に合わせた値）
+        self.assertEqual(s["quest"]["steps"], [["back", 3]])  # 帰り 4（富士山・秋葉山への山道の距離に合わせた値）の残り
       self.assertEqual(game.release_orphans(guild, states), 0)
       self.assertEqual(board_of(guild, "boss")[0]["status"], "done")
       for s in states.values():
         self.assertEqual(s["record"]["bosses_won"], 1)  # 帰る前に討った扱い
-      game.auction_for_slot(world, guild, DAY, states, list(states), 1)
-      self.assertFalse(set(guild["auction"]["bidders"]) & set(states))  # 依頼の途中なので糶に出ない
-      play_slots(world, states, guild, DAY, size, 2 * size)
+      game.auction_for_slot(world, guild, DAY, states, list(states), 2)
+      self.assertFalse(set(guild["auction"]["bidders"]) & set(states))
+      play_slots(world, states, guild, DAY, 2 * size, 3 * size)
     for s in states.values():
       self.assertIsNone(s["quest"])
       self.assertEqual((s["record"]["bosses_won"], s["slain"]), (1, {"den_lord": 1}))

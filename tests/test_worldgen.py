@@ -157,21 +157,21 @@ class TownTextTest(unittest.TestCase):
 
 
 class ActionsTest(unittest.TestCase):
-  """移動日数＝行動回数（1 日に進む距離で割って四捨五入）。"""
+  """移動の半日＝行動回数（半日に進む距離で割って四捨五入。#673）。"""
 
   def test_land_actions(self):
-    self.assertEqual([actions.land(km) for km in (0, 10, 36, 53, 55, 72, 289)], [1, 1, 1, 1, 2, 2, 8])  # 最低 1 回
-    self.assertEqual([actions.land(km) for km in (90, 162)], [3, 5])  # ちょうど .5 は切り上げ（四捨五入）
+    self.assertEqual([actions.land(km) for km in (0, 5, 18, 26, 28, 36, 289)], [1, 1, 1, 1, 2, 2, 16])  # 最低 1 回
+    self.assertEqual([actions.land(km) for km in (45, 81)], [3, 5])  # ちょうど .5 は切り上げ（四捨五入）
 
   def test_trail_actions_are_slower(self):
-    self.assertEqual([actions.trail(km) for km in (0, 20, 45, 50, 100)], [1, 1, 2, 3, 5])
+    self.assertEqual([actions.trail(km) for km in (0, 10, 25, 26, 100)], [1, 1, 3, 3, 10])
     self.assertLess(actions.TRAIL_KM, actions.LAND_KM)  # 山道は遅い
 
   def test_sea_actions_have_a_minimum_for_boarding(self):
     self.assertEqual(actions.sea(0), actions.SEA_MIN)
-    self.assertEqual(actions.sea(140), 2)
-    self.assertEqual(actions.sea(565), 8)
-    self.assertEqual(actions.sea(175), 3)  # 2.5 日は 3 回
+    self.assertEqual(actions.sea(140), 4)
+    self.assertEqual(actions.sea(565), 16)
+    self.assertEqual(actions.sea(157.5), 5)  # 4.5 回分は 5 回
     self.assertGreater(actions.SEA_KM, actions.LAND_KM)  # 船は速い
 
 

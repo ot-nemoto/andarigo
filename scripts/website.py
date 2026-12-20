@@ -654,6 +654,9 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
     rows = []
     # 大物・主を先に、あとは高札に並んでいる順。並べ替えるのは見せるときだけで、高札のデータの順は変えない（#389）
     for e in sorted(guild.get("towns", {}).get(town, []), key=lambda e: e.get("type") not in game.PARTY_TYPES):
+      # 今の world/ に参照先がない依頼（前の版の物の怪など）は見せない。次の張り出しではがす（game.refresh_guild。#643）
+      if not game.quest_ok(world, e, steps=False):
+        continue
       notes = ([f"「{escape(e['text'])}」"] if e.get("text") else []) + (
         ["前のもののふが失敗した依頼"] if e.get("returned") else []
       )

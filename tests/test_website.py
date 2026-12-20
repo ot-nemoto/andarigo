@@ -665,7 +665,16 @@ class PagesTest(unittest.TestCase):
     need = tactics["kills"]["boss"]
     self.assertIn(f"{lord['name']}の禁呪。{types[lord['type']]['monster_name']}の物の怪を {need} 体倒し", gomado)
     self.assertNotIn("討ったことがあれば", html)  # 討っていなくても覚える（#659）
-    self.assertNotIn("<th>護摩堂</th>", card)  # 江戸には主の依頼がない
+    # 護摩堂・祠は、どの開いた町にも行を出し、ない町は「なし」（#667）
+    self.assertIn("<th>護摩堂</th><td>なし</td>", card)  # 江戸には主の依頼がない
+    self.assertIn("<th>祠</th><td>なし</td>", card)
+    for town in WORLD["towns"]:
+      one = html.split(f'id="{town}"')[1].split('<div class="card')[0]
+      self.assertEqual((one.count("<th>護摩堂</th>"), one.count("<th>祠</th>")), (1, 1), town)
+    closed = html.split('id="kyoto"')[1].split('<div class="card')[0]  # 開放していない町には出さない
+    self.assertNotIn("<th>護摩堂</th>", closed)
+    self.assertNotIn("<th>祠</th>", closed)
+    self.assertIn('<th>祠</th><td><span class="sk bless"', html.split('id="oshima"')[1].split('<div class="card')[0])
     self.assertEqual(edo.count('class="sk art"'), 1)  # 江戸は海坊主の不屈だけ
 
   def test_guide_page(self):

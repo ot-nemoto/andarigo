@@ -763,7 +763,9 @@ def _check_roads(c: _Check):
     elif kind != "sea" and "sea" in r:
       err(f"{where}: sea（海域）は航路にだけ書いてください")
     terrain = r.get("terrain")
-    if kind == "trail":
+    if (
+      kind == "trail" and terrain is None
+    ):  # 霊場への山道の地形は、主の依頼の行き帰りの物の怪に使う（#606）。なくてもよい
       pass
     elif not _weights_ok(terrain) or any(t not in TERRAINS for t, _ in terrain):
       err(f"{where}: terrain は [地形, 正の重み] の一覧にしてください（地形は {'/'.join(TERRAINS)}）")
@@ -1502,13 +1504,19 @@ def build(raw: dict) -> dict:
   opened = open_towns(mp)
   towns = [pid for pid, p in places.items() if p["type"] == "town" and pid in opened]  # もののふが行ける町だけ
   order = {pid: i for i, pid in enumerate(places)}
-  roads, info, trails = {}, {}, []
+  roads, info, trails, trail_info = {}, {}, [], {}
   for r in mp["roads"]:
     if not road_open(r, opened, places):  # 開放していない町への道は使わず、地図にも描かない
       continue
     kind = r.get("kind", "land")
-    if kind == "trail":
+    if (
+      kind == "trail"
+    ):  # 霊場への山道は、主の依頼の行き帰りだけで通る（経路には入れない。物の怪はほかの道と同じ決め方。#606）
       trails.append(r)
+      pool = road_monsters(r, places, raw["monsters"])
+      for a, b in ((r["from"], r["to"]), (r["to"], r["from"])):
+        terrain = [t for t, _ in r["terrain"]] if _weights_ok(r.get("terrain")) else []
+        trail_info[(a, b)] = {"kind": kind, "sea": None, "terrain": terrain, "monsters": pool}
       continue
     pool = road_monsters(r, places, raw["monsters"])
     for a, b in ((r["from"], r["to"]), (r["to"], r["from"])):
@@ -1552,6 +1560,7 @@ def build(raw: dict) -> dict:
     "roads": roads,
     "road_info": info,
     "trails": trails,
+    "trail_info": trail_info,  # 霊場への山道の (端, 端) → 地形・物の怪（road_info と同じ形。path はない）
     "neighbors": {t: sorted((b for (a, b) in roads if a == t), key=lambda b: order[b]) for t in towns},
     "dist": dist,
     "next": nxt,

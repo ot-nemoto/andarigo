@@ -59,7 +59,8 @@ class StoreTest(unittest.TestCase):
     for value in ("x", {**bad, "date": "x", "notes": {}}, {"date": "2026-12-01"}, bad):
       store.GUILD_PATH.write_text(json.dumps({"towns": {}, "auction": value}), encoding="utf-8")
       self.assertNotIn("auction", store.load_guild())
-    ok = {"date": "2026-12-01", "slot": 0, "bidders": [], "won": {}, "notes": {}, "parties": {}}
+    party = {"members": ["h1", "h2"], "names": {"h1": "権六", "h2": "千代"}}  # 戦いの結果は持たない（#606）
+    ok = {"date": "2026-12-01", "slot": 0, "bidders": [], "won": {}, "notes": {}, "parties": {"x-elite": party}}
     store.GUILD_PATH.write_text(json.dumps({"towns": {}, "auction": ok}), encoding="utf-8")
     self.assertEqual(store.load_guild()["auction"], ok)
 

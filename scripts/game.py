@@ -173,10 +173,11 @@ def fighter(world: dict, state: dict, hp: float | None = None, team: dict | None
   return B.fighter(stats(world, state), hp, coef(world), tactic_effects(world, state), team)
 
 
-def team_fighters(world: dict, states: list[dict]) -> list[dict]:
-  """組（状態の一覧）の fighter。禁呪（結界・甘露）は組の全員に効く（持ち主の能力で決まる。#584）。"""
+def team_fighters(world: dict, states: list[dict], current: bool = False) -> list[dict]:
+  """組（状態の一覧）の fighter。禁呪（結界・甘露）は組の全員に効く（持ち主の能力で決まる。#584）。
+  current なら今の生命から（大物・主の依頼。#606）、そうでなければ最大生命から（調練など）。"""
   team = B.aura([(stats(world, s), tactic_effects(world, s)) for s in states])
-  return [fighter(world, s, None, team) for s in states]
+  return [fighter(world, s, s["hero"]["hp"] if current else None, team) for s in states]
 
 
 def type_power(world: dict, state: dict, skills: list, seed: str, n: int = SWAP_TRIALS) -> float:
@@ -505,9 +506,11 @@ def party_quest_ok(world: dict, quest: dict, steps: bool = True) -> bool:
   return (
     isinstance(members, list)
     and len(members) == party_size(world, quest["type"])
-    and isinstance(battle, dict)
-    and isinstance(battle.get("win"), bool)
-    and type(battle.get("hp")) is int
+    # 戦いの結果は「戦い」の行動で決まる（#606）。前の形式は、組ができたときに決めた結果を持っている
+    and (
+      battle is None
+      or (isinstance(battle, dict) and isinstance(battle.get("win"), bool) and type(battle.get("hp")) is int)
+    )
     and isinstance(path, list)
     and bool(path)
     and all(isinstance(p, list) and len(p) == 2 and p[0] in ("go", "fight", "back") and type(p[1]) is int for p in path)
@@ -977,11 +980,11 @@ def pick_bid(world: dict, board: list, state: dict, rng: random.Random, party: b
   return pick_quest(board, state, rng, world=world)
 
 
-def party_battle(world: dict, foe: dict, members: list[dict], rng: random.Random) -> dict:
-  """大物・主と、組の全員（状態。並びの順に動く）が生命が満タンから同時に戦う（battle.fight_party）。
-  {"win", "time", "timeout", "hp": {ID: 戦いのあとの生命（整数。倒れたら 0）}}。"""
+def party_battle(world: dict, foe: dict, members: list[dict], rng: random.Random, current: bool = False) -> dict:
+  """大物・主と、組の全員（状態。並びの順に動く）が同時に戦う（battle.fight_party）。current なら今の生命から、
+  そうでなければ生命が満タンから。{"win", "time", "timeout", "hp": {ID: 戦いのあとの生命（整数。倒れたら 0）}}。"""
   c = coef(world)
-  fighters = team_fighters(world, members)
+  fighters = team_fighters(world, members, current)
   result = B.fight_party(fighters, B.fighter(foe["stats"], None, c), rng, c)
   hp = {m["id"]: (math.ceil(f["hp"]) if f["hp"] > 0 else 0) for m, f in zip(members, fighters, strict=True)}
   return {"win": result["win"], "time": result["time"], "timeout": result["timeout"], "hp": hp}
@@ -1101,20 +1104,17 @@ def auction_for_slot(
 
 
 def form_party(world: dict, auction: dict, e: dict, bidders: list[str], states: dict, d: date, town: str) -> list[str]:
-  """大物・主の依頼の組を作る。希望者（くじの順）が人数に届けば、先頭から人数分で組になり、その場で戦いの結果を決める
-  （挑むときは全員生命が満タンなので、組ができたときの能力で決まる）。届かなければ組にならない。
+  """大物・主の依頼の組を作る。希望者（くじの順）が人数に届けば、先頭から人数分で組になる（戦いは「戦い」の行動のときに、
+  その時点の組の生命で決める。party_fights。#606）。届かなければ組にならない。
   組に入れなかったもののふを返す（ひとりで受ける依頼を選び直す）。"""
   size = party_size(world, e["type"])
-  foe = foe_of(world, e)
   if len(bidders) < size:
     for hid in bidders:
       auction["notes"].setdefault(hid, []).append(f"{town}の糶で{e['name']}を望んだが、{size} 人そろわなかった")
     return bidders
   members = bidders[:size]
-  rng = random.Random(f"party-{d.isoformat()}-{e['id']}")
-  battle = party_battle(world, foe, [states[h] for h in members], rng)
   names = {h: states[h]["name"] for h in members}
-  auction["parties"][e["id"]] = {"members": members, "names": names, "battle": battle}
+  auction["parties"][e["id"]] = {"members": members, "names": names}
   for hid in members:
     auction["won"][hid] = e["id"]
     others = "・".join(names[h] for h in members if h != hid)
@@ -1122,6 +1122,75 @@ def form_party(world: dict, auction: dict, e: dict, bidders: list[str], states: 
   for hid in bidders[size:]:
     auction["notes"].setdefault(hid, []).append(f"{town}の糶で{e['name']}を望んだが、くじに外れた")
   return bidders[size:]
+
+
+def with_text(allies: list[str]) -> str:
+  """日誌の「〇〇・〇〇とともに」（組の仲間がいなければ「ひとりで」）。"""
+  return f"{'・'.join(allies)}とともに" if allies else "ひとりで"
+
+
+def road_info(world: dict, a: str, b: str) -> dict:
+  """道 (a, b) の地形・物の怪（町どうしの道は road_info、霊場への山道は trail_info。#606）。"""
+  return world["road_info"].get((a, b)) or world["trail_info"][(a, b)]
+
+
+def party_road_info(world: dict, quest: dict) -> tuple[str, str] | None:
+  """大物・主の依頼で通る道（party_road）。通れる道がなければ None（道の出来事は起きない）。"""
+  road = party_road(world, quest)
+  return road if road and (road in world["road_info"] or road in world.get("trail_info", {})) else None
+
+
+def party_road(world: dict, quest: dict) -> tuple[str, str] | None:
+  """大物・主の依頼で通る道の (町, 向こうの端)。主は霊場への山道。大物は、町から出る道（物の怪の出る道）のうち、
+  依頼の ID で決まる 1 つ（組の全員が同じ道を通る。#606）。物の怪の出る道がなければ None。"""
+  town, foe = quest["town"], foe_of(world, quest)
+  if quest["type"] == "boss":
+    return town, foe["dungeon"]
+  roads = sorted(o for o in world["neighbors"].get(town, []) if world["road_info"][(town, o)]["monsters"])
+  return (town, random.Random(f"party-road-{quest['id']}").choice(roads)) if roads else None
+
+
+def party_fights_of(world: dict, quest: dict, members: list[dict], d: date) -> dict[str, dict]:
+  """組の members（状態）が、大物・主と今の生命で戦った結果（もののふの ID → 依頼に持つ battle）。"""
+  rng = random.Random(f"party-{d.isoformat()}-{quest['id']}")
+  result = party_battle(world, foe_of(world, quest), members, rng, current=True)
+  names = {m["id"]: m["name"] for m in members}
+  return {
+    m["id"]: {
+      "win": result["win"],
+      "time": result["time"],
+      "timeout": result["timeout"],
+      "hp": result["hp"][m["id"]],
+      "allies": [names[h] for h in names if h != m["id"]],
+    }
+    for m in members
+  }
+
+
+def party_fights(world: dict, states: dict[str, dict], d: date, slot: int) -> int:
+  """日付 d の slot 回目（0 から）の行動の前に、その行動で「戦い」の段にいる大物・主の組の戦いを決める（#606）。
+  戦うのは、その時点でその依頼を持っている組の人（行きで力尽きた人は抜けている）で、生命はその時点の生命から。
+  結果は、それぞれの依頼の battle に入れる（決まっていれば決め直さない）。決めた組の数を返す。"""
+  groups: dict[str, list[dict]] = {}
+  for state in states.values():
+    quest = state.get("quest")
+    if (
+      isinstance(quest, dict)
+      and quest.get("type") in PARTY_TYPES
+      and not isinstance(quest.get("battle"), dict)
+      and quest.get("steps")
+      and quest["steps"][0][0] == "fight"
+      and slots_done(state, d) == slot
+      and not state.get("rest")
+    ):
+      groups.setdefault(quest["id"], []).append(state)
+  for members in groups.values():
+    order = members[0]["quest"].get("members") or []
+    members.sort(key=lambda m: order.index(m["id"]) if m["id"] in order else len(order))  # 組の並び（くじの順）に動く
+    results = party_fights_of(world, members[0]["quest"], members, d)
+    for m in members:
+      m["quest"]["battle"] = results[m["id"]]
+  return len(groups)
 
 
 # ---- 1 日分を進める -------------------------------------------------------------------
@@ -1319,12 +1388,18 @@ class Day:
 
   def settle(self, quest: dict, status: str) -> bool:
     """高札の依頼を、達成（done）か失敗（failed）にする（次の張り出しで入れ替わる・受付中に戻る）。
-    変えたら True（大物・主は、組のうち最初に報告した 1 人だけが変える）。"""
+    変えたら True（大物・主は、組のうち最初に報告した 1 人だけが変える。失敗は、組の最後の 1 人が抜けたとき）。"""
     entry = guild_entry(self.guild, quest)
-    if entry and entry["status"] == "held" and self.state["id"] in holders_of(entry):
-      entry["status"] = status
-      return True
-    return False
+    hid = self.state["id"]
+    if not (entry and entry["status"] == "held" and hid in holders_of(entry)):
+      return False
+    if (
+      status == "failed" and len(holders_of(entry)) > 1
+    ):  # 組の 1 人が抜けた: 残りが続ける（最後の 1 人が抜けたら失敗。#606）
+      entry["holder"] = [h for h in holders_of(entry) if h != hid]
+      return False
+    entry["status"] = status
+    return True
 
   def report(self, quest: dict) -> None:
     if quest["type"] in PARTY_TYPES:
@@ -1342,9 +1417,18 @@ class Day:
     self.log(f"依頼達成！{quest_text(self.world, quest)}（+{gold}文）")
 
   def report_party(self, quest: dict) -> None:
-    """大物・主を討って帰った: 1 人ごとに、お金を受け取る。はじめて討った相手なら、戦法の枠が 1 つ開く（#574）。
-    大物を討つと、その地方の討たれた大物の数が 1 つ増える（組の最初の 1 人が数える。主が目覚める数）。"""
+    """大物・主の依頼を終えて町に帰った。勝った時点で討った扱いにしてあれば（credit_party。#606）、依頼を片づけるだけ。
+    そうでなければ（#606 より前に戦い終えて帰り道にいた依頼）、ここで討った扱いにする。"""
     self.reported = True
+    if not quest.get("credited"):
+      self.credit_party(quest)
+    self.state["quest"] = None
+
+  def credit_party(self, quest: dict) -> None:
+    """大物・主を討った（勝った時点。帰り道で力尽きても取り上げない。#606）: 1 人ごとに、お金を受け取る。
+    はじめて討った相手なら、戦法の枠が 1 つ開く（#574）。大物を討つと、その地方の討たれた大物の数が 1 つ増える
+    （組の最初の 1 人が数える。主が目覚める数）。"""
+    quest["credited"] = True
     foe = foe_of(self.world, quest)
     if self.settle(quest, "done") and quest["type"] == "elite" and foe["area"]:
       area = self.guild.setdefault("areas", {}).setdefault(foe["area"], {})
@@ -1355,7 +1439,6 @@ class Day:
     record["elites_won" if quest["type"] == "elite" else "bosses_won"] += 1
     first = foe["id"] not in self.state["slain"]
     self.state["slain"][foe["id"]] = self.state["slain"].get(foe["id"], 0) + 1
-    self.state["quest"] = None
     self.log(f"依頼達成！{quest_text(self.world, quest)}（+{reward['gold']}文）")
     if first:
       self.log(f"はじめて{foe['name']}を討ち、戦法の枠が 1 つ開いた（{tactic_slots(self.world, self.state)} 枠）")
@@ -1426,17 +1509,15 @@ class Day:
     self.state["quest"] = quest
 
   def join_party(self, entry: dict, party: dict, town: str) -> None:
-    """糶で組になった大物・主の依頼を受ける。戦いの結果は、組ができたときに決まっている（そのときの能力で、全員生命が満タン）。"""
+    """糶で組になった大物・主の依頼を受ける。戦いは「戦い」の行動のときに決める（party_fights。#606）。"""
     hid = self.state["id"]
     # 組のうち最初に受けた 1 人が、高札を受注中にする（ほかの人が先に戦い終え、高札が片づいていることもある）
     if entry["status"] == "open":
       entry.update(status="held", holder=list(party["members"]))
     quest = copy.deepcopy({k: v for k, v in entry.items() if k not in (*GUILD_FIELDS, "woke", "woke_tick")})
-    battle = party["battle"]
     quest.update(
       members=list(party["members"]),
       allies=[party["names"][h] for h in party["members"] if h != hid],
-      battle={"win": battle["win"], "time": battle["time"], "timeout": battle["timeout"], "hp": battle["hp"][hid]},
       steps=copy.deepcopy(party_cfg(self.world, entry["type"])["steps"]),
     )
     self.state["taken"].append(quest["id"])
@@ -1444,37 +1525,49 @@ class Day:
     self.log(f"{self.world['places'][town]['name']}の口入れ屋で依頼を受けた: {quest_text(self.world, quest)}")
 
   def party_step(self, quest: dict) -> bool:
-    """大物・主の依頼を 1 行動ぶん進める（行き → 戦い → 帰り。道の出来事は起きない）。戦いは組ができた糶で決まった結果のとおり。
-    負けて倒れたら False（力尽きる）。負けても倒れなかった（時間切れで逃げられたときも）なら、依頼は失敗で、生命はそのまま。"""
+    """大物・主の依頼を 1 行動ぶん進める（行き → 戦い → 帰り）。行き帰りは 1 行動ごとに道の出来事が起きる（大物は町から出る道、
+    主は霊場への山道。#606）。戦いは、その行動の前に party_fights が組の今の生命で決めた結果のとおり（決まっていなければ、
+    ひとりで挑む）。力尽きたら False（依頼は失敗。行きなら組から抜ける）。負けても倒れなかった（時間切れで逃げられたときも）なら、
+    依頼は失敗で、生命はそのまま。"""
     foe, places = foe_of(self.world, quest), self.world["places"]
-    allies = "・".join(quest["allies"])
     where = places[foe["dungeon"]]["name"] if quest["type"] == "boss" else f"{places[quest['town']]['name']}の近く"
+    road = party_road_info(self.world, quest)
     phase = quest["steps"][0]
     if phase[0] == "go":
       if not quest.get("away"):
-        self.log(f"{allies}とともに、{foe['name']}の待つ{where}へ向かった")
+        self.log(f"{with_text(quest['allies'])}、{foe['name']}の待つ{where}へ向かった")
       else:
         self.log(f"{where}への道を進んだ")
+      if road and not self.road_event(*road):
+        return False
       quest["away"] = quest.get("away", 0) + 1
     elif phase[0] == "fight":
+      if not isinstance(quest.get("battle"), dict):  # 組の戦いが決まっていない（1 人ずつ進めたときなど）: ひとりで挑む
+        quest["battle"] = party_fights_of(self.world, quest, [self.state], self.today)[self.state["id"]]
       battle, hero = quest["battle"], self.hero
+      allies = battle.get("allies", quest["allies"])  # 前の形式は、組の全員で戦った
       max_hp = self.stats["max_hp"]
       if battle["win"]:
         hero["hp"] = max(1, min(max_hp, battle["hp"]))
-        self.log(
-          f"{allies}と力を合わせ、{foe['name']}を討ち取った！（{battle['time']:.0f}秒。生命 {hero['hp']}/{max_hp}）"
-        )
+        together = f"{'・'.join(allies)}と力を合わせ、" if allies else "ひとりで"
+        self.log(f"{together}{foe['name']}を討ち取った！（{battle['time']:.0f}秒。生命 {hero['hp']}/{max_hp}）")
         quest["progress"] = quest["count"]
+        if not quest.get("credited"):  # 段取りが壊れて戦いの段が 2 度来ても、二重に受け取らない
+          self.credit_party(
+            quest
+          )  # 勝った時点で討った扱い（帰り道で力尽きても、報酬・討伐の記録・戦法の枠は残る。#606）
       elif battle["hp"] <= 0:
-        self.log(f"{allies}とともに{foe['name']}に挑んだが、敗れた")
+        self.log(f"{with_text(allies)}{foe['name']}に挑んだが、敗れた")
         return False
       else:
         hero["hp"] = min(max_hp, battle["hp"])
         what = "決着がつかず、逃げられた" if battle["timeout"] else "敗れ、生きて退いた"
-        self.log(f"{allies}とともに{foe['name']}に挑んだが、{what}（生命 {hero['hp']}/{max_hp}）")
+        self.log(f"{with_text(allies)}{foe['name']}に挑んだが、{what}（生命 {hero['hp']}/{max_hp}）")
         self.fail_quest(f"{foe['name']}を討てなかった")
         return True
     else:
+      if road and not self.road_event(road[1], road[0]):
+        return False
       quest["away"] = max(0, quest.get("away", 0) - 1)
     phase[1] -= 1
     if phase[1] <= 0:
@@ -1488,6 +1581,12 @@ class Day:
   def fail_quest(self, why: str) -> None:
     quest = self.state["quest"]
     self.state["quest"] = None
+    if quest and quest.get("type") in PARTY_TYPES and quest.get("progress", 0) >= quest.get("count", 1):
+      if not quest.get("credited"):  # #606 より前に勝って帰り道にいた依頼も、ここで討った扱いにする
+        self.credit_party(quest)
+    if quest and quest.get("credited"):  # 大物・主を討ったあとの帰り道: 依頼は済んでいる（#606）
+      self.log(f"{foe_of(self.world, quest)['name']}を討ったあとの帰り道だった（報酬はそのまま）")
+      return
     if quest and quest["type"] != "patrol":
       self.settle(quest, "failed")
       self.state["record"]["quests_failed"] += 1
@@ -1504,7 +1603,7 @@ class Day:
   def road_event(self, a: str, b: str, stroll: bool = False) -> bool:
     """道を 1 行動進んだときの出来事。力尽きたら False。stroll（散策）なら散策の表。
     強い物の怪（strong_battle）は、能力が strong_power 倍の物の怪。"""
-    info = self.world["road_info"][(a, b)]
+    info = road_info(self.world, a, b)
     table = self.cfg["stroll_events" if stroll else "road_events"]
     kind = self.rng.choices(list(table), list(table.values()))[0]
     if kind in ("battle", "strong_battle") and info["monsters"]:

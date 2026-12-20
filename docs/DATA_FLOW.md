@@ -20,7 +20,7 @@ flowchart LR
     end
 
     world[("world/*.json<br/>戦いの決まり・MAP・敵・スキル・依頼")]
-    site["サイト（GitHub Pages）<br/>pages.yml の website.py が書き出す<br/>地図・番付・もののふの詳細など"]
+    site["サイト（Cloudflare Pages）<br/>pages.yml の website.py が書き出す<br/>地図・番付・もののふの詳細など"]
 
     world --> rpg
     heroState <-->|"前日の状態を読み、今日の分を書く"| rpg
@@ -43,7 +43,7 @@ flowchart LR
 | `.state/heroes/<id>.json` | `rpg.py` | もののふの状態（能力・スキル・場所・生命・お金・依頼・番付など）と直近 30 日の日誌 | 翌日の続きと、サイトの表示 |
 | `.state/members.json` | `rpg.py`（毎日の実行） | 加わったもののふの ID と、これまでの名前 | 状態が消えたもののふを作り直さない。日誌の前の名前を今の名前で出す |
 | `.state/guild.json` | `rpg.py`（毎日の実行） | 町ごとの口入れ屋の高札（日をまたいで残る。受付中・受注中・達成・失敗）と、その日の糶の結果 | もののふが依頼を受ける（糶で決まる。高札のバッチが張り出した高札を行動のバッチが読み、行動ごとに糶をして結果を残す）。サイトの口入れ屋のページで、受付が終わる時刻と受けたもののふを出す |
-| サイト（GitHub Pages） | `website.py`（`pages.yml`） | 地図・番付・口入れ屋の今日の依頼・もののふの詳細の HTML（`.state/` と `world/` から書き出す。コミットしない） | ブラウザで見る |
+| サイト（Cloudflare Pages） | `website.py`（`pages.yml`） | 地図・番付・口入れ屋の今日の依頼・もののふの詳細の HTML（`.state/` と `world/` から書き出す。コミットしない） | ブラウザで見る |
 
 `.state/` の各ファイルの JSON 構成・項目の意味・例は [STATE_FORMAT.md](STATE_FORMAT.md) を参照してください。
 

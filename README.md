@@ -38,7 +38,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 ゴールはなく、成長と、毎日の総当たりの番付を眺める RPG です。レベル・武具・シーズンはありません。
 もののふは名簿（`world/roster.json`）に書いて投入し、あとは眺めるだけです（最大 30 人）。見る場所は次のとおりです。
 
-- **サイト「もののふ道中」**（GitHub Pages。https://ot-nemoto.github.io/warriors-road/ ）: 最初のページは絵図（拡大・移動ができ、右上のボタンで道の上の行動回数と町・霊場の名前を出したり消したりできる。町や霊場の印にマウスを乗せると説明が出る）。ほかに
+- **サイト「もののふ道中」**（Cloudflare Pages。本番 https://warriors-road.pages.dev/ 、開発 https://develop.warriors-road.pages.dev/ 。前の GitHub Pages は移転先への案内）: 最初のページは絵図（拡大・移動ができ、右上のボタンで道の上の行動回数と町・霊場の名前を出したり消したりできる。町や霊場の印にマウスを乗せると説明が出る）。ほかに
   番付（総当たりの番付と、その日と通算の勝敗・勝率、物の怪討伐数・依頼達成（討伐）・依頼達成（配達）・大物討伐・主討伐・学んだ特性の記録、物の怪の型ごと・地方と海域ごとの討伐数の番付（数え方は討伐の内訳と同じ。0 体の人と、だれも倒していない地方は出さない））、もののふの一覧、町の情報（地方ごとのタブ。説明・口入れ屋の規模・道場・旅籠・道）、町ごとの口入れ屋の高札（地方ごとのタブ。依頼の種類で絞り込める）、物の怪の一覧（地方と海域ごとのタブ。街道の地形の割合の円グラフと、生息地・型・能力。地形で絞り込める）、手引き（プレイヤー向けの決まり。能力・型・特性・戦法・戦いの決まり・依頼・旅）、調練（型どうしの勝率と、物の怪と戦ったあとの残り生命。`scripts/training.py`）、もののふごとの詳細。
   `scripts/website.py` が状態（R2 から取得した `.state/`）と `world/` から書き出し、`pages.yml` が実行のあとと、master への push のあとに公開する（書き出したファイルはコミットしない）
 
@@ -126,7 +126,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 | `scripts/game.py` | 1 日分の進行（依頼・戦い・道場）、総当たりの番付、もののふの状態の読み書き |
 | `scripts/training.py` | 調練（型どうしの勝率、物の怪と戦ったあとの残り生命、大物・主に何人かで勝つ割合）。サイトの調練ページと `tools/battle_sim.py` が使う |
 | `scripts/mapsvg.py` | 地図の画像（SVG）を描く。ベースの地図（`layout.background`）があれば一番下に敷く。作り方は [docs/BASE_MAP.md](docs/BASE_MAP.md) |
-| `scripts/website.py` | GitHub Pages のサイト（絵図・番付・もののふ・町・口入れ屋・物の怪・手引き・調練・もののふの詳細の HTML）を書き出す（冒険は進めない） |
+| `scripts/website.py` | サイト（絵図・番付・もののふ・町・口入れ屋・物の怪・手引き・調練・もののふの詳細の HTML）を書き出す（冒険は進めない） |
 | `scripts/rpg.py` | 名簿のもののふを 1 日分ずつ進めて（名簿に足したもののふは加える）、総当たりの番付をして、状態を保存する（`--batch` で高札の張り出し・行動（糶を含む）・番付を別々に動かせる） |
 | `scripts/view.py` | もののふの見た目（カードやページに出す文章・番付の並べ方）。状態を読むだけで、ファイルも API も触らない。`rpg.py` と `website.py` の両方から使う |
 | `scripts/store.py` | 名簿（`world/roster.json`）の読み込みと検証、もののふの状態・口入れ屋の高札（`.state/`）の読み書き。`rpg.py` と `website.py` の両方から使う |
@@ -139,7 +139,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 | `.github/workflows/token-expiry.yml` | Worker の GitHub のトークンの期限が近いと、作り直す Issue を作る |
 | `.github/workflows/update-game-state.yml` | 毎日の実行の本体（R2 から状態を取得し、rpg.py で進め、R2 に保存する） |
 | `.github/actions/r2-state` | ゲームの状態を Cloudflare R2 から取得する・R2 に保存する |
-| `.github/workflows/pages.yml` | CI（Ruff のリンター・フォーマット、テスト）と、サイトの公開。PR では CI だけ、master への push と毎日の実行のあとは CI が通ったら（CI と公開は同じコミットで行う） website.py でサイトを書き出して GitHub Pages に公開する。公開（deploy-pages）が一時的に失敗したら、30 秒待って 1 回だけやり直す（Settings → Pages の Source は「GitHub Actions」） |
+| `.github/workflows/pages.yml` | CI（Ruff のリンター・フォーマット、テスト）と、サイトの公開。master・develop への push と、毎日の実行（開発の張り出しのバッチのあとは除く）のあとに、CI が通ったら website.py でサイトを書き出して Cloudflare Pages に公開する（master は GitHub Pages の移転案内も）。同じリポジトリから master への PR は、プレビュー `pr-<番号>` を出す。流れは [docs/DATA_FLOW.md](docs/DATA_FLOW.md) |
 
 ```sh
 python scripts/rpg.py --dry-run --actions 4       # 記録せずに今日の分を試す（行動回数を指定。名簿のもののふで）

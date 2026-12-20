@@ -999,9 +999,15 @@ def stay_over(world: dict, state: dict, d: date, period: int = 0) -> bool:
   return bool(limit) and since is not None and tick(world, d, period) - since >= limit
 
 
+def wants_inn(world: dict, state: dict) -> bool:
+  """生命が最大生命の prep.inn_below を下回っているか（依頼を持っていなければ、その行動で休む。旅籠代がなければ野宿）。"""
+  return state["hero"]["hp"] < stats(world, state)["max_hp"] * world["season"]["prep"]["inn_below"]
+
+
 def auction_bidder(state: dict, d: date, world: dict, slot: int = 0) -> bool:
   """日付 d の slot 回目（0 から）の行動の前の糶に出るか（糶は行動ごと。#612）。その行動の前まで済ませていて、町にいて、道の途中でなく、
-  依頼を持たず、力尽きて休んでいるのでなく、同じ町に長くいて旅に出るのでない。"""
+  依頼を持たず、力尽きて休んでいるのでなく、その行動で旅籠か野宿で休むのでなく（決まった依頼を受けないため。#653）、
+  同じ町に長くいて旅に出るのでない。"""
   start = slot
   last = state["last_date"]
   if last == d.isoformat():
@@ -1019,6 +1025,7 @@ def auction_bidder(state: dict, d: date, world: dict, slot: int = 0) -> bool:
     state["place"] not in world["towns"]
     or state["road"]
     or (quest is not None and not trip_done)  # 着き終えた旅は、次の行動で片付くので、依頼を持っていないのと同じ
+    or wants_inn(world, state)  # Day.act は依頼を受ける前に休む
     or stay_over(world, state, d, slot // auction_period(world))
   )
 
@@ -1593,8 +1600,8 @@ class Day:
     return self.road_event(town, self.rng.choice(self.world["neighbors"][town]), stroll=True)
 
   def wants_inn(self) -> bool:
-    """生命が最大生命の prep.inn_below を下回っているか（休む。旅籠代がなければ野宿）。"""
-    return self.hero["hp"] < self.stats["max_hp"] * self.cfg["prep"]["inn_below"]
+    """生命が最大生命の prep.inn_below を下回っているか（休む。旅籠代がなければ野宿。糶に出るかも同じ式。#653）。"""
+    return wants_inn(self.world, self.state)
 
   def rest_at_inn(self, town: str) -> bool:
     """1 行動休む。お金で旅籠代が払えれば旅籠で生命が全回復する。

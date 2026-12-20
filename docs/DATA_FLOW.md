@@ -6,7 +6,7 @@
 
 ```mermaid
 flowchart LR
-    subgraph daily["master-adventure.yml（毎日 JST 7:17。Cloudflare の Worker が動かす。開発は develop-adventure.yml をバッチごとに動かす）"]
+    subgraph daily["adventure.yml（Cloudflare の Worker が動かす。起動したブランチのゲームを進める。本番はリリースまで master-adventure.yml で毎日 JST 7:17）"]
         direction TB
         rpg["rpg.py（world.py・game.py・store.py・view.py）<br/>現役のもののふを全員 1 日進める"]
         commit["Save state to R2<br/>（R2 の最新を置き換える。コミットしない）"]
@@ -29,7 +29,7 @@ flowchart LR
     roster -->|"名簿のもののふ（足したもののふは状態を作る）"| rpg
 ```
 
-- 太線（`master-adventure.yml` の中）: ステップの実行順。各ステップの実行条件は下の「毎日の workflow の処理順」を参照
+- 太線（`adventure.yml` の中）: ステップの実行順。各ステップの実行条件は下の「毎日の workflow の処理順」を参照
 - 実線: データの読み書き
 - 手動で進めるときも毎日の workflow と同じ `concurrency` グループで、状態の書き込みが重ならないようにしている
 - `.state/` はリポジトリにコミットせず Cloudflare R2 に置く（下の「状態を R2 に置く」）。図の `.state/` は、R2 から取得して展開したもの
@@ -57,7 +57,7 @@ flowchart LR
 ```mermaid
 sequenceDiagram
     autonumber
-    participant WF as master-adventure.yml
+    participant WF as adventure.yml
     participant RP as rpg.py
     participant S as .state/*
     participant M as R2
@@ -75,7 +75,7 @@ sequenceDiagram
 
 ### 開発のゲームのバッチ
 
-開発のゲーム（`develop-adventure.yml`）は、上の処理を時刻ごとのバッチに分けて動かす（`rpg.py --batch`。本番は、次のリリースまで 7:17 に全部をまとめて動かす）。バッチは `board`・`act`・`duel` の 3 つで、糶だけのバッチはない（糶は行動のバッチの中でする）。
+開発のゲーム（`adventure.yml` を develop で起動する）は、上の処理を時刻ごとのバッチに分けて動かす（`rpg.py --batch`。本番は、次のリリースまで `master-adventure.yml` で 7:17 に全部をまとめて動かす）。バッチは `board`・`act`・`duel` の 3 つで、糶だけのバッチはない（糶は行動のバッチの中でする）。
 ゲームの 1 日は 6 時の張り出しで始まり、0〜5 時の実行は前の日付の 1 日に入る。どのバッチも状態を読み、R2 に保存するところは同じ。
 1 日の行動は 12 回（7:17 から 2 時間ごと、JST の奇数時）で、3 行動ごとに高札の張り出しがある（6・12・18・0 時）。糶は行動ごとに、行動の前にする（依頼は何回でも受けられる。道場で特性を学ぶ・戦法を覚えるのは、張り出しの回ごとに 1 回）。
 番付は 2:17 で、その日の 10 回目の行動（1:17）のあとに決める。11・12 回目の行動（3:17・5:17）は番付のあとに続く。
@@ -87,7 +87,7 @@ sequenceDiagram
 | 7:17 から 2 時間ごと（5:17 まで） | `act` | その時刻までの行動を進める（1 回に 1 行動。行動ごとに、先に糶をして結果を `guild.json` の `auction` に残す）。さかのぼって進めた前の日の番付も決める | する |
 | 2:17 | `duel` | その日を進めたもののふ全員の総当たりの番付 | する |
 
-毎日の実行が終わると（成功・失敗にかかわらず）、`pages.yml` が `workflow_run` で動き、ブランチの先端のコードで CI（リンター・フォーマット・テスト）を確かめる。通ったら、R2 の最新の状態からサイトを書き出して公開する。
+毎日の実行が終わると（成功・失敗にかかわらず）、`pages.yml` が `workflow_run` で動き、ゲームのブランチ（`adventure.yml` は起動したブランチ、`master-adventure.yml` は master）の先端のコードで CI（リンター・フォーマット・テスト）を確かめる。通ったら、R2 の最新の状態からサイトを書き出して公開する。
 
 ## 状態を R2 に置く
 

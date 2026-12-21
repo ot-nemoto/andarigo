@@ -216,7 +216,49 @@
    "text": "伊豆の沖に浮かぶ火の島。三原山がいつも煙を上げる。島の祠には、大海の神が祀られているという",
    "pos": [1108,783],
    "quests_per_day": 3,
-   "label": "down"
+   "label": "right"
+  },
+  {
+   "id": "kozushima",
+   "type": "town",
+   "name": "神津島",
+   "en": "Kozushima",
+   "alias": "港町",
+   "area": "pacific",
+   "region": "伊豆",
+   "emoji": "⚓",
+   "text": "伊豆の島々の神が集まって、水を分けたという島の湊。黒く光る石が採れ、海の向こうまで運ばれる",
+   "pos": [1065,835],
+   "quests_per_day": 3,
+   "label": "left"
+  },
+  {
+   "id": "miyakejima",
+   "type": "town",
+   "name": "三宅島",
+   "en": "Miyakejima",
+   "alias": "港町",
+   "area": "pacific",
+   "region": "伊豆",
+   "emoji": "⚓",
+   "text": "伊豆の沖の火の島の湊。山が火を噴くたびに、浜の村は移ってきた。島の神は、噴く火を鎮めるという",
+   "pos": [1097,861],
+   "quests_per_day": 3,
+   "label": "right"
+  },
+  {
+   "id": "hachijojima",
+   "type": "town",
+   "name": "八丈島",
+   "en": "Hachijojima",
+   "alias": "港町",
+   "area": "pacific",
+   "region": "伊豆",
+   "emoji": "⚓",
+   "text": "黒潮を越えた南の島の湊。絹を織って年貢にする。渡る船は少なく、波の向こうの鬼の島の話が伝わる",
+   "pos": [1085,981],
+   "quests_per_day": 3,
+   "label": "right"
   },
   {
    "id": "kasugayama",
@@ -903,6 +945,33 @@
    "sea": "pacific",
    "terrain": [["sea",100]],
    "path": [[1108,783],[1113,783],[1117,777],[1151,743],[1159,727],[1171,715],[1171,701],[1183,689],[1178,683]]
+  },
+  {
+   "from": "oshima",
+   "to": "kozushima",
+   "distance": 4,
+   "kind": "sea",
+   "sea": "pacific",
+   "terrain": [["sea",100]],
+   "path": [[1108,783],[1113,783],[1107,791],[1089,793],[1079,803],[1079,809],[1071,817],[1071,833],[1067,837],[1065,835]]
+  },
+  {
+   "from": "kozushima",
+   "to": "miyakejima",
+   "distance": 4,
+   "kind": "sea",
+   "sea": "pacific",
+   "terrain": [["sea",100]],
+   "path": [[1065,835],[1067,837],[1071,841],[1073,849],[1089,865],[1093,865],[1095,867],[1097,865],[1097,861]]
+  },
+  {
+   "from": "miyakejima",
+   "to": "hachijojima",
+   "distance": 4,
+   "kind": "sea",
+   "sea": "pacific",
+   "terrain": [["sea",100]],
+   "path": [[1097,861],[1097,865],[1093,869],[1085,871],[1071,885],[1071,963],[1069,965],[1069,971],[1083,985],[1085,985],[1085,981]]
   },
   {
    "from": "tosaminato",

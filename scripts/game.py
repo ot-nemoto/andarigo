@@ -146,14 +146,6 @@ def first_kill_gains(world: dict, state: dict) -> dict[str, int]:
   return out
 
 
-def tactic_progress(world: dict, state: dict) -> list[tuple[str, int]]:
-  """まだ覚えていない戦法/禁呪と、その型の討伐数（[(戦法の ID, 数)]。要る数に近い順。数が 0 のものは出さない。
-  元の大物・主を討っていなくてもよい。#659）。"""
-  kills = type_kills(world, state)
-  rows = [(tid, kills.get(tactic_foe(world, tid)["type"], 0)) for tid in tactics(world) if tid not in state["tactics"]]
-  return sorted((r for r in rows if r[1] > 0), key=lambda r: -r[1] / tactic_need(world, r[0]))
-
-
 def tactic_effects(world: dict, state: dict) -> dict:
   """もののふの戦法の効き（{効き方: 効き}。同じ効き方は足し合わせる。battle.fighter の arts）。"""
   table = tactics(world)
@@ -236,13 +228,6 @@ def blessing_shrine(world: dict, bid: str) -> str | None:
 def shrine_blessings(world: dict, town: str) -> list[str]:
   """町の祠で覚えられる加護（season.json の並び）。"""
   return [b for b in blessings(world) if blessing_shrine(world, b) == town]
-
-
-def blessing_progress(world: dict, state: dict) -> list[tuple[str, int]]:
-  """まだ持っていない加護と、その地方・海域の討伐数（[(加護の ID, 数)]。数の多い順。数が 0 のものは出さない）。"""
-  kills = region_kills(world, state)
-  rows = [(b, kills.get(b, 0)) for b in blessings(world) if b not in state["blessings"]]
-  return sorted((r for r in rows if r[1] > 0), key=lambda r: -r[1])
 
 
 def skill_ok(skill) -> bool:

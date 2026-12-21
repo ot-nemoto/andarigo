@@ -789,16 +789,6 @@ class TacticTest(unittest.TestCase):
     day_of(state).visit_town("kofu")
     self.assertEqual(state["tactics"], ["parry"])
 
-  def test_progress(self):
-    foes = {"ushi_oni": 1, "den_lord": 1, "great_eagle": 1, "akiba_sanjakubo": 1}
-    state = self.trained({"wild_boar": 20, "griffon": 20, "earth_drake": 30, **foes})
-    state["tactics"] = ["parry"]
-    got = game.tactic_progress(WORLD, state)
-    # 古老（牛鬼・酒呑童子）と飛礫（大天狗・秋葉三尺坊）の戦法/禁呪を、要る数に近い順に（同じなら tactics.list の順）。覚えたものは出さない
-    self.assertEqual(got, [("wall", 30), ("rally", 20), ("cover", 20), ("barrier", 30), ("nectar", 20)])
-    del state["slain"]["den_lord"], state["slain"]["akiba_sanjakubo"]  # 討ったことのない主の禁呪も出す（#659）
-    self.assertEqual(game.tactic_progress(WORLD, state), got)
-
   def test_learns_without_slaying_the_foe(self):
     """元の大物・主を討っていなくても、討伐数が足りて枠が空いていれば覚える。枠はほかの相手を討って開いたものでよい（#659）。"""
     state = hero()
@@ -987,11 +977,6 @@ class BlessingTest(unittest.TestCase):
       path.write_text(json.dumps(state), encoding="utf-8")
       got = game.load_state(WORLD, path, "h1", "試し")
       self.assertEqual(got["blessing_declined"], {"tokai": mark})  # 物差しを変えた #684 より前の印は捨てる
-
-  def test_progress(self):
-    state = self.killed(bando=30, pacific=50, ou=10)
-    state["blessings"] = ["ou"]
-    self.assertEqual(game.blessing_progress(WORLD, state), [("pacific", 50), ("bando", 30)])
 
 
 class TravelTest(unittest.TestCase):

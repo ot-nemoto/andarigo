@@ -143,13 +143,13 @@ def tactic_effects(world: dict, state: dict) -> dict:
   return B.combine([(table[t]["effect"], table[t]["value"]) for t in state["tactics"] if t in table])
 
 
-# 加護（#660）: 地方・海域ごとに型 1 つ。その型の要の能力 2 つを、もとの能力の rate% 上げる
+# 加護（#660・#684）: 地方・海域ごとに 1 つ。戦いの間に 5 秒ごとに発動する（効き方は battle.BOONS）
 def blessing_cfg(world: dict) -> dict:
   """加護の決まり（season.json の blessings。{kills, size, list, shrines}）。"""
   return world["season"]["blessings"]
 
 
-def blessings(world: dict) -> dict[str, str]:
+def blessings(world: dict) -> dict[str, dict]:
   """加護の一覧（{地方・海域の ID: {name, effect, value, text}}。並びは season.json のとおり）。"""
   return blessing_cfg(world)["list"]
 
@@ -281,16 +281,13 @@ def team_fighters(world: dict, states: list[dict], current: bool = False) -> lis
   return [fighter(world, s, s["hero"]["hp"] if current else None, team) for s in states]
 
 
-def type_duels(
-  world: dict, state: dict, skills: list, seed: str, n: int = SWAP_TRIALS, blessings: list | None = None
-) -> dict:
+def type_duels(world: dict, state: dict, skills: list, seed: str, n: int = SWAP_TRIALS) -> dict:
   """スキル skills を付けたもののふが、調練の型（season.json の types。型どおりの配分）と n 回ずつ一騎打ちをした合計。
   生命が満タンから、先に動く側は交互。乱数は seed と型で決まる（比べる 2 つを同じ乱数で戦わせる）。
-  blessings を渡すと、加護をそれに替えて戦わせる（#660）。
   戻り値: {fights: 戦った数, wins: 勝った数, kills: 時間切れでなく倒して勝った数, time: 戦った秒の合計,
   lost: 減った生命の割合（最大生命に対する）の合計}。"""
   c, types = coef(world), world["season"]["types"]
-  me = {**state, "skills": skills} | ({} if blessings is None else {"blessings": blessings})
+  me = {**state, "skills": skills}
   out = {"fights": 0, "wins": 0, "kills": 0, "time": 0.0, "lost": 0.0}
   for tid, t in types.items():
     rng = random.Random(f"{seed}-{tid}")
@@ -305,14 +302,6 @@ def type_duels(
       out["time"] += r["time"]
       out["lost"] += 1 - fa["hp"] / fa["hp_max"]
   return out
-
-
-def type_power(
-  world: dict, state: dict, skills: list, seed: str, n: int = SWAP_TRIALS, blessings: list | None = None
-) -> float:
-  """スキル skills を付けたもののふが、調練の型と n 回ずつ一騎打ちをして勝つ割合（type_duels）。"""
-  d = type_duels(world, state, skills, seed, n, blessings)
-  return d["wins"] / d["fights"]
 
 
 def blessing_rank(world: dict, state: dict, held: list, seed: str) -> tuple[tuple, dict]:

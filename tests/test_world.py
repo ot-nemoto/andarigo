@@ -531,6 +531,8 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: one(r).update(effect="fly"), ["ou.effect"])
     self.assertError(lambda r: one(r).update(effect="power"), ["bando.effect は ou と重なって"])  # 坂東の剛撃と重なる
     self.assertError(lambda r: one(r).update(name="剛撃"), ["bando.name", "重ならない"])
+    swap = lambda r: (bl(r)["list"]["pacific"].update(effect="haste"), bl(r)["list"]["tokai"].update(effect="flow"))  # noqa: E731
+    self.assertError(swap, ["tokai.effect は、その地方・海域の道場の能力（mob）"])  # 戦いの効きと道場の能力をそろえる
     self.assertError(lambda r: one(r).update(value=0), ["ou.value"])
     self.assertError(lambda r: one(r).update(value="1"), ["ou.value"])
     self.assertError(lambda r: one(r).update(text=""), ["ou.text"])

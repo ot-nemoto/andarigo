@@ -549,13 +549,13 @@ class DojoTest(unittest.TestCase):
     )  # 上がる量の少ない防御 +5 と
     self.assertIn("〔防御 +5〕と付け替えた（気力＋機動 125 → 135）", d.events[-1])
 
-  def test_type_power(self):
+  def test_type_duels_repeat_with_the_seed(self):
     state = self.rich()
-    base = game.type_power(WORLD, state, state["skills"], "s")
-    self.assertEqual(base, game.type_power(WORLD, state, state["skills"], "s"))  # 同じ種なら同じ
-    strong = game.type_power(WORLD, state, [*state["skills"], flat("might", 60)], "s")
-    self.assertGreater(strong, base)
-    self.assertTrue(0 <= base <= 1)
+    base = game.type_duels(WORLD, state, state["skills"], "s")
+    self.assertEqual(base, game.type_duels(WORLD, state, state["skills"], "s"))  # 同じ種なら同じ
+    strong = game.type_duels(WORLD, state, [*state["skills"], flat("might", 60)], "s")
+    self.assertGreater(strong["wins"], base["wins"])
+    self.assertTrue(0 <= base["wins"] <= base["fights"])
 
   def test_keep_gold_for_the_inn(self):
     price, inn = WORLD["season"]["skills"]["price"], WORLD["season"]["inn"]["price"]

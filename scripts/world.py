@@ -592,6 +592,11 @@ def _check_blessings(c: _Check, area_ids: set | None) -> None:
       err(f"{where}.effect は {effects[x['effect']]} と重なっています（効き方は加護ごとに 1 つ）")
     else:
       effects[x["effect"]] = rid
+      stat = battle.BOON_STATS[x["effect"]]
+      if rid in dojo and dojo[rid] != stat:  # 戦いの効きと、役割・効くかの判定（道場の能力）をそろえる
+        err(
+          f"{where}.effect は、その地方・海域の道場の能力（{dojo[rid]}）に合う効き方にしてください（{x['effect']} は {stat}）"
+        )
     if not (_num(x["value"]) and 0 < x["value"] <= 10):
       err(f"{where}.value（効き）は 0 より大きく 10 以下の数にしてください")
   # 祠（shrines）: {地方・海域の ID: 町の ID}。地方の祠はその地方の町、海域の祠はその海域の航路のある町に置く。

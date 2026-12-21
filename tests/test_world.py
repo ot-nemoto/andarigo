@@ -500,17 +500,22 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: r["season"]["tactics"].update(kills=40), ["tactics.kills"])
     self.assertError(lambda r: r["season"]["tactics"]["kills"].update(boss=0), ["tactics.kills"])
     self.assertError(lambda r: r["season"]["tactics"]["kills"].pop("elite"), ["tactics.kills"])
-    self.assertError(lambda r: tl(r)["focus"].update(foe="dragon"), ["focus.foe"])
-    self.assertError(lambda r: tl(r)["focus"].update(foe=["great_eagle"]), ["focus.foe"])
-    self.assertError(lambda r: tl(r)["focus"].update(foe="griffon"), ["focus.foe"])  # ただの物の怪
-    self.assertError(lambda r: tl(r)["focus"].update(foe="nue"), ["focus", "1 つまで"])
-    self.assertError(lambda r: tl(r).pop("focus"), ["great_eagle の戦法"])
-    self.assertError(lambda r: tl(r)["focus"].update(effect="fly"), ["focus.effect"])
-    self.assertError(lambda r: tl(r)["focus"].update(value=0), ["focus.value"])
-    self.assertError(lambda r: tl(r)["focus"].update(value=1.5), ["focus.value"])
-    self.assertError(lambda r: tl(r)["focus"].update(name="鉄壁"), [".name", "重ならない"])
-    self.assertError(lambda r: tl(r)["focus"].pop("text"), ["focus"])
-    self.assertError(lambda r: tl(r)["focus"].update(type="monk"), ["focus"])  # 型・場所は書かない（大物・主で決まる）
+    self.assertError(lambda r: tl(r)["rally"].update(foe="dragon"), ["rally.foe"])
+    self.assertError(lambda r: tl(r)["rally"].update(foe=["great_eagle"]), ["rally.foe"])
+    self.assertError(lambda r: tl(r)["rally"].update(foe="griffon"), ["rally.foe"])  # ただの物の怪
+    self.assertError(lambda r: tl(r)["rally"].update(foe="nue"), ["rally", "1 つまで"])
+    self.assertError(lambda r: tl(r).pop("rally"), ["great_eagle の戦法"])
+    self.assertError(lambda r: tl(r)["rally"].update(effect="fly"), ["rally.effect"])
+    self.assertError(lambda r: tl(r)["rally"].update(value=0), ["rally.value"])
+    self.assertError(lambda r: tl(r)["rally"].update(value=1.5), ["rally.value"])
+    self.assertError(lambda r: tl(r)["rally"].update(name="鉄壁"), [".name", "重ならない"])
+    self.assertError(lambda r: tl(r)["rally"].pop("text"), ["rally"])
+    self.assertError(lambda r: tl(r)["rally"].update(type="monk"), ["rally"])  # 型・場所は書かない（大物・主で決まる）
+    self.assertError(lambda r: tl(r)["rally"].pop("line"), ["rally", "line"])  # 系統（#683）
+    self.assertError(lambda r: tl(r)["rally"].update(line="sword"), ["rally.line"])
+    self.assertError(
+      lambda r: tl(r)["rally"].update(effect="insight"), ["rally.effect"]
+    )  # 看破・調息の効き方はやめた（#683）
 
   def test_blessings_are_checked(self):
     """加護（#660）: kills・size・rate・top は範囲の整数。list は地方・海域の ID → 型の ID。shrines は地方・海域の ID → 町の ID。"""

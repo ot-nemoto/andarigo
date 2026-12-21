@@ -11,6 +11,8 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import battle as B  # noqa: E402
+
+orig_weaken = B._weaken
 import world as W  # noqa: E402
 
 WORLD = W.load_world()
@@ -373,10 +375,39 @@ class ArtTest(unittest.TestCase):
     self.assertAlmostEqual(team["hex"], 0.003 * (hi["spi"] + hi["mob"]) / 2)
     party = [B.fighter(s, arts=a, team=team) for s, a in members]
     seen = []
-    orig = B._weaken
-    with mock.patch.object(B, "_weaken", side_effect=lambda f, x: (seen.append(x), orig(f, x))):
+    with mock.patch.object(B, "_weaken", side_effect=lambda f, x: (seen.append(x), orig_weaken(f, x))):
       B.fight_party(party, B.fighter(TYPES["名将"]), random.Random(0))
     self.assertEqual(seen[0], team["hex"])  # 大物・主には一番大きい効き
+
+  def test_hex_works_inside_the_fight(self):
+    """呪縛は戦いの中で効く: 同じ乱数でも、呪縛があると相手の武力・武芸が下がったまま戦い、結果が変わる。大物・主の呪縛は組の全員に効く。"""
+    seen = []
+    orig = B._refresh
+
+    def spy(f, t, c, k=1.0):
+      orig(f, t, c, k)
+      if t > 5 and f.get("weak"):
+        seen.append(
+          f["s"]["might"] / (f["s0"]["might"] * B.fade(f["s0"]["spi"], t, c, k * (1 - f["fx"].get("tenacity", 0))))
+        )
+
+    a = B.fighter(TYPES["僧兵"], arts={"hex": 0.003})
+    with mock.patch.object(B, "_refresh", side_effect=spy):
+      B.fight(a, B.fighter(TYPES["剣豪"]), random.Random(0))
+    self.assertTrue(seen)
+    self.assertTrue(all(abs(x - (1 - a["fx"]["hex"])) < 1e-9 for x in seen))  # 戦いの間ずっと下がっている
+    plain = [B.fight(B.fighter(TYPES["僧兵"]), B.fighter(TYPES["剣豪"]), random.Random(i))["time"] for i in range(20)]
+    hexed = [
+      B.fight(B.fighter(TYPES["僧兵"], arts={"hex": 0.003}), B.fighter(TYPES["剣豪"]), random.Random(i))["time"]
+      for i in range(20)
+    ]
+    self.assertNotEqual(plain, hexed)
+    foe = B.fighter(TYPES["名将"], arts={"hex": 0.003})
+    party = [B.fighter(TYPES["剣豪"]), B.fighter(TYPES["猛将"])]
+    marks = []
+    with mock.patch.object(B, "_weaken", side_effect=lambda f, x: (marks.append((f is foe, x)), orig_weaken(f, x))):
+      B.fight_party(party, foe, random.Random(0))
+    self.assertEqual([x for is_foe, x in marks if not is_foe], [foe["fx"]["hex"]] * 2)  # 大物・主の呪縛は組の全員に
 
   def test_rally_strengthens_the_whole_party(self):
     """鼓舞（#681）: 組の全員の一撃が (1 + value×(気力＋機動)÷2) 倍。持ち主だけで戦うときも自分に効く。猛進と掛け合わせる。"""

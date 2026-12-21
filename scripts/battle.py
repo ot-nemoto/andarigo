@@ -190,7 +190,7 @@ def fade(spi: float, t: float, c: dict, k: float = 1.0) -> float:
 
 
 def aura(members: list[tuple[dict, dict]]) -> dict:
-  """組の全員に効く禁呪（結界・甘露）。members は組の [(能力, 戦法の効き)]。持ち主の能力で数に直し、
+  """組の全員に効く禁呪（結界・甘露）と旗の効き（呪縛・鼓舞。#681）。members は組の [(能力, 戦法の効き)]。持ち主の能力で数に直し、
   組の中で一番大きい効きだけ（重ならない）。fighter の team に渡す形。"""
   return _larger(_aura_of(arts, stats) for stats, arts in members)
 
@@ -203,8 +203,8 @@ def fighter(
   team: dict | None = None,
 ) -> dict:
   """戦う者。stats は 8 つの能力（STATS）。hp を省くと最大 HP から始める。
-  arts は自分の戦法の効き（{効き方: 効き}。combine の戻り値）、team は組の全員に効く禁呪（aura の戻り値）。
-  戦法は stats（結界で上がる前）で数に直して fx に持つ。自分の禁呪と組の禁呪は、大きいほうだけ効く。
+  arts は自分の戦法の効き（{効き方: 効き}。combine の戻り値）、team は組の全員に効く禁呪と旗の効き（aura の戻り値）。
+  戦法は stats（結界で上がる前）で数に直して fx に持つ。自分のものと組のものは、大きいほうだけ効く。
   s0 は戦い始めの能力、s は疲れで落ちた今の能力（_refresh で毎 0.1 秒決め直す）。"""
   c = coef or DEFAULT_COEF
   arts = arts or {}

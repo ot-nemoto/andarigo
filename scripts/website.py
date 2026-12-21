@@ -1000,12 +1000,13 @@ def build_monsters(world: dict) -> str:
       if info.get("sea") == sid and place_order[a] < place_order[b]
     ]
     mids = [mid for mid, m in monsters.items() if m.get("sea") == sid]
+    foes = [f for f in world["elites"].values() if f.get("area") == sid]  # 島の町（大島）の大物（#693）
     note = (
       ""
       if routes
       else '<div class="card"><p class="note">まだ開放されていません。下の物の怪は、航路を開放すると出ます。</p></div>'
     )
-    return note + road_card("航路", routes) + (monster_table(mids) if mids else "")
+    return note + road_card("航路", routes) + (monster_table(mids, foes) if mids or foes else "")
 
   # 陸の地方だけ（海域は、下で航路と海の物の怪のタブにする。島の町の海域が 2 つ出ないように。#669）
   groups = [g for g in area_groups(world, towns) if g[0] in world["areas"]]
@@ -1274,7 +1275,7 @@ def build_guide(world: dict) -> str:
         if coef["taunt"] > 0
         else "狙いは倒れていないもののふからランダムに選ぶ"
       )
-      + "（狙いが倒れたら選び直す）。"
+      + f"（{coef['retarget']:g} 秒ごとと、狙いが倒れたときに引き直す）。"
       + (f"疲れ方は {coef['party_fade']:g} 倍。" if coef["party_fade"] != 1 else "")
       + f"{coef['party_time_limit']:g} 秒で倒せなければ逃げられる",
     ),

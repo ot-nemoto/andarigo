@@ -624,8 +624,8 @@ class TacticTest(unittest.TestCase):
     self.assertEqual(game.tactic_foe(WORLD, "parry"), WORLD["elites"][game.tactics(WORLD)["parry"]["foe"]])
     self.assertEqual((game.tactic_need(WORLD, "parry"), game.tactic_need(WORLD, "barrier")), (self.ELITE, self.BOSS))
     towns = collections.Counter(game.tactic_foe(WORLD, tid)["town"] for tid in game.tactics(WORLD))
-    # 大島（大物がいない。#665）のほかは、どの町でも覚えられる
-    self.assertEqual(set(towns), set(WORLD["towns"]) - {"oshima"})
+    # どの町でも覚えられる（大島は #693 で磯撫の仁王立ちを足した）
+    self.assertEqual(set(towns), set(WORLD["towns"]))
     self.assertEqual({t for t, n in towns.items() if n == 2}, {"kofu", "hamamatsu"})  # 主の依頼を貼る町は 2 つ
 
   def test_learn_by_kills_of_the_type_anywhere(self):
@@ -680,7 +680,7 @@ class TacticTest(unittest.TestCase):
     self.assertEqual(state["tactics"], ["parry", "barrier"])  # 覚えたものは 2 度覚えない
 
   def test_tactics_have_role_lines(self):
-    """戦法/禁呪の系統（#683）: 槍は猛進・連撃・残影、盾は鉄壁・不屈・受太刀・結界、旗は呪縛・鼓舞・甘露。"""
+    """戦法/禁呪の系統（#683）: 槍は猛進・連撃・残影、盾は鉄壁・不屈・受太刀・結界・仁王立ち（#693）、旗は呪縛・鼓舞・甘露。"""
     lines = collections.defaultdict(set)
     for tid in game.tactics(WORLD):
       lines[game.tactic_line(WORLD, tid)].add(tid)
@@ -688,7 +688,7 @@ class TacticTest(unittest.TestCase):
       dict(lines),
       {
         "spear": {"charge", "combo", "afterimage"},
-        "shield": {"wall", "undying", "parry", "barrier"},
+        "shield": {"wall", "undying", "parry", "barrier", "cover"},
         "banner": {"hex", "rally", "nectar"},
       },
     )
@@ -713,13 +713,14 @@ class TacticTest(unittest.TestCase):
     banner["tactics"].append("hex")
     self.assertEqual(game.goal_towns(WORLD, banner), [])
     shield = hero(stats={k: 50 for k in B.STATS} | {"guard": 60})
-    self.assertEqual(game.goal_towns(WORLD, shield), ["edo", "kofu", "ujiyamada"])  # 不屈・受太刀と結界・鉄壁
+    goal = ["edo", "kofu", "ujiyamada", "oshima"]  # 不屈・受太刀と結界・鉄壁・仁王立ち
+    self.assertEqual(game.goal_towns(WORLD, shield), goal)
     shield["slain"] = {"rock_golem": 1}  # 枠 1 つで、ほかの系統の戦法で埋まっていても目指す（枠の空きは見ない）
     shield["tactics"] = ["rally"]
-    self.assertEqual(game.goal_towns(WORLD, shield), ["edo", "kofu", "ujiyamada"])
+    self.assertEqual(game.goal_towns(WORLD, shield), goal)
     world = copy.deepcopy(WORLD)
     world["towns"] = [t for t in world["towns"] if t != "kofu"]  # 開いていない町は目指さない
-    self.assertEqual(game.goal_towns(world, shield), ["edo", "ujiyamada"])
+    self.assertEqual(game.goal_towns(world, shield), ["edo", "ujiyamada", "oshima"])
 
   def test_visit_town_learns_a_tactic(self):
     state = self.trained({"wild_boar": self.ELITE})
@@ -732,7 +733,7 @@ class TacticTest(unittest.TestCase):
     state["tactics"] = ["parry"]
     got = game.tactic_progress(WORLD, state)
     # 古老（牛鬼・酒呑童子）と飛礫（大天狗・秋葉三尺坊）の戦法/禁呪を、要る数に近い順に（同じなら tactics.list の順）。覚えたものは出さない
-    self.assertEqual(got, [("wall", 30), ("rally", 20), ("barrier", 30), ("nectar", 20)])
+    self.assertEqual(got, [("wall", 30), ("rally", 20), ("cover", 20), ("barrier", 30), ("nectar", 20)])
     del state["slain"]["den_lord"], state["slain"]["akiba_sanjakubo"]  # 討ったことのない主の禁呪も出す（#659）
     self.assertEqual(game.tactic_progress(WORLD, state), got)
 

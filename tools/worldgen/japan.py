@@ -1,7 +1,8 @@
-"""日本（九州〜東北）の陸と海。海岸線（経度・緯度）を地図の座標に置き、少しだけ揺らして塗る。
+"""日本の陸と海。海岸線（経度・緯度）を地図の座標に置き、少しだけ揺らして塗る。
 
-- 本州・九州・四国と、佐渡・隠岐・対馬・壱岐・五島・天草・淡路・小豆島・伊豆大島。北海道と、鹿児島より南の島は入れない
-- 列島を、地図（1600 × 1000）にいちばん大きく入る傾きに回して置く
+- 本州・九州・四国と、佐渡・隠岐・対馬・壱岐・五島・天草・淡路・小豆島・伊豆大島（LAND）を、
+  地図（1600 × 1000）にいちばん大きく入る傾きに回して置く。三宅島・八丈島（IZU）も同じ置き方で描く（#695）
+- 北海道と南西諸島（奄美大島〜沖縄本島）は、本州と同じ傾きで、別の倍率の枠（INSETS）に描く（#695）
 - 海岸線は少しだけ揺らす（WARP・FINE）。海の深さは、陸からの距離で決める
 使い方: ほかのモジュールから to_map / from_map / generate を使う。
 """
@@ -82,7 +83,31 @@ ISLANDS = [
   blob(134.27, 34.50, 0.10, 0.05),  # 小豆島
   blob(139.38, 34.75, 0.05, 0.07),  # 伊豆大島
 ]  # 最初は佐渡
-LAND = [HONSHU, KYUSHU, SHIKOKU, *ISLANDS]
+LAND = [HONSHU, KYUSHU, SHIKOKU, *ISLANDS]  # 本州の置き方（傾き・倍率）は、この陸から決める
+IZU = [
+  blob(139.53, 34.08, 0.05, 0.05),
+  blob(139.79, 33.11, 0.07, 0.04),
+]  # 三宅島・八丈島（置き方を変えないよう LAND の外）
+HOKKAIDO = [
+  (140.20, 41.40), (140.05, 41.48), (140.12, 41.87), (139.95, 42.15), (139.85, 42.45), (140.22, 42.79), (140.35, 43.05),
+  (140.47, 43.37), (140.75, 43.22), (141.00, 43.20), (141.32, 43.25), (141.45, 43.60), (141.63, 43.94), (141.70, 44.40),
+  (141.66, 44.88), (141.75, 45.25), (141.94, 45.52), (142.15, 45.33), (142.58, 44.94), (143.00, 44.60), (143.36, 44.36),
+  (143.90, 44.15), (144.27, 44.02), (144.80, 43.95), (145.32, 44.35), (145.19, 44.02), (145.13, 43.66), (145.35, 43.40),
+  (145.82, 43.38), (145.50, 43.22), (145.10, 43.12), (144.84, 43.05), (144.38, 42.98), (143.90, 42.85), (143.50, 42.45),
+  (143.25, 41.93), (142.77, 42.16), (142.30, 42.40), (141.60, 42.63), (141.15, 42.48), (140.97, 42.32), (140.70, 42.55),
+  (140.38, 42.52), (140.58, 42.11), (140.95, 41.95), (141.18, 41.82), (140.73, 41.77), (140.42, 41.58),
+]  # fmt: skip
+OKINAWA = [
+  (127.66, 26.08), (127.67, 26.21), (127.72, 26.44), (127.86, 26.55), (127.97, 26.62), (128.27, 26.87), (128.33, 26.80),
+  (128.20, 26.62), (128.00, 26.48), (127.95, 26.33), (127.85, 26.17),
+]  # fmt: skip
+AMAMI = [(129.20, 28.32), (129.45, 28.48), (129.70, 28.45), (129.55, 28.25), (129.35, 28.08), (129.20, 28.15)]
+NANSEI = [
+  AMAMI,  # 奄美大島
+  blob(128.95, 27.80, 0.07, 0.12),  # 徳之島
+  blob(128.60, 27.37, 0.08, 0.05),  # 沖永良部島
+  OKINAWA,  # 沖縄本島
+]
 LAKES = [
   [(136.15, 35.45), (136.25, 35.35), (136.05, 35.15), (135.90, 35.03), (135.95, 35.20), (136.05, 35.35)],  # 琵琶湖
   blob(140.35, 36.05, 0.12, 0.07),  # 霞ヶ浦
@@ -122,15 +147,53 @@ def to_map(lon, lat):
 
 
 def from_map(x, y):
+  """地図の座標を経度・緯度に戻す（枠の中なら、その枠の置き方で。#695）。"""
+  if f := projection(x, y):
+    return f.from_map(x, y)
   u, v = _rotate((x - OX) / SCALE, (y - OY) / SCALE, -ANGLE)
   return u / K, -v
 
 
-def raster(polys):
-  """経度・緯度の多角形を、地図のマス目（STEP px）に塗る（[y][x] → 中か）。"""
+class Inset:
+  """本州とは別の倍率で描く枠（#695）。傾きは本州と同じ（ANGLE）で、枠 box（x0, y0, x1, y1）にいちばん大きく入れる。"""
+
+  def __init__(self, name, polys, box, margin=16):
+    self.name, self.polys, self.box = name, polys, box
+    pts = [_rotate(lon * K, -lat, ANGLE) for poly in polys for lon, lat in poly]
+    x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
+    y0, y1 = min(p[1] for p in pts), max(p[1] for p in pts)
+    bw, bh = box[2] - box[0] - 2 * margin, box[3] - box[1] - 2 * margin
+    self.scale = min(bw / (x1 - x0), bh / (y1 - y0))
+    self.ox = box[0] + (box[2] - box[0] - (x1 - x0) * self.scale) / 2 - x0 * self.scale
+    self.oy = box[1] + (box[3] - box[1] - (y1 - y0) * self.scale) / 2 - y0 * self.scale
+    self.km_per_px = KM_PER_DEGREE / self.scale
+
+  def to_map(self, lon, lat):
+    x, y = _rotate(lon * K, -lat, ANGLE)
+    return x * self.scale + self.ox, y * self.scale + self.oy
+
+  def from_map(self, x, y):
+    u, v = _rotate((x - self.ox) / self.scale, (y - self.oy) / self.scale, -ANGLE)
+    return u / K, -v
+
+  def holds(self, x, y):
+    return self.box[0] <= x <= self.box[2] and self.box[1] <= y <= self.box[3]
+
+
+# 枠: 北海道は左上の海、南西諸島は右下の海（どちらも本州・島と重ならない）
+INSETS = [Inset("北海道", [HOKKAIDO], (24, 24, 540, 372)), Inset("南西諸島", NANSEI, (1200, 790, 1576, 976))]
+
+
+def projection(x, y):
+  """地図の座標 (x, y) を描いている置き方（枠の中なら枠の Inset、ほかは None ＝本州の置き方）。"""
+  return next((f for f in INSETS if f.holds(x, y)), None)
+
+
+def raster(polys, proj=None):
+  """経度・緯度の多角形を、地図のマス目（STEP px）に塗る（[y][x] → 中か）。proj は経度・緯度 → 地図の座標（省くと to_map）。"""
   mask = [[False] * GW for _ in range(GH)]
   for poly in polys:
-    p = [to_map(*q) for q in poly]
+    p = [(proj or to_map)(*q) for q in poly]
     for j in range(GH):
       y = j * STEP + 1
       xs = sorted(
@@ -165,7 +228,13 @@ def _distance(grid, start):
 
 def generate(seed="japan"):
   """陸と海（land.generate の FLAT と同じ形）。陸は land / beach、海は浅い順に shallow / sea / deep / abyss。"""
-  mask = raster(LAND)
+  mask = raster(LAND + IZU)
+  for f in INSETS:
+    inner = raster(f.polys, f.to_map)
+    for j in range(GH):
+      for i in range(GW):
+        if inner[j][i] and f.holds(i * STEP + 1, j * STEP + 1):
+          mask[j][i] = True
   nx, ny, nf = base.Noise(f"{seed}-x"), base.Noise(f"{seed}-y"), base.Noise(f"{seed}-f")
   land = [[False] * GW for _ in range(GH)]
   for j in range(GH):

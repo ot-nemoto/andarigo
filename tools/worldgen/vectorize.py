@@ -190,6 +190,13 @@ def main(out_path):
     )
   # 極地の氷
   parts.append(layer(mask_of(lambda i, j: kind[j][i] == "ice"), hexc(COLOR["ice"])))
+  # 枠（北海道・南西諸島。#695）の縁。名前は描かない（文字はサイトが重ねる）
+  for f in gt.japan.INSETS:
+    x0, y0, x1, y1 = f.box
+    parts.append(
+      f'<rect x="{x0}" y="{y0}" width="{x1 - x0}" height="{y1 - y0}" fill="none" '
+      f'stroke="{hexc(COLOR["beach"])}" stroke-width="3" stroke-opacity="0.85"/>'
+    )
   parts.append("</svg>")
   svg = "\n".join(p for p in parts if p)
   with open(out_path, "w", encoding="utf-8") as f:

@@ -681,6 +681,18 @@ def last_open_day(world: dict, entry: dict) -> date:
   return tick_date(world, last_open_tick(world, entry))[0]
 
 
+def trail_actions(world: dict, a: str, b: str) -> int | None:
+  """霊場への山道（map.json の trail）a〜b の行動回数（distance）。なければ None。"""
+  return next((t["distance"] for t in world.get("trails", []) if {t["from"], t["to"]} == {a, b}), None)
+
+
+def party_steps(world: dict, kind: str, foe: dict) -> list[list]:
+  """大物・主の依頼の段取り [[段取り, 行動], ...]（season.json の combat.party の steps）。行動が "trail" の段取りは、
+  相手の町から霊場までの山道の行動回数にする（主の行き帰り。#686。山道がなければ 1）。"""
+  road = trail_actions(world, foe["town"], foe.get("dungeon", "")) or 1
+  return [[k, road if n == "trail" else n] for k, n in party_cfg(world, kind)["steps"]]
+
+
 def party_entry(world: dict, kind: str, foe: dict, d: date, period: int = 0) -> dict:
   """高札に貼る大物・主の依頼（町の決まった枠とは別に貼る）。報酬（お金と戦法/禁呪の枠）は勝った 1 人ごと。"""
   cfg = party_cfg(world, kind)
@@ -697,7 +709,7 @@ def party_entry(world: dict, kind: str, foe: dict, d: date, period: int = 0) -> 
     "count": 1,
     "progress": 0,
     "deadline": None,
-    "cost": sum(n for _, n in cfg["steps"]),
+    "cost": sum(n for _, n in party_steps(world, kind, foe)),
     "reward": dict(cfg["reward"]),
     "posted": d.isoformat(),
     "posted_tick": tick(world, d, period),
@@ -1555,7 +1567,7 @@ class Day:
     quest.update(
       members=list(party["members"]),
       allies=[party["names"][h] for h in party["members"] if h != hid],
-      steps=copy.deepcopy(party_cfg(self.world, entry["type"])["steps"]),
+      steps=party_steps(self.world, entry["type"], foe_of(self.world, entry)),
     )
     self.state["taken"].append(quest["id"])
     self.state["quest"] = quest

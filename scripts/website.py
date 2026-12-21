@@ -1059,8 +1059,26 @@ STEP_NAMES = {"go": "行き", "fight": "戦い", "back": "帰り"}
 
 
 def steps_text(steps: list) -> str:
-  """大物・主の依頼の段取り（例: 行き 1・戦い 1・帰り 1 行動）。"""
-  return "・".join(f"{STEP_NAMES[k]} {n}" for k, n in steps) + " 行動"
+  """大物・主の依頼の段取り（例: 行き 1・戦い 1・帰り 1 行動）。行動が "trail" の段取りがあれば
+  「行きは霊場への山道の道のりぶん・戦い 1 行動・帰りは霊場への山道の道のりぶん」の形（#686）。"""
+  if all(n != "trail" for _, n in steps):
+    return "・".join(f"{STEP_NAMES[k]} {n}" for k, n in steps) + " 行動"
+  return "・".join(
+    f"{STEP_NAMES[k]}は霊場への山道の道のりぶん" if n == "trail" else f"{STEP_NAMES[k]} {n} 行動" for k, n in steps
+  )
+
+
+def trail_text(world: dict) -> str:
+  """主ごとの霊場への山道の道のり（例:（富士山 4・秋葉山 4））。主の段取りが山道の道のりで決まるとき（#686）。"""
+  places = world["places"]
+  parts = [
+    f"{places[f['dungeon']]['name']} {n}"
+    for f in world["bosses"].values()
+    if (n := game.trail_actions(world, f["town"], f["dungeon"])) is not None
+  ]
+  if not parts or all(n != "trail" for _, n in game.party_cfg(world, "boss")["steps"]):
+    return ""
+  return f"（{'・'.join(parts)}）"
 
 
 FIRST_ACTION_HOUR = game.DAY_START_HOUR + 1  # 1 回目の行動の時刻（1 日の始まりの 1 時間後。rpg.due_slots）
@@ -1311,7 +1329,7 @@ def build_guide(world: dict) -> str:
         f"{posted}。{game.party_size(world, kind)} 人で挑む。"
         f"糶の最初のくじで、受付中の{who}を {pc['bid_rate']:.0%} の割合で望み、人数がそろえば組になる"
         "（そろわなかったときや、くじで組に入れなかったときは、ひとりで受ける依頼を選び直す）。"
-        f"{steps_text(pc['steps'])}。行き帰りは、ほかの道と同じく 1 行動ごとに道の出来事が起きる"
+        f"{steps_text(pc['steps'])}{trail_text(world) if kind == 'boss' else ''}。行き帰りは、ほかの道と同じく 1 行動ごとに道の出来事が起きる"
         f"（{'霊場への山道' if kind == 'boss' else '町から出る道の 1 つ'}の物の怪）。"
         "戦いは、そのときまで依頼を続けている組の人が、そのときの生命で挑む（行きで力尽きた人は組から抜ける）。"
         f"報酬は、勝った 1 人ごとに {pc['reward']['gold']}文（勝った時点で受け取る。帰り道で力尽きても失わない）",

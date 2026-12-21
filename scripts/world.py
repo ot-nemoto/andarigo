@@ -1162,13 +1162,16 @@ def _check_party(c: _Check, party) -> None:
       if key in v and (type(v[key]) is not int or v[key] < 1):
         err(f"{where}.{key} は 1 以上の整数にしてください")
     steps = v["steps"]
+    trail = kind == "boss"  # 主の行き帰りは、霊場への山道の道のり（"trail"）にもできる（#686）
+
     if (
       not isinstance(steps, list)
       or [p[0] if isinstance(p, list) and p else None for p in steps] != ["go", "fight", "back"]
-      or not all(len(p) == 2 and type(p[1]) is int and p[1] >= 1 for p in steps)
+      or not all(len(p) == 2 and ((type(p[1]) is int and p[1] >= 1) or (trail and p[1] == "trail")) for p in steps)
       or steps[1][1] != 1
     ):
-      err(f'{where}.steps は [["go", 行動], ["fight", 1], ["back", 行動]] にしてください')
+      what = '行動 か "trail"（霊場への山道の道のり）' if trail else "行動"
+      err(f'{where}.steps は [["go", {what}], ["fight", 1], ["back", {what}]] にしてください')
     reward = v["reward"]
     if (
       not isinstance(reward, dict)
@@ -1222,6 +1225,13 @@ def _check_party_foes(c: _Check):
           if area in areas:
             err(f"{where}: 主は 1 つの地方に 1 体までです（{area}）")
           areas.add(area)
+          if not any(
+            r.get("kind") == "trail" and r.get("closed") is not True and {r.get("from"), r.get("to")} == {town, dungeon}
+            for r in c.roads
+          ):
+            err(
+              f"{where}: town と dungeon は、閉じていない霊場への山道（map.json の roads の kind が trail）でつないでください"
+            )
 
 
 def _check_keys(c: _Check):

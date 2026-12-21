@@ -445,6 +445,33 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: r["season"]["prep"].pop("potion_below"), ["prep: potion_below"])
     self.assertError(lambda r: r["season"]["road_events"].update(gather=5), ["road_events"])
 
+  def test_boss_trail_steps_are_checked(self):
+    """主の行き帰りは "trail"（霊場への山道の道のり）にできる。大物はできない。主の町と霊場は山道でつなぐ（#686）。"""
+    party = lambda r: r["season"]["combat"]["party"]  # noqa: E731
+    self.assertError(
+      lambda r: party(r)["elite"].update(steps=[["go", "trail"], ["fight", 1], ["back", 1]]), ["elite.steps"]
+    )
+    self.assertError(
+      lambda r: party(r)["boss"].update(steps=[["go", "road"], ["fight", 1], ["back", 4]]), ["boss.steps"]
+    )
+    self.assertError(
+      lambda r: party(r)["boss"].update(steps=[["go", 4], ["fight", "trail"], ["back", 4]]), ["boss.steps"]
+    )
+
+    def cut_trail(r):
+      r["map"]["roads"] = [
+        x for x in r["map"]["roads"] if not (x.get("kind") == "trail" and "fuji" in (x["from"], x["to"]))
+      ]
+
+    self.assertError(cut_trail, ["霊場への山道"])
+
+    def close_trail(r):
+      for x in r["map"]["roads"]:
+        if x.get("kind") == "trail" and "fuji" in (x["from"], x["to"]):
+          x["closed"] = True
+
+    self.assertError(close_trail, ["閉じていない霊場への山道"])
+
   def test_roles_are_checked(self):
     """役割（#680）。8 つの能力が、どれもちょうど 1 つの役割に入る。"""
     self.assertError(lambda r: r["season"].update(roles={}), ["roles"])

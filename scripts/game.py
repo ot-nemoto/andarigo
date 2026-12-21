@@ -309,10 +309,10 @@ def swap_measure(world: dict, state: dict, skills: list, seed: str) -> tuple[flo
   d = type_duels(world, state, skills, seed)
   if rid == "spear":
     v = d["kills"] / d["time"] * 60 if d["time"] else 0.0
-    return v, {"調練の型を 1 分に倒す数": f"{v:.2f}"}
+    return v, {"調練の型を 1 分に倒す数": f"{v:.3f}"}
   st = stats(world, {**state, "skills": skills})
   aim, last = st["guard"] + st["vit"], d["time"] / max(d["lost"], 1e-9)
-  return aim * last, {"防御＋体力": f"{aim:.0f}", "倒れずにいられる長さ": f"{last:.0f}秒"}
+  return aim * last, {"防御＋体力": f"{aim:.0f}", "倒れずにいられる長さ": f"{last:.1f}秒"}
 
 
 def coef(world: dict) -> dict:
@@ -1328,7 +1328,8 @@ class Day:
   # 道場 ----------------------------------------------------------------------------
   def draw_skill(self, town: str) -> dict:
     """town の道場で学ぶ特性。能力は、町の地方の能力（season.json の dojo.stats）と、自分の役割の能力から 1 つ
-    （役割の能力のどれも同じ割合）のどちらかで、1 : dojo.role_weight の割合で役割の能力（#682）。種類と値はランダム。"""
+    （役割の能力のどれも同じ割合）のどちらかで、1 : dojo.role_weight の割合で役割の能力（#682）。
+    地方の能力が役割の能力でもあれば、その能力が出やすい（盾が北陸の道場なら防御が半分）。種類と値はランダム。"""
     sk, rng = self.cfg["skills"], self.rng
     own = role_info(self.world, self.state)["stats"]
     w = self.cfg["dojo"]["role_weight"]

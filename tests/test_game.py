@@ -512,7 +512,7 @@ class DojoTest(unittest.TestCase):
     v, shown = game.swap_measure(WORLD, spear, [], "s")
     d = game.type_duels(WORLD, spear, [], "s")
     self.assertAlmostEqual(v, d["kills"] / d["time"] * 60)
-    self.assertEqual(shown, {"調練の型を 1 分に倒す数": f"{v:.2f}"})
+    self.assertEqual(shown, {"調練の型を 1 分に倒す数": f"{v:.3f}"})
     self.assertGreater(game.swap_measure(WORLD, spear, [flat("might", 40)], "s")[0], v)
     shield = hero(stats=base | {"guard": 60})
     v, shown = game.swap_measure(WORLD, shield, [], "s")

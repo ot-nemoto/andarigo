@@ -643,7 +643,7 @@ def _check_dojo(c: _Check, area_ids: set | None) -> None:
     err("season.json: dojo（道場で学べる特性）は {stats: {地方: 能力}, role_weight: 役割の能力の重み} にしてください")
     return
   rw = dojo.get("role_weight")
-  if isinstance(rw, bool) or not isinstance(rw, (int, float)) or rw < 0:
+  if isinstance(rw, bool) or not isinstance(rw, (int, float)) or not math.isfinite(rw) or rw < 0:
     err("season.json: dojo の role_weight（役割の能力が出る重み。地方の能力を 1 として）は 0 以上の数にしてください")
   stats = dojo["stats"]
   if not isinstance(stats, dict) or not all(isinstance(v, str) and v in HERO_STATS for v in stats.values()):

@@ -247,11 +247,11 @@ h2.hp-name{font-size:30px;line-height:1.2;margin:0 0 8px;border:0;padding:0;font
 .hp-meter.stat b{text-align:right}
 .hp-meter.stat b small{font-weight:normal;color:var(--plus);margin-left:3px;font-size:11px}
 .hp-about{font-size:13px;color:var(--sub)}
-.hp-gear{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.hp-slot{padding:8px 10px}
-.hp-slot .n{font-weight:bold;overflow-wrap:anywhere}
-.hp-slot.empty .n{color:var(--sub);font-weight:normal}
-.hp-gear+h3{margin-top:16px}
+.hp-skill{display:grid;grid-template-columns:2.6em minmax(0,1fr);align-items:center;gap:8px;margin-top:10px}
+.hp-skill-k{font-size:13px;color:var(--sub)}
+.hp-slots{display:flex;flex-wrap:wrap;gap:6px}
+.hp-slots .hp-slot{flex:1 1 0;min-width:6.5em;padding:6px 8px;display:flex;align-items:center;min-height:32px;box-sizing:border-box}
+.hp-slot.empty{color:var(--sub);font-size:13px}
 .hp-quest .q{font-weight:bold}
 .hp-quest blockquote{margin:6px 0;padding:6px 10px;border-left:3px solid var(--line);color:var(--sub);font-size:14px}
 .hp-items{display:flex;flex-wrap:wrap;gap:6px}
@@ -1753,43 +1753,33 @@ def skill_badges(world: dict, state: dict) -> str:
   return f'<span class="sks">{"".join(items)}</span>' if items else "なし"
 
 
-def slot_boxes(filled: list[str], size: int) -> str:
-  """枠の箱を並べる（埋まった箱 filled と、残りは「空き」）。"""
-  empty = '<div class="hp-slot empty"><div class="n">空き</div></div>'
-  return '<div class="hp-gear">' + "".join(filled) + empty * max(0, size - len(filled)) + "</div>"
+def slot_row(label: str, filled: list[str], size: int) -> str:
+  """スキルの枠の 1 行（#710）: 左に名前、右に枠の数だけ箱を横に並べる（埋まった箱 filled と、残りは「空き」）。"""
+  empty = '<div class="hp-slot empty">空き</div>'
+  return (
+    f'<div class="hp-skill"><span class="hp-skill-k">{label}</span><div class="hp-slots">'
+    + "".join(f'<div class="hp-slot">{x}</div>' for x in filled)
+    + empty * max(0, size - len(filled))
+    + "</div></div>"
+  )
 
 
 def hero_skills(world: dict, state: dict) -> str:
-  """特性（skills.size。#576）・加護（blessings.size。#660）・戦法・禁呪（tactics.size。#703）の順に、枠の数だけ箱を並べ、
-  空きは「空き」。数（n/m）と、覚えるまでの討伐数は出さない（枠を見ればわかる。#705）。"""
-  table = game.tactics(world)
-
-  def tactic_boxes(kind: str) -> str:
-    return slot_boxes(
-      [
-        f'<div class="hp-slot"><div class="k">{escape(table[t]["text"])}</div><div class="n">{tactic_badge(world, t)}</div></div>'
-        for t in game.held_tactics(world, state, kind)
-      ],
-      game.tactic_size(world, kind),
-    )
-
-  blessings = [
-    f'<div class="hp-slot"><div class="k">{escape(game.blessing_text(world, state, b))}</div>'
-    f'<div class="n">{blessing_badge(world, state, b)}</div></div>'
-    for b in state["blessings"]
-  ]
+  """スキルの枠（#710）: 特性（skills.size。#576）・加護（blessings.size。#660）・戦法・禁呪（tactics.size。#703）を 1 行ずつ、
+  枠の数だけ箱を並べ、空きは「空き」。数（n/m）と、覚えるまでの討伐数は出さない（枠を見ればわかる。#705）。
+  効きの説明は、バッジに乗せたときに出す（title）。"""
   return (
-    '<section class="hp-sec"><h3>特性</h3>'
-    + slot_boxes(
-      [f'<div class="hp-slot"><div class="n">{skill_badge(world, sk)}</div></div>' for sk in state["skills"]],
-      game.skill_size(world),
+    '<section class="hp-sec"><h3>スキル</h3>'
+    + slot_row("特性", [skill_badge(world, sk) for sk in state["skills"]], game.skill_size(world))
+    + slot_row("加護", [blessing_badge(world, state, b) for b in state["blessings"]], game.blessing_size(world))
+    + "".join(
+      slot_row(
+        label,
+        [tactic_badge(world, t) for t in game.held_tactics(world, state, kind)],
+        game.tactic_size(world, kind),
+      )
+      for kind, label in (("elite", "戦法"), ("boss", game.FORBIDDEN))
     )
-    + "<h3>加護</h3>"
-    + slot_boxes(blessings, game.blessing_size(world))
-    + "<h3>戦法</h3>"
-    + tactic_boxes("elite")
-    + f"<h3>{game.FORBIDDEN}</h3>"
-    + tactic_boxes("boss")
     + "</section>"
   )
 

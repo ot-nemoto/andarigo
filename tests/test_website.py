@@ -516,12 +516,15 @@ class PagesTest(unittest.TestCase):
     state["skills"] = [{"stat": "might", "kind": "flat", "value": 15}]
     html = website.build_hero(WORLD, hero, state)
     self.assertIn('<span class="sk"><b>武力</b><s> </s><i>+15</i></span>', html)  # スキルはバッジ
-    # 特性・加護・戦法・禁呪の順に、枠の数だけ箱を並べる。見出しに数（n/m）は出さない（#705）
-    sec = html.split("<h3>特性</h3>")[1].split("</section>")[0]
-    self.assertEqual(re.findall(r"<h3>([^<]+)</h3>", sec), ["加護", "戦法", game.FORBIDDEN])
-    empty = '<div class="hp-slot empty"><div class="n">空き</div></div>'
-    parts = re.split(r"<h3>[^<]+</h3>", sec)
+    # 特性・加護・戦法・禁呪を 1 行ずつ、枠の数だけ箱を並べる（#710）。数（n/m）は出さない（#705）
+    sec = html.split("<h3>スキル</h3>")[1].split("</section>")[0]
+    self.assertEqual(
+      re.findall(r'<span class="hp-skill-k">([^<]+)</span>', sec), ["特性", "加護", "戦法", game.FORBIDDEN]
+    )
+    empty = '<div class="hp-slot empty">空き</div>'
+    parts = sec.split('<div class="hp-skill">')[1:]
     self.assertEqual([x.count(empty) for x in parts], [3, 2, 4, 2])  # 特性 4（1 つ埋まり）・加護 2・戦法 4・禁呪 2
+    self.assertEqual(parts[0].count('<div class="hp-slot">'), 1)
     stats = html.split('<div class="hp-stats">')[1].split("</section>")[0]
     self.assertEqual(stats.count('<div class="hp-meter stat">'), len(website.B.STATS))  # 能力 8 つの棒
     self.assertEqual(stats.count('<i class="up"'), 1)  # スキルで上がった分は、武力だけ
@@ -549,8 +552,8 @@ class PagesTest(unittest.TestCase):
     state["slain"] = {"earth_drake": 30, "wild_boar": 24, "ushi_oni": 1, "den_lord": 1}
     state["tactics"] = ["wall", "barrier"]
     html = website.build_hero(WORLD, hero, state)
-    sec = html.split("<h3>戦法</h3>")[1].split("</section>")[0]
-    elite, forbidden = sec.split(f"<h3>{game.FORBIDDEN}</h3>")
+    rows = html.split("<h3>スキル</h3>")[1].split("</section>")[0].split('<div class="hp-skill">')
+    elite, forbidden = rows[3], rows[4]
     self.assertIn(">鉄壁</i>", elite)
     self.assertEqual(elite.count(empty), 3)  # 討っても枠は増えない（#703）
     self.assertIn(">結界</i>", forbidden)
@@ -576,7 +579,7 @@ class PagesTest(unittest.TestCase):
     pacific = next(m for m, x in WORLD["monsters"].items() if x.get("sea") == "pacific")
     state.update(blessings=["bando"], slain={pacific: 50})
     html = website.build_hero(WORLD, hero, state)
-    self.assertIn("<h3>加護</h3>", html)
+    self.assertIn('<span class="hp-skill-k">加護</span>', html)
     self.assertIn(
       '<span class="sk bless" title="坂東の加護: 5 秒ごとに、次の一撃が重くなる（「武力が 50 を超えるぶん × 1%」）"><b>加護</b><s> </s><i>剛撃</i>',
       html,

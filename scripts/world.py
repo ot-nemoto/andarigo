@@ -661,7 +661,7 @@ def _check_roles(c: _Check) -> None:
 
 
 def _check_dojo(c: _Check, area_ids: set | None) -> None:
-  """season.json の dojo（町の道場で学べる特性）。stats は地方 → 能力（すべての地方に書く。町のある海域も。#669）。
+  """season.json の dojo（町の道場で学べる特性）。stats は地方 → 能力（開いた町の地方には必ず書く。町のある海域も書ける。#669・#696）。
   role_weight は役割の能力が出る重み（地方の能力を 1 として。#682）。道場ごとの枠（slots）はやめた（#576）。"""
   err, places = c.err, c.places
   dojo = c.season.get("dojo")
@@ -674,13 +674,11 @@ def _check_dojo(c: _Check, area_ids: set | None) -> None:
   stats = dojo["stats"]
   if not isinstance(stats, dict) or not all(isinstance(v, str) and v in HERO_STATS for v in stats.values()):
     err(f"season.json: dojo の stats は {{地方: 能力（{'・'.join(HERO_STATS)}）}} にしてください")
-  elif area_ids is not None and not area_ids <= set(stats) <= area_ids | {
+  elif area_ids is not None and not set(stats) <= area_ids | {
     p.get("area") for p in places.values() if p.get("type") == "town" and p.get("area") in (c.sea_ids or set())
   }:
-    err(
-      f"season.json: dojo の stats には、すべての地方（{'・'.join(sorted(area_ids))}）の能力を書いてください"
-      "（町のある海域の能力も書ける）"
-    )
+    err("season.json: dojo の stats は、地方か、町のある海域の ID にしてください")
+  # 開いていない地方の能力は、書かなくてよい（その地方を開くときに決める。#696）
   for town in sorted(getattr(c, "opened", None) or []):
     area = places.get(town, {}).get("area")
     if isinstance(stats, dict) and (not isinstance(area, str) or area not in stats):

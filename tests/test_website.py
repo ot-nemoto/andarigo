@@ -632,6 +632,10 @@ class PagesTest(unittest.TestCase):
     # タブは陸の地方と海域が 1 つずつ（島の町の海域が、地方のタブにも出て重ならない。#669）
     tabs = re.findall(r'id="panel-(\w+)"', html)
     self.assertEqual(sorted(tabs), sorted([*WORLD["areas"], *WORLD["seas"]]))
+    ezo = html.split('id="panel-ezo"')[1].split("</section>")[0]  # 物の怪のまだいない地方（#696）
+    self.assertIn("物の怪は、この地方を開くときに決めます", ezo)
+    self.assertNotIn("下の物の怪は", ezo)
+    self.assertIn("下の物の怪は", html.split('id="panel-ou"')[1].split("</section>")[0])
     for m in WORLD["monsters"].values():
       self.assertIn(f"<td>{escape(m['name'])}</td>", html)
     monk = next(m for m in WORLD["monsters"].values() if m["type"] == "monk")
@@ -709,7 +713,7 @@ class PagesTest(unittest.TestCase):
     # 大島は大海（海域）の町なので、東海ではなく「大海」のタブに出る（#669）。
     # タブの並びは物の怪のページと同じ: 陸の地方（開いた町のある地方が先）のあとに海域（#671）
     tabs = re.findall(r'role="tab"[^>]*>([^<]+)', html)
-    self.assertEqual(tabs, ["坂東", "東海", "奥羽", "北陸", "畿内", "西国", "九州", "大海"])
+    self.assertEqual(tabs, ["坂東", "東海", "奥羽", "北陸", "畿内", "西国", "九州", "蝦夷", "琉球", "大海"])
     monster_tabs = re.findall(r'role="tab"[^>]*>([^<]+)', website.build_monsters(WORLD))
     self.assertEqual(tabs, [t for t in monster_tabs if t in tabs])
     pacific = html.split('id="panel-pacific"')[1].split("</section>")[0]
@@ -762,7 +766,7 @@ class PagesTest(unittest.TestCase):
       stat = website.B.STAT_NAMES[WORLD["season"]["dojo"]["stats"][b]]
       role = WORLD["season"]["roles"][game.blessing_role(WORLD, b)]["name"]
       self.assertIn(f"<td>{stat}</td><td>{role}</td><td>{escape(x['text'])}</td>", html)
-    self.assertIn("北海・内海の加護は、航路が開いたときに決める", html)
+    self.assertIn("蝦夷・琉球・北海・内海・南海の加護は、その地方・海域を開くときに決める", html)
     self.assertIn("その加護の祠のある町に着いたときに受ける", html)  # #665
     self.assertIn("<th>祠のある町</th>", html)
     for b, want in (("bando", "小田原"), ("tokai", "宇治山田"), ("pacific", "大島"), ("ou", "—")):

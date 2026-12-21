@@ -1002,6 +1002,8 @@ def build_monsters(world: dict) -> str:
       ""
       if set(members) & set(world["towns"])
       else '<div class="card"><p class="note">まだ開放されていません。下の物の怪は、この地方を開放すると道に出ます。</p></div>'
+      if mids or foes
+      else '<div class="card"><p class="note">まだ開放されていません。物の怪は、この地方を開くときに決めます。</p></div>'  # 蝦夷・琉球（#696）
     )
     return note + road_card("街道", routes) + (monster_table(mids, foes) if mids or foes else "")
 
@@ -1257,9 +1259,15 @@ def build_guide(world: dict) -> str:
           for b, x in bl["list"].items()
         ],
       )
-      + '<p class="note">'
-      + escape("・".join(world["seas"][s]["name"] for s in world["seas"] if s not in bl["list"]) or "")
-      + ("の加護は、航路が開いたときに決める。</p>" if any(s not in bl["list"] for s in world["seas"]) else "</p>"),
+      + (
+        f'<p class="note">{escape("・".join(undecided))}の加護は、その地方・海域を開くときに決める。</p>'
+        if (
+          undecided := [
+            r["name"] for rid, r in [*world["areas"].items(), *world["seas"].items()] if rid not in bl["list"]
+          ]
+        )
+        else ""
+      ),
     )
   )
   rules = [

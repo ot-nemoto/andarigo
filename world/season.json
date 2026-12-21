@@ -17,6 +17,7 @@
   "flat": ["万能の", "器用の", "天運の", "福招きの", "吉兆の", "招き猫の", "拾い神の", "千貫の"]
  },
  "dojo": {
+  "role_weight": 3,
   "stats": {"ou": "vit", "bando": "might", "tokai": "mob", "hokuriku": "guard", "kinai": "art", "saigoku": "wit", "kyushu": "spi", "pacific": "sight"}
  },
  "type_rule": {"top": 2},

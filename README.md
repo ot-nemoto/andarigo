@@ -107,7 +107,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 
 | ファイル | 中身 |
 |---|---|
-| `world/season.json` | もののふの能力の合計（`hero`）、もとの能力で決まる二つ名の候補（`titles`）、戦いの係数と番付の回数、敵の強さの基準、大物・主の依頼の出し方と報酬（`combat`）、型（`types`。能力の配分と物の怪の強さ。物の怪の型の名前 `monster_name` も）と型の条件（`type_rule`。物の怪・大物・主の能力の作り方に使う）、特性（`skills`。持てる数 `size`）と道場で学べる特性の能力（`dojo`。地方ごと）、戦法（`tactics`。大物・主ごとに 1 つ）、役割（`roles`）、町にいる長さ（`stay_periods`）、1 日の行動回数・旅籠・道の出来事など |
+| `world/season.json` | もののふの能力の合計（`hero`）、もとの能力で決まる二つ名の候補（`titles`）、戦いの係数と番付の回数、敵の強さの基準、大物・主の依頼の出し方と報酬（`combat`）、型（`types`。能力の配分と物の怪の強さ。物の怪の型の名前 `monster_name` も）と型の条件（`type_rule`。物の怪・大物・主の能力の作り方に使う）、特性（`skills`。持てる数 `size`）と道場で学べる特性の能力（`dojo`。地方ごとの能力と、役割の能力が出る重み）、戦法（`tactics`。大物・主ごとに 1 つ）、役割（`roles`）、町にいる長さ（`stay_periods`）、1 日の行動回数・旅籠・道の出来事など |
 | `world/map.json` | 場所（町・霊場）と道、開放した町（`open`）、最初の町の候補（`starts`）、地図の大きさとベースの地図（`layout`）、地方（`areas`）と海域（`seas`） |
 | `world/map-base.svg` | ベースの地図（地形の絵） |
 | `tools/worldgen/` | 地図づくりのスクリプト。`python tools/worldgen/make.py` で地形・陸路・航路・行動回数を作り直し、`world/map.json` と `world/map-base.svg` を書き出す |

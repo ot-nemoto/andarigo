@@ -479,6 +479,7 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: r["season"]["roles"]["spear"].update(stats=["might", "zzz"]), ["spear", "stats"])
     self.assertError(lambda r: r["season"]["roles"]["spear"]["stats"].remove("wit"), ["roles の stats"])
     self.assertError(lambda r: r["season"]["roles"]["banner"]["stats"].append("might"), ["roles の stats"])
+    self.assertError(lambda r: r["season"]["roles"].update(sword=r["season"]["roles"].pop("spear")), ["roles の ID"])
     self.assertError(lambda r: r["season"].update(stay_periods=0), ["stay_periods"])
 
   def test_bad_hunt_texts(self):
@@ -800,6 +801,8 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: dojo(r)["stats"].update(moon="might"), ["dojo", "stats"])  # 地方・海域でない
     self.assertError(lambda r: dojo(r)["stats"].update(inland_sea="might"), ["dojo", "stats"])  # 町のない海域
     self.assertError(lambda r: dojo(r)["stats"].pop("pacific"), ["dojo", "stats", "oshima"])  # 大島の地方（#669）
+    for bad in (-1, "3", True, None, float("inf"), float("nan")):  # 役割の能力の重み（#682）
+      self.assertError(lambda r, bad=bad: dojo(r).update(role_weight=bad), ["dojo", "role_weight"])
 
   def test_dojo_needs_the_area_of_open_towns(self):
     def no_areas(r):

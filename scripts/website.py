@@ -286,17 +286,19 @@ h2.hp-name{font-size:30px;line-height:1.2;margin:0 0 8px;border:0;padding:0;font
 
 # 地図の拡大・移動（ホイール・ドラッグ・ボタン）。viewBox を変えるだけ。
 # 最初は SVG の viewBox（今の本州・九州・四国のあたり）を見せ、縮小・移動で地図の全体（data-full。北海道・沖縄まで）を見られる（#695）。
-# 縮小しきった地図の上では、ホイールやスマホの縦のスワイプでページをスクロールできる
+# 拡大・縮小は最初の範囲をまたがず、いったんそこで止まる。最初の範囲と縮小しきった地図の上では、ホイールで
+# ページをスクロールできる（最初の範囲より縮小するのは「－」「全体」から）。スマホの縦のスワイプでページを
+# スクロールできるのは、最初の範囲のときだけ（ほかの倍率では、指のドラッグで地図を動かす）
 MAP_JS = """
 (()=>{const box=document.getElementById('map'),svg=box.querySelector('svg');if(!svg)return;
 const vb=svg.viewBox.baseVal,home=[vb.x,vb.y,vb.width,vb.height],r0=home[3]/home[2];
 const full=(svg.dataset.full||home.join(' ')).split(' ').map(Number),wmax=Math.max(full[2],full[3]/r0);let v=home.slice();
-const set=()=>{svg.setAttribute('viewBox',v.join(' '));box.classList.toggle('zoomed',v[2]<home[2]);box.classList.toggle('zoomed-out',v[2]>home[2]);};
+const set=()=>{svg.setAttribute('viewBox',v.join(' '));box.classList.toggle('zoomed',v[2]!==home[2]);box.classList.toggle('zoomed-out',v[2]>home[2]);};
 const fit=(p,s,a,b)=>s>=b?a+(b-s)/2:Math.min(a+b-s,Math.max(a,p));
-const clamp=()=>{v[2]=Math.min(wmax,Math.max(home[2]/8,v[2]));v[3]=v[2]*r0;
+const clamp=()=>{v[2]=Math.min(wmax,Math.max(home[2]/8,v[2]));if(Math.abs(v[2]-home[2])<home[2]*1e-6)v[2]=home[2];v[3]=v[2]*r0;
 v[0]=fit(v[0],v[2],full[0],full[2]);v[1]=fit(v[1],v[3],full[1],full[3]);};
-const zoom=(k,fx=.5,fy=.5)=>{const w=v[2]*k,h=v[3]*k;v[0]+=(v[2]-w)*fx;v[1]+=(v[3]-h)*fy;v[2]=w;v[3]=h;clamp();set();};
-box.addEventListener('wheel',e=>{if(e.deltaY>0&&v[2]>=wmax)return;e.preventDefault();
+const zoom=(k,fx=.5,fy=.5)=>{if((v[2]-home[2])*(v[2]*k-home[2])<0)k=home[2]/v[2];const w=v[2]*k,h=v[3]*k;v[0]+=(v[2]-w)*fx;v[1]+=(v[3]-h)*fy;v[2]=w;v[3]=h;clamp();set();};
+box.addEventListener('wheel',e=>{if(e.deltaY>0&&(v[2]>=wmax||v[2]===home[2]))return;e.preventDefault();
 const r=svg.getBoundingClientRect();zoom(e.deltaY<0?0.8:1.25,(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);},{passive:false});
 let drag=null;
 box.addEventListener('pointerdown',e=>{if(e.target.closest('a,button'))return;drag=[e.clientX,e.clientY];

@@ -135,7 +135,7 @@ def terrain_mix(path):
       for dx in range(-BAND, BAND + 1, 4):
         for dy in range(-BAND, BAND + 1, 4):
           if dx * dx + dy * dy <= BAND * BAND:
-            cells.add(((int(x) + dx) // 4, (int(y) + dy) // 4))
+            cells.add(((math.floor(x) + dx) // 4, (math.floor(y) + dy) // 4))
   count = {}
   for cx, cy in cells:
     x, y = cx * 4 + 2, cy * 4 + 2

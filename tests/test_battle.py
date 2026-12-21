@@ -6,6 +6,7 @@ import random
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -171,14 +172,14 @@ class BattleTest(unittest.TestCase):
     self.assertTrue(all(n == 1 for n in hits), hits)
 
   def test_foe_aims_by_taunt(self):
-    """大物の狙いは e^(taunt×(防御 + 体力)/100) の重みの抽選。taunt 0（今の値。#586）ならランダム。"""
+    """大物の狙いは e^(taunt×(防御 + 体力)/100) の重みの抽選。taunt 2（今の値。#681）なら盾が狙われやすく、0 ならランダム。"""
     party = [B.fighter({k: 0 for k in B.STATS}), B.fighter({k: 0 for k in B.STATS} | {"guard": 100, "vit": 100})]
     rng = random.Random(0)
-    sturdy = B.DEFAULT_COEF | {"taunt": 1.0}
-    picks = [B._aim(party, [0, 1], rng, sturdy) for _ in range(2000)]
-    self.assertAlmostEqual(picks.count(1) / len(picks), math.exp(2) / (1 + math.exp(2)), delta=0.03)
-    self.assertEqual(B.DEFAULT_COEF["taunt"], 0)
+    self.assertEqual(B.DEFAULT_COEF["taunt"], 2)
     picks = [B._aim(party, [0, 1], rng, B.DEFAULT_COEF) for _ in range(2000)]
+    self.assertAlmostEqual(picks.count(1) / len(picks), math.exp(4) / (1 + math.exp(4)), delta=0.03)
+    even = B.DEFAULT_COEF | {"taunt": 0.0}
+    picks = [B._aim(party, [0, 1], rng, even) for _ in range(2000)]
     self.assertAlmostEqual(picks.count(1) / len(picks), 0.5, delta=0.03)
     self.assertEqual(B._aim(party, [0], rng, B.DEFAULT_COEF), 0)  # 倒れた人は選ばない
 
@@ -344,6 +345,50 @@ class ArtTest(unittest.TestCase):
     self.assertAlmostEqual(f["s0"]["sight"], lo["sight"] * (1 + g))
     self.assertEqual(f["s0"]["might"], lo["might"])
     self.assertAlmostEqual(f["fx"]["tenacity"], 0.006 * x)
+
+  def test_hex_weakens_the_foe_only_during_the_fight(self):
+    """呪縛（#681）: 相手の武力・武芸を value×(気力＋機動)÷2 の割合だけ下げる。戦いの間だけで、終わったら外す。"""
+    me = TYPES["僧兵"]
+    h = 0.003 * (me["spi"] + me["mob"]) / 2
+    a = B.fighter(me, arts={"hex": 0.003})
+    self.assertAlmostEqual(a["fx"]["hex"], h)
+    b = B.fighter(TYPES["剣豪"])
+    B._weaken(b, a["fx"]["hex"])
+    B._refresh(b, 0.0, B.DEFAULT_COEF)
+    self.assertAlmostEqual(b["s"]["might"], TYPES["剣豪"]["might"] * (1 - h))
+    self.assertAlmostEqual(b["s"]["art"], TYPES["剣豪"]["art"] * (1 - h))
+    self.assertAlmostEqual(b["s"]["guard"], TYPES["剣豪"]["guard"])  # ほかの能力は変わらない
+    b = B.fighter(TYPES["剣豪"])
+    B.fight(a, b, random.Random(0))
+    self.assertNotIn("weak", b)  # 戦いの終わりに外す（次の戦いに持ち越さない）
+    self.assertNotIn("weak", a)
+    big = B.fighter(me | {"spi": 1000, "mob": 1000}, arts={"hex": 0.0075})
+    self.assertEqual(big["fx"]["hex"], B.HEX_MAX)
+
+  def test_hex_in_a_party_takes_the_largest(self):
+    """組の呪縛は、一番大きい効きだけが大物・主に効く（重ならない）。"""
+    lo, hi = TYPES["剣豪"], TYPES["僧兵"]
+    members = [(lo, {"hex": 0.003}), (hi, {"hex": 0.003})]
+    team = B.aura(members)
+    self.assertAlmostEqual(team["hex"], 0.003 * (hi["spi"] + hi["mob"]) / 2)
+    party = [B.fighter(s, arts=a, team=team) for s, a in members]
+    seen = []
+    orig = B._weaken
+    with mock.patch.object(B, "_weaken", side_effect=lambda f, x: (seen.append(x), orig(f, x))):
+      B.fight_party(party, B.fighter(TYPES["名将"]), random.Random(0))
+    self.assertEqual(seen[0], team["hex"])  # 大物・主には一番大きい効き
+
+  def test_rally_strengthens_the_whole_party(self):
+    """鼓舞（#681）: 組の全員の一撃が (1 + value×(気力＋機動)÷2) 倍。持ち主だけで戦うときも自分に効く。猛進と掛け合わせる。"""
+    me = TYPES["猛将"]
+    r = 0.002 * (me["spi"] + me["mob"]) / 2
+    team = B.aura([(me, {"rally": 0.002}), (TYPES["剣豪"], {})])
+    self.assertAlmostEqual(team["rally"], r)
+    other = B.fighter(TYPES["剣豪"], team=team)
+    self.assertAlmostEqual(other["fx"]["dmg_mul"], 1 + r)
+    alone = B.fighter(me, arts={"rally": 0.002, "charge": 0.008})
+    charge = 1 + 0.008 * max(0, (me["vit"] + me["mob"]) / 2 - B.LINE)
+    self.assertAlmostEqual(alone["fx"]["dmg_mul"], charge * (1 + r))
 
   def test_own_aura_works_alone(self):
     """禁呪は、持ち主だけで戦うときも自分に効く。"""

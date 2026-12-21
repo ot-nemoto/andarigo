@@ -216,7 +216,7 @@
    "text": "伊豆の沖に浮かぶ火の島。三原山がいつも煙を上げる。島の祠には、大海の神が祀られているという",
    "pos": [1108,783],
    "quests_per_day": 3,
-   "label": "down"
+   "label": "right"
   },
   {
    "id": "kozushima",
@@ -229,7 +229,8 @@
    "emoji": "⚓",
    "text": "伊豆の島々の神が集まって、水を分けたという島の湊。黒く光る石が採れ、海の向こうまで運ばれる",
    "pos": [1065,835],
-   "quests_per_day": 3
+   "quests_per_day": 3,
+   "label": "left"
   },
   {
    "id": "miyakejima",
@@ -242,7 +243,8 @@
    "emoji": "⚓",
    "text": "伊豆の沖の火の島の湊。山が火を噴くたびに、浜の村は移ってきた。島の神は、噴く火を鎮めるという",
    "pos": [1097,861],
-   "quests_per_day": 3
+   "quests_per_day": 3,
+   "label": "right"
   },
   {
    "id": "hachijojima",
@@ -255,7 +257,8 @@
    "emoji": "⚓",
    "text": "黒潮を越えた南の島の湊。絹を織って年貢にする。渡る船は少なく、波の向こうの鬼の島の話が伝わる",
    "pos": [1085,981],
-   "quests_per_day": 3
+   "quests_per_day": 3,
+   "label": "right"
   },
   {
    "id": "kasugayama",

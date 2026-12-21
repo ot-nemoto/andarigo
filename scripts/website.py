@@ -766,7 +766,7 @@ def build_towns(world: dict) -> str:
   def town_tactics(town: str, forbidden: bool) -> list[str]:
     """町で覚える戦法（指南所。#671）か、授かる禁呪（護摩堂。#665）のバッジと条件。"""
     return [
-      f'{tactic_badge(world, tid)}<span class="note">'
+      f'{tactic_badge(world, tid)} <span class="note">'
       f"{escape(cfg['types'][foe['type']]['monster_name'])}：{game.tactic_need(world, tid)}体</span>"
       for tid in game.tactics(world)
       if (foe := game.tactic_foe(world, tid))["town"] == town
@@ -777,7 +777,7 @@ def build_towns(world: dict) -> str:
     """町の祠で受ける加護のバッジと条件（#665）。"""
     need = cfg["blessings"]["kills"]
     return [
-      f'{blessing_badge(world, {}, b)}<span class="note">{escape(game.region_name(world, b))}：{need}体</span>'
+      f'{blessing_badge(world, {}, b)} <span class="note">{escape(game.region_name(world, b))}：{need}体</span>'
       for b in game.shrine_blessings(world, town)
     ]
 

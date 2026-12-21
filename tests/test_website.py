@@ -706,12 +706,12 @@ class PagesTest(unittest.TestCase):
     lord = WORLD["bosses"][tactics["list"]["barrier"]["foe"]]
     need = tactics["kills"]["boss"]
     self.assertIn(
-      f'<span class="note">{types[lord["type"]]["monster_name"]}：{need}体</span>', gomado
+      f'</span> <span class="note">{types[lord["type"]]["monster_name"]}：{need}体</span>', gomado
     )  # 要る数だけ（#705）
     shrine = re.search(r"<th>祠</th><td>(.*?)</td>", html.split('id="odawara"')[1].split('<div class="card')[0]).group(
       1
     )
-    self.assertIn(f'<span class="note">坂東：{WORLD["season"]["blessings"]["kills"]}体</span>', shrine)
+    self.assertIn(f'</span> <span class="note">坂東：{WORLD["season"]["blessings"]["kills"]}体</span>', shrine)
     self.assertIn(f"<th>店</th><td>💊丸薬 {WORLD['season']['potion']['price']}文</td>", html)  # 丸薬の説明は出さない
     self.assertNotIn("<th>道（", html)  # 道の行は出さない（#705）
     self.assertNotIn("討ったことがあれば", html)  # 討っていなくても覚える（#659）

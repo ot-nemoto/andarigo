@@ -31,7 +31,7 @@
   "standard_fights": 8400,
   "party": {
    "elite": {"post_chance": 0.14, "bid_rate": 0.75, "steps": [["go", 1], ["fight", 1], ["back", 1]], "reward": {"gold": 60}},
-   "boss": {"wake_after": 3, "open_days": 7, "bid_rate": 0.5, "steps": [["go", 4], ["fight", 1], ["back", 4]], "reward": {"gold": 120}}
+   "boss": {"wake_after": 3, "open_days": 7, "bid_rate": 0.5, "steps": [["go", "trail"], ["fight", 1], ["back", "trail"]], "reward": {"gold": 120}}
   }
  },
  "types": {

@@ -807,14 +807,17 @@ class PagesTest(unittest.TestCase):
       pc = party[kind]
       row = html[html.index(f"<td>{name}</td><td>") :]
       row = row[: row.index("</tr>")]
-      steps = "・".join(f"{website.STEP_NAMES[k]} {n}" for k, n in pc["steps"])
-      self.assertIn(f"{steps} 行動。行き帰りは、ほかの道と同じく 1 行動ごとに道の出来事が起きる", row)
+      self.assertIn(
+        f"{website.steps_text(pc['steps'])}。行き帰りは、ほかの道と同じく 1 行動ごとに道の出来事が起きる", row
+      )
       self.assertIn("そのときまで依頼を続けている組の人が、そのときの生命で挑む", row)
       self.assertIn("勝った時点で受け取る。帰り道で力尽きても失わない", row)
       self.assertIn(f"{game.party_size(WORLD, kind)} 人で挑む", row)
       self.assertIn(f"受付中の{name}を {pc['bid_rate']:.0%} の割合で望み", row)
       self.assertIn(f"勝った 1 人ごとに {pc['reward']['gold']}文", row)
     self.assertIn("行き 1・戦い 1・帰り 1 行動", website.steps_text([["go", 1], ["fight", 1], ["back", 1]]))  # 表示の形
+    trail = website.steps_text([["go", "trail"], ["fight", 1], ["back", "trail"]])  # 主の行き帰りは山道の道のり（#686）
+    self.assertEqual(trail, "行き 霊場への山道の道のり・戦い 1・帰り 霊場への山道の道のり 行動")
     self.assertIn(
       f"張り出しのたびに {party['elite']['post_chance']:.0%} の割合で貼る（受付は張り出し {cfg['quest_open_days']} 回まで）",
       html,

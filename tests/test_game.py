@@ -1247,7 +1247,7 @@ class PartyTest(unittest.TestCase):
       guild.pop("auction")
       for s in states.values():
         self.assertEqual(s["quest"]["id"], eid)  # まだ帰っていない
-        self.assertEqual(s["quest"]["steps"], [["back", 3]])  # 帰り 4（富士山・秋葉山への山道の距離に合わせた値）の残り
+        self.assertEqual(s["quest"]["steps"], [["back", 3]])  # 帰り 4（富士山・秋葉山への山道の道のり。#686）の残り
       self.assertEqual(game.release_orphans(guild, states), 0)
       self.assertEqual(board_of(guild, "boss")[0]["status"], "done")
       for s in states.values():
@@ -1558,6 +1558,27 @@ class AdvanceTest(unittest.TestCase):
     self.assertGreater(sum(s["record"]["kills"] for s in states.values()), 100)
     self.assertGreater(sum(s["record"]["skills_learned"] for s in states.values()), 5)
     self.assertGreater(sum(s["record"]["quests_done"] for s in states.values()), 50)
+
+
+class PartyStepsTest(unittest.TestCase):
+  """主の行き帰りは、霊場への山道の道のりで決まる（#686）。大物は season.json の値のまま。"""
+
+  def test_boss_steps_follow_the_trail(self):
+    for foe in WORLD["bosses"].values():
+      road = next(t["distance"] for t in WORLD["trails"] if {t["from"], t["to"]} == {foe["town"], foe["dungeon"]})
+      self.assertEqual(game.party_steps(WORLD, "boss", foe), [["go", road], ["fight", 1], ["back", road]])
+      self.assertEqual(game.party_entry(WORLD, "boss", foe, DAY)["cost"], 2 * road + 1)
+
+  def test_longer_trail_means_longer_trip(self):
+    world = copy.deepcopy(WORLD)
+    foe = next(iter(world["bosses"].values()))
+    trail = next(t for t in world["trails"] if {t["from"], t["to"]} == {foe["town"], foe["dungeon"]})
+    trail["distance"] = 7
+    self.assertEqual(game.party_steps(world, "boss", foe), [["go", 7], ["fight", 1], ["back", 7]])
+
+  def test_elite_steps_stay_as_written(self):
+    foe = next(iter(WORLD["elites"].values()))
+    self.assertEqual(game.party_steps(WORLD, "elite", foe), WORLD["season"]["combat"]["party"]["elite"]["steps"])
 
 
 class RoleTest(unittest.TestCase):

@@ -518,15 +518,25 @@ class ValidateTest(unittest.TestCase):
     )  # 看破・調息の効き方はやめた（#683）
 
   def test_blessings_are_checked(self):
-    """加護（#660）: kills・size・rate・top は範囲の整数。list は地方・海域の ID → 型の ID。shrines は地方・海域の ID → 町の ID。"""
+    """加護（#660）: kills・size は範囲の整数。list は地方・海域の ID → {name, effect, value, text}（#684）。
+    shrines は地方・海域の ID → 町の ID。"""
     bl = lambda r: r["season"]["blessings"]  # noqa: E731
     self.assertError(lambda r: r["season"].pop("blessings"), ["blessings"])
-    self.assertError(lambda r: bl(r).pop("top"), ["blessings"])
+    self.assertError(lambda r: bl(r).update(rate=8), ["blessings"])  # 型が合えば倍（rate・top）はやめた（#684）
     self.assertError(lambda r: bl(r).update(kills=0), ["blessings の kills"])
     self.assertError(lambda r: bl(r).update(size=1.5), ["blessings の size"])
-    self.assertError(lambda r: bl(r).update(top=8), ["blessings の top"])
-    self.assertError(lambda r: bl(r)["list"].update(moon="monk"), ["list の moon"])
-    self.assertError(lambda r: bl(r)["list"].update(ou="dragon"), ["list の ou の型"])
+    one = lambda r: bl(r)["list"]["ou"]  # noqa: E731
+    self.assertError(lambda r: bl(r)["list"].update(moon=dict(one(r), name="月", effect="power")), ["list の moon"])
+    self.assertError(lambda r: bl(r)["list"].update(ou="berserker"), ["list の ou", "name・effect・value・text"])
+    self.assertError(lambda r: one(r).update(effect="fly"), ["ou.effect"])
+    self.assertError(lambda r: one(r).update(effect="power"), ["bando.effect は ou と重なって"])  # 坂東の剛撃と重なる
+    self.assertError(lambda r: one(r).update(name="剛撃"), ["bando.name", "重ならない"])
+    swap = lambda r: (bl(r)["list"]["pacific"].update(effect="haste"), bl(r)["list"]["tokai"].update(effect="flow"))  # noqa: E731
+    self.assertError(swap, ["tokai.effect は、その地方・海域の道場の能力（mob）"])  # 戦いの効きと道場の能力をそろえる
+    self.assertError(lambda r: one(r).update(value=0), ["ou.value"])
+    self.assertError(lambda r: one(r).update(value="1"), ["ou.value"])
+    self.assertError(lambda r: one(r).update(text=""), ["ou.text"])
+    self.assertError(lambda r: r["season"]["dojo"]["stats"].pop("ou"), ["dojo の stats にも ou"])
     self.assertError(lambda r: bl(r).update(list={}), ["blessings の list"])
     # 祠（#665）: 地方の祠はその地方の町、海域の祠はその海域の航路のある町
     self.assertError(lambda r: bl(r).pop("shrines"), ["blessings"])

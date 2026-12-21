@@ -72,6 +72,52 @@ HEX_MAX = 0.5  # 呪縛で相手の武力・武芸が下がる割合
 RALLY_MAX = 0.5  # 鼓舞で一撃が重くなる割合
 LINE = 40  # 猛進・鉄壁が効き始める能力（要の能力の平均）
 
+# 加護の効き方（#684）。戦いの初めから数えて BOON_PERIOD 秒ごとに 1 度発動する（回数の上限なし）。効きは、持ち主の
+# 道場の能力（BOON_STATS。戦い始めの能力）が BOON_BASE を超えるぶんに比例する（その能力が特徴のもののふほど、よく効く）。
+# x = value × (その能力 − BOON_BASE):
+#   power    剛撃     武力 次の一撃（かわされたら、それで消える）が (1 + x) 倍
+#   flurry   連閃     武芸 次の一撃のあと、x の割合（1 まで）で、すぐにもう一撃
+#   feint    奇策     軍略 次の一撃は x の割合（1 まで）で、かわされず、ガードされず、読み打ちになる
+#   adamant  金剛     防御 次に受ける一撃（かわしたもの・反撃は数えない）が (1 − x) 倍（1 まで。1 なら打ち消す）
+#   mend     不撓     体力 生命が最大生命の x の割合だけ戻る
+#   flow     受け流し 見切 次に受ける一撃（かわしたもの・奇策の一撃は数えない）を x の割合（1 まで）で受け流し（反撃はしない）、
+#                         相手の攻撃の待ちを FLOW_DELAY 秒のばす
+#   haste    疾風     機動 攻撃の待ちが x 秒縮む（組の全員に効く）
+#   spirit   気合     気力 疲れが x 秒ぶん戻る（組の全員に効く）
+# 「次の」効きは、発動のあとに最初に来た 1 回だけに効き、重ねて貯めない
+BOONS = ("power", "flurry", "feint", "adamant", "mend", "flow", "haste", "spirit")
+TEAM_BOONS = ("haste", "spirit")  # 大物・主との戦いで組の全員に効く（組の中で一番大きい効きだけ。aura と同じ）
+BOON_PERIOD = 5.0  # 加護が発動する間隔（秒）
+BOON_STATS = {
+  "power": "might",
+  "flurry": "art",
+  "feint": "wit",
+  "adamant": "guard",
+  "mend": "vit",
+  "flow": "sight",
+  "haste": "mob",
+  "spirit": "spi",
+}
+BOON_CAPPED = ("flurry", "feint", "adamant", "flow")  # 割合なので 1 で止める
+FLOW_DELAY = 1.0  # 受け流しで、相手の攻撃の待ちがのびる秒
+BOON_BASE = 50.0  # 加護は、道場の能力がこれを超えるぶんに比例して効く（もとの能力の平均。特徴のある人ほど効く）
+
+
+def resolve_boons(boons: dict, stats: dict) -> dict:
+  """加護の効き（{効き方: value}）を、持ち主の能力 stats で数に直す（{効き方: x}。#684）。"""
+  out = {}
+  for b, v in boons.items():
+    x = v * max(0.0, stats[BOON_STATS[b]] - BOON_BASE)
+    if x > 0:  # 能力が BOON_BASE 以下なら効かない
+      out[b] = min(1.0, x) if b in BOON_CAPPED else x
+  return out
+
+
+def boon_aura(members: list[tuple[dict, dict]]) -> dict:
+  """組の全員に効く加護（疾風・気合）。members は組の [(能力, 加護の効き)]。持ち主の能力で数に直し、
+  組の中で一番大きい効きだけ（重ならない）。fighter の team に足す形。"""
+  return _larger({b: x for b, x in resolve_boons(boons, stats).items() if b in TEAM_BOONS} for stats, boons in members)
+
 
 def combine(effects: list[tuple[str, float]]) -> dict:
   """戦法の効き（[(効き方, 効き)]）を、効き方ごとに足し合わせる（ART_CAPS で止める）。fighter の arts に渡す形。"""
@@ -191,10 +237,13 @@ def fighter(
   coef: dict | None = None,
   arts: dict | None = None,
   team: dict | None = None,
+  boons: dict | None = None,
 ) -> dict:
   """戦う者。stats は 8 つの能力（STATS）。hp を省くと最大 HP から始める。
   arts は自分の戦法の効き（{効き方: 効き}。combine の戻り値）、team は組の全員に効く禁呪と旗の効き（aura の戻り値）。
   戦法は stats で数に直して fx に持つ。自分のものと組のものは、大きいほうだけ効く。
+  boons は自分の加護の効き（{効き方: value}。#684）。stats で数に直し、team に入っている組の加護（TEAM_BOONS。
+  boon_aura の戻り値）と、大きいほうが効く。
   s0 は戦い始めの能力、s は疲れで落ちた今の能力（_refresh で毎 0.1 秒決め直す）。"""
   c = coef or DEFAULT_COEF
   arts = arts or {}
@@ -219,6 +268,7 @@ def fighter(
     "hp": top if hp is None else min(hp, top),
     "fx": fx,
     "guts": fx.get("guts", 0),  # 不屈で耐える割合（耐えたら 0。戦いに 1 度）
+    "boons": _larger([resolve_boons(boons or {}, stats), {k: v for k, v in (team or {}).items() if k in TEAM_BOONS}]),
   }
   _refresh(f, 0.0, c)
   return f
@@ -226,7 +276,7 @@ def fighter(
 
 def _refresh(f: dict, t: float, c: dict, k: float = 1.0) -> None:
   """t 秒たったときの能力（疲れ）と攻撃間隔を決め直す。k は疲れ方の倍率（甘露でさらにゆるくなる）。"""
-  m = fade(f["s0"]["spi"], t, c, k * (1 - f["fx"].get("tenacity", 0)))
+  m = fade(f["s0"]["spi"], t - f.get("rest", 0.0), c, k * (1 - f["fx"].get("tenacity", 0)))
   for key in FADE:
     f["s"][key] = f["s0"][key] * m
   if w := f.get("weak"):  # 相手の呪縛で、武力・武芸が下がっている（その戦いの間だけ）
@@ -269,12 +319,38 @@ def _shield(fx: dict) -> float:
   return (1 - fx.get("wall", 0)) * (1 - fx.get("ward", 0))
 
 
+def _boon(f: dict, t: float) -> None:
+  """加護が発動する（BOON_PERIOD 秒ごと。#684）。「次の」効きは ready に入れ、_strike で使う。"""
+  for b, v in f.get("boons", {}).items():
+    if b == "power":
+      f.setdefault("ready", {})[b] = 1 + v
+    elif b in ("flurry", "feint", "adamant", "flow"):
+      f.setdefault("ready", {})[b] = v
+    elif b == "haste":
+      f["cm"] = max(0.0, f["cm"] - v)
+    elif b == "mend" and 0 < f["hp"] < f["hp_max"]:
+      f["hp"] = min(f["hp_max"], f["hp"] + f["hp_max"] * v)
+    elif b == "spirit":
+      f["rest"] = min(t, f.get("rest", 0.0) + v)
+
+
+def _boons_due(t: float, c: dict) -> bool:
+  """t 秒（0.1 秒刻み）が、加護の発動する時か（BOON_PERIOD 秒ごと。0 秒は数えない）。"""
+  n = round(t / c["dt"])
+  return n > 0 and n % round(BOON_PERIOD / c["dt"]) == 0
+
+
 def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   """me が op を攻める（攻撃の時が来ていれば）。回避 → ガード → 読み打ち → 命中。HP を書き換える。
-  戦法（#584）: 猛進・受太刀・残影・連撃・鉄壁・結界・不屈もここで効かせる。"""
+  戦法（#584）: 猛進・受太刀・残影・連撃・鉄壁・結界・不屈もここで効かせる。
+  加護（#684）: 剛撃・連閃・奇策（自分の次の一撃）と、受け流し・金剛（相手が次に受ける一撃）もここで使う。"""
   if me["cm"] > 0:
     return
   me["cm"] = me["itv"]
+  ready, oready = me.get("ready", {}), op.get("ready", {})
+  power, feint = ready.pop("power", 1.0), ready.pop("feint", 0.0)
+  if (flurry := ready.pop("flurry", 0.0)) and rng.random() < flurry:  # 連閃: この一撃のあと、すぐにもう一撃
+    me["cm"] = 0.0
   s, o = me["s"], op["s"]
   mx, ox = me["fx"], op["fx"]
   ev = c["ev_max"] * (1 - math.exp(-(o["sight"] + c["ev_mob_w"] * o["mob"]) / c["ev_tau"]))
@@ -283,8 +359,16 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   gd = gd0 * math.exp(-s["wit"] / c["gd_pt"])
   rd = gd0 - gd
   dmg = (c["dmg0"] + c["dmg"] * _attack(s, c)) * max(0.1, 1 - c["mel_guard"] * o["guard"])
-  dmg *= _shield(ox) * mx.get("dmg_mul", 1)
+  dmg *= _shield(ox) * mx.get("dmg_mul", 1) * power
   r = rng.random()
+  sure = bool(feint) and rng.random() < feint  # 奇策: かわされず、ガードされず、読み打ち
+  if sure:
+    r = 1.0
+  elif r >= ev and "flow" in oready and rng.random() < oready.pop("flow"):
+    me["cm"] += FLOW_DELAY  # 受け流し: かわされなかった一撃を受け流す（反撃はない）。次の一撃が遅れる
+    return
+  if r >= ev and "adamant" in oready:  # 金剛: かわされなかった一撃が軽い（1 なら打ち消す）
+    dmg *= 1 - oready.pop("adamant")
   if r < ev:  # かわされて、反撃を受ける（自分の機動で減る。相手の残影で重い）
     back = c["counter"] * (c["dmg0"] + c["dmg"] * _attack(o, c))
     _hurt(me, back * max(0.2, 1 - c["ctr_mob"] * s["mob"]) * ox.get("ctr_mul", 1), rng)
@@ -296,7 +380,7 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   else:
     if rng.random() < c["crit"] * s["wit"]:
       dmg *= c["crit_mul"]
-    _hurt(op, dmg * (c["read_mul"] if r < ev + gd + rd else 1.0), rng)
+    _hurt(op, dmg * (c["read_mul"] if sure or r < ev + gd + rd else 1.0), rng)
     if (k := mx.get("combo")) and op["hp"] > 0 and rng.random() < k:  # 連撃: もう一撃
       _hurt(op, dmg, rng)
 
@@ -320,8 +404,8 @@ def fight(a: dict, b: dict, rng: random.Random, coef: dict | None = None) -> dic
 
   def done(i: int, timeout: bool = False) -> dict:
     for f in F:
-      f.pop("cm", None)
-      f.pop("weak", None)
+      for key in ("cm", "weak", "ready", "rest"):
+        f.pop(key, None)
       f["hp"] = max(0.0, f["hp"])
     return {"winner": i, "time": round(t, 1), "timeout": timeout}
 
@@ -335,6 +419,9 @@ def fight(a: dict, b: dict, rng: random.Random, coef: dict | None = None) -> dic
       near = True
       for i in (0, 1):
         F[i]["cm"] = _first_wait(F[i], F[1 - i], c)
+    if _boons_due(t, c):
+      for i in (0, 1):
+        _boon(F[i], t)
     for i in (0, 1):
       me, op = F[i], F[1 - i]
       _tick(me, dt)
@@ -383,8 +470,8 @@ def fight_party(party: list[dict], foe: dict, rng: random.Random, coef: dict | N
 
   def done(win: bool, timeout: bool = False) -> dict:
     for f in everyone:
-      f.pop("cm", None)
-      f.pop("weak", None)
+      for key in ("cm", "weak", "ready", "rest"):
+        f.pop(key, None)
       f["hp"] = max(0.0, f["hp"])
     return {"win": win, "time": round(t, 1), "timeout": timeout, "down": sum(f["hp"] <= 0 for f in party)}
 
@@ -396,6 +483,11 @@ def fight_party(party: list[dict], foe: dict, rng: random.Random, coef: dict | N
       for h in party:
         h["cm"] = _first_wait(h, foe, c)
       foe["cm"] = _first_wait(foe, party[target], c)
+    if _boons_due(t, c):
+      for h in party:
+        if h["hp"] > 0:
+          _boon(h, t)
+      _boon(foe, t)
     for h in party:
       if h["hp"] <= 0:
         continue

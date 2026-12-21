@@ -516,10 +516,12 @@ class PagesTest(unittest.TestCase):
     state["skills"] = [{"stat": "might", "kind": "flat", "value": 15}]
     html = website.build_hero(WORLD, hero, state)
     self.assertIn('<span class="sk"><b>武力</b><s> </s><i>+15</i></span>', html)  # スキルはバッジ
-    self.assertIn("<h3>特性（1/4）</h3>", html)  # 特性は 4 つまで。枠の名前はない（#576）
+    # 特性・加護・戦法・禁呪の順に、枠の数だけ箱を並べる。見出しに数（n/m）は出さない（#705）
+    sec = html.split("<h3>特性</h3>")[1].split("</section>")[0]
+    self.assertEqual(re.findall(r"<h3>([^<]+)</h3>", sec), ["加護", "戦法", game.FORBIDDEN])
     empty = '<div class="hp-slot empty"><div class="n">空き</div></div>'
-    self.assertEqual(html.split("<h3>戦法/禁呪")[0].count(empty), 3)
-    self.assertEqual(html.split("<h3>加護（0/2）</h3>")[1].split("</section>")[0].count(empty), 2)  # 加護の枠（#660）
+    parts = re.split(r"<h3>[^<]+</h3>", sec)
+    self.assertEqual([x.count(empty) for x in parts], [3, 2, 4, 2])  # 特性 4（1 つ埋まり）・加護 2・戦法 4・禁呪 2
     stats = html.split('<div class="hp-stats">')[1].split("</section>")[0]
     self.assertEqual(stats.count('<div class="hp-meter stat">'), len(website.B.STATS))  # 能力 8 つの棒
     self.assertEqual(stats.count('<i class="up"'), 1)  # スキルで上がった分は、武力だけ
@@ -544,39 +546,42 @@ class PagesTest(unittest.TestCase):
       self.assertNotIn(t["name"], chips)
     self.assertIn(f"番付 {state['duel']['rank']} 位 / 2 人", html)
     self.assertNotIn("HP", html.split("<main")[1])
-    self.assertIn("<h3>特性（", html)  # 特性と戦法（#574）
-    self.assertIn("<h3>戦法/禁呪（戦法 0/4・禁呪 0/2）</h3>", html)  # 枠は最初から空いている（#703）
     state["slain"] = {"earth_drake": 30, "wild_boar": 24, "ushi_oni": 1, "den_lord": 1}
+    state["tactics"] = ["wall", "barrier"]
     html = website.build_hero(WORLD, hero, state)
-    self.assertIn("<h3>戦法/禁呪（戦法 0/4・禁呪 0/2）</h3>", html)  # 討っても枠は増えない
+    sec = html.split("<h3>戦法</h3>")[1].split("</section>")[0]
+    elite, forbidden = sec.split(f"<h3>{game.FORBIDDEN}</h3>")
+    self.assertIn(">鉄壁</i>", elite)
+    self.assertEqual(elite.count(empty), 3)  # 討っても枠は増えない（#703）
+    self.assertIn(">結界</i>", forbidden)
+    self.assertEqual(forbidden.count(empty), 1)
+    self.assertNotIn("あと少し", html)  # 覚えるまでの討伐数は出さない（#705）
     # はじめて討った牛鬼・酒呑童子（どちらも古老）で、防御・見切が 3＋5 上がる（#703）
     guard = html.split("<span>防御</span>")[1].split("</b>")[0]
     self.assertNotIn("guard", [sk["stat"] for sk in state["skills"]])
     self.assertIn(f'<b>{state["stats"]["guard"] + 8}<small class="up">+8</small>', guard)
-    # 討ったことのない大物・主の戦法/禁呪も、要る数に近い順に出す（#659）
-    tactics, types, places = WORLD["season"]["tactics"], WORLD["season"]["types"], WORLD["places"]
-    near = []
-    for tid, kind, n in (("wall", "elite", 30), ("parry", "elite", 24), ("cover", "elite", 24)):  # 仁王立ち（#693）
-      t = tactics["list"][tid]
-      foe = WORLD["elites" if kind == "elite" else "bosses"][t["foe"]]
-      need = tactics["kills"][kind]
-      near.append(f"{t['name']}（{places[foe['town']]['name']}・{types[foe['type']]['monster_name']} {n}/{need}）")
-    self.assertIn(f"あと少しの戦法/禁呪: {'、'.join(near)}</p>", html)
+    self.assertNotIn("それより前の分は入らない", html)  # 討伐の内訳の説明は出さない（#705）
+    # 丸薬は、持てる数の分だけ 💊 を並べ、持っていない分は薄くする。数は出さない（#705）
+    keep = WORLD["season"]["potion"]["keep"]
+    state["hero"]["potions"] = 1
+    html = website.build_hero(WORLD, hero, state)
+    marks = html.split('<span class="potions"')[1].split("</span>")[0]
+    self.assertEqual((marks.count("<i>💊</i>"), marks.count('<i class="none">💊</i>')), (1, keep - 1))
+    self.assertIn(f'aria-label="丸薬 1/{keep}"', marks)
 
   def test_blessings_on_the_hero_page(self):
-    """加護（#660）: もののふのページに、持っている加護（効き）・空き・受けるまでの討伐数を出す。"""
+    """加護（#660）: もののふのページに、持っている加護（効き）と空きを出す。受けるまでの討伐数は出さない（#705）。"""
     entries, _, _ = party(2, 1)
     hero, state = entries[0]
     pacific = next(m for m, x in WORLD["monsters"].items() if x.get("sea") == "pacific")
     state.update(blessings=["bando"], slain={pacific: 50})
     html = website.build_hero(WORLD, hero, state)
-    self.assertIn("<h3>加護（1/2）</h3>", html)
+    self.assertIn("<h3>加護</h3>", html)
     self.assertIn(
       '<span class="sk bless" title="坂東の加護: 5 秒ごとに、次の一撃が重くなる（「武力が 50 を超えるぶん × 1%」）"><b>加護</b><s> </s><i>剛撃</i>',
       html,
     )
-    need = WORLD["season"]["blessings"]["kills"]
-    self.assertIn(f"あと少しの加護: 大海の加護（大海の物の怪 50/{need}）", html)
+    self.assertNotIn("あと少しの加護", html)
 
   def test_gold_is_shown(self):
     """お金（#588）: 詳細の見出しと一覧のカードに所持金を出す。"""
@@ -677,7 +682,7 @@ class PagesTest(unittest.TestCase):
   def test_towns_page_has_the_dojo(self):
     html = website.build_towns(WORLD)
     self.assertIn("道場", html)
-    self.assertIn(f"{WORLD['season']['skills']['price']:,}文で 1 つ", html)
+    self.assertIn(f"{WORLD['season']['skills']['price']:,}文/回", html)  # 道場の説明は値段だけ（#705）
     self.assertIn(f"{WORLD['season']['inn']['price']}文", html)  # 旅籠
     self.assertIn("野宿", html)
     card = html.split('id="edo"')[1].split('<div class="card')[0]  # 江戸（坂東は武力）
@@ -700,7 +705,15 @@ class PagesTest(unittest.TestCase):
     )  # 主の戦法（禁呪）は護摩堂（#578・#582・#665）
     lord = WORLD["bosses"][tactics["list"]["barrier"]["foe"]]
     need = tactics["kills"]["boss"]
-    self.assertIn(f"{lord['name']}の禁呪。{types[lord['type']]['monster_name']}の物の怪を {need} 体倒し", gomado)
+    self.assertIn(
+      f'<span class="note">{types[lord["type"]]["monster_name"]}：{need}体</span>', gomado
+    )  # 要る数だけ（#705）
+    shrine = re.search(r"<th>祠</th><td>(.*?)</td>", html.split('id="odawara"')[1].split('<div class="card')[0]).group(
+      1
+    )
+    self.assertIn(f'<span class="note">坂東：{WORLD["season"]["blessings"]["kills"]}体</span>', shrine)
+    self.assertIn(f"<th>店</th><td>💊丸薬 {WORLD['season']['potion']['price']}文</td>", html)  # 丸薬の説明は出さない
+    self.assertNotIn("<th>道（", html)  # 道の行は出さない（#705）
     self.assertNotIn("討ったことがあれば", html)  # 討っていなくても覚える（#659）
     # 護摩堂・祠は、どの開いた町にも行を出し、ない町は「なし」（#667）
     self.assertIn("<th>護摩堂</th><td>なし</td>", card)  # 江戸には主の依頼がない
@@ -708,12 +721,13 @@ class PagesTest(unittest.TestCase):
     oshima = html.split('id="oshima"')[1].split('<div class="card')[0]
     self.assertIn("<th>指南所</th><td><span", oshima)  # 大島の指南所は磯撫の仁王立ち（#693）
     self.assertIn("<th>祠</th><td>なし</td>", card)
+    rows = ("道場", "指南所", "護摩堂", "祠", "旅籠", "店")
     for town in WORLD["towns"]:
       one = html.split(f'id="{town}"')[1].split('<div class="card')[0]
-      self.assertEqual([one.count(f"<th>{k}</th>") for k in ("指南所", "護摩堂", "祠")], [1, 1, 1], town)
-    closed = html.split('id="kyoto"')[1].split('<div class="card')[0]  # 開放していない町には出さない
-    self.assertNotIn("<th>護摩堂</th>", closed)
-    self.assertNotIn("<th>祠</th>", closed)
+      self.assertEqual([one.count(f"<th>{k}</th>") for k in rows], [1] * 6, town)
+    # 開いていない町にも、道場のほかの行を出す（#705）
+    closed = html.split('id="kyoto"')[1].split('<div class="card')[0]
+    self.assertEqual([closed.count(f"<th>{k}</th>") for k in rows], [0, 1, 1, 1, 1, 1])
     self.assertIn('<th>祠</th><td><span class="sk bless"', html.split('id="oshima"')[1].split('<div class="card')[0])
     # 大島は大海（海域）の町なので、東海ではなく「大海」のタブに出る（#669）。
     # タブの並びは物の怪のページと同じ: 陸の地方（開いた町のある地方が先）のあとに海域（#671）
@@ -726,7 +740,7 @@ class PagesTest(unittest.TestCase):
     self.assertEqual(
       re.findall(r'class="card[^"]*" id="(\w+)"', pacific), ["oshima", "kozushima", "miyakejima", "hachijojima"]
     )
-    self.assertNotIn("<th>祠</th>", pacific.split('id="kozushima"')[1])
+    self.assertIn("<th>祠</th><td>なし</td>", pacific.split('id="kozushima"')[1])
     self.assertNotIn('id="oshima"', html.split('id="panel-tokai"')[1].split("</section>")[0])
     self.assertEqual(edo.count('class="sk art"'), 0)  # 道場は特性だけ（戦法は指南所。#671）
     edo_shinanjo = re.search(r"<th>指南所</th><td>(.*?)</td>", card).group(1)

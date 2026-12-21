@@ -5,7 +5,7 @@
   index.html          諸国絵図（拡大・移動ができる。町や霊場にマウスを乗せると説明が出る）
   ranking.html        総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順。その日と通算の勝敗・勝率も並べる）、これまでの記録の番付、型ごと・地方ごとの討伐数の番付
   heroes.html         旅をしているもののふの一覧（居場所・能力・スキル・番付・今日の出来事）
-  towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・道。指南所・護摩堂・祠のない町は「なし」、開放していない町は「-」）
+  towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店。指南所・護摩堂・祠のない町は「なし」、開放していない町には道場を出さない）
   monsters.html       物の怪（地方・海域ごとのタブ。街道の地形の割合・生息地・型・能力。地形で絞り込める）
   training.html       調練（型どうしの勝率と、物の怪と戦ったあとの残り生命。training.py）
   guide.html          手引き（能力・型・スキル・戦いの決まり・依頼・旅の説明）
@@ -222,6 +222,7 @@ h2.hp-name{font-size:30px;line-height:1.2;margin:0 0 8px;border:0;padding:0;font
 .hp-facts{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:14px}
 .hp-facts b{font-size:17px;font-variant-numeric:tabular-nums}
 .hp-facts>span{display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px 6px}
+.potions i{font-style:normal}.potions i.none{opacity:.25;filter:grayscale(1)}
 .hp-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px;margin:14px 0}
 .hp-stack{display:grid;gap:14px;align-content:start}
 .hp-sec{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:14px 0}
@@ -744,8 +745,9 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
 
 # ---- 町 ---------------------------------------------------------------------------------
 def build_towns(world: dict) -> str:
-  """町の情報（説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・道）。全部の町を地方ごとに出し
-  （陸の地方（開放した町のある地方が先）→ 海域 → その他。area_groups）、開放していない町は、道などを「-」にする。指南所・護摩堂・祠は開放した町すべてに行を出し、ない町は「なし」。"""
+  """町の情報（説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店。#705 で道の行と説明の文をやめた）。全部の町を地方ごとに出す
+  （陸の地方（開放した町のある地方が先）→ 海域 → その他。area_groups）。指南所・護摩堂・祠はどの町にも行を出し、ない町は「なし」。
+  開放していない町には道場を出さない。"""
   cfg = world["season"]
   places = world["places"]
   opened = set(world["towns"])
@@ -759,17 +761,13 @@ def build_towns(world: dict) -> str:
       for kind in ("flat", "rate")
       for v, _ in cfg["skills"][kind]
     )
-    return (
-      f'<span class="dojo">{badges}</span>'
-      f'<span class="note nowrap">（{cfg["skills"]["price"]:,}文で 1 つ。張り出しの回ごとに 1 回。役割の能力も出る）</span>'
-    )
+    return f'<span class="dojo">{badges}</span><span class="note nowrap">{cfg["skills"]["price"]:,}文/回</span>'
 
   def town_tactics(town: str, forbidden: bool) -> list[str]:
     """町で覚える戦法（指南所。#671）か、授かる禁呪（護摩堂。#665）のバッジと条件。"""
     return [
-      f'{tactic_badge(world, tid)}<span class="note">（{escape(foe["name"])}の{game.tactic_label(world, tid)}。'
-      f"{escape(cfg['types'][foe['type']]['monster_name'])}の物の怪を {game.tactic_need(world, tid)} 体倒し、"
-      "枠が埋まっていれば、強くなるときだけ入れ替える）</span>"
+      f'{tactic_badge(world, tid)}<span class="note">'
+      f"{escape(cfg['types'][foe['type']]['monster_name'])}：{game.tactic_need(world, tid)}体</span>"
       for tid in game.tactics(world)
       if (foe := game.tactic_foe(world, tid))["town"] == town
       and (game.tactic_label(world, tid) == game.FORBIDDEN) == forbidden
@@ -779,9 +777,7 @@ def build_towns(world: dict) -> str:
     """町の祠で受ける加護のバッジと条件（#665）。"""
     need = cfg["blessings"]["kills"]
     return [
-      f"{blessing_badge(world, {}, b)}"
-      f'<span class="note">（{escape(game.blessing_info(world, b)["text"])}。'
-      f"{escape(game.region_name(world, b))}の物の怪を {need} 体倒すと）</span>"
+      f'{blessing_badge(world, {}, b)}<span class="note">{escape(game.region_name(world, b))}：{need}体</span>'
       for b in game.shrine_blessings(world, town)
     ]
 
@@ -789,42 +785,21 @@ def build_towns(world: dict) -> str:
     f'{cfg["inn"]["price"]}文<span class="note">（1 行動で生命が全回復する。足りなければ野宿で、'
     f"最大生命の {cfg['rest_heal_rate']:.0%} 回復）</span>"
   )
-  potion = cfg["potion"]
-  shop = (
-    f'💊丸薬 {potion["price"]}文<span class="note">（{potion["keep"]} つまで持てる。戦いのあと生命が最大生命の '
-    f"{cfg['prep']['potion_below']:.0%} を下回っていたら使い、最大生命の {potion['heal_rate']:.0%} 戻る）</span>"
-  )
+  shop = f"💊丸薬 {cfg['potion']['price']}文"
 
   def rows_of(town: str) -> list[tuple[str, str]]:
     slots = game.quests_per_day(world, town)
     marks = " ".join(["📜"] * slots)
     size = f'<span role="img" aria-label="依頼の枠 {slots} 件">{marks}</span>'
-    if town not in opened:
-      return [("口入れ屋の規模", size), ("道（行き先と行動回数）", "-")]
-    kinds = {"land": "陸路", "sea": "航路"}
-    roads = [
-      f"{escape(places[b]['name'])}（{kinds.get(world['road_info'][(town, b)]['kind'], '')} "
-      f"{world['roads'][(town, b)]}）"
-      for b in world["neighbors"][town]
-    ]
-    roads += [
-      f"{escape(places[r['from'] if r['to'] == town else r['to']]['name'])}（霊場）"
-      for r in world["trails"]
-      if town in (r["from"], r["to"])
-    ]
+    # 指南所・護摩堂・祠は、どの町にも出し、ない町は「なし」（#667・#671）。開いていない町にも出す（道場は出さない。#705）
     return [
       ("口入れ屋の規模", size),
-      ("道場", dojo(town)),
-      # 指南所・護摩堂・祠は、開放した町には、どの町にも出す（#667・#671）
+      *([("道場", dojo(town))] if town in opened else []),
       (game.SHINANJO, "<br>".join(town_tactics(town, forbidden=False)) or "なし"),
-      (
-        game.GOMADO,
-        "<br>".join(town_tactics(town, forbidden=True)) or "なし",
-      ),  # 開放した町には、どの町にも出す（#667）
+      (game.GOMADO, "<br>".join(town_tactics(town, forbidden=True)) or "なし"),
       ("祠", "<br>".join(shrine(town)) or "なし"),
       ("旅籠", inn),
       ("店", shop),
-      ("道（行き先と行動回数）", "・".join(roads) or "-"),
     ]
 
   def card(town: str) -> str:
@@ -1652,9 +1627,16 @@ def hero_head(world: dict, hero: dict, state: dict) -> str:
     + hp_meter("生命", h["hp"], st["max_hp"], "low" if h["hp"] * 3 < st["max_hp"] else "")
     + '<div class="hp-facts">'
     + f'<span title="お金（どの町でも使える）">お金 <b>{h["gold"]}</b>文</span>'
-    + f'<span title="丸薬（戦いのあとに使う。#620）">💊丸薬 <b>{h["potions"]}</b></span>'
+    + potion_marks(world, h["potions"])
     + "</div></div></div>"
   )
+
+
+def potion_marks(world: dict, held: int) -> str:
+  """丸薬（#620）: 持てる数（potion.keep）の分だけ 💊 を並べ、持っていない分は薄くする。数は出さない（#705）。"""
+  keep = world["season"]["potion"]["keep"]
+  marks = "".join("<i>💊</i>" if i < held else '<i class="none">💊</i>' for i in range(max(keep, held)))
+  return f'<span class="potions" role="img" aria-label="丸薬 {held}/{keep}">丸薬 {marks}</span>'
 
 
 def hero_today(state: dict) -> str:
@@ -1709,11 +1691,7 @@ def hero_slain(world: dict, state: dict) -> str:
     + '<h4 class="hp-sub">地方・海域</h4>'
     + (bars([(places[p]["name"], n) for p, n in by_place]) if by_place else '<p class="note">まだない</p>')
   )
-  return (
-    f'<section class="hp-sec"><h3>討伐の内訳</h3><div class="hp-slain">{body}</div>'
-    '<p class="note">倒した物の怪と、討った大物・主の数（大物は依頼の町の地方、主は霊場の地方に数える）。'
-    f"物の怪は {SLAIN_SINCE} から数えている（それより前の分は入らない）</p></section>"
-  )
+  return f'<section class="hp-sec"><h3>討伐の内訳</h3><div class="hp-slain">{body}</div></section>'
 
 
 STAT_BAR_MAX = 300  # 能力の棒グラフの目盛り（もののふどうしで見比べられるよう固定）
@@ -1775,56 +1753,44 @@ def skill_badges(world: dict, state: dict) -> str:
   return f'<span class="sks">{"".join(items)}</span>' if items else "なし"
 
 
+def slot_boxes(filled: list[str], size: int) -> str:
+  """枠の箱を並べる（埋まった箱 filled と、残りは「空き」）。"""
+  empty = '<div class="hp-slot empty"><div class="n">空き</div></div>'
+  return '<div class="hp-gear">' + "".join(filled) + empty * max(0, size - len(filled)) + "</div>"
+
+
 def hero_skills(world: dict, state: dict) -> str:
-  """特性（skills.size の数だけ並べ、空きは「空き」。#576）と、戦法/禁呪（覚えたもの・枠の数・覚えるまでの討伐数）と、
-  加護（blessings.size の数だけ並べ、空きは「空き」。受けるまでの地方・海域の討伐数。#660）。"""
-  size = game.skill_size(world)
-  boxes = [f'<div class="hp-slot"><div class="n">{skill_badge(world, sk)}</div></div>' for sk in state["skills"]]
-  boxes += ['<div class="hp-slot empty"><div class="n">空き</div></div>'] * max(0, size - len(state["skills"]))
+  """特性（skills.size。#576）・加護（blessings.size。#660）・戦法・禁呪（tactics.size。#703）の順に、枠の数だけ箱を並べ、
+  空きは「空き」。数（n/m）と、覚えるまでの討伐数は出さない（枠を見ればわかる。#705）。"""
   table = game.tactics(world)
-  held = "".join(
-    f'<div class="hp-slot"><div class="k">{escape(table[t]["text"])}</div><div class="n">{tactic_badge(world, t)}</div></div>'
-    for t in state["tactics"]
-  )
-  near = "、".join(
-    f"{table[t]['name']}（{world['places'][(foe := game.tactic_foe(world, t))['town']]['name']}・"
-    f"{world['season']['types'][foe['type']]['monster_name']} {n}/{game.tactic_need(world, t)}）"
-    for t, n in game.tactic_progress(world, state)[:3]
-  )
-  return (
-    f'<section class="hp-sec"><h3>特性（{len(state["skills"])}/{size}）</h3><div class="hp-gear">'
-    + "".join(boxes)
-    + "</div><h3>戦法/禁呪（"
-    + "・".join(
-      f"{label} {len(game.held_tactics(world, state, kind))}/{game.tactic_size(world, kind)}"
-      for kind, label in (("elite", "戦法"), ("boss", game.FORBIDDEN))
+
+  def tactic_boxes(kind: str) -> str:
+    return slot_boxes(
+      [
+        f'<div class="hp-slot"><div class="k">{escape(table[t]["text"])}</div><div class="n">{tactic_badge(world, t)}</div></div>'
+        for t in game.held_tactics(world, state, kind)
+      ],
+      game.tactic_size(world, kind),
     )
-    + "）</h3>"
-    + (f'<div class="hp-gear">{held}</div>' if held else '<p class="note">まだ覚えていない</p>')
-    + (f'<p class="note">あと少しの戦法/禁呪: {escape(near)}</p>' if near else "")
-    + hero_blessings(world, state)
-    + "</section>"
-  )
 
-
-def hero_blessings(world: dict, state: dict) -> str:
-  """もののふのページの加護（#660）: 持っている加護（効きを添える）と空き、受けるまでの討伐数（多い順に 3 つ）。"""
-  size, need = game.blessing_size(world), game.blessing_cfg(world)["kills"]
-  boxes = [
+  blessings = [
     f'<div class="hp-slot"><div class="k">{escape(game.blessing_text(world, state, b))}</div>'
     f'<div class="n">{blessing_badge(world, state, b)}</div></div>'
     for b in state["blessings"]
   ]
-  boxes += ['<div class="hp-slot empty"><div class="n">空き</div></div>'] * max(0, size - len(state["blessings"]))
-  near = "、".join(
-    f"{game.blessing_name(world, b)}（{game.region_name(world, b)}の物の怪 {min(n, need)}/{need}）"
-    for b, n in game.blessing_progress(world, state)[:3]
-  )
   return (
-    f'<h3>加護（{len(state["blessings"])}/{size}）</h3><div class="hp-gear">'
-    + "".join(boxes)
-    + "</div>"
-    + (f'<p class="note">あと少しの加護: {escape(near)}</p>' if near else "")
+    '<section class="hp-sec"><h3>特性</h3>'
+    + slot_boxes(
+      [f'<div class="hp-slot"><div class="n">{skill_badge(world, sk)}</div></div>' for sk in state["skills"]],
+      game.skill_size(world),
+    )
+    + "<h3>加護</h3>"
+    + slot_boxes(blessings, game.blessing_size(world))
+    + "<h3>戦法</h3>"
+    + tactic_boxes("elite")
+    + f"<h3>{game.FORBIDDEN}</h3>"
+    + tactic_boxes("boss")
+    + "</section>"
   )
 
 

@@ -447,7 +447,9 @@ def updated(today: date) -> str:
 
 # ---- 絵図（最初のページ） ------------------------------------------------------------------
 def build_map(world: dict, today: date) -> str:
-  svg = mapsvg.render(world, [], legend=False)  # 凡例は枠の下に置く（移動・拡大しても動かない）。見出しは出さない（#698）
+  svg = mapsvg.render(
+    world, [], legend=False
+  )  # 凡例は枠の下に置く（移動・拡大しても動かない）。見出しは出さない（#698）
   body = [f"<h2>諸国絵図</h2>{updated(today)}"]
   if svg:
     svg = svg[svg.index("<svg") :]

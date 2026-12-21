@@ -246,7 +246,7 @@ def legend_html(here: bool = False) -> str:
   for shape, x0, tx, label in legend_items(ly, here):
     w = tx - 4 - x0
     parts.append(
-      f'<span><svg width="{w}" height="24" viewBox="{x0} 0 {w} 24" aria-hidden="true">{shape}</svg>'
+      f'<span><svg width="{w}" height="26" viewBox="{x0} -1 {w} 26" aria-hidden="true">{shape}</svg>'
       f"{escape(label)}</span>"
     )
   return '<div class="map-legend">' + "".join(parts) + "</div>"

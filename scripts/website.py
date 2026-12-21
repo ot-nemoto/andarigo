@@ -197,8 +197,6 @@ font-size:18px;cursor:pointer}
 .zoom button.wide{width:auto;padding:0 10px;font-size:13px}
 .zoom button[aria-pressed="true"]{background:#6b4a1f;border-color:#6b4a1f;color:#fffaf0}
 #map.no-cost .road-cost,#map.no-name .place-name{display:none}
-.map-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:8px 0 6px}
-.map-head b{font-size:18px;color:#3f2f22}.map-head span{font-size:13px;color:#6b5a48}
 .map-legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin:6px 0 0;font-size:13px;color:#3f2f22}
 .map-legend span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 @media (max-width:480px){.zoom{right:4px;top:4px;gap:3px}.zoom button{width:28px;height:28px;font-size:15px}
@@ -449,13 +447,11 @@ def updated(today: date) -> str:
 
 # ---- 絵図（最初のページ） ------------------------------------------------------------------
 def build_map(world: dict, today: date) -> str:
-  svg = mapsvg.render(world, [], legend=False)  # 見出しと凡例は、枠の外に置く（移動・拡大しても動かない。#698）
+  svg = mapsvg.render(world, [], legend=False)  # 凡例は枠の下に置く（移動・拡大しても動かない）。見出しは出さない（#698）
   body = [f"<h2>諸国絵図</h2>{updated(today)}"]
   if svg:
     svg = svg[svg.index("<svg") :]
-    title, sub = mapsvg.TITLE
     body.append(
-      f'<div class="map-head"><b>{title}</b><span>{sub}</span></div>'
       '<div id="map">' + svg + '<div class="zoom"><button id="zin" title="拡大">＋</button>'
       '<button id="zout" title="縮小">－</button><button id="zhome" class="wide" title="最初の範囲に戻す">戻す</button>'
       '<button id="zall" class="wide" title="北海道・沖縄まで、地図の全体を見せる">全体</button>'

@@ -159,9 +159,7 @@ class SiteTest(unittest.TestCase):
     root = ET.fromstring(svg)  # 正しい SVG として埋め込まれている
     self.assertEqual(list(root.iter("{http://www.w3.org/2000/svg}a")), [])  # 地図に名札（リンク）は出さない
     self.assertIsNone(root.find('.//{http://www.w3.org/2000/svg}g[@class="hero"]'))
-    self.assertNotIn("街道と霊場", svg)  # 見出しと凡例は、地図の枠の外（#698）
-    self.assertIn('<div class="map-head"><b>街道と霊場</b>', html)
-    self.assertLess(html.index('class="map-head"'), html.index('<div id="map">'))  # 見出しは枠の上
+    self.assertNotIn("街道と霊場", html)  # 見出しは出さない。凡例は地図の枠の外（#698）
     self.assertLess(html.index('<div id="map">'), html.index('<div class="map-legend">'))  # 凡例は枠の下
     legend = html[html.index('<div class="map-legend">') :]
     for label in ("町", "霊場", "陸路", "航路", "霊場への道", "移動にかかる行動回数"):

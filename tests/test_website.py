@@ -717,7 +717,11 @@ class PagesTest(unittest.TestCase):
     monster_tabs = re.findall(r'role="tab"[^>]*>([^<]+)', website.build_monsters(WORLD))
     self.assertEqual(tabs, [t for t in monster_tabs if t in tabs])
     pacific = html.split('id="panel-pacific"')[1].split("</section>")[0]
-    self.assertEqual(re.findall(r'class="card[^"]*" id="(\w+)"', pacific), ["oshima"])
+    # 神津島・三宅島・八丈島は大海の町だが、まだ開いていない（#701）
+    self.assertEqual(
+      re.findall(r'class="card[^"]*" id="(\w+)"', pacific), ["oshima", "kozushima", "miyakejima", "hachijojima"]
+    )
+    self.assertNotIn("<th>祠</th>", pacific.split('id="kozushima"')[1])
     self.assertNotIn('id="oshima"', html.split('id="panel-tokai"')[1].split("</section>")[0])
     self.assertEqual(edo.count('class="sk art"'), 0)  # 道場は特性だけ（戦法は指南所。#671）
     edo_shinanjo = re.search(r"<th>指南所</th><td>(.*?)</td>", card).group(1)

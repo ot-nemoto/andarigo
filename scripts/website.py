@@ -1080,12 +1080,18 @@ def build_guide(world: dict) -> str:
   coef = cfg["combat"]["coef"]
   types = cfg["types"]
 
-  def table(head: tuple[str, ...], rows: list[tuple[str, ...]]) -> str:  # rows は HTML（エスケープ済み）
+  def table(head: tuple[str, ...], rows: list[tuple[str, ...]], num: int = 0) -> str:
+    """手引きの表。rows は HTML（エスケープ済み）。num なら、最後の num 列を数の列（右寄せ）にする（#712）。"""
+    start = len(head) - num
+
+    def cell(tag: str, i: int, c: str) -> str:
+      return f'<{tag} class="num">{c}</{tag}>' if i >= start else f"<{tag}>{c}</{tag}>"
+
     return (
       '<div class="scroll"><table class="guide"><tr>'
-      + "".join(f"<th>{h}</th>" for h in head)
+      + "".join(cell("th", i, h) for i, h in enumerate(head))
       + "</tr>"
-      + "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows)
+      + "".join("<tr>" + "".join(cell("td", i, c) for i, c in enumerate(r)) + "</tr>" for r in rows)
       + "</table></div>"
     )
 
@@ -1115,7 +1121,8 @@ def build_guide(world: dict) -> str:
       escape(t["monster_name"]),
       escape(key_text(tid)),
       escape(t.get("text", "")),
-      escape(" ".join(f"{view.STAT_SHORT[k]}{t['stats'][k]}" for k in B.STATS)),
+      *(str(t["stats"][k]) for k in B.STATS),  # 配分は能力ごとの列（#712）
+      str(sum(t["stats"][k] for k in B.STATS)),
     )
     for tid, t in types.items()
   ]
@@ -1131,7 +1138,11 @@ def build_guide(world: dict) -> str:
       "合計が同じでも、配分によって手強い型・倒しやすい型が自然に出る。"
       "型どうしの相性と、敵の型ごと・組み合わせごとの手強さは"
       '<a href="training.html">調練</a>。</p>'
-      + table(("型", "物の怪の型", "要の能力", "戦い方", "配分（合計 400）"), type_rows),
+      + table(
+        ("型", "物の怪の型", "要の能力", "戦い方", *(B.STAT_NAMES[k] for k in B.STATS), "合計"),
+        type_rows,
+        num=len(B.STATS) + 1,
+      ),
     )
   )
   sk = cfg["skills"]

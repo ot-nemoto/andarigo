@@ -218,7 +218,8 @@ class BattleTest(unittest.TestCase):
     with mock.patch.object(B, "_aim", side_effect=spy):
       r = B.fight_party(self.party("僧兵", "僧兵"), B.fighter(foe), random.Random(0))
     self.assertEqual(r["down"], 0)  # 倒れずに終わった戦いなら、引いた回数は 1 + 3 秒ごとの回数
-    self.assertEqual(len(calls), 1 + int((r["time"] - 1e-9) // 3))
+    due = 1 + int((r["time"] - 1e-9) // 3)
+    self.assertIn(len(calls), (due, due + 1))  # 大物がちょうど 3 秒の倍数で倒れると、その時の分も引く
 
 
 # 戦法の効き方 → 元の型

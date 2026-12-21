@@ -13,7 +13,7 @@ import world as W
 # 優先して出す出来事（前ほど優先）
 HIGHLIGHTS = (
   "依頼達成",
-  "戦法/禁呪の枠が",
+  "を討ち、",  # はじめて討った大物・主で能力が上がった（#703）
   "の加護（",
   "護摩堂で",
   "指南所で",
@@ -76,13 +76,17 @@ def skills_text(world: dict, state: dict) -> str:
 
 
 def tactics_text(world: dict, state: dict) -> str:
-  """覚えた戦法を「・」でつなぎ、枠の数を添える（例:「鉄壁・結界〔禁呪〕（2/3 枠）」。主の戦法には〔禁呪〕。#582）。"""
+  """覚えた戦法を「・」でつなぎ、枠の数を添える（例:「鉄壁・結界〔禁呪〕（戦法 1/4・禁呪 1/2）」。主の戦法には〔禁呪〕。#582・#703）。"""
   table = game.tactics(world)
   names = "・".join(
     table[t]["name"] + (f"〔{game.FORBIDDEN}〕" if game.tactic_label(world, t) == game.FORBIDDEN else "")
     for t in state["tactics"]
   )
-  return f"{names or 'なし'}（{len(state['tactics'])}/{game.tactic_slots(world, state)} 枠）"
+  counts = "・".join(
+    f"{label} {len(game.held_tactics(world, state, kind))}/{game.tactic_size(world, kind)}"
+    for kind, label in (("elite", "戦法"), ("boss", game.FORBIDDEN))
+  )
+  return f"{names or 'なし'}（{counts}）"
 
 
 def blessings_text(world: dict, state: dict) -> str:
@@ -188,7 +192,7 @@ def build_text(world: dict, state: dict) -> str:
   rec = state["record"]
   detail = [
     "",
-    "── 能力（もと ＋ 特性）──",
+    "── 能力（もと ＋ はじめて討った大物・主 ＋ 特性）──",
     f"最大生命 {s['max_hp']}  お金: {hero['gold']}文  丸薬: {hero['potions']}",
     f"役割: {game.role_info(world, state)['name']}（{game.role_info(world, state)['text']}）",
     "  ".join(

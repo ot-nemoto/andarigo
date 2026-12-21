@@ -8,7 +8,7 @@
 もののふは HP を戦いのあとも持ち越すので、始まりの HP を渡せる（渡さなければ最大 HP から）。
 
 大物・主とは、何人かで同時に戦う（fight_party）。大物・主の HP は foe_hp 倍、疲れ方は party_fade 倍で、
-大物の狙いは、倒れていないもののふからランダムに選ぶ（taunt 0。#586）。
+大物の狙いは e^(taunt×(防御 + 体力)/100) の重みの抽選で、守りの固いもののふほど狙われやすい（#681）。
 
 戦法の効き方（ARTS。#566 の技を #574 で戦法に）は、fighter の arts（{効き方: 効き}）で渡す。戦法は season.json の tactics
 （主の戦法は禁呪。#582）。効きは、元の大物・主の型の要の能力に比例する（#584）。fighter を作るとき、戦い始めの能力で
@@ -45,8 +45,14 @@ FADE = ("guard", "might", "art", "mob", "wit", "sight")  # 疲れで落ちる能
 #   barrier    結界   組の全員の防御・見切が (1 + value×(防御＋見切)÷2) 倍（禁呪）
 #   nectar     甘露   組の全員の疲れ方が value×(気力＋体力)÷2 の割合だけゆるく、1 秒ごとに最大 HP の
 #                     value÷75×(気力＋体力)÷2 の割合だけ戻る（禁呪）
-# 禁呪（barrier・nectar）は、大物・主との戦いでは組の全員にも効く。持ち主の能力で数に直し、組の中で一番大きい効きだけ（重ならない）。
-ARTS = ("undying", "charge", "focus", "parry", "afterimage", "insight", "combo", "wall", "barrier", "nectar")
+#   hex        呪縛   相手の武力・武芸が value×(気力＋機動)÷2 の割合だけ下がる（旗の効き。#681）
+#   rally      鼓舞   組の全員の一撃が (1 + value×(気力＋機動)÷2) 倍（旗の効き。#681）
+# 禁呪（barrier・nectar）と旗の効き（hex・rally）は、大物・主との戦いでは組の全員にも効く。持ち主の能力で数に直し、
+# 組の中で一番大きい効きだけ（重ならない）。1 対 1 では持ち主にだけ効く（呪縛は相手を弱める）。
+ARTS = (
+  *("undying", "charge", "focus", "parry", "afterimage", "insight", "combo", "wall", "barrier", "nectar"),
+  *("hex", "rally"),
+)
 # 同じ効き方の戦法を 2 つ以上持つときは足し合わせ、この上限で止める（#574）
 ART_CAPS = {
   "undying": 0.02,
@@ -59,6 +65,8 @@ ART_CAPS = {
   "wall": 0.02,
   "barrier": 0.02,
   "nectar": 0.015,
+  "hex": 0.0075,
+  "rally": 0.005,
 }
 # 数に直した効きの上限
 GUTS_HP = 0.3  # 不屈で踏みとどまる HP（最大 HP の割合）
@@ -66,6 +74,8 @@ COMBO_MAX = 0.8  # 連撃の割合
 WALL_MAX = 0.6  # 鉄壁で軽くなる割合
 TENACITY_MAX = 0.8  # 甘露で疲れ方がゆるくなる割合
 NECTAR_REGEN = 75  # 甘露の HP の戻り = 疲れのゆるさの value ÷ 75
+HEX_MAX = 0.5  # 呪縛で相手の武力・武芸が下がる割合
+RALLY_MAX = 0.5  # 鼓舞で一撃が重くなる割合
 LINE = 40  # 猛進・鉄壁が効き始める能力（要の能力の平均）
 
 
@@ -105,7 +115,7 @@ def resolve(arts: dict, stats: dict) -> dict:
 
 
 def _aura_of(arts: dict, stats: dict) -> dict:
-  """禁呪（組の全員に効く戦法）を、持ち主の能力 stats で数に直す（{barrier, tenacity, regen}）。"""
+  """禁呪と旗の効き（組の全員に効く戦法）を、持ち主の能力 stats で数に直す（{barrier, tenacity, regen, hex, rally}）。"""
   out: dict = {}
   if v := arts.get("barrier"):
     out["barrier"] = v * _avg(stats, "guard", "sight")
@@ -113,6 +123,10 @@ def _aura_of(arts: dict, stats: dict) -> dict:
     x = _avg(stats, "spi", "vit")
     out["tenacity"] = min(TENACITY_MAX, v * x)
     out["regen"] = v / NECTAR_REGEN * x
+  if v := arts.get("hex"):
+    out["hex"] = min(HEX_MAX, v * _avg(stats, "spi", "mob"))
+  if v := arts.get("rally"):
+    out["rally"] = min(RALLY_MAX, v * _avg(stats, "spi", "mob"))
   return out
 
 
@@ -158,7 +172,7 @@ DEFAULT_COEF = {
   "time_limit": 90,
   "party_time_limit": 180,  # 何人かで戦うときの時間切れ（大物・主が逃げる）
   "foe_hp": 1.0,  # 大物・主の HP の倍率
-  "taunt": 0.0,  # 大物・主の狙い: e^(taunt×(防御 + 体力)/100) の重みの抽選（0 ならランダム。#586）
+  "taunt": 2.0,  # 大物・主の狙い: e^(taunt×(防御 + 体力)/100) の重みの抽選（0 ならランダム。#586 で 0、#681 で 2）
   "party_fade": 1.0,  # 大物・主との戦いの疲れ方の倍率
   "dt": 0.1,
 }
@@ -176,7 +190,7 @@ def fade(spi: float, t: float, c: dict, k: float = 1.0) -> float:
 
 
 def aura(members: list[tuple[dict, dict]]) -> dict:
-  """組の全員に効く禁呪（結界・甘露）。members は組の [(能力, 戦法の効き)]。持ち主の能力で数に直し、
+  """組の全員に効く禁呪（結界・甘露）と旗の効き（呪縛・鼓舞。#681）。members は組の [(能力, 戦法の効き)]。持ち主の能力で数に直し、
   組の中で一番大きい効きだけ（重ならない）。fighter の team に渡す形。"""
   return _larger(_aura_of(arts, stats) for stats, arts in members)
 
@@ -189,8 +203,8 @@ def fighter(
   team: dict | None = None,
 ) -> dict:
   """戦う者。stats は 8 つの能力（STATS）。hp を省くと最大 HP から始める。
-  arts は自分の戦法の効き（{効き方: 効き}。combine の戻り値）、team は組の全員に効く禁呪（aura の戻り値）。
-  戦法は stats（結界で上がる前）で数に直して fx に持つ。自分の禁呪と組の禁呪は、大きいほうだけ効く。
+  arts は自分の戦法の効き（{効き方: 効き}。combine の戻り値）、team は組の全員に効く禁呪と旗の効き（aura の戻り値）。
+  戦法は stats（結界で上がる前）で数に直して fx に持つ。自分のものと組のものは、大きいほうだけ効く。
   s0 は戦い始めの能力、s は疲れで落ちた今の能力（_refresh で毎 0.1 秒決め直す）。"""
   c = coef or DEFAULT_COEF
   arts = arts or {}
@@ -202,6 +216,10 @@ def fighter(
     fx["tenacity"] = tm["tenacity"]
   if tm.get("regen"):
     fx["regen"] = fx.get("regen", 0) + tm["regen"]
+  if tm.get("rally"):  # 鼓舞: 一撃が重い（猛進と掛け合わせる）
+    fx["dmg_mul"] = fx.get("dmg_mul", 1) * (1 + tm["rally"])
+  if tm.get("hex"):  # 呪縛: 戦いの始めに相手を弱める（fight・fight_party の weak）
+    fx["hex"] = tm["hex"]
   base = {k: stats[k] for k in STATS}
   top = c["hp0"] + c["hp"] * base["vit"]  # 戦いの中は小数のまま（表示と状態は max_hp で四捨五入した値）
   f = {
@@ -221,6 +239,9 @@ def _refresh(f: dict, t: float, c: dict, k: float = 1.0) -> None:
   m = fade(f["s0"]["spi"], t, c, k * (1 - f["fx"].get("tenacity", 0)))
   for key in FADE:
     f["s"][key] = f["s0"][key] * m
+  if w := f.get("weak"):  # 相手の呪縛で、武力・武芸が下がっている（その戦いの間だけ）
+    for key in ("might", "art"):
+      f["s"][key] *= 1 - w
   s = f["s"]
   itv = max(c["mel_cd_min"], c["mel_cd0"] - c["mel_cd"] * s["art"] - c["mel_cd_mob"] * s["mob"])
   f["itv"] = itv
@@ -285,6 +306,14 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
       _hurt(op, dmg, rng)
 
 
+def _weaken(f: dict, hex_: float) -> None:
+  """呪縛を受けた f の武力・武芸を、その戦いの間だけ hex_ の割合下げる（_refresh で効かせ、戦いの終わりに外す。重ならない）。"""
+  if hex_ > 0:
+    f["weak"] = hex_
+  else:
+    f.pop("weak", None)
+
+
 def fight(a: dict, b: dict, rng: random.Random, coef: dict | None = None) -> dict:
   """a と b（fighter）が戦う。a・b の hp は書き換える（戦いのあとの残り HP）。
   戻り値: {"winner": 0 か 1, "time": 決着の秒, "timeout": 時間切れか}。
@@ -297,11 +326,13 @@ def fight(a: dict, b: dict, rng: random.Random, coef: dict | None = None) -> dic
   def done(i: int, timeout: bool = False) -> dict:
     for f in F:
       f.pop("cm", None)
+      f.pop("weak", None)
       f["hp"] = max(0.0, f["hp"])
     return {"winner": i, "time": round(t, 1), "timeout": timeout}
 
-  for f in F:
+  for i, f in enumerate(F):
     f["cm"] = 0.0
+    _weaken(f, F[1 - i]["fx"].get("hex", 0))
   while t < c["time_limit"]:
     for f in F:
       _refresh(f, t, c)
@@ -349,12 +380,16 @@ def fight_party(party: list[dict], foe: dict, rng: random.Random, coef: dict | N
   everyone = [*party, foe]
   for f in everyone:
     f["cm"] = 0.0
+  _weaken(foe, max((h["fx"].get("hex", 0) for h in party), default=0))  # 組の呪縛は一番大きいものだけ
+  for h in party:
+    _weaken(h, foe["fx"].get("hex", 0))
   target = _aim(party, list(range(len(party))), rng, c)
   near, t = False, 0.0
 
   def done(win: bool, timeout: bool = False) -> dict:
     for f in everyone:
       f.pop("cm", None)
+      f.pop("weak", None)
       f["hp"] = max(0.0, f["hp"])
     return {"win": win, "time": round(t, 1), "timeout": timeout, "down": sum(f["hp"] <= 0 for f in party)}
 

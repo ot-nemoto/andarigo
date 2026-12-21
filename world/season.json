@@ -21,7 +21,7 @@
  },
  "type_rule": {"top": 2},
  "combat": {
-  "coef": {"hp0": 600, "hp": 5.98, "approach": 4.0, "mel_cd0": 2.4, "mel_cd": 0.00519, "mel_cd_mob": 0.00731, "mel_cd_min": 0.6, "first_k": 0.00556, "art_share": 0.287, "dmg0": 90, "dmg": 2.44, "mel_guard": 0.00547, "crit": 0.00547, "crit_mul": 2.0, "ev_max": 0.821, "ev_tau": 157, "ev_mob_w": 0.535, "ev_pt": 191, "counter": 1.75, "ctr_mob": 0.00253, "gd_max": 0.87, "gd_tau": 39.8, "gd_pt": 85.7, "gd_through": 0.173, "read_mul": 1.36, "fade_rate": 0.0686, "fade_tau": 64.6, "fade_min": 0.185, "fade_start": 4.0, "time_limit": 90, "party_time_limit": 180, "foe_hp": 1.0, "taunt": 0.0, "party_fade": 1.0, "dt": 0.1},
+  "coef": {"hp0": 600, "hp": 5.98, "approach": 4.0, "mel_cd0": 2.4, "mel_cd": 0.00519, "mel_cd_mob": 0.00731, "mel_cd_min": 0.6, "first_k": 0.00556, "art_share": 0.287, "dmg0": 90, "dmg": 2.44, "mel_guard": 0.00547, "crit": 0.00547, "crit_mul": 2.0, "ev_max": 0.821, "ev_tau": 157, "ev_mob_w": 0.535, "ev_pt": 191, "counter": 1.75, "ctr_mob": 0.00253, "gd_max": 0.87, "gd_tau": 39.8, "gd_pt": 85.7, "gd_through": 0.173, "read_mul": 1.36, "fade_rate": 0.0686, "fade_tau": 64.6, "fade_min": 0.185, "fade_start": 4.0, "time_limit": 90, "party_time_limit": 180, "foe_hp": 1.0, "taunt": 2.0, "party_fade": 1.0, "dt": 0.1},
   "duel_bouts": 2,
   "standards": {
    "monster": {"name": "物の怪", "size": 1, "total": 160, "measure": "hp", "target": 0.8},

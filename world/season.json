@@ -54,6 +54,8 @@
  },
  "tactics": {
   "kills": {"elite": 40, "boss": 60},
+  "size": {"elite": 4, "boss": 2},
+  "first_kill": {"elite": 3, "boss": 5},
   "list": {
    "undying": {"line": "shield", "name": "不屈", "foe": "sea_monk", "effect": "undying", "value": 0.008, "text": "戦いに 1 度、倒れる一撃を (体力＋機動)÷2 × 0.8% の割合で耐え、最大 HP の 30% で踏みとどまる"},
    "rally": {"line": "banner", "name": "鼓舞", "foe": "great_eagle", "effect": "rally", "value": 0.003, "text": "一撃が (気力＋機動)÷2 × 0.3% 重い（50% まで）。大物・主との戦いでは、組の全員にも効く"},

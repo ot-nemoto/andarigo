@@ -609,7 +609,7 @@ class DojoTest(unittest.TestCase):
 
 class TacticTest(unittest.TestCase):
   """戦法を、その大物・主の町の指南所（禁呪は護摩堂）で、同じ型の物の怪の討伐数で覚える（#574・#578）。
-  その大物・主を討っていなくてもよい。枠は、討った大物・主の種類の数（#659）。"""
+  その大物・主を討っていなくてもよい（#659）。枠は戦法 4・禁呪 2 で、最初から空いている（#703）。"""
 
   ELITE, BOSS = WORLD["season"]["tactics"]["kills"]["elite"], WORLD["season"]["tactics"]["kills"]["boss"]
 
@@ -663,12 +663,9 @@ class TacticTest(unittest.TestCase):
     self.assertEqual({t for t, x in labels.items() if x == game.FORBIDDEN}, {"barrier", "nectar"})
     self.assertEqual({x for t, x in labels.items() if t not in ("barrier", "nectar")}, {"戦法"})
 
-  def test_needs_a_free_slot_and_one_a_day(self):
+  def test_one_per_auction_period(self):
     state = hero()
-    state["slain"] = {"wild_boar": self.BOSS, "earth_drake": self.BOSS}
-    day_of(state).learn_tactic("kofu")
-    self.assertEqual(state["tactics"], [])  # 枠がない（条件は残る）
-    state["slain"] |= {"rock_golem": 3, "den_lord": 1}  # 枠 2 つ（だいだらぼっちと酒呑童子）
+    state["slain"] = {"wild_boar": self.BOSS, "earth_drake": self.BOSS}  # 大物・主を討っていなくても枠はある（#703）
     d = day_of(state)
     d.learn_tactic("kofu")
     d.learn_tactic("kofu")
@@ -678,6 +675,71 @@ class TacticTest(unittest.TestCase):
     state["slain"]["great_eagle"] = 1
     day_of(state).learn_tactic("kofu")
     self.assertEqual(state["tactics"], ["parry", "barrier"])  # 覚えたものは 2 度覚えない
+
+  def full(self, stats: dict, tactics: list, slain: dict) -> dict:
+    """戦法の枠 4 つが埋まったもののふ（swap_measure は同じ値にして、系統の数だけで比べる）。"""
+    state = hero(stats={k: 50 for k in B.STATS} | stats)
+    state["tactics"] = list(tactics)
+    state["slain"] = slain
+    return state
+
+  def test_full_slots_swap_when_stronger(self):
+    """戦法の枠（4）が埋まっていれば、1 つずつ入れ替えた自分を比べ、強くなるときだけ入れ替える（#703）。"""
+    self.assertEqual((game.tactic_size(WORLD, "elite"), game.tactic_size(WORLD, "boss")), (4, 2))
+    spear = self.full({"might": 60}, ["wall", "undying", "parry", "cover"], {"mud_golem": self.ELITE})  # 盾の 4 つ
+    with mock.patch.object(game, "swap_measure", return_value=(1.0, {"物差し": "1"})):
+      d = day_of(spear)
+      d.learn_tactic("hamamatsu")
+    self.assertEqual(
+      spear["tactics"], ["charge", "undying", "parry", "cover"]
+    )  # 槍の猛進で系統が 0 → 1。同じなら先のもの
+    self.assertIn(
+      "浜松の指南所で、天竜川の大蛇の戦法〔猛進〕を覚えた。〔鉄壁〕と入れ替えた（役割の系統 0 → 1", d.events[-1]
+    )
+    self.assertIn("wall", spear["tactic_declined"])  # 外したものは、何かが変わるまで試さない
+
+  def test_full_slots_decline_and_wait_for_a_change(self):
+    shield = self.full({"guard": 60}, ["wall", "undying", "parry", "cover"], {"mud_golem": self.ELITE})
+    with mock.patch.object(game, "swap_measure", return_value=(1.0, {"物差し": "1"})) as measure:
+      d = day_of(shield)
+      d.learn_tactic("hamamatsu")
+      self.assertEqual(shield["tactics"], ["wall", "undying", "parry", "cover"])  # 系統が 4 → 3 になるので入れ替えない
+      self.assertIn(
+        "浜松の指南所で天竜川の大蛇の戦法〔猛進〕を覚えられたが、どれと替えても強くならないので、覚えなかった",
+        d.events[-1],
+      )
+      self.assertIn("charge", shield["tactic_declined"])
+      calls = measure.call_count
+      day_of(shield).learn_tactic("hamamatsu")
+      self.assertEqual(measure.call_count, calls)  # 何も変わっていなければ、もう試さない
+      shield["skills"].append({"stat": "might", "kind": "flat", "value": 5})
+      day_of(shield).learn_tactic("hamamatsu")
+      self.assertGreater(measure.call_count, calls)  # 特性が変われば、もう一度試す
+
+  def test_forbidden_has_its_own_slots(self):
+    """禁呪は戦法とは別の枠（2）。戦法の枠が埋まっていても授かる（#703）。"""
+    shield = self.full({"guard": 60}, ["wall", "undying", "parry", "cover"], {"earth_drake": self.BOSS})
+    d = day_of(shield)
+    d.learn_tactic("kofu")
+    self.assertEqual(shield["tactics"][-1], "barrier")
+    self.assertTrue(d.events[-1].endswith("。1/2）"))
+    self.assertEqual(len(game.held_tactics(WORLD, shield, "elite")), 4)
+
+  def test_first_kill_raises_the_key_stats(self):
+    """はじめて討った大物・主の型の要の能力 2 つが、大物 +3・主 +5 上がる。役割は、もとの能力のまま（#703）。"""
+    state = hero(stats={k: 50 for k in B.STATS} | {"might": 52})
+    before = game.stats(WORLD, state)
+    state["slain"] = {
+      "rock_golem": 2,
+      "den_lord": 1,
+      "wild_boar": 9,
+    }  # だいだらぼっち（剛力: 武力・防御）・酒呑童子（古老: 防御・見切）
+    self.assertEqual(game.first_kill_gains(WORLD, state), {"might": 3, "guard": 8, "sight": 5})
+    after = game.stats(WORLD, state)
+    self.assertEqual(
+      {k: after[k] - before[k] for k in B.STATS if after[k] != before[k]}, {"might": 3, "guard": 8, "sight": 5}
+    )
+    self.assertEqual(game.role(WORLD, state), "spear")  # 防御 58 > 武力 55 でも、役割は もとの能力（武力 52）で決まる
 
   def test_tactics_have_role_lines(self):
     """戦法/禁呪の系統（#683）: 槍は猛進・連撃・残影、盾は鉄壁・不屈・受太刀・結界・仁王立ち（#693）、旗は呪縛・鼓舞・甘露。"""
@@ -758,13 +820,17 @@ class TacticTest(unittest.TestCase):
     self.assertEqual(state["tactics"], ["barrier"])  # 酒呑童子を討っていなくても覚える
     self.assertIn("甲府の護摩堂で、酒呑童子の禁呪〔結界〕を授かった", d.events[-1])
 
-  def test_no_free_slot_without_slaying(self):
-    """大物・主を 1 体も討っていなければ枠がなく、討伐数が足りても覚えない（枠の開き方は変えない。#659）。"""
+  def test_old_state_gets_tactic_declined(self):
+    """#703 より前の状態（tactic_declined がない）も読み込める。印の形が違うもの・ない戦法は外す。"""
     state = hero()
-    state["slain"] = {"wild_boar": self.BOSS, "earth_drake": self.BOSS}
-    self.assertEqual(game.tactic_slots(WORLD, state), 0)
-    day_of(state).learn_tactic("kofu")
-    self.assertEqual(state["tactics"], [])
+    del state["tactic_declined"]
+    with tempfile.TemporaryDirectory() as tmp:
+      path = Path(tmp) / "h1.json"
+      path.write_text(json.dumps(state), encoding="utf-8")
+      self.assertEqual(game.load_state(WORLD, path, "h1", "試し")["tactic_declined"], {})
+      state["tactic_declined"] = {"wall": game.MARK_HEAD + "[]", "parry": "[]", "nothing": game.MARK_HEAD}
+      path.write_text(json.dumps(state), encoding="utf-8")
+      self.assertEqual(game.load_state(WORLD, path, "h1", "試し")["tactic_declined"], {"wall": game.MARK_HEAD + "[]"})
 
 
 def region_monster(rid: str) -> str:
@@ -1317,16 +1383,17 @@ class PartyTest(unittest.TestCase):
       self.assertEqual(s["slain"], {"rock_golem": 1})
       self.assertIsNone(s["quest"])
       self.assertTrue(any("討ち取った" in e for e in s["last"]["events"]))
-      self.assertTrue(any("戦法/禁呪の枠が 1 つ開いた（1 枠）" in e for e in s["last"]["events"]))
-      self.assertEqual(game.tactic_slots(world, s), 1)
+      self.assertTrue(
+        any("はじめてだいだらぼっちを討ち、武力・防御が +3 上がった" in e for e in s["last"]["events"])
+      )  # #703
       self.assertGreater(s["hero"]["gold"], 0)  # お金（#588）
       self.assertTrue(any(f"+{reward['gold']}文" in e for e in s["last"]["events"]))
     self.assertEqual(states["h2"]["hero"]["hp"], 1)  # 倒れていても、勝てば HP 1 で帰る
     self.assertEqual(guild["areas"]["bando"]["elites"], 1)  # 組で 1 体
     self.assertEqual([e["status"] for e in board_of(guild, "elite")], ["done"])
 
-  def test_slot_opens_only_on_the_first_kill(self):
-    """戦法/禁呪の枠（#574）: はじめて討った大物・主だけ。同じ相手は 2 度目から開かない。昔の依頼の reward（skill・art）も落ちない。"""
+  def test_stats_rise_only_on_the_first_kill(self):
+    """はじめて討った大物・主だけ、型の要の能力が上がる（#703）。同じ相手は 2 度目から上がらない。昔の依頼の reward（skill・art）も落ちない。"""
     day = day_of(hero(), guild=game.new_guild())
     old = {
       "type": "elite",
@@ -1341,8 +1408,8 @@ class PartyTest(unittest.TestCase):
       for _ in range(2):
         day.state["quest"] = dict(old)
         day.report_party(dict(old))
-    self.assertEqual(sum("戦法/禁呪の枠" in e for e in day.events), 1)
-    self.assertEqual(game.tactic_slots(WORLD, day.state), 1)
+    self.assertEqual(sum("はじめて" in e for e in day.events), 1)
+    self.assertEqual(game.first_kill_gains(WORLD, day.state), {"might": 3, "guard": 3})
     self.assertEqual(day.state["skills"], [])  # 特性は授からない
 
   def test_boss_takes_three_auction_periods(self):
@@ -1385,7 +1452,7 @@ class PartyTest(unittest.TestCase):
       self.assertEqual((s["record"]["bosses_won"], s["slain"]), (1, {"den_lord": 1}))
       boss = WORLD["season"]["combat"]["party"]["boss"]["reward"]["gold"]
       self.assertTrue(any(f"+{boss}文" in e for e in s["last"]["events"]))
-      self.assertTrue(any("戦法/禁呪の枠が 1 つ開いた" in e for e in s["last"]["events"]))
+      self.assertTrue(any("はじめて酒呑童子を討ち、防御・見切が +5 上がった" in e for e in s["last"]["events"]))  # #703
     self.assertEqual(guild["areas"]["bando"]["elites"], 0)  # 主を討っても、大物の数は増えない
 
   def test_boss_quest_with_the_old_steps_finishes(self):
@@ -1559,7 +1626,7 @@ class PartyTest(unittest.TestCase):
       rec = s["record"]
       self.assertEqual((rec["elites_won"], rec["quests_done"], rec["quests_failed"], rec["deaths"]), (1, 1, 0, 1))
       self.assertEqual(s["slain"], {"rock_golem": 1})
-      self.assertEqual(game.tactic_slots(world, s), 1)
+      self.assertEqual(game.first_kill_gains(world, s), {"might": 3, "guard": 3})
       self.assertGreaterEqual(s["hero"]["gold"], reward)
       self.assertIsNone(s["quest"])
       self.assertTrue(any("討ったあとの帰り道だった" in e for e in s["last"]["events"]))

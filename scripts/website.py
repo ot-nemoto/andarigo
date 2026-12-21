@@ -769,7 +769,7 @@ def build_towns(world: dict) -> str:
     return [
       f'{tactic_badge(world, tid)}<span class="note">（{escape(foe["name"])}の{game.tactic_label(world, tid)}。'
       f"{escape(cfg['types'][foe['type']]['monster_name'])}の物の怪を {game.tactic_need(world, tid)} 体倒し、"
-      "戦法/禁呪の枠に空きがあれば）</span>"
+      "枠が埋まっていれば、強くなるときだけ入れ替える）</span>"
       for tid in game.tactics(world)
       if (foe := game.tactic_foe(world, tid))["town"] == town
       and (game.tactic_label(world, tid) == game.FORBIDDEN) == forbidden
@@ -857,7 +857,7 @@ FOE_KINDS = {"elite": "大物", "boss": "主"}  # 物の怪の表の、道では
 FOE_NOTE = (
   "大物・主は道では出会わず、口入れ屋の高札に出る、何人かで受ける依頼で戦う（大物は {elite} 人、主は {boss} 人）。"
   "生息地は、大物は依頼の出る町、主は霊場（主の依頼は、霊場の近くの町に出る）。お金は、討ったときに 1 人ずつもらえる報酬（ふつうの物の怪を倒してもお金は入らない）。"
-  "はじめて討った相手なら、1 人ずつ戦法/禁呪の枠が 1 つ開く（同じ相手は何度討っても 1 つ。戦法/禁呪は手引き）。"
+  "はじめて討った相手なら、1 人ずつ、その型の要の能力 2 つが上がる（大物 +{elite_up}・主 +{boss_up}。同じ相手は何度討っても 1 回。手引きの戦法/禁呪）。"
 )
 
 
@@ -958,6 +958,8 @@ def build_monsters(world: dict) -> str:
         FOE_NOTE.format(
           elite=game.party_size(world, "elite"),
           boss=game.party_size(world, "boss"),
+          elite_up=world["season"]["tactics"]["first_kill"]["elite"],
+          boss_up=world["season"]["tactics"]["first_kill"]["boss"],
         )
       )
     return (
@@ -1202,13 +1204,14 @@ def build_guide(world: dict) -> str:
       "戦法/禁呪",
       "<p>戦法は、能力を上げず、戦い方を変えるスキル。大物・主ごとに 1 つ決まっていて、その大物のいる町の指南所で覚える。"
       f"主の戦法は{game.FORBIDDEN}と呼ばれ、大物の戦法より強い。{game.FORBIDDEN}は、その主の依頼を貼る町の{game.GOMADO}で授かる。"
-      "戦法と禁呪は同じ枠を使う。戦法/禁呪の枠は、大物・主をはじめて討つたびに 1 つ開く"
-      "（同じ相手は何度討っても 1 つ。何人かで討てば、1 人ずつ開く）。"
+      f"枠は戦法 {tac['size']['elite']}・{game.FORBIDDEN} {tac['size']['boss']} で、はじめから空いている。"
       f"その大物・主と同じ型の物の怪（どの地方・海域でもよい。大物・主は数えない）を、大物の戦法なら {tac['kills']['elite']} 体、"
-      f"主の禁呪なら {tac['kills']['boss']} 体倒していて、枠に空きがあるときに、"
-      f"その町の{game.SHINANJO}（{game.FORBIDDEN}なら{game.GOMADO}）で覚えられる（その大物・主を討っていなくてもよい。枠はどの大物・主を討って開いたものでもよい）。"
+      f"主の禁呪なら {tac['kills']['boss']} 体倒していれば、"
+      f"その町の{game.SHINANJO}（{game.FORBIDDEN}なら{game.GOMADO}）で覚えられる（その大物・主を討っていなくてもよい）。"
       f"お金は使わない。高札の張り出しの回（{game.auction_period(world)} 行動）ごとに 1 つまで。"
-      "覚えた戦法/禁呪は忘れない（付け替えない）。"
+      "枠が埋まっていれば、1 つずつ入れ替えた自分を比べ（役割の系統の数、同じなら役割の物差し）、強くなるときだけ入れ替える。"
+      f"大物・主をはじめて討つと、その型の要の能力 2 つが、大物なら +{tac['first_kill']['elite']}、"
+      f"主なら +{tac['first_kill']['boss']} 上がる（同じ相手は何度討っても 1 回。役割・二つ名は変わらない）。"
       "戦法/禁呪には槍・盾・旗の系統があり、2 つ覚えられるときは自分の役割の系統のものを先に覚える（合わないものも覚える）。</p>"
       + table(
         ("戦法/禁呪", "系統", "町", "大物・主", "型", "要る数", "効き"),
@@ -1445,11 +1448,12 @@ def build_guide(world: dict) -> str:
   grow_steps = [
     "依頼の報酬で、お金（文）をためる",
     f"町の道場で、{sk['price']:,}文で特性を学ぶ（持てるのは {sk['size']} つまで。埋まったら、強くなるときだけ付け替える）",
-    f"大物の依頼に {game.party_size(world, 'elite')} 人で挑む。はじめて討つと、戦法/禁呪の枠が 1 つ開く",
-    f"大物と同じ型の物の怪を {tac['kills']['elite']} 体倒していれば、大物のいる町の指南所で、その大物の戦法を覚える（枠に空きがあれば。その大物を討っていなくてもよい）",
+    f"大物の依頼に {game.party_size(world, 'elite')} 人で挑む。はじめて討つと、その型の要の能力 2 つが +{tac['first_kill']['elite']} 上がる",
+    f"大物と同じ型の物の怪を {tac['kills']['elite']} 体倒していれば、大物のいる町の指南所で、その大物の戦法を覚える（{tac['size']['elite']} つまで。"
+    "埋まったら、強くなるときだけ入れ替える。その大物を討っていなくてもよい）",
     f"主のいる地方で大物が {party['boss']['wake_after']} 体討たれる（組で討って 1 体と数える）と、主が目覚めて、主の依頼が貼られる",
     f"主の依頼に {game.party_size(world, 'boss')} 人で挑む。主と同じ型の物の怪を {tac['kills']['boss']} 体倒していれば（主を討っていなくてもよい）、"
-    f"主の依頼を貼る町の{game.GOMADO}で、主の{game.FORBIDDEN}を授かる",
+    f"主の依頼を貼る町の{game.GOMADO}で、主の{game.FORBIDDEN}を授かる（{tac['size']['boss']} つまで。はじめて主を討つと、その型の要の能力 2 つが +{tac['first_kill']['boss']} 上がる）",
     f"地方・海域の物の怪を {cfg['blessings']['kills']} 体倒していれば、その加護の祠のある町で、加護を受ける"
     f"（{cfg['blessings']['size']} つまで）",
   ]
@@ -1716,7 +1720,7 @@ STAT_BAR_MAX = 300  # 能力の棒グラフの目盛り（もののふどうし�
 
 
 def hero_stats(world: dict, state: dict) -> str:
-  """能力の棒グラフ（もとの値と、スキルで上がった分を色で分ける。目盛りは STAT_BAR_MAX。超えた分は棒を満杯で止める）。"""
+  """能力の棒グラフ（もとの値と、はじめて討った大物・主とスキルで上がった分を色で分ける。目盛りは STAT_BAR_MAX。超えた分は棒を満杯で止める）。"""
   st = game.stats(world, state)
   now = {k: W.half_up(st[k]) for k in B.STATS}
 
@@ -1790,7 +1794,12 @@ def hero_skills(world: dict, state: dict) -> str:
   return (
     f'<section class="hp-sec"><h3>特性（{len(state["skills"])}/{size}）</h3><div class="hp-gear">'
     + "".join(boxes)
-    + f"</div><h3>戦法/禁呪（{len(state['tactics'])}/{game.tactic_slots(world, state)} 枠）</h3>"
+    + "</div><h3>戦法/禁呪（"
+    + "・".join(
+      f"{label} {len(game.held_tactics(world, state, kind))}/{game.tactic_size(world, kind)}"
+      for kind, label in (("elite", "戦法"), ("boss", game.FORBIDDEN))
+    )
+    + "）</h3>"
     + (f'<div class="hp-gear">{held}</div>' if held else '<p class="note">まだ覚えていない</p>')
     + (f'<p class="note">あと少しの戦法/禁呪: {escape(near)}</p>' if near else "")
     + hero_blessings(world, state)

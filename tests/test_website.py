@@ -545,9 +545,14 @@ class PagesTest(unittest.TestCase):
     self.assertIn(f"番付 {state['duel']['rank']} 位 / 2 人", html)
     self.assertNotIn("HP", html.split("<main")[1])
     self.assertIn("<h3>特性（", html)  # 特性と戦法（#574）
-    self.assertIn("<h3>戦法/禁呪（0/0 枠）</h3>", html)
+    self.assertIn("<h3>戦法/禁呪（戦法 0/4・禁呪 0/2）</h3>", html)  # 枠は最初から空いている（#703）
     state["slain"] = {"earth_drake": 30, "wild_boar": 24, "ushi_oni": 1, "den_lord": 1}
     html = website.build_hero(WORLD, hero, state)
+    self.assertIn("<h3>戦法/禁呪（戦法 0/4・禁呪 0/2）</h3>", html)  # 討っても枠は増えない
+    # はじめて討った牛鬼・酒呑童子（どちらも古老）で、防御・見切が 3＋5 上がる（#703）
+    guard = html.split("<span>防御</span>")[1].split("</b>")[0]
+    self.assertNotIn("guard", [sk["stat"] for sk in state["skills"]])
+    self.assertIn(f'<b>{state["stats"]["guard"] + 8}<small class="up">+8</small>', guard)
     # 討ったことのない大物・主の戦法/禁呪も、要る数に近い順に出す（#659）
     tactics, types, places = WORLD["season"]["tactics"], WORLD["season"]["types"], WORLD["places"]
     near = []

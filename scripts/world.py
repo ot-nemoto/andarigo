@@ -502,19 +502,22 @@ def _check_skills(c: _Check):
 
 def _check_tactics(c: _Check) -> None:
   """season.json の tactics（戦法。#574・#578）: 覚えるのに要る討伐の数（kills。大物の戦法 elite・主の戦法 boss）と、
+  枠の数（size）・はじめて討ったときに型の要の能力が上がる量（first_kill。#703）と、
   大物・主ごとの戦法の一覧（list）。foe は monsters.json の大物・主の ID で、どの大物・主にも 1 つずつ書く。line は系統（役割の ID。#683）。
   効き方（effect）は battle.ARTS。"""
   err, t = c.err, c.season.get("tactics")
-  if not isinstance(t, dict) or set(t) != {"kills", "list"}:
-    err("season.json: tactics は {kills（覚えるのに要る、その型の討伐の数）, list（戦法の一覧）} にしてください")
+  if not isinstance(t, dict) or set(t) != {"kills", "size", "first_kill", "list"}:
+    err(
+      "season.json: tactics は {kills（覚えるのに要る、その型の討伐の数）, size（枠の数）,"
+      " first_kill（はじめて討ったときに上がる能力の量）, list（戦法の一覧）} にしてください"
+    )
     return
-  kills = t["kills"]
-  if (
-    not isinstance(kills, dict)
-    or set(kills) != {"elite", "boss"}
-    or not all(type(v) is int and v >= 1 for v in kills.values())
-  ):
-    err("season.json: tactics.kills は {elite（大物の戦法）, boss（主の戦法）: 1 以上の整数} にしてください")
+  for key, low, what in (("kills", 1, "1 以上"), ("size", 1, "1 以上"), ("first_kill", 0, "0 以上")):
+    v = t[key]
+    if (
+      not isinstance(v, dict) or set(v) != {"elite", "boss"} or not all(type(n) is int and n >= low for n in v.values())
+    ):
+      err(f"season.json: tactics.{key} は {{elite（大物の戦法）, boss（主の戦法）: {what}の整数}} にしてください")
   if not isinstance(t["list"], dict) or not t["list"]:
     err("season.json: tactics.list は {戦法の ID: 戦法} にしてください")
     return
@@ -1230,7 +1233,9 @@ def _check_party(c: _Check, party) -> None:
       or type(reward.get("gold")) is not int
       or reward["gold"] < 0
     ):
-      err(f"{where}.reward は {{gold（お金。0 以上の整数）}} にしてください（褒美はお金と戦法/禁呪の枠だけ。#574）")
+      err(
+        f"{where}.reward は {{gold（お金。0 以上の整数）}} にしてください（褒美はお金だけ。はじめて討つと型の能力が上がる。#574・#703）"
+      )
 
 
 def _check_party_foes(c: _Check):

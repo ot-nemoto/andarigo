@@ -69,7 +69,7 @@ class DisplayTest(unittest.TestCase):
     self.assertIn("→", full[1])  # 道の途中で
     self.assertIn("へ配達", full[1])  # 依頼を受けている
     self.assertIn(f"（{game.skill_size(WORLD)}/{game.skill_size(WORLD)}）", full[3])  # 特性の枠がいっぱい
-    self.assertIn("（2/2 枠）", full[3])  # 戦法の枠もいっぱい
+    self.assertIn("（戦法 1/4・禁呪 1/2）", full[3])  # 戦法と禁呪の枠は別（#703）
     self.assertIn(f"〔{game.FORBIDDEN}〕", full[3])
     self.assertIn("加護: 坂東・大海（2/2）", full[3])
     self.assertIn(
@@ -138,14 +138,16 @@ class DisplayTest(unittest.TestCase):
     self.assertIn(f"武力 {state['stats']['might'] + 10}（もと {state['stats']['might']}）", text)
     self.assertIn("番付 2/5 位（5 勝 3 敗）", text.splitlines()[0])
     self.assertIn("最高の番付 1 位", text)
-    self.assertIn("特性: 武力 +10（1/4）  戦法: なし（0/0 枠）", text.splitlines()[3])
+    self.assertIn("特性: 武力 +10（1/4）  戦法: なし（戦法 0/4・禁呪 0/2）", text.splitlines()[3])
     state["tactics"] = ["wall"]
     state["slain"]["rock_golem"] = 1
     text = view.build_text(WORLD, state)
-    self.assertIn("戦法: 鉄壁（1/1 枠）", text.splitlines()[3])
+    self.assertIn("戦法: 鉄壁（戦法 1/4・禁呪 0/2）", text.splitlines()[3])
     state["tactics"] = ["wall", "barrier"]
     state["slain"]["den_lord"] = 1
-    self.assertIn("戦法: 鉄壁・結界〔禁呪〕（2/2 枠）", view.build_text(WORLD, state).splitlines()[3])  # #582
+    self.assertIn(
+      "戦法: 鉄壁・結界〔禁呪〕（戦法 1/4・禁呪 1/2）", view.build_text(WORLD, state).splitlines()[3]
+    )  # #582
 
   def test_highlights_prefer_important_events(self):
     events = ["小鬼を倒した", "江戸の道場で〔武力 +5〕を学んだ（-500文）。特性に付けた（1/4）", "依頼達成！x", "景色"]

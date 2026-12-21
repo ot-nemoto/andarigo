@@ -4,17 +4,16 @@ name: Publish site (GitHub Pages)
 # - PR を作った・更新したとき（本文の編集も）: CI。同じリポジトリから master 宛ての PR（本番 PR）なら、Cloudflare Pages に
 #   プレビュー（pr-<番号>）も公開する（GitHub Pages には公開しない）
 # - master・develop に push されたとき（世界やプログラムを変えたとき）: CI が通ったら公開する
-# - 毎日の実行（adventure.yml・master-adventure.yml）のあと: CI が通ったら公開する（開発の高札の張り出しのバッチのあとは公開しない。#610・#612）（毎日の公開は、テストが通れば公開する。リンター・フォーマットの失敗では止めない）。
-#   状態は R2 に保存してコミットしない。R2 に置いていないゲームはコミットするが、GITHUB_TOKEN による push なので push では動かない。
-#   そのため workflow_run で受ける
+# - 毎日の実行（adventure.yml）のあと: CI が通ったら公開する（高札の張り出しのバッチのあとは公開しない。#610・#612・#637）（毎日の公開は、テストが通れば公開する。リンター・フォーマットの失敗では止めない）。
+#   状態は R2 に保存してブランチにコミットしないので、push では動かない。そのため workflow_run で受ける
 #   workflow_run はデフォルトブランチ（develop）の pages.yml で動くので、本番のゲームの公開は master の pages.yml に引き継ぐ
 #   （handoff。workflow_dispatch の after_game。リリース前の変更を本番の公開に入れない。#314）
 # - 手動: 選んだブランチで CI を走らせ、master・develop のときだけ公開する
-# 公開: 今の状態と世界（world/）から、絵図・番付・町・口入れ屋・武具のサイトを書き出して
+# 公開: 今の状態と世界（world/）から、絵図・番付・もののふ・町・物の怪・口入れ屋などのサイトを書き出して
 # Cloudflare Pages と GitHub Pages に公開する（scripts/website.py。冒険は進めない。書き出したファイルはコミットしない）。
 # GitHub Pages は master だけで、Variable PRODUCTION_SITE_URL があれば各ページを移転先への案内にする。
-# 今の状態は R2 の <ブランチ>/latest.tar.gz から読む（Variable R2_STATE_BRANCHES にないブランチは、リポジトリの .state/）。
-# 表示する版は tools/version.py で決める（本番は v0.1.5、本番 PR のプレビューはマージしたときの版、開発は v0.1.5-dev。#315）。
+# 今の状態は R2 の <ゲーム>/latest.tar.gz から読む（リポジトリの .state/ は使わない。#630）。
+# 表示する版は tools/version.py で決める（本番は最新のタグ、本番 PR のプレビューはマージしたときの版、開発は次に出す予定の版に -dev。#315）。
 # 本番 PR のプレビューは本番（master）の状態を使う。書き出したあとで R2 の状態が更新されていたら、古い生成物は公開しない
 # （本番 PR のプレビューは除く。理由は cloudflare-deploy の fresh に書いた）。
 # 公開の deploy-pages が一時的に失敗したら、30 秒待って 1 回だけやり直す。
@@ -29,11 +28,10 @@ on:
   push:
     branches: [master, develop]
   workflow_run:
-    # adventure.yml（#636）と、リリースまで本番を進める master-adventure.yml
-    # （Advance development game は、#636 の前の develop-adventure.yml。切り替えの途中で古い Worker が動かしても公開できるように、#637 まで残す）
-    workflows: ["Advance game", "Advance hero adventure (text RPG)", "Advance development game"]
+    # adventure.yml（#636・#637）
+    workflows: ["Advance game"]
     types: [completed]
-    # 毎日の実行は Worker が、開発は develop、本番はリリースまで develop（master-adventure.yml）で動かす。手動実行は選んだブランチで動く
+    # 毎日の実行は Worker が、本番は master、開発は develop で動かす。手動実行は選んだブランチで動く
     branches: [master, develop]
   workflow_dispatch:
     inputs:
@@ -93,18 +91,14 @@ jobs:
               echo "branch=" >> "$GITHUB_OUTPUT"
               exit 0
             }
-            # adventure.yml は起動したブランチで、それ以外（リリースまでの master-adventure.yml）は本番として扱う
-            branch=master
+            # adventure.yml は、起動したブランチのゲームを公開する
             case "$STATE_WORKFLOW:$STATE_BRANCH:$STATE_TITLE" in
-              # 開発の高札の張り出しのバッチのあとは公開しない（見える変わりは、次の行動のバッチのあとに公開する。#610・#612）。
-              # run-name は「Advance game (develop, board)」。末尾の「board)」で見分ける
-              # 前の develop-adventure.yml（#637 で消す）。run-name は「Advance development game (board)」
-              '.github/workflows/develop-adventure.yml:'*'(board)') skip "張り出しのバッチのあとは公開しません。" ;;
-              '.github/workflows/develop-adventure.yml:'*) branch=develop ;;
-              '.github/workflows/adventure.yml:develop:'*'board)') skip "張り出しのバッチのあとは公開しません。" ;;
+              # 高札の張り出しのバッチのあとは公開しない（見える変わりは、次の行動のバッチのあとに公開する。#610・#612・#637）。
+              # run-name は「Advance game (<ブランチ>, board)」。末尾の「board)」で見分ける
+              '.github/workflows/adventure.yml:'*'board)') skip "張り出しのバッチのあとは公開しません。" ;;
               '.github/workflows/adventure.yml:develop:'*) branch=develop ;;
               '.github/workflows/adventure.yml:master:'*) branch=master ;;
-              '.github/workflows/adventure.yml:'*) skip "master・develop 以外で動いたゲームは公開しません。" ;;
+              *) skip "master・develop の adventure.yml 以外の実行は公開しません。" ;;
             esac
             sha=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/$branch" \
               --jq ".[] | select(.ref == \"refs/heads/$branch\") | .object.sha")
@@ -139,7 +133,7 @@ jobs:
           gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref master -f after_game=true
           echo "本番の公開を master のワークフローに引き継ぎました。"
 
-  # ゲームの状態を R2 に置いているとき（Variable R2_STATE_BRANCHES。#301）、書き出しに使う状態を R2 から取得する。
+  # 書き出しに使う状態を R2 から取得する（#301）。
   # 本番 PR のプレビューは本番（master）の状態を使う。Cloudflare のトークンは、コードを動かすジョブには渡さない
   # （PR のコードを動かすジョブのうち、github.token を渡すのは version ジョブと release-check だけ。PR の情報を読むための読み取りだけの
   # トークン。ほかの checkout も persist-credentials: false にして、.git/config にトークンを残さない）
@@ -149,51 +143,40 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      r2: ${{ steps.storage.outputs.r2 }}
-      game: ${{ steps.storage.outputs.game }}
+      game: ${{ steps.game.outputs.game }}
       etag: ${{ steps.get.outputs.etag }}
       artifact: ${{ steps.upload.outputs.artifact-id }}
       action-sha: ${{ steps.action.outputs.sha }}
     steps:
-      - id: storage
+      - id: game
         env:
           BRANCH: ${{ needs.resolve.outputs.branch }}
-          R2_STATE_BRANCHES: ${{ vars.R2_STATE_BRANCHES }}
         run: |
           game="$BRANCH"
           case "$BRANCH" in pr-*) game=master ;; esac
-          r2=false
-          for b in $R2_STATE_BRANCHES; do
-            if [ "$b" = "$game" ]; then r2=true; fi
-          done
           echo "game=$game" >> "$GITHUB_OUTPUT"
-          echo "r2=$r2" >> "$GITHUB_OUTPUT"
 
       # R2 を扱う action は、そのゲームのブランチ（master か develop）のものを使う（PR のコードは動かさない。#314）
-      - if: steps.storage.outputs.r2 == 'true'
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
-          ref: ${{ steps.storage.outputs.game }}
+          ref: ${{ steps.game.outputs.game }}
           sparse-checkout: .github/actions
           persist-credentials: false
 
       # 公開の前の確かめ（etag）でも同じコミットの action を使う
       - id: action
-        if: steps.storage.outputs.r2 == 'true'
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - id: get
-        if: steps.storage.outputs.r2 == 'true'
         uses: ./.github/actions/r2-state
         with:
           mode: get
-          branch: ${{ steps.storage.outputs.game }}
+          branch: ${{ steps.game.outputs.game }}
           file: ${{ runner.temp }}/state.tar.gz
           api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
 
       - id: upload
-        if: steps.storage.outputs.r2 == 'true'
         uses: actions/upload-artifact@v6
         with:
           name: game-state-${{ needs.resolve.outputs.branch }}-${{ github.run_attempt }}
@@ -275,8 +258,8 @@ jobs:
         working-directory: cloudflare/scheduler
         run: node --test test/*.test.js
 
-  # サイトに表示する版を決める（tools/version.py。#315）。本番は v0.1.5、本番 PR のプレビューはマージしたときの版、
-  # 開発は v0.1.5-dev
+  # サイトに表示する版を決める（tools/version.py。#315）。本番は最新のタグ、本番 PR のプレビューはマージしたときの版、
+  # 開発は次に出す予定の版に -dev
   version:
     needs: resolve
     if: needs.resolve.outputs.branch != ''
@@ -352,30 +335,10 @@ jobs:
           ref: ${{ needs.resolve.outputs.sha }}
           persist-credentials: false
 
-      - if: needs.load-state.outputs.r2 == 'true'
-        uses: actions/download-artifact@v7
+      # R2 の状態で .state/ を置き換える（action は checkout したコードのもの。展開するだけで、トークンは渡さない）
+      - uses: ./.github/actions/restore-state
         with:
-          artifact-ids: ${{ needs.load-state.outputs.artifact }}
-          path: ${{ runner.temp }}/state-input
-
-      # R2 に置いているゲームは、R2 の状態で .state/ を置き換える
-      - name: Use the state on R2
-        if: needs.load-state.outputs.r2 == 'true'
-        run: |
-          rm -rf .state
-          mkdir .state
-          tar -xzf "$RUNNER_TEMP/state-input/state.tar.gz" -C .state
-
-      # 状態を R2 に置いていないのに状態がなければ、空のサイトを公開せずに止める（#301）
-      - name: Check the state in the branch
-        if: needs.load-state.outputs.r2 != 'true'
-        env:
-          GAME: ${{ needs.load-state.outputs.game }}
-        run: |
-          if [ ! -d .state/heroes ]; then
-            echo "::error::$GAME の .state/heroes/ がありません。状態を R2 に置いているゲームなら、Variable R2_STATE_BRANCHES に $GAME が入っているか確かめてください"
-            exit 1
-          fi
+          artifact-id: ${{ needs.load-state.outputs.artifact }}
 
       - uses: actions/setup-python@v6
         with:
@@ -406,18 +369,16 @@ jobs:
         with:
           path: _site
 
-      # R2 に置いたゲームは、書き出しに使った状態が今も最新か確かめる。別の実行が先に新しい状態を保存していたら、
+      # 書き出しに使った状態が今も最新か確かめる。別の実行が先に新しい状態を保存していたら、
       # この（古い状態の）書き出しは公開しない（R2 ではコミットが増えないので、コミットの比較では見分けられない）
-      - if: needs.load-state.outputs.r2 == 'true'
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
-          ref: ${{ needs.load-state.outputs.action-sha || needs.load-state.outputs.game }}
+          ref: ${{ needs.load-state.outputs.action-sha }}
           sparse-checkout: .github/actions
           path: r2-action
           persist-credentials: false
 
       - id: latest
-        if: needs.load-state.outputs.r2 == 'true'
         uses: ./r2-action/.github/actions/r2-state
         with:
           mode: etag
@@ -428,11 +389,10 @@ jobs:
       # 書き出したあとで R2 の状態が更新されていたら、古い生成物を公開しない（GitHub Pages の公開は master だけ）
       - id: fresh
         env:
-          R2: ${{ needs.load-state.outputs.r2 }}
           BUILT: ${{ needs.load-state.outputs.etag }}
           LATEST: ${{ steps.latest.outputs.etag }}
         run: |
-          if [ "$R2" = true ] && [ "$BUILT" != "$LATEST" ]; then
+          if [ "$BUILT" != "$LATEST" ]; then
             echo "R2 の状態が書き出したあとで更新されたので、この生成物の公開を省きます。"
             echo "ok=false" >> "$GITHUB_OUTPUT"
           else
@@ -474,30 +434,10 @@ jobs:
           ref: ${{ needs.resolve.outputs.sha }}
           persist-credentials: false
 
-      - if: needs.load-state.outputs.r2 == 'true'
-        uses: actions/download-artifact@v7
+      # R2 の状態で .state/ を置き換える（action は checkout したコードのもの。展開するだけで、トークンは渡さない）
+      - uses: ./.github/actions/restore-state
         with:
-          artifact-ids: ${{ needs.load-state.outputs.artifact }}
-          path: ${{ runner.temp }}/state-input
-
-      # R2 に置いているゲームは、R2 の状態で .state/ を置き換える
-      - name: Use the state on R2
-        if: needs.load-state.outputs.r2 == 'true'
-        run: |
-          rm -rf .state
-          mkdir .state
-          tar -xzf "$RUNNER_TEMP/state-input/state.tar.gz" -C .state
-
-      # 状態を R2 に置いていないのに状態がなければ、空のサイトを公開せずに止める（#301）
-      - name: Check the state in the branch
-        if: needs.load-state.outputs.r2 != 'true'
-        env:
-          GAME: ${{ needs.load-state.outputs.game }}
-        run: |
-          if [ ! -d .state/heroes ]; then
-            echo "::error::$GAME の .state/heroes/ がありません。状態を R2 に置いているゲームなら、Variable R2_STATE_BRANCHES に $GAME が入っているか確かめてください"
-            exit 1
-          fi
+          artifact-id: ${{ needs.load-state.outputs.artifact }}
 
       - uses: actions/setup-python@v6
         with:
@@ -546,18 +486,16 @@ jobs:
         with:
           node-version: "22"
 
-      # R2 に置いたゲームは、書き出しに使った状態が今も最新か確かめる。別の実行が先に新しい状態を保存していたら、
+      # 書き出しに使った状態が今も最新か確かめる。別の実行が先に新しい状態を保存していたら、
       # この（古い状態の）書き出しは公開しない（R2 ではコミットが増えないので、コミットの比較では見分けられない）
-      - if: needs.load-state.outputs.r2 == 'true'
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
-          ref: ${{ needs.load-state.outputs.action-sha || needs.load-state.outputs.game }}
+          ref: ${{ needs.load-state.outputs.action-sha }}
           sparse-checkout: .github/actions
           path: r2-action
           persist-credentials: false
 
       - id: latest
-        if: needs.load-state.outputs.r2 == 'true'
         uses: ./r2-action/.github/actions/r2-state
         with:
           mode: etag
@@ -569,12 +507,11 @@ jobs:
       # そのため、同じ PR の古い実行をやり直すと、少し前の本番の状態で書き出したプレビューが公開されることがある（プレビューなので許す）
       - id: fresh
         env:
-          R2: ${{ needs.load-state.outputs.r2 }}
           BRANCH: ${{ needs.resolve.outputs.branch }}
           BUILT: ${{ needs.load-state.outputs.etag }}
           LATEST: ${{ steps.latest.outputs.etag }}
         run: |
-          if [ "$R2" = true ] && [ "${BRANCH#pr-}" = "$BRANCH" ] && [ "$BUILT" != "$LATEST" ]; then
+          if [ "${BRANCH#pr-}" = "$BRANCH" ] && [ "$BUILT" != "$LATEST" ]; then
             echo "R2 の状態が書き出したあとで更新されたので、この生成物の公開を省きます。"
             echo "ok=false" >> "$GITHUB_OUTPUT"
           else

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""テキスト RPG。もののふ（最大 store.MAX_HEROES 人）を 1 日分ずつ進め、毎日の終わりに総当たりの番付を決める。
+"""テキスト RPG。もののふ（最大 store.MAX_HEROES 人）を 1 日分ずつ進め、1 日に 1 回（バッチで動かすときは、その日の 10 回目の行動のあと）総当たりの番付を決める。
 
 もののふは名簿（world/roster.json）に書いて投入する（登録・引退の操作はない。名簿に足したもののふは、次の毎日の実行で加わる。#328）。世界（MAP・物の怪・依頼）は world/ の下のデータで、
 1 日分の進め方は game.py にある。もののふは毎日、決まった回数だけ行動し、町の口入れ屋の依頼をこなしてお金を貯め、道場でスキルを学ぶ。
@@ -157,6 +157,25 @@ def rank_day(world: dict, states: list[dict], day: date) -> bool:
     return False
 
 
+def rank_missed_days(world: dict, loaded: dict, today: date) -> bool:
+  """前の日の番付が抜けていれば決める（番付のバッチが失敗した・抜けたとき。#645）。
+  最後に進めた日が今日より前で、その日の行動が終わっていて、その日の番付がまだのもののふを、その日ごとに番付する
+  （行動が残っている日は、行動のバッチがさかのぼって進めたときに決める）。決められなかった日があれば False。"""
+  total = world["season"]["actions_per_day"]
+  days: dict[str, list[dict]] = {}
+  for _, state, _ in loaded.values():
+    last = state["last_date"]
+    if last and last < today.isoformat() and state["slots"] >= total:
+      days.setdefault(last, []).append(state)
+  ok = True
+  for day, states in sorted(days.items()):
+    if len(states) < 2 or any((st.get("duel") or {}).get("date") == day for st in states):
+      continue
+    print(f"{day} の番付が抜けていたので決めます")
+    ok = rank_day(world, states, date.fromisoformat(day)) and ok
+  return ok
+
+
 def advance_heroes(
   world: dict, loaded: dict, today: date, actions: int | None, guild: dict, batch: str = "all"
 ) -> dict:
@@ -187,6 +206,12 @@ def advance_heroes(
         # 糶の前に、その回の張り出しにする
         game.refresh_guild(world, guild, day, None, slot // game.auction_period(world))
         hold_auction(world, loaded, day, guild, order, slot)
+      try:  # この行動で「戦い」の段にいる大物・主の組は、組の今の生命で戦う（#606。失敗したら、それぞれひとりで挑む）
+        game.party_fights(world, {hid: loaded[hid][1] for hid in order}, day, slot)
+      except Exception as e:  # noqa: BLE001
+        common.warn(
+          f"{day.isoformat()} の {slot + 1} 回目の行動の前に、組の戦いを決められませんでした（ひとりずつ挑む）: {e}"
+        )
       for hid in order:
         _, state, _ = loaded[hid]
         before = copy.deepcopy(guild)  # 失敗したら、そのもののふが高札に加えた変更も取り消す
@@ -262,10 +287,10 @@ def advance_all(
       loaded[hero["id"]] = (hero, state, pending_days(world, state, today, upto))
     except (Exception, SystemExit) as e:  # noqa: BLE001
       fail(hero, e)
-  # 気質を、名簿のもののふの間でそろえて配る（まだ配っていないもののふだけ。#564）
-  game.deal_tempers(world, [st for _, st, _ in loaded.values()])
   guild = store.load_guild()
   errors: dict = {}
+  if actions is None:  # 前の日の番付が抜けていれば、先に決める（試すときは除く。#645）
+    failed += not rank_missed_days(world, loaded, today)
   if batch == "board":
     failed += not open_board(world, loaded, today, guild, period)
   elif batch == "duel":

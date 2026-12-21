@@ -1,30 +1,27 @@
-// 毎日の実行（本番と開発）を workflow_dispatch で動かす（#325）。開発は、高札の張り出し・行動（糶を含む）・番付のバッチごとに時刻を分ける（#610〜#612）。
+// 毎日の実行（本番と開発）を workflow_dispatch で動かす（#325）。高札の張り出し・行動（糶を含む）・番付のバッチごとに時刻を分ける（#610〜#612）。
 // GitHub Actions の schedule は、公開リポジトリに 60 日動きがないと止まり、開始も数時間遅れることがあるので、Cloudflare の Cron Trigger から動かす。
 // トークンの期限が近いと、token-expiry.yml を動かして「トークンを作り直す」Issue を作らせる（PAT に Issues の権限を持たせないため）。
 
-// ジョブは { workflow, ref, inputs }。workflow_dispatch は、ref（ブランチ）にあるワークフローのファイルで動く（#636）
-// 開発: adventure.yml を develop で動かす（起動したブランチのゲームを進める）。
-// 本番: master に adventure.yml が入る（リリース）までは、今までどおり master-adventure.yml を develop で動かす
-// （中で master の update-game-state.yml を呼ぶ。#314）。リリースのあとで adventure.yml（master）に切り替える（#636 の段階 3）
-export const DEVELOPMENT = { workflow: "adventure.yml", ref: "develop" };
-export const PRODUCTION = { workflow: "master-adventure.yml", ref: "develop" };
+// ジョブは { workflow, ref, inputs }。workflow_dispatch は、ref（ブランチ）にあるワークフローのファイルで動く。
+// adventure.yml は、起動したブランチのゲームを進める（#636）。本番（master）と開発（develop）を、同じ時刻に同じバッチで動かす（#637）
+export const WORKFLOW = "adventure.yml";
+// 動かすゲームのブランチ（本番を先に動かす）
+export const GAMES = ["master", "develop"];
 // token-expiry.yml を動かすブランチ（デフォルトブランチ）
 export const DEFAULT_REF = "develop";
 // Cron は 1 つ（毎時 17 分。wrangler.toml）。動かすものは、時刻（UTC の時）で決める（#610・#611）。JST は UTC+9
 export const CRON = "17 * * * *";
-// 本番を動かし、トークンの期限も確かめる時（UTC 22 時 = JST 7:17）。本番は、master にバッチが入るまで全部をまとめて動かす（#609）
+// トークンの期限を確かめる時（UTC 22 時 = JST 7:17。1 日の 1 回目の行動）
 export const DAILY_HOUR = 22;
 
 /** UTC の hour 時に動かすジョブ（{ workflow, ref, inputs }）の一覧（ない時は空）。 */
 export function jobsAt(hour) {
-  const jobs = [];
-  if (hour === DAILY_HOUR) jobs.push({ ...PRODUCTION });
   const batch =
     hour % 2 === 0
       ? "act" // JST の奇数時（7・9・…・5 時）: 行動
       : { 21: "board", 3: "board", 9: "board", 15: "board", 17: "duel" }[hour]; // 6・12・18・0 時 高札の張り出し・2 時 番付（#612）
-  if (batch) jobs.push({ ...DEVELOPMENT, inputs: { batch } });
-  return jobs;
+  if (!batch) return [];
+  return GAMES.map((ref) => ({ workflow: WORKFLOW, ref, inputs: { batch } }));
 }
 
 export const EXPIRY_WORKFLOW = "token-expiry.yml";
@@ -84,7 +81,7 @@ export async function run(env, now = new Date()) {
   }
   const errors = [];
   let expiration = null;
-  // 片方が失敗しても、もう片方は動かす。期限は失敗した応答からも読む（ワークフローの名前が違うなどで、トークンは有効なとき）
+  // 片方が失敗しても、もう片方は動かす。期限は失敗した応答からも読む（ブランチにワークフローがないなどで、トークンは有効なとき）
   for (const job of jobs) {
     const result = await dispatch(env, job);
     if (result.error) errors.push(result.error);

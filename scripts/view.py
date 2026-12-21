@@ -13,7 +13,10 @@ import world as W
 # 優先して出す出来事（前ほど優先）
 HIGHLIGHTS = (
   "依頼達成",
-  "戦法の枠が",
+  "を討ち、",  # はじめて討った大物・主で能力が上がった（#703）
+  "の加護（",
+  "護摩堂で",
+  "指南所で",
   "道場で",
   "力尽きた",
   "依頼失敗",
@@ -73,13 +76,23 @@ def skills_text(world: dict, state: dict) -> str:
 
 
 def tactics_text(world: dict, state: dict) -> str:
-  """覚えた戦法を「・」でつなぎ、枠の数を添える（例:「鉄壁・結界〔禁呪〕（2/3 枠）」。主の戦法には〔禁呪〕。#582）。"""
+  """覚えた戦法を「・」でつなぎ、枠の数を添える（例:「鉄壁・結界〔禁呪〕（戦法 1/4・禁呪 1/2）」。主の戦法には〔禁呪〕。#582・#703）。"""
   table = game.tactics(world)
   names = "・".join(
     table[t]["name"] + (f"〔{game.FORBIDDEN}〕" if game.tactic_label(world, t) == game.FORBIDDEN else "")
     for t in state["tactics"]
   )
-  return f"{names or 'なし'}（{len(state['tactics'])}/{game.tactic_slots(world, state)} 枠）"
+  counts = "・".join(
+    f"{label} {len(game.held_tactics(world, state, kind))}/{game.tactic_size(world, kind)}"
+    for kind, label in (("elite", "戦法"), ("boss", game.FORBIDDEN))
+  )
+  return f"{names or 'なし'}（{counts}）"
+
+
+def blessings_text(world: dict, state: dict) -> str:
+  """持っている加護を「・」でつなぎ、枠の数を添える（例:「坂東・大海（2/2）」。#660）。"""
+  names = "・".join(game.region_name(world, b) for b in state["blessings"])
+  return f"{names or 'なし'}（{len(state['blessings'])}/{game.blessing_size(world)}）"
 
 
 def duel_text(state: dict) -> str:
@@ -173,15 +186,15 @@ def build_text(world: dict, state: dict) -> str:
     f"⚔️ {state['name']}  {state['day']}日目  {duel_text(state)}",
     location(world, state),
     f"生命 {hp_bar} {hero['hp']}/{s['max_hp']}  {stat_line(s)}",
-    f"特性: {skills_text(world, state)}  戦法: {tactics_text(world, state)}",
+    f"特性: {skills_text(world, state)}  戦法: {tactics_text(world, state)}  加護: {blessings_text(world, state)}",
     f"今日: {today_text(state)}",
   ]
   rec = state["record"]
   detail = [
     "",
-    "── 能力（もと ＋ 特性）──",
+    "── 能力（もと ＋ はじめて討った大物・主 ＋ 特性）──",
     f"最大生命 {s['max_hp']}  お金: {hero['gold']}文  丸薬: {hero['potions']}",
-    f"気質: {game.temper(world, state)['name']}（{game.temper(world, state)['text']}）",
+    f"役割: {game.role_info(world, state)['name']}（{game.role_info(world, state)['text']}）",
     "  ".join(
       f"{B.STAT_NAMES[k]} {W.half_up(s[k])}"
       + (f"（もと {state['stats'][k]}）" if W.half_up(s[k]) != state["stats"][k] else "")
@@ -191,8 +204,11 @@ def build_text(world: dict, state: dict) -> str:
     "── 特性 ──",
     skills_text(world, state),
     "",
-    "── 戦法 ──",
+    "── 戦法/禁呪 ──",
     tactics_text(world, state),
+    "",
+    "── 加護 ──",
+    "、".join(game.blessing_text(world, state, b) for b in state["blessings"]) or "なし",
   ]
   quest = state["quest"]
   if quest and quest["type"] != "patrol":

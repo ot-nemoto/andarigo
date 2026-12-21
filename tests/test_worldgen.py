@@ -1,55 +1,36 @@
 """地図の生成（tools/worldgen）のテスト。地形の生成（1 分ほどかかる）や .cache/ は使わず、次を確かめる。
 - 町・霊場・名前・説明・店などの表どうしの整合性と、コミット済みの world/map.json との一致
 - 小さな入力で確かめられる関数（行動回数の換算・線の間引き・ダイクストラ・地形の割合・図形・ノイズ）
-地形を読み込むモジュール（roads・sea・build_world・vectorize）は、小さな地形（TOY）を使って読み込む。"""
+地形を読み込むモジュール（roads・sea・build_world・vectorize）は、小さな地形（TOY）で読み込んだもの（worldgen_helper.py）を使う。"""
 
 import json
 import math
-import pickle
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
-sys.path.append(
-  str(ROOT / "tools" / "worldgen")
-)  # 名前が一般的（names・paths・land など）なので、ほかより先には探さない
-import actions  # noqa: E402
-import land  # noqa: E402
-import lore  # noqa: E402
-import names  # noqa: E402
-import paths  # noqa: E402
-import places  # noqa: E402
-import terrain  # noqa: E402
-import world as W  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from worldgen_helper import (  # noqa: E402  地形を読み込むモジュールは、小さな地形で読み込んである
+  TOY_H,
+  TOY_W,
+  W,
+  actions,
+  build_world,
+  land,
+  lore,
+  names,
+  paths,
+  places,
+  roads,
+  sea,
+  terrain,
+  vectorize,
+)
 
-# 小さな地形（[y][x]）。左の 3 列は海、右は陸（上の行は草原、下の行は森）
-TOY_W, TOY_H = 12, 8
-TOY_KIND = [["sea"] * 3 + (["plain"] * 9 if j < 4 else ["forest"] * 9) for j in range(TOY_H)]
-TOY_HEIGHT = [[0.5] * TOY_W for _ in range(TOY_H)]
+import grid  # noqa: E402  worldgen_helper が tools/worldgen を sys.path に入れてから読む
+import japan  # noqa: E402
 
-
-def import_with_toy_terrain():
-  """地形のファイル（.cache/terrain.pkl）を読み込むモジュールを、小さな地形で読み込む（なければ、あとで .cache/ を探さない）。"""
-  original, recursion = paths.TERRAIN, sys.getrecursionlimit()
-  with tempfile.TemporaryDirectory() as tmp:
-    toy = Path(tmp) / "terrain.pkl"
-    toy.write_bytes(pickle.dumps({"kind": TOY_KIND, "height": TOY_HEIGHT, "rivers": []}))
-    paths.TERRAIN = toy
-    try:
-      import build_world
-      import roads
-      import sea
-      import vectorize
-    finally:
-      paths.TERRAIN = original
-      sys.setrecursionlimit(recursion)  # vectorize は、読み込むときに再帰の上限を上げる（ほかのテストに持ち込まない）
-  return build_world, roads, sea, vectorize
-
-
-build_world, roads, sea, vectorize = import_with_toy_terrain()
 MAP = json.loads((ROOT / "world" / "map.json").read_text(encoding="utf-8"))
 MAP_PLACES = {p["id"]: p for p in MAP["places"]}
 
@@ -63,11 +44,18 @@ class TablesTest(unittest.TestCase):
 
   def test_names_are_unique_and_positions_are_inside_the_map(self):
     self.assertEqual(len(self.ALL), len(set(self.ALL)))
-    w, h = MAP["layout"]["size"]
+    x0, y0, x1, y1 = MAP["layout"]["bounds"]
     spots = [(x, y) for _, x, y in places.TOWNS + places.DUNGEONS]
     self.assertEqual(len(spots), len(set(spots)))  # 同じ座標に 2 つ置かない
     for x, y in spots:
-      self.assertTrue(0 <= x < w and 0 <= y < h, (x, y))
+      self.assertTrue(x0 <= x < x1 and y0 <= y < y1, (x, y))
+    # 蝦夷・琉球（#696）のほかの町・霊場は、どれも最初に見せる範囲の中（松前は、実際の位置でも範囲の中）
+    w, h = MAP["layout"]["size"]
+    outer = {m for aid, _, _, members in lore.AREAS if aid in ("ezo", "ryukyu") for m in members}
+    for n, x, y in places.TOWNS + places.DUNGEONS:
+      if n not in outer:
+        self.assertTrue(0 <= x < w and 0 <= y < h, n)
+    self.assertTrue(any(not (0 <= x < w and 0 <= y < h) for n, x, y in places.TOWNS if n in outer))
 
   def test_every_town_has_its_tables(self):
     towns = set(self.TOWN_NAMES)
@@ -91,7 +79,7 @@ class TablesTest(unittest.TestCase):
       self.assertRegex(pid, r"^[a-z][a-z_]*$")
 
   def test_areas_contain_every_place_exactly_once(self):
-    members = [m for _, _, _, ms in lore.AREAS for m in ms]
+    members = [m for _, _, _, ms in lore.AREAS for m in ms] + [t for ts in lore.SEA_TOWNS.values() for t in ts]
     self.assertEqual(sorted(members), sorted(self.ALL))
     self.assertEqual(len({a for a, *_ in lore.AREAS}), len(lore.AREAS))  # 地方の ID は重ならない
 
@@ -138,7 +126,9 @@ class CommittedMapTest(unittest.TestCase):
     )
     self.assertEqual(MAP["open"], [build_world.pid(n) for n in build_world.OPEN])
     self.assertEqual(MAP["starts"], [build_world.pid(n) for n in build_world.STARTS])
-    self.assertEqual(MAP["layout"], {"size": [1600, 1000], "background": "map-base.svg"})
+    self.assertEqual(
+      MAP["layout"], {"size": [1600, 1000], "bounds": [-360, -440, 2080, 1480], "background": "map-base.svg"}
+    )
 
   def test_roads_match_the_route_tables(self):
     """道の端点は表の町・霊場・航路と合う（道の線そのものは、地形から作るので、ここでは見ない）。"""
@@ -179,21 +169,21 @@ class TownTextTest(unittest.TestCase):
 
 
 class ActionsTest(unittest.TestCase):
-  """移動日数＝行動回数（1 日に進む距離で割って四捨五入）。"""
+  """移動の半日＝行動回数（半日に進む距離で割って四捨五入。#673）。"""
 
   def test_land_actions(self):
-    self.assertEqual([actions.land(km) for km in (0, 10, 36, 53, 55, 72, 289)], [1, 1, 1, 1, 2, 2, 8])  # 最低 1 回
-    self.assertEqual([actions.land(km) for km in (90, 162)], [3, 5])  # ちょうど .5 は切り上げ（四捨五入）
+    self.assertEqual([actions.land(km) for km in (0, 5, 18, 26, 28, 36, 289)], [1, 1, 1, 1, 2, 2, 16])  # 最低 1 回
+    self.assertEqual([actions.land(km) for km in (45, 81)], [3, 5])  # ちょうど .5 は切り上げ（四捨五入）
 
   def test_trail_actions_are_slower(self):
-    self.assertEqual([actions.trail(km) for km in (0, 20, 45, 50, 100)], [1, 1, 2, 3, 5])
+    self.assertEqual([actions.trail(km) for km in (0, 10, 25, 26, 100)], [1, 1, 3, 3, 10])
     self.assertLess(actions.TRAIL_KM, actions.LAND_KM)  # 山道は遅い
 
   def test_sea_actions_have_a_minimum_for_boarding(self):
     self.assertEqual(actions.sea(0), actions.SEA_MIN)
-    self.assertEqual(actions.sea(140), 2)
-    self.assertEqual(actions.sea(565), 8)
-    self.assertEqual(actions.sea(175), 3)  # 2.5 日は 3 回
+    self.assertEqual(actions.sea(140), 4)
+    self.assertEqual(actions.sea(565), 16)
+    self.assertEqual(actions.sea(157.5), 5)  # 4.5 回分は 5 回
     self.assertGreater(actions.SEA_KM, actions.LAND_KM)  # 船は速い
 
 
@@ -330,6 +320,40 @@ class GeometryTest(unittest.TestCase):
     self.assertEqual(len(out), 1)
     self.assertEqual(set(out[0]), {(1, 1), (2, 1), (3, 1), (3, 2), (3, 3), (2, 3), (1, 3), (1, 2)})  # 2x2 の外周 8 点
     self.assertAlmostEqual(vectorize.area(out[0]), 4)
+
+
+class GridTest(unittest.TestCase):
+  """マス目と地図の座標の行き来（マス目の原点はマイナスでもよい。#695）。"""
+
+  def test_cells_and_centres_round_trip(self):
+    g = grid.Grid(-360, -440)
+    self.assertEqual((g.cx(0), g.cy(0)), (-359, -439))
+    for i, j in ((0, 0), (5, 7), (180, 220), (1219, 959)):
+      self.assertEqual(g.cell(g.cx(i), g.cy(j)), (i, j))
+    self.assertEqual(g.cell(-0.5, -0.5), (179, 219))  # マイナスの座標も、左上のマスに入る
+    self.assertEqual(g.cell(0, 0), (180, 220))
+    self.assertEqual(grid.Grid().cell(3.9, 5), (1, 2))  # 原点 (0, 0) は、これまでどおり x // STEP
+
+  def test_bounds_hold_the_view_and_the_outer_islands(self):
+    x0, y0, x1, y1 = japan.BOUNDS
+    self.assertTrue(x0 <= 0 and y0 <= 0 and x1 >= japan.W and y1 >= japan.H)
+    self.assertEqual((x0 % grid.STEP, y0 % grid.STEP), (0, 0))
+    for name, lon, lat in (
+      ("札幌", 141.35, 43.06),
+      ("稚内", 141.67, 45.4),
+      ("根室", 145.58, 43.33),
+      ("那覇", 127.68, 26.21),
+    ):
+      x, y = japan.to_map(lon, lat)
+      self.assertTrue(x0 + 20 <= x <= x1 - 20 and y0 + 20 <= y <= y1 - 20, name)  # 海の余白を残して入る
+      self.assertFalse(0 <= x <= japan.W and 0 <= y <= japan.H, name)  # 最初に見せる範囲の外
+
+  def test_outer_islands_are_drawn_at_their_real_place(self):
+    mask = japan.raster([japan.HOKKAIDO])
+    i, j = japan.GRID.cell(*japan.to_map(141.35, 43.06))  # 札幌
+    self.assertTrue(mask[j][i])
+    i, j = japan.GRID.cell(*japan.to_map(130.0, 35.0))  # 日本海
+    self.assertFalse(mask[j][i])
 
 
 class LandTest(unittest.TestCase):

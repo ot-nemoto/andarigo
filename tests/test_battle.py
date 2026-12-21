@@ -1,17 +1,22 @@
-"""一騎打ちの戦闘（scripts/battle.py）のテスト。"""
+"""一騎打ちの戦闘（scripts/battle.py）のテスト。実際に戦わせて勝率を見るテスト（BalanceTest）は、遅いテスト（CRYEPIS_SLOW_TESTS=1）。"""
 
 import math
+import os
 import random
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import battle as B  # noqa: E402
+
+orig_weaken = B._weaken
 import world as W  # noqa: E402
 
-TYPES = {t["name"]: t["stats"] for t in W.load_world()["season"]["types"].values()}
+WORLD = W.load_world()
+TYPES = {t["name"]: t["stats"] for t in WORLD["season"]["types"].values()}
 
 
 class FixedRng:
@@ -157,47 +162,90 @@ class BattleTest(unittest.TestCase):
     self.assertAlmostEqual(r["time"], 180, delta=0.15)  # 0.1 秒刻みの和なので、端数の誤差がある
 
   def test_foe_attacks_only_its_target(self):
-    """大物は 1 人だけを狙う。かわさない（見切・機動 0 の）大物なら、狙われていないもののふの HP は減らない。"""
+    """大物は 1 人だけを狙う。かわさない（見切・機動 0 の）大物なら、狙われていないもののふの HP は減らない
+    （引き直さないようにして試す）。"""
     hits = []
     foe = TYPES["侍大将"] | {"sight": 0, "mob": 0}
+    once = B.DEFAULT_COEF | {"retarget": 1e9}
     for seed in range(10):
       party = self.party("僧兵", "僧兵")
-      r = B.fight_party(party, B.fighter(foe), random.Random(seed))
+      r = B.fight_party(party, B.fighter(foe, coef=once), random.Random(seed), once)
       if r["down"] == 0:
         hits.append(sum(f["hp"] < f["hp_max"] for f in party))
     self.assertTrue(hits)
     self.assertTrue(all(n == 1 for n in hits), hits)
 
   def test_foe_aims_by_taunt(self):
-    """大物の狙いは e^(taunt×(防御 + 体力)/100) の重みの抽選。taunt 0（今の値。#586）ならランダム。"""
+    """大物の狙いは e^(taunt×(防御 + 体力)/100) の重みの抽選。taunt 2（今の値。#681）なら盾が狙われやすく、0 ならランダム。"""
     party = [B.fighter({k: 0 for k in B.STATS}), B.fighter({k: 0 for k in B.STATS} | {"guard": 100, "vit": 100})]
     rng = random.Random(0)
-    sturdy = B.DEFAULT_COEF | {"taunt": 1.0}
-    picks = [B._aim(party, [0, 1], rng, sturdy) for _ in range(2000)]
-    self.assertAlmostEqual(picks.count(1) / len(picks), math.exp(2) / (1 + math.exp(2)), delta=0.03)
-    self.assertEqual(B.DEFAULT_COEF["taunt"], 0)
+    self.assertEqual(B.DEFAULT_COEF["taunt"], 2)
     picks = [B._aim(party, [0, 1], rng, B.DEFAULT_COEF) for _ in range(2000)]
+    self.assertAlmostEqual(picks.count(1) / len(picks), math.exp(4) / (1 + math.exp(4)), delta=0.03)
+    even = B.DEFAULT_COEF | {"taunt": 0.0}
+    picks = [B._aim(party, [0, 1], rng, even) for _ in range(2000)]
     self.assertAlmostEqual(picks.count(1) / len(picks), 0.5, delta=0.03)
     self.assertEqual(B._aim(party, [0], rng, B.DEFAULT_COEF), 0)  # 倒れた人は選ばない
 
-  def test_win_rates_are_balanced(self):
-    """型どうしの勝率の平均は、どの型も 40〜60%（軍師調整版の表は 48〜52%）。"""
-    names = list(TYPES)
-    for a in names:
-      wins = 0
-      for b in names:
-        for seed in range(40):
-          fa, fb = B.fighter(TYPES[a]), B.fighter(TYPES[b])
-          rng = random.Random(f"{a}-{b}-{seed}")
-          if seed % 2:
-            wins += B.fight(fb, fa, rng)["winner"] == 1
-          else:
-            wins += B.fight(fa, fb, rng)["winner"] == 0
-      self.assertTrue(0.4 <= wins / (40 * len(names)) <= 0.6, (a, wins))
+  def test_cover_draws_the_foe(self):
+    """仁王立ち（#693）: 狙いの重みが (1 + cover) 倍。2 人とも持てば打ち消し合い、ほかの人も狙われる。"""
+    plain = {k: 0 for k in B.STATS}
+    rng, even = random.Random(0), B.DEFAULT_COEF | {"taunt": 0.0}
+    party = [B.fighter(plain), B.fighter(plain)]
+    party[1]["fx"]["cover"] = 3.0
+    picks = [B._aim(party, [0, 1], rng, even) for _ in range(4000)]
+    self.assertAlmostEqual(picks.count(1) / len(picks), 0.8, delta=0.03)  # 4 : 1
+    party = [B.fighter(plain), B.fighter(plain), B.fighter(plain)]
+    party[1]["fx"]["cover"] = party[2]["fx"]["cover"] = 3.0
+    picks = [B._aim(party, [0, 1, 2], rng, even) for _ in range(4000)]
+    self.assertAlmostEqual(picks.count(0) / len(picks), 1 / 9, delta=0.03)  # 1 : 4 : 4
+    st = dict(TYPES["猛将"])
+    fx = B.fighter(st, arts={"cover": 0.03})["fx"]
+    self.assertAlmostEqual(fx["cover"], min(B.COVER_MAX, 0.03 * (st["guard"] + st["vit"]) / 2))
+    self.assertEqual(B.fighter(st, arts={"cover": 1.0})["fx"]["cover"], B.COVER_MAX)
+
+  def test_foe_retargets_every_few_seconds(self):
+    """大物は retarget 秒（3 秒。#693）ごとに狙いを引き直す。引き直す時に、くじを引く。"""
+    self.assertEqual(B.DEFAULT_COEF["retarget"], 3)
+    calls = []
+    real = B._aim
+
+    def spy(party, left, rng, c):
+      calls.append(len(left))
+      return real(party, left, rng, c)
+
+    foe = TYPES["侍大将"] | {"sight": 0, "mob": 0}
+    with mock.patch.object(B, "_aim", side_effect=spy):
+      r = B.fight_party(self.party("僧兵", "僧兵"), B.fighter(foe), random.Random(0))
+    self.assertEqual(r["down"], 0)  # 倒れずに終わった戦いなら、引いた回数は 1 + 3 秒ごとの回数
+    due = 1 + int((r["time"] - 1e-9) // 3)
+    self.assertIn(len(calls), (due, due + 1))  # 大物がちょうど 3 秒の倍数で倒れると、その時の分も引く
+
+
+# 戦法の効き方 → 元の型
+ART_OWNER = {
+  "undying": "猛将",
+  "charge": "猛将",
+  "rally": "僧兵",  # 調息を作り直した（#683）
+  "parry": "侍大将",
+  "afterimage": "忍び",
+  "hex": "軍師",  # 看破を作り直した（#683）
+  "combo": "剣豪",
+  "wall": "名将",
+  "barrier": "名将",
+  "nectar": "猛将",
+  "cover": "侍大将",  # 1 対 1 では効かない（大物・主の狙いだけ。#693）
+}
+PARTY_ONLY = {"cover"}  # 組の戦いでだけ効く戦法
 
 
 class ArtTest(unittest.TestCase):
   """戦法の効き方（#566 の技。#574 で戦法に。#584 で型の要の能力に合わせて作り直し）。"""
+
+  def test_every_art_has_an_owner_type(self):
+    """season.json の戦法の効き方は、どれも元の型が決まっている（BalanceTest で、その型に持たせて勝率を比べる）。"""
+    self.assertEqual({t["effect"] for t in WORLD["season"]["tactics"]["list"].values()}, set(ART_OWNER))
+    self.assertLessEqual(set(ART_OWNER.values()), set(TYPES))
 
   def test_combine_adds_and_caps(self):
     """同じ効き方は足し合わせ、ART_CAPS で止める（#574）。"""
@@ -220,10 +268,8 @@ class ArtTest(unittest.TestCase):
       {
         "undying": 0.008,
         "charge": 0.008,
-        "focus": 0.00008,
         "parry": 0.004,
         "afterimage": 0.006,
-        "insight": 0.006,
         "combo": 0.003,
         "wall": 0.008,
       },
@@ -232,10 +278,8 @@ class ArtTest(unittest.TestCase):
     want = {
       "guts": 0.56,
       "dmg_mul": 1.24,
-      "regen": 0.008,
       "parry": 0.36,
       "ctr_mul": 1.42,
-      "read_add": 0.3,
       "combo": 0.3,
       "wall": 0.32,
     }
@@ -247,36 +291,6 @@ class ArtTest(unittest.TestCase):
     huge = dict(st, art=1000, guard=1000, sight=1000)
     fx = B.resolve({"combo": 0.003, "wall": 0.008}, huge)
     self.assertEqual((fx["combo"], fx["wall"]), (B.COMBO_MAX, B.WALL_MAX))
-
-  def wins(self, arts: dict, me: str, op: str, n: int = 300) -> int:
-    win = 0
-    for s in range(n):
-      fa, fb = B.fighter(TYPES[me], arts=arts), B.fighter(TYPES[op])
-      if s % 2:
-        win += B.fight(fa, fb, random.Random(s))["winner"] == 0
-      else:
-        win += B.fight(fb, fa, random.Random(s))["winner"] == 1
-    return win
-
-  def test_each_art_helps_its_type(self):
-    """どの戦法も、元の型のもののふが持てば勝ちやすくなる（season.json の値で）。"""
-    owner = {
-      "undying": "猛将",
-      "charge": "猛将",
-      "focus": "僧兵",
-      "parry": "侍大将",
-      "afterimage": "忍び",
-      "insight": "軍師",
-      "combo": "剣豪",
-      "wall": "名将",
-      "barrier": "名将",
-      "nectar": "猛将",
-    }
-    table = W.load_world()["season"]["tactics"]["list"]
-    self.assertEqual({t["effect"] for t in table.values()}, set(owner))
-    for t in table.values():
-      me = owner[t["effect"]]
-      self.assertGreater(self.wins({t["effect"]: t["value"]}, me, "侍大将"), self.wins({}, me, "侍大将"), t["effect"])
 
   def test_undying_survives_once(self):
     """不屈: 倒れる一撃を耐え、最大 HP の 30% で踏みとどまる（戦いに 1 度）。"""
@@ -332,16 +346,25 @@ class ArtTest(unittest.TestCase):
     got = self.hit(me, B.fighter(TYPES["忍び"], arts={"afterimage": 0.006}), FixedRng(0.0))[1]
     self.assertAlmostEqual(got, base * (1 + 0.006 * TYPES["忍び"]["sight"]))
 
-  def test_insight_makes_read_hits_heavier(self):
-    """看破: 読み打ちの倍率が value×軍略 上がる。"""
-    plain, ins = B.fighter(TYPES["軍師"]), B.fighter(TYPES["軍師"], arts={"insight": 0.006})
-    ev, gd, rd = self.rates(plain, B.fighter(TYPES["名将"]))
-    rng = SeqRng(ev + gd + rd / 2, 0.999)  # 読み打ち、会心なし
-    base = self.hit(plain, B.fighter(TYPES["名将"]), rng)[0]
-    rng = SeqRng(ev + gd + rd / 2, 0.999)
-    got = self.hit(ins, B.fighter(TYPES["名将"]), rng)[0]
-    c = B.DEFAULT_COEF
-    self.assertAlmostEqual(got, base * (c["read_mul"] + 0.006 * TYPES["軍師"]["wit"]) / c["read_mul"])
+  def test_barrier_makes_hits_lighter(self):
+    """結界（#683）: 受ける一撃（ガードして通る分・受太刀の斬り返しも）が value×(防御＋見切)÷2 の割合だけ軽い。
+    鉄壁と掛け合わせる。防御・見切は上げない。反撃で受ける分は変わらない。"""
+    me = TYPES["名将"]
+    w = 0.004 * (me["guard"] + me["sight"]) / 2
+    plain, ward = B.fighter(me), B.fighter(me, arts={"barrier": 0.004})
+    self.assertEqual(ward["s0"], plain["s0"])  # 能力は上げない
+    self.assertAlmostEqual(ward["fx"]["ward"], w)
+    base = self.hit(B.fighter(TYPES["剣豪"]), plain, SeqRng(0.999, 0.999))[0]
+    got = self.hit(B.fighter(TYPES["剣豪"]), ward, SeqRng(0.999, 0.999))[0]
+    self.assertAlmostEqual(got, base * (1 - w))
+    both = B.fighter(me, arts={"barrier": 0.004, "wall": 0.008})
+    self.assertAlmostEqual(
+      self.hit(B.fighter(TYPES["剣豪"]), both, SeqRng(0.999, 0.999))[0], base * (1 - w) * (1 - both["fx"]["wall"])
+    )
+    back = self.hit(B.fighter(TYPES["剣豪"]), plain, FixedRng(0.0))[1]  # かわされた反撃は変わらない
+    self.assertAlmostEqual(self.hit(B.fighter(TYPES["剣豪"]), ward, FixedRng(0.0))[1], back)
+    huge = dict(me, guard=1000, sight=1000)
+    self.assertEqual(B.fighter(huge, arts={"barrier": 0.004})["fx"]["ward"], B.BARRIER_MAX)
 
   def test_combo_strikes_twice(self):
     """連撃: 当たったら、value×武芸 の割合でもう一撃（同じ重さ）。"""
@@ -356,32 +379,254 @@ class ArtTest(unittest.TestCase):
     team = B.aura(
       [(lo, {"barrier": 0.008}), (hi, {"barrier": 0.008, "undying": 0.008}), (TYPES["猛将"], {"nectar": 0.006})]
     )
-    g = 0.008 * (hi["guard"] + hi["sight"]) / 2
+    g = min(B.BARRIER_MAX, 0.008 * (hi["guard"] + hi["sight"]) / 2)
     x = (TYPES["猛将"]["spi"] + TYPES["猛将"]["vit"]) / 2
     self.assertEqual(set(team), {"barrier", "tenacity", "regen"})
     self.assertAlmostEqual(team["barrier"], g)
     self.assertAlmostEqual(team["tenacity"], 0.006 * x)
     self.assertAlmostEqual(team["regen"], 0.006 / 75 * x)
     f = B.fighter(lo, arts={"barrier": 0.008}, team=team)
-    self.assertAlmostEqual(f["s0"]["guard"], lo["guard"] * (1 + g))
-    self.assertAlmostEqual(f["s0"]["sight"], lo["sight"] * (1 + g))
-    self.assertEqual(f["s0"]["might"], lo["might"])
+    self.assertAlmostEqual(f["fx"]["ward"], g)  # 自分のより大きい組の結界（#683 から、能力は上げない）
+    self.assertEqual(f["s0"], {k: lo[k] for k in B.STATS})
     self.assertAlmostEqual(f["fx"]["tenacity"], 0.006 * x)
+
+  def test_hex_weakens_the_foe_only_during_the_fight(self):
+    """呪縛（#681）: 相手の武力・武芸を value×(気力＋機動)÷2 の割合だけ下げる。戦いの間だけで、終わったら外す。"""
+    me = TYPES["僧兵"]
+    h = 0.003 * (me["spi"] + me["mob"]) / 2
+    a = B.fighter(me, arts={"hex": 0.003})
+    self.assertAlmostEqual(a["fx"]["hex"], h)
+    b = B.fighter(TYPES["剣豪"])
+    B._weaken(b, a["fx"]["hex"])
+    B._refresh(b, 0.0, B.DEFAULT_COEF)
+    self.assertAlmostEqual(b["s"]["might"], TYPES["剣豪"]["might"] * (1 - h))
+    self.assertAlmostEqual(b["s"]["art"], TYPES["剣豪"]["art"] * (1 - h))
+    self.assertAlmostEqual(b["s"]["guard"], TYPES["剣豪"]["guard"])  # ほかの能力は変わらない
+    b = B.fighter(TYPES["剣豪"])
+    B.fight(a, b, random.Random(0))
+    self.assertNotIn("weak", b)  # 戦いの終わりに外す（次の戦いに持ち越さない）
+    self.assertNotIn("weak", a)
+    big = B.fighter(me | {"spi": 1000, "mob": 1000}, arts={"hex": 0.0075})
+    self.assertEqual(big["fx"]["hex"], B.HEX_MAX)
+
+  def test_hex_in_a_party_takes_the_largest(self):
+    """組の呪縛は、一番大きい効きだけが大物・主に効く（重ならない）。"""
+    lo, hi = TYPES["剣豪"], TYPES["僧兵"]
+    members = [(lo, {"hex": 0.003}), (hi, {"hex": 0.003})]
+    team = B.aura(members)
+    self.assertAlmostEqual(team["hex"], 0.003 * (hi["spi"] + hi["mob"]) / 2)
+    party = [B.fighter(s, arts=a, team=team) for s, a in members]
+    seen = []
+    with mock.patch.object(B, "_weaken", side_effect=lambda f, x: (seen.append(x), orig_weaken(f, x))):
+      B.fight_party(party, B.fighter(TYPES["名将"]), random.Random(0))
+    self.assertEqual(seen[0], team["hex"])  # 大物・主には一番大きい効き
+
+  def test_hex_works_inside_the_fight(self):
+    """呪縛は戦いの中で効く: 同じ乱数でも、呪縛があると相手の武力・武芸が下がったまま戦い、結果が変わる。大物・主の呪縛は組の全員に効く。"""
+    seen = []
+    orig = B._refresh
+
+    def spy(f, t, c, k=1.0):
+      orig(f, t, c, k)
+      if t > 5 and f.get("weak"):
+        seen.append(
+          f["s"]["might"] / (f["s0"]["might"] * B.fade(f["s0"]["spi"], t, c, k * (1 - f["fx"].get("tenacity", 0))))
+        )
+
+    a = B.fighter(TYPES["僧兵"], arts={"hex": 0.003})
+    with mock.patch.object(B, "_refresh", side_effect=spy):
+      B.fight(a, B.fighter(TYPES["剣豪"]), random.Random(0))
+    self.assertTrue(seen)
+    self.assertTrue(all(abs(x - (1 - a["fx"]["hex"])) < 1e-9 for x in seen))  # 戦いの間ずっと下がっている
+    plain = [B.fight(B.fighter(TYPES["僧兵"]), B.fighter(TYPES["剣豪"]), random.Random(i))["time"] for i in range(20)]
+    hexed = [
+      B.fight(B.fighter(TYPES["僧兵"], arts={"hex": 0.003}), B.fighter(TYPES["剣豪"]), random.Random(i))["time"]
+      for i in range(20)
+    ]
+    self.assertNotEqual(plain, hexed)
+    foe = B.fighter(TYPES["名将"], arts={"hex": 0.003})
+    party = [B.fighter(TYPES["剣豪"]), B.fighter(TYPES["猛将"])]
+    marks = []
+    with mock.patch.object(B, "_weaken", side_effect=lambda f, x: (marks.append((f is foe, x)), orig_weaken(f, x))):
+      B.fight_party(party, foe, random.Random(0))
+    self.assertEqual([x for is_foe, x in marks if not is_foe], [foe["fx"]["hex"]] * 2)  # 大物・主の呪縛は組の全員に
+
+  def test_rally_strengthens_the_whole_party(self):
+    """鼓舞（#681）: 組の全員の一撃が (1 + value×(気力＋機動)÷2) 倍。持ち主だけで戦うときも自分に効く。猛進と掛け合わせる。"""
+    me = TYPES["猛将"]
+    r = 0.002 * (me["spi"] + me["mob"]) / 2
+    team = B.aura([(me, {"rally": 0.002}), (TYPES["剣豪"], {})])
+    self.assertAlmostEqual(team["rally"], r)
+    other = B.fighter(TYPES["剣豪"], team=team)
+    self.assertAlmostEqual(other["fx"]["dmg_mul"], 1 + r)
+    alone = B.fighter(me, arts={"rally": 0.002, "charge": 0.008})
+    charge = 1 + 0.008 * max(0, (me["vit"] + me["mob"]) / 2 - B.LINE)
+    self.assertAlmostEqual(alone["fx"]["dmg_mul"], charge * (1 + r))
 
   def test_own_aura_works_alone(self):
     """禁呪は、持ち主だけで戦うときも自分に効く。"""
-    f = B.fighter(TYPES["名将"], arts={"barrier": 0.008})
-    self.assertGreater(f["s0"]["guard"], TYPES["名将"]["guard"])
+    f = B.fighter(TYPES["名将"], arts={"barrier": 0.004})
+    self.assertGreater(f["fx"]["ward"], 0)
 
   def test_regen_heals_up_to_max(self):
-    """調息: 1 秒ごとに最大 HP の value×気力 の割合だけ戻る（最大 HP まで）。"""
-    f = B.fighter(TYPES["僧兵"], arts={"focus": 0.00008})
-    self.assertAlmostEqual(f["fx"]["regen"], 0.00008 * TYPES["僧兵"]["spi"])
+    """甘露の戻り: 1 秒ごとに最大 HP の value÷75×(気力＋体力)÷2 の割合だけ戻る（最大 HP まで）。"""
+    f = B.fighter(TYPES["僧兵"], arts={"nectar": 0.006})
+    self.assertAlmostEqual(f["fx"]["regen"], 0.006 / 75 * (TYPES["僧兵"]["spi"] + TYPES["僧兵"]["vit"]) / 2)
     f["cm"] = 0.0
     f["hp"] = f["hp_max"] - 1
     for _ in range(100):
       B._tick(f, 0.1)
     self.assertEqual(f["hp"], f["hp_max"])
+
+
+class BoonTest(unittest.TestCase):
+  """加護の効き方（#684）: 戦いの初めから BOON_PERIOD 秒ごとに 1 度発動する。"""
+
+  hit = ArtTest.hit
+  rates = ArtTest.rates
+
+  def test_boons_come_every_period(self):
+    c = B.DEFAULT_COEF
+    due = [round(k * c["dt"], 1) for k in range(0, 201) if B._boons_due(k * c["dt"], c)]
+    self.assertEqual(due, [5.0, 10.0, 15.0, 20.0])  # 0 秒は数えない。回数の上限はない
+
+  def armed(self, kind: str, **boons: float) -> dict:
+    """型 kind の fighter に、数に直したあとの加護の効き（{効き方: x}）を持たせる。"""
+    f = B.fighter(TYPES[kind])
+    f["boons"] = boons
+    return f
+
+  def test_boons_scale_with_the_stat_above_the_base(self):
+    """効きは value × (道場の能力 − BOON_BASE)。割合のものは 1 まで。BOON_BASE 以下の能力では効かない。"""
+    st = dict(TYPES["剣豪"], might=80, sight=200, vit=40)
+    got = B.resolve_boons({"power": 0.01, "flow": 0.02, "mend": 0.001}, st)
+    self.assertEqual(set(got), {"power", "flow"})
+    self.assertAlmostEqual(got["power"], 0.01 * (80 - B.BOON_BASE))
+    self.assertEqual(got["flow"], 1.0)
+    self.assertAlmostEqual(B.fighter(st, boons={"power": 0.01})["boons"]["power"], 0.01 * (80 - B.BOON_BASE))
+
+  def test_team_boons_take_the_largest(self):
+    """疾風・気合は組の中で一番大きい効きだけ。自分の加護より組の効きが大きければ、そちらが効く。"""
+    lo, hi = dict(TYPES["剣豪"], mob=60), dict(TYPES["剣豪"], mob=90, might=90)
+    team = B.boon_aura([(lo, {"haste": 0.04}), (hi, {"haste": 0.04, "power": 0.01})])
+    self.assertEqual(set(team), {"haste"})
+    self.assertAlmostEqual(team["haste"], 0.04 * (90 - B.BOON_BASE))
+    self.assertAlmostEqual(B.fighter(lo, boons={"haste": 0.04}, team=team)["boons"]["haste"], team["haste"])
+
+  def test_power_makes_the_next_strike_heavier_once(self):
+    me = self.armed("剣豪", power=1.0)
+    base = self.hit(B.fighter(TYPES["剣豪"]), B.fighter(TYPES["名将"]), FixedRng(0.999))[0]
+    B._boon(me, 5.0)
+    self.assertAlmostEqual(self.hit(me, B.fighter(TYPES["名将"]), FixedRng(0.999))[0], base * 2)  # 1 + x 倍
+    self.assertAlmostEqual(self.hit(me, B.fighter(TYPES["名将"]), FixedRng(0.999))[0], base)  # 1 回だけ
+    B._boon(me, 5.0)
+    B._boon(me, 10.0)  # 重ねて貯めない
+    self.hit(me, B.fighter(TYPES["名将"]), FixedRng(0.999))
+    self.assertAlmostEqual(self.hit(me, B.fighter(TYPES["名将"]), FixedRng(0.999))[0], base)
+
+  def test_feint_hits_as_a_read_strike(self):
+    """奇策: かわされず、ガードされず、読み打ち（1.36 倍）になる。"""
+    me, op = self.armed("軍師", feint=1.0), B.fighter(TYPES["名将"])
+    ev, gd, rd = self.rates(me, op)
+    read = self.hit(B.fighter(TYPES["軍師"]), op, SeqRng(ev + gd + rd / 2, 0.999))[0]  # 読み打ち、会心なし
+    B._boon(me, 5.0)
+    got = self.hit(me, B.fighter(TYPES["名将"]), SeqRng(0.0, 0.0, 0.999))[0]  # かわされるはずの乱数でも
+    self.assertAlmostEqual(got, read)
+    self.assertEqual(self.hit(me, B.fighter(TYPES["名将"]), FixedRng(0.0))[0], 0)  # 1 回だけ（次はかわされる）
+
+  def test_adamant_cancels_the_next_hit_not_a_dodged_one(self):
+    me = self.armed("名将", adamant=1.0)
+    B._boon(me, 5.0)
+    self.hit(B.fighter(TYPES["剣豪"]), me, FixedRng(0.0))  # かわした一撃では使わない
+    self.assertEqual(self.hit(B.fighter(TYPES["剣豪"]), me, FixedRng(0.999))[0], 0)
+    self.assertGreater(self.hit(B.fighter(TYPES["剣豪"]), me, FixedRng(0.999))[0], 0)  # 1 回だけ
+
+  def test_flow_turns_aside_a_hit_and_delays_the_foe(self):
+    """受け流し: かわさなかった一撃を受け流し（反撃はしない）、相手の待ちを FLOW_DELAY 秒のばす。"""
+    me, foe = self.armed("忍び", flow=1.0), B.fighter(TYPES["剣豪"])
+    B._boon(me, 5.0)
+    self.assertGreater(self.hit(foe, me, FixedRng(0.0))[1], 0)  # かわした一撃では使わない（反撃が入る）
+    self.assertIn("flow", me["ready"])
+    self.assertEqual(self.hit(foe, me, SeqRng(0.999, 0.0)), (0, 0))  # 当たらず、反撃もない
+    self.assertAlmostEqual(foe["cm"], foe["itv"] + B.FLOW_DELAY)
+    self.assertNotIn("flow", me["ready"])
+
+  def test_flurry_haste_mend_and_spirit(self):
+    me = self.armed("僧兵", flurry=1.0)
+    B._boon(me, 5.0)
+    self.hit(me, B.fighter(TYPES["名将"]), FixedRng(0.999))
+    self.assertEqual(me["cm"], 0)  # この一撃のあと、すぐにもう一撃
+    self.hit(me, B.fighter(TYPES["名将"]), FixedRng(0.999))
+    self.assertEqual(me["cm"], me["itv"])  # 1 回だけ
+    me = self.armed("僧兵", haste=0.5)
+    me["cm"] = 1.2
+    B._boon(me, 5.0)
+    self.assertAlmostEqual(me["cm"], 0.7)
+    me["cm"] = 0.2
+    B._boon(me, 10.0)
+    self.assertEqual(me["cm"], 0)  # 0 より下にはならない
+    me = self.armed("僧兵", mend=0.05)
+    me["hp"] = me["hp_max"] / 2
+    B._boon(me, 5.0)
+    self.assertAlmostEqual(me["hp"], me["hp_max"] * 0.55)
+    me = self.armed("僧兵", spirit=2.0)
+    c = B.DEFAULT_COEF
+    B._boon(me, 10.0)
+    B._refresh(me, 10.0, c)
+    self.assertAlmostEqual(me["s"]["might"], TYPES["僧兵"]["might"] * B.fade(TYPES["僧兵"]["spi"], 8.0, c))
+    me = self.armed("僧兵", spirit=2.0)
+    B._boon(me, 1.0)
+    self.assertEqual(me["rest"], 1.0)  # 戦いの始めより前には戻らない
+
+  def test_boons_change_fights_and_do_not_stay(self):
+    """加護で戦いの結果が変わり、戦いのあとに残らない。"""
+    plain = [B.fight(B.fighter(TYPES["剣豪"]), B.fighter(TYPES["名将"]), random.Random(i))["time"] for i in range(20)]
+    a = [self.armed("剣豪", power=1.0, spirit=2.0) for _ in range(20)]
+    boon = [B.fight(x, B.fighter(TYPES["名将"]), random.Random(i))["time"] for i, x in enumerate(a)]
+    self.assertNotEqual(plain, boon)
+    self.assertTrue(all("ready" not in x and "rest" not in x for x in a))
+    party = [self.armed("剣豪", haste=0.5, spirit=2.0), self.armed("名将", adamant=1.0, spirit=2.0)]
+    B.fight_party(party, B.fighter(TYPES["猛将"]), random.Random(0))
+    self.assertTrue(all("ready" not in x and "rest" not in x for x in party))
+
+
+@unittest.skipUnless(os.environ.get("CRYEPIS_SLOW_TESTS"), "遅いテスト。CRYEPIS_SLOW_TESTS=1 で動かす")
+class BalanceTest(unittest.TestCase):
+  """強さの調整そのもの（実際に戦わせて勝率を見る）。係数を変えたら変わるので、ふだんの CI では動かさない。
+  調整するときに、battle_sim と合わせて CRYEPIS_SLOW_TESTS=1 で動かす。"""
+
+  def test_win_rates_are_balanced(self):
+    """型どうしの勝率の平均は、どの型も 40〜60%（軍師調整版の表は 48〜52%）。"""
+    names = list(TYPES)
+    for a in names:
+      wins = 0
+      for b in names:
+        for seed in range(40):
+          fa, fb = B.fighter(TYPES[a]), B.fighter(TYPES[b])
+          rng = random.Random(f"{a}-{b}-{seed}")
+          if seed % 2:
+            wins += B.fight(fb, fa, rng)["winner"] == 1
+          else:
+            wins += B.fight(fa, fb, rng)["winner"] == 0
+      self.assertTrue(0.4 <= wins / (40 * len(names)) <= 0.6, (a, wins))
+
+  def wins(self, arts: dict, me: str, op: str, n: int = 300) -> int:
+    win = 0
+    for s in range(n):
+      fa, fb = B.fighter(TYPES[me], arts=arts), B.fighter(TYPES[op])
+      if s % 2:
+        win += B.fight(fa, fb, random.Random(s))["winner"] == 0
+      else:
+        win += B.fight(fb, fa, random.Random(s))["winner"] == 1
+    return win
+
+  def test_each_art_helps_its_type(self):
+    """どの戦法も、元の型のもののふが持てば勝ちやすくなる（season.json の値で）。"""
+    for t in WORLD["season"]["tactics"]["list"].values():
+      if t["effect"] in PARTY_ONLY:
+        continue
+      me = ART_OWNER[t["effect"]]
+      self.assertGreater(self.wins({t["effect"]: t["value"]}, me, "侍大将"), self.wins({}, me, "侍大将"), t["effect"])
 
 
 if __name__ == "__main__":

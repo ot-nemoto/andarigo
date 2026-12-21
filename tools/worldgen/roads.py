@@ -10,12 +10,13 @@ import heapq
 import json
 import math
 
+import grid
 import japan
 import paths
 from places import DUNGEONS, LAND_ROADS, TOWNS, TRAILS
 
-STEP = 2
-kind = paths.kind()
+STEP = grid.STEP
+kind, G = paths.kind()
 GH, GW = len(kind), len(kind[0])
 
 COST = {
@@ -53,9 +54,10 @@ def strait_cells():
   cells = set()
   for lon, lat, r in STRAITS:
     x, y = japan.to_map(lon, lat)
-    for j in range(int(y - r) // STEP, int(y + r) // STEP + 1):
-      for i in range(int(x - r) // STEP, int(x + r) // STEP + 1):
-        if math.hypot(i * STEP + 1 - x, j * STEP + 1 - y) <= r:
+    (i0, j0), (i1, j1) = G.cell(x - r, y - r), G.cell(x + r, y + r)
+    for j in range(j0, j1 + 1):
+      for i in range(i0, i1 + 1):
+        if math.hypot(G.cx(i) - x, G.cy(j) - y) <= r:
           cells.add((i, j))
   return cells
 
@@ -71,7 +73,7 @@ def cost(i, j, table=None):
 
 
 def dijkstra(sx, sy, targets, table=None):
-  si, sj = sx // STEP, sy // STEP
+  si, sj = G.cell(sx, sy)
   dist = {(si, sj): 0.0}
   prev = {}
   left = set(targets)
@@ -103,7 +105,7 @@ def path(prev, start, goal):
   pts = [goal]
   while pts[-1] != start:
     pts.append(prev[pts[-1]])
-  return [(i * STEP + 1, j * STEP + 1) for i, j in reversed(pts)]
+  return [(G.cx(i), G.cy(j)) for i, j in reversed(pts)]
 
 
 def simplify(pts, eps=2.5):
@@ -123,7 +125,7 @@ def simplify(pts, eps=2.5):
 
 
 def cell(x, y):
-  return (x // STEP, y // STEP)
+  return G.cell(x, y)
 
 
 def length_km(pts):

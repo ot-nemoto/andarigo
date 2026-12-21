@@ -5,7 +5,7 @@
   index.html          諸国絵図（拡大・移動ができる。町や霊場にマウスを乗せると説明が出る）
   ranking.html        総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順。その日と通算の勝敗・勝率も並べる）、これまでの記録の番付、型ごと・地方ごとの討伐数の番付
   heroes.html         旅をしているもののふの一覧（居場所・能力・スキル・番付・今日の出来事）
-  towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・旅籠・道。開放していない町は「-」）
+  towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店。指南所・護摩堂・祠のない町は「なし」、開放していない町には道場を出さない）
   monsters.html       物の怪（地方・海域ごとのタブ。街道の地形の割合・生息地・型・能力。地形で絞り込める）
   training.html       調練（型どうしの勝率と、物の怪と戦ったあとの残り生命。training.py）
   guide.html          手引き（能力・型・スキル・戦いの決まり・依頼・旅の説明）
@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import functools
 import json
 import math
 import os
@@ -31,7 +32,7 @@ import sys
 from datetime import UTC, date, datetime
 from html import escape
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 sys.path.insert(0, os.path.dirname(__file__))
 import battle as B  # noqa: E402
@@ -47,6 +48,11 @@ TITLE = common.SITE_TITLE
 TITLE_EN = "Warriors on the Road"
 # サイトに表示する版（--version。ワークフローが tools/version.py で決める。手元では dev。#315）
 VERSION = "dev"
+# ブラウザのアイコン（#663）: 「道」の字（assets/icon/michi.svg）に、地の色と金の縁取りを足す。
+# 地の色は、本番（master）が朱、開発（develop。版に dev が入る）と手元が藍
+ICON_GLYPH = Path(__file__).resolve().parent.parent / "assets" / "icon" / "michi.svg"
+ICON_COLORS = {"production": "#b91c1c", "development": "#1d5fa8"}
+ICON_FRAME = "#f2c14e"
 PAGES = (
   ("index.html", "絵図"),
   ("ranking.html", "番付"),
@@ -166,6 +172,8 @@ font-size:13px;line-height:1.6;white-space:nowrap;vertical-align:middle;backgrou
 .sk.art b{background:#8a5cc2}
 .sk.forbidden{border-color:#b02a3c}
 .sk.forbidden b{background:#b02a3c}
+.sk.bless{border-color:#2f7f6f}
+.sk.bless b{background:#2f7f6f}
 .dojo{display:inline-flex;flex-wrap:wrap;gap:4px 6px;align-items:center;vertical-align:middle;margin-right:6px}
 .nowrap{white-space:nowrap}
 .sks{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
@@ -189,6 +197,8 @@ font-size:18px;cursor:pointer}
 .zoom button.wide{width:auto;padding:0 10px;font-size:13px}
 .zoom button[aria-pressed="true"]{background:#6b4a1f;border-color:#6b4a1f;color:#fffaf0}
 #map.no-cost .road-cost,#map.no-name .place-name{display:none}
+.map-legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin:6px 0 0;font-size:13px;color:#3f2f22}
+.map-legend span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 @media (max-width:480px){.zoom{right:4px;top:4px;gap:3px}.zoom button{width:28px;height:28px;font-size:15px}
 .zoom button.wide{padding:0 6px;font-size:12px}}
 .hp-head{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:end;margin:16px 0 18px}
@@ -212,6 +222,7 @@ h2.hp-name{font-size:30px;line-height:1.2;margin:0 0 8px;border:0;padding:0;font
 .hp-facts{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:14px}
 .hp-facts b{font-size:17px;font-variant-numeric:tabular-nums}
 .hp-facts>span{display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px 6px}
+.potions i{font-style:normal}.potions i.none{opacity:.25;filter:grayscale(1)}
 .hp-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px;margin:14px 0}
 .hp-stack{display:grid;gap:14px;align-content:start}
 .hp-sec{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:14px 0}
@@ -224,9 +235,9 @@ h2.hp-name{font-size:30px;line-height:1.2;margin:0 0 8px;border:0;padding:0;font
 .hp-sec h4.hp-sub{font-size:12px;color:var(--sub);margin:0;font-weight:normal}
 .hp-sec h4.hp-sub ~ h4.hp-sub{margin-top:8px}
 .hp-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.hp-tile,.hp-slot{padding:8px 6px;border-radius:8px;background:var(--bg);min-width:0}
+.hp-tile{padding:8px 6px;border-radius:8px;background:var(--bg);min-width:0}
 .hp-tile{text-align:center}
-.hp-tile .k,.hp-slot .k{font-size:12px;color:var(--sub)}
+.hp-tile .k{font-size:12px;color:var(--sub)}
 .hp-tile .v{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.3}
 .hp-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px 24px}
 .hp-meter.stat{grid-template-columns:4em minmax(0,1fr) 4.5em;margin:0}
@@ -236,11 +247,11 @@ h2.hp-name{font-size:30px;line-height:1.2;margin:0 0 8px;border:0;padding:0;font
 .hp-meter.stat b{text-align:right}
 .hp-meter.stat b small{font-weight:normal;color:var(--plus);margin-left:3px;font-size:11px}
 .hp-about{font-size:13px;color:var(--sub)}
-.hp-gear{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.hp-slot{padding:8px 10px}
-.hp-slot .n{font-weight:bold;overflow-wrap:anywhere}
-.hp-slot.empty .n{color:var(--sub);font-weight:normal}
-.hp-gear+h3{margin-top:16px}
+.hp-skill{display:grid;grid-template-columns:2.6em minmax(0,1fr);align-items:center;gap:8px;margin-top:10px}
+.hp-skill-k{font-size:13px;color:var(--sub)}
+.hp-slots{display:flex;flex-wrap:wrap;gap:6px}
+.hp-slots .hp-slot{flex:1 1 0;min-width:max-content;padding:6px 8px;border-radius:8px;background:var(--bg);display:flex;align-items:center;min-height:32px;box-sizing:border-box}
+.hp-slot.empty{color:var(--sub);font-size:13px}
 .hp-quest .q{font-weight:bold}
 .hp-quest blockquote{margin:6px 0;padding:6px 10px;border-left:3px solid var(--line);color:var(--sub);font-size:14px}
 .hp-items{display:flex;flex-wrap:wrap;gap:6px}
@@ -276,15 +287,20 @@ h2.hp-name{font-size:30px;line-height:1.2;margin:0 0 8px;border:0;padding:0;font
 """
 
 # 地図の拡大・移動（ホイール・ドラッグ・ボタン）。viewBox を変えるだけ。
-# 縮小しきった地図の上では、ホイールやスマホの縦のスワイプでページをスクロールできる
+# 最初は SVG の viewBox（今の本州・九州・四国のあたり）を見せ、縮小・移動で地図の全体（data-full。北海道・沖縄まで）を見られる（#695）。
+# 拡大・縮小は最初の範囲をまたがず、いったんそこで止まる。最初の範囲と縮小しきった地図の上では、ホイールで
+# ページをスクロールできる（最初の範囲より縮小するのは「－」「全体」から）。スマホの縦のスワイプでページを
+# スクロールできるのは、最初の範囲のときだけ（ほかの倍率では、指のドラッグで地図を動かす）
 MAP_JS = """
 (()=>{const box=document.getElementById('map'),svg=box.querySelector('svg');if(!svg)return;
-const full=svg.viewBox.baseVal,home=[full.x,full.y,full.width,full.height];let v=home.slice();
-const set=()=>{svg.setAttribute('viewBox',v.join(' '));box.classList.toggle('zoomed',v[2]<home[2]);};
-const clamp=()=>{v[2]=Math.min(home[2],Math.max(home[2]/8,v[2]));v[3]=v[2]*home[3]/home[2];
-v[0]=Math.min(home[0]+home[2]-v[2],Math.max(home[0],v[0]));v[1]=Math.min(home[1]+home[3]-v[3],Math.max(home[1],v[1]));};
-const zoom=(k,fx=.5,fy=.5)=>{const w=v[2]*k,h=v[3]*k;v[0]+=(v[2]-w)*fx;v[1]+=(v[3]-h)*fy;v[2]=w;v[3]=h;clamp();set();};
-box.addEventListener('wheel',e=>{if(e.deltaY>0&&v[2]>=home[2])return;e.preventDefault();
+const vb=svg.viewBox.baseVal,home=[vb.x,vb.y,vb.width,vb.height],r0=home[3]/home[2];
+const full=(svg.dataset.full||home.join(' ')).split(' ').map(Number),wmax=Math.max(full[2],full[3]/r0);let v=home.slice();
+const set=()=>{svg.setAttribute('viewBox',v.join(' '));box.classList.toggle('zoomed',v[2]!==home[2]);};
+const fit=(p,s,a,b)=>s>=b?a+(b-s)/2:Math.min(a+b-s,Math.max(a,p));
+const clamp=()=>{v[2]=Math.min(wmax,Math.max(home[2]/8,v[2]));if(Math.abs(v[2]-home[2])<home[2]*1e-6)v[2]=home[2];v[3]=v[2]*r0;
+v[0]=fit(v[0],v[2],full[0],full[2]);v[1]=fit(v[1],v[3],full[1],full[3]);};
+const zoom=(k,fx=.5,fy=.5)=>{if((v[2]-home[2])*(v[2]*k-home[2])<0)k=home[2]/v[2];const w=v[2]*k,h=v[3]*k;v[0]+=(v[2]-w)*fx;v[1]+=(v[3]-h)*fy;v[2]=w;v[3]=h;clamp();set();};
+box.addEventListener('wheel',e=>{if(e.deltaY>0&&(v[2]>=wmax||v[2]===home[2]))return;e.preventDefault();
 const r=svg.getBoundingClientRect();zoom(e.deltaY<0?0.8:1.25,(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);},{passive:false});
 let drag=null;
 box.addEventListener('pointerdown',e=>{if(e.target.closest('a,button'))return;drag=[e.clientX,e.clientY];
@@ -295,6 +311,7 @@ const end=()=>{drag=null;box.classList.remove('drag');};
 box.addEventListener('pointerup',end);box.addEventListener('pointercancel',end);
 document.getElementById('zin').onclick=()=>zoom(0.7);document.getElementById('zout').onclick=()=>zoom(1/0.7);
 document.getElementById('zhome').onclick=()=>{v=home.slice();set();};
+document.getElementById('zall').onclick=()=>{v=[0,0,wmax,wmax*r0];clamp();set();};
 // 行動回数の札と、町・霊場の名前の出し分け（#338。押されている＝出ている。状態は覚えない）
 for(const[id,cls]of[['tcost','no-cost'],['tname','no-name']]){const b=document.getElementById(id);
 b.onclick=()=>{const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(on));box.classList.toggle(cls,!on);};}})();
@@ -329,6 +346,30 @@ if(window.ResizeObserver)new ResizeObserver(sync).observe(header);
 """
 
 
+def icon_color(version: str) -> str:
+  """ブラウザのアイコンの地の色（版に dev が入れば開発の藍、そうでなければ本番の朱。#663）。"""
+  return ICON_COLORS["development" if "dev" in version else "production"]
+
+
+@functools.cache
+def favicon(version: str) -> str:
+  """ブラウザのアイコンの SVG（32×32。角丸の地に金の縁取りと「道」の字。#663）。"""
+  text = ICON_GLYPH.read_text(encoding="utf-8")
+  glyph = text[text.index(">") + 1 : text.rindex("</svg>")].strip()
+  return (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+    f'<rect width="32" height="32" rx="7" fill="{icon_color(version)}"/>'
+    f'<rect x="2.2" y="2.2" width="27.6" height="27.6" rx="5" fill="none" stroke="{ICON_FRAME}" stroke-width="1.2"/>'
+    f"{glyph}</svg>"
+  )
+
+
+def favicon_link(version: str) -> str:
+  """ページの <head> に入れるアイコンの指定（SVG を data URI で埋め込む。ファイルは増やさない。#663）。"""
+  uri = "data:image/svg+xml," + quote(favicon(version), safe=" =:/")  # 空白などは残して短くする（" は %22 になる）
+  return f'<link rel="icon" type="image/svg+xml" href="{uri}">'
+
+
 def page(title: str, body: str, current: str, depth: int = 0, script: str = "") -> str:
   """ページの HTML（depth はサイトの一番上からの深さ。リンクの先頭に ../ をつける）。"""
   up = "../" * depth
@@ -339,7 +380,7 @@ def page(title: str, body: str, current: str, depth: int = 0, script: str = "") 
   return (
     f'<!doctype html>\n<html lang="ja"><head><meta charset="utf-8">'
     f'<meta name="viewport" content="width=device-width,initial-scale=1">'
-    f"<title>{escape(title)} | {TITLE}</title><style>{CSS}</style></head><body>"
+    f"<title>{escape(title)} | {TITLE}</title>{favicon_link(VERSION)}<style>{CSS}</style></head><body>"
     f'<header><div class="wrap"><h1><a href="{up}index.html">{escape(TITLE)} '
     f'<span class="site-title-en" lang="en">{escape(TITLE_EN)}</span></a></h1><nav>{nav}</nav></div></header>'
     f'<main class="wrap">{body}<footer class="site-version">{escape(VERSION)}</footer></main>'
@@ -407,16 +448,20 @@ def updated(today: date) -> str:
 
 # ---- 絵図（最初のページ） ------------------------------------------------------------------
 def build_map(world: dict, today: date) -> str:
-  svg = mapsvg.render(world, [])
+  svg = mapsvg.render(
+    world, [], legend=False
+  )  # 凡例は枠の下に置く（移動・拡大しても動かない）。見出しは出さない（#698）
   body = [f"<h2>諸国絵図</h2>{updated(today)}"]
   if svg:
     svg = svg[svg.index("<svg") :]
     body.append(
       '<div id="map">' + svg + '<div class="zoom"><button id="zin" title="拡大">＋</button>'
-      '<button id="zout" title="縮小">－</button><button id="zhome" class="wide">全体</button>'
+      '<button id="zout" title="縮小">－</button><button id="zhome" class="wide" title="最初の範囲に戻す">戻す</button>'
+      '<button id="zall" class="wide" title="北海道・沖縄まで、地図の全体を見せる">全体</button>'
       '<button id="tcost" class="wide" aria-pressed="true" title="道の上の行動回数を出す・消す">行動回数</button>'
       '<button id="tname" class="wide" aria-pressed="true" title="町と霊場の名前を出す・消す">名前</button></div></div>'
-      '<p class="note">ホイールやボタンで拡大、ドラッグで移動できます。町や霊場の印にマウスを乗せると説明が出ます。'
+      + mapsvg.legend_html()
+      + '<p class="note">ホイールやボタンで拡大・縮小、ドラッグで移動できます。縮小すると北海道・沖縄まで見られます（「全体」で地図の全体、「戻す」で最初の範囲）。町や霊場の印にマウスを乗せると説明が出ます。'
       f"道の上の数字は移動にかかる行動回数です（もののふは 1 日に {world['season']['actions_per_day']} 回行動します）。"
       "霊場への山道は点線です。"
       "「行動回数」「名前」のボタンで、道の上の数字と、町・霊場の名前を出したり消したりできます。</p>"
@@ -515,7 +560,7 @@ def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> 
     heroes.append(
       (f'<div class="card hcard">{por}<div class="txt">' if por else '<div class="card">')
       + f'<h3><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a> '
-      + f'<span class="note">{escape(game.temper(world, s)["name"])}</span>'
+      + f'<span class="note">{escape(game.role_info(world, s)["name"])}</span>'
       + "</h3>"
       f"<div>{escape(view.location(world, s))}</div>"
       f"<div>生命 {hero['hp']}/{st['max_hp']}　{hero['gold']}文　💊{hero['potions']}　{escape(view.duel_text(s))}</div>"
@@ -606,12 +651,23 @@ def chip_filter(label: str, chips: list[tuple[str, str]], empty: str) -> str:
 
 
 def area_groups(world: dict, towns: list[str]) -> list[tuple[str, dict, list[str]]]:
-  """町を地方ごとにまとめる: [(地方の ID, 地方, 町)]。開放した町のある地方を先に（同じなら areas の順）。"""
+  """町を地方ごとにまとめる: [(地方の ID, 地方, 町)]。陸の地方（開放した町のある地方を先に。同じなら areas の順）、
+  海域（seas の順）、その他の順。物の怪のページのタブと同じ並び（陸の地方のあとに海域。#671）。
+  海域を地方にもつ町（大島。#669）は、その海域のタブにまとめる。"""
   places, opened = world["places"], set(world["towns"])
-  groups = [(aid, a, [t for t in towns if places[t].get("area") == aid]) for aid, a in world["areas"].items()]
-  groups.append((OTHER_AREA, {"name": "その他"}, [t for t in towns if places[t].get("area") not in world["areas"]]))
+  regions = {**world["areas"], **world["seas"]}
+  groups = [(aid, a, [t for t in towns if places[t].get("area") == aid]) for aid, a in regions.items()]
+  groups.append((OTHER_AREA, {"name": "その他"}, [t for t in towns if places[t].get("area") not in regions]))
   groups = [g for g in groups if g[2]]
-  groups.sort(key=lambda g: not any(t in opened for t in g[2]))  # 安定ソート
+  # 安定ソート: 陸の地方（開いた町のある地方が先）→ 海域 → その他
+  # 開いた町のある順は、陸の地方の中だけ（海域は seas の順のまま。物の怪のページと同じ）
+  groups.sort(
+    key=lambda g: (
+      g[0] not in world["areas"],
+      g[0] == OTHER_AREA,
+      g[0] in world["areas"] and not any(t in opened for t in g[2]),
+    )
+  )
   return groups
 
 
@@ -689,65 +745,61 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
 
 # ---- 町 ---------------------------------------------------------------------------------
 def build_towns(world: dict) -> str:
-  """町の情報（説明・口入れ屋の規模・道場・旅籠・道）。全部の町を地方ごとに出し
-  （開放した町のある地方が先）、開放していない町は、道などを「-」にする。"""
+  """町の情報（説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店。#705 で道の行と説明の文をやめた）。全部の町を地方ごとに出す
+  （陸の地方（開放した町のある地方が先）→ 海域 → その他。area_groups）。指南所・護摩堂・祠はどの町にも行を出し、ない町は「なし」。
+  開放していない町には道場を出さない。"""
   cfg = world["season"]
   places = world["places"]
   opened = set(world["towns"])
   towns = [t for t, p in places.items() if p["type"] == "town"]
 
   def dojo(town: str) -> str:
-    """道場の行: 学べる特性のバッジ（能力は地方ごと。種類と値は表のどれか）。"""
+    """道場の行: 地方の能力の特性のバッジ（種類と値は表のどれか）。役割の能力も出る（#682）。"""
     stat = game.dojo_stat(world, town)
     badges = "".join(
       skill_badge(world, {"stat": stat, "kind": kind, "value": v})
       for kind in ("flat", "rate")
       for v, _ in cfg["skills"][kind]
     )
-    return (
-      f'<span class="dojo">{badges}</span>'
-      f'<span class="note nowrap">（{cfg["skills"]["price"]:,}文で 1 つ。張り出しの回ごとに 1 回）</span>'
-      + "".join(
-        f'<br>{tactic_badge(world, tid)}<span class="note">（{escape(foe["name"])}の{game.tactic_label(world, tid)}。'
-        f"{escape(cfg['types'][foe['type']]['monster_name'])}の物の怪を {game.tactic_need(world, tid)} 体倒すと。{escape(foe['name'])}を討ったことがあれば）</span>"
-        for tid in game.tactics(world)
-        if (foe := game.tactic_foe(world, tid))["town"] == town
-      )
-    )
+    return f'<span class="dojo">{badges}</span><span class="note nowrap">{cfg["skills"]["price"]:,}文/回</span>'
+
+  def town_tactics(town: str, forbidden: bool) -> list[str]:
+    """町で覚える戦法（指南所。#671）か、授かる禁呪（護摩堂。#665）のバッジと条件。"""
+    return [
+      f'{tactic_badge(world, tid)} <span class="note">'
+      f"{escape(cfg['types'][foe['type']]['monster_name'])}：{game.tactic_need(world, tid)}体</span>"
+      for tid in game.tactics(world)
+      if (foe := game.tactic_foe(world, tid))["town"] == town
+      and (game.tactic_label(world, tid) == game.FORBIDDEN) == forbidden
+    ]
+
+  def shrine(town: str) -> list[str]:
+    """町の祠で受ける加護のバッジと条件（#665）。"""
+    need = cfg["blessings"]["kills"]
+    return [
+      f'{blessing_badge(world, {}, b)} <span class="note">{escape(game.region_name(world, b))}：{need}体</span>'
+      for b in game.shrine_blessings(world, town)
+    ]
 
   inn = (
     f'{cfg["inn"]["price"]}文<span class="note">（1 行動で生命が全回復する。足りなければ野宿で、'
     f"最大生命の {cfg['rest_heal_rate']:.0%} 回復）</span>"
   )
-  potion = cfg["potion"]
-  shop = (
-    f'💊丸薬 {potion["price"]}文<span class="note">（{potion["keep"]} つまで持てる。戦いのあと生命が最大生命の '
-    f"{cfg['prep']['potion_below']:.0%} を下回っていたら使い、最大生命の {potion['heal_rate']:.0%} 戻る）</span>"
-  )
+  shop = f"💊丸薬 {cfg['potion']['price']}文"
 
   def rows_of(town: str) -> list[tuple[str, str]]:
     slots = game.quests_per_day(world, town)
     marks = " ".join(["📜"] * slots)
     size = f'<span role="img" aria-label="依頼の枠 {slots} 件">{marks}</span>'
-    if town not in opened:
-      return [("口入れ屋の規模", size), ("道（行き先と行動回数）", "-")]
-    kinds = {"land": "陸路", "sea": "航路"}
-    roads = [
-      f"{escape(places[b]['name'])}（{kinds.get(world['road_info'][(town, b)]['kind'], '')} "
-      f"{world['roads'][(town, b)]}）"
-      for b in world["neighbors"][town]
-    ]
-    roads += [
-      f"{escape(places[r['from'] if r['to'] == town else r['to']]['name'])}（霊場）"
-      for r in world["trails"]
-      if town in (r["from"], r["to"])
-    ]
+    # 指南所・護摩堂・祠は、どの町にも出し、ない町は「なし」（#667・#671）。開いていない町にも出す（道場は出さない。#705）
     return [
       ("口入れ屋の規模", size),
-      ("道場", dojo(town)),
+      *([("道場", dojo(town))] if town in opened else []),
+      (game.SHINANJO, "<br>".join(town_tactics(town, forbidden=False)) or "なし"),
+      (game.GOMADO, "<br>".join(town_tactics(town, forbidden=True)) or "なし"),
+      ("祠", "<br>".join(shrine(town)) or "なし"),
       ("旅籠", inn),
       ("店", shop),
-      ("道（行き先と行動回数）", "・".join(roads) or "-"),
     ]
 
   def card(town: str) -> str:
@@ -780,7 +832,7 @@ FOE_KINDS = {"elite": "大物", "boss": "主"}  # 物の怪の表の、道では
 FOE_NOTE = (
   "大物・主は道では出会わず、口入れ屋の高札に出る、何人かで受ける依頼で戦う（大物は {elite} 人、主は {boss} 人）。"
   "生息地は、大物は依頼の出る町、主は霊場（主の依頼は、霊場の近くの町に出る）。お金は、討ったときに 1 人ずつもらえる報酬（ふつうの物の怪を倒してもお金は入らない）。"
-  "はじめて討った相手なら、1 人ずつ戦法の枠が 1 つ開く（同じ相手は何度討っても 1 つ。戦法は手引き）。"
+  "はじめて討った相手なら、1 人ずつ、その型の要の能力 2 つが上がる（大物 +{elite_up}・主 +{boss_up}。同じ相手は何度討っても 1 回。手引きの戦法/禁呪）。"
 )
 
 
@@ -881,6 +933,8 @@ def build_monsters(world: dict) -> str:
         FOE_NOTE.format(
           elite=game.party_size(world, "elite"),
           boss=game.party_size(world, "boss"),
+          elite_up=world["season"]["tactics"]["first_kill"]["elite"],
+          boss_up=world["season"]["tactics"]["first_kill"]["boss"],
         )
       )
     return (
@@ -925,6 +979,8 @@ def build_monsters(world: dict) -> str:
       ""
       if set(members) & set(world["towns"])
       else '<div class="card"><p class="note">まだ開放されていません。下の物の怪は、この地方を開放すると道に出ます。</p></div>'
+      if mids or foes
+      else '<div class="card"><p class="note">まだ開放されていません。物の怪は、この地方を開くときに決めます。</p></div>'  # 蝦夷・琉球（#696）
     )
     return note + road_card("街道", routes) + (monster_table(mids, foes) if mids or foes else "")
 
@@ -935,14 +991,16 @@ def build_monsters(world: dict) -> str:
       if info.get("sea") == sid and place_order[a] < place_order[b]
     ]
     mids = [mid for mid, m in monsters.items() if m.get("sea") == sid]
+    foes = [f for f in world["elites"].values() if f.get("area") == sid]  # 島の町（大島）の大物（#693）
     note = (
       ""
       if routes
       else '<div class="card"><p class="note">まだ開放されていません。下の物の怪は、航路を開放すると出ます。</p></div>'
     )
-    return note + road_card("航路", routes) + (monster_table(mids) if mids else "")
+    return note + road_card("航路", routes) + (monster_table(mids, foes) if mids or foes else "")
 
-  groups = [g for g in area_groups(world, towns) if g[0] != OTHER_AREA]
+  # 陸の地方だけ（海域は、下で航路と海の物の怪のタブにする。島の町の海域が 2 つ出ないように。#669）
+  groups = [g for g in area_groups(world, towns) if g[0] in world["areas"]]
   panels = [tab_panel(aid, name_html(a["name"], a.get("en")), area_panel(aid, members)) for aid, a, members in groups]
   panels += [
     tab_panel(sid, name_html(s["name"], s.get("en")), sea_panel(sid)) for sid, s in world.get("seas", {}).items()
@@ -987,6 +1045,32 @@ def hours_text(hours: list[int]) -> str:
   return "・".join(str(h) for h in hours) + " 時"
 
 
+STEP_NAMES = {"go": "行き", "fight": "戦い", "back": "帰り"}
+
+
+def steps_text(steps: list) -> str:
+  """大物・主の依頼の段取り（例: 行き 1・戦い 1・帰り 1 行動）。行動が "trail" の段取りがあれば
+  「行きは霊場への山道の道のりぶん・戦い 1 行動・帰りは霊場への山道の道のりぶん」の形（#686）。"""
+  if all(n != "trail" for _, n in steps):
+    return "・".join(f"{STEP_NAMES[k]} {n}" for k, n in steps) + " 行動"
+  return "・".join(
+    f"{STEP_NAMES[k]}は霊場への山道の道のりぶん" if n == "trail" else f"{STEP_NAMES[k]} {n} 行動" for k, n in steps
+  )
+
+
+def trail_text(world: dict) -> str:
+  """主ごとの霊場への山道の道のり（例:（富士山 4・秋葉山 4））。主の段取りが山道の道のりで決まるとき（#686）。"""
+  places = world["places"]
+  parts = [
+    f"{places[f['dungeon']]['name']} {n}"
+    for f in world["bosses"].values()
+    if (n := game.trail_actions(world, f["town"], f["dungeon"])) is not None
+  ]
+  if not parts or all(n != "trail" for _, n in game.party_cfg(world, "boss")["steps"]):
+    return ""
+  return f"（{'・'.join(parts)}）"
+
+
 FIRST_ACTION_HOUR = game.DAY_START_HOUR + 1  # 1 回目の行動の時刻（1 日の始まりの 1 時間後。rpg.due_slots）
 
 
@@ -1016,7 +1100,7 @@ def build_guide(world: dict) -> str:
     (
       "能力",
       f"<p>もののふの能力は 8 つ。旅立つときに、合計 {cfg['hero']['total']} をランダムに配る（もののふごとに決まり、変わらない）。"
-      "強くなるのは、町の道場で特性や戦法を身につけたときだけ。</p>"
+      "強くなるのは、町の道場で特性を、指南所で戦法を、護摩堂で禁呪を、祠で加護を身につけたときだけ。</p>"
       + table(("能力", "効き目"), [(escape(B.STAT_NAMES[k]), escape(STAT_TEXTS[k].format(**values))) for k in B.STATS]),
     )
   )
@@ -1063,11 +1147,13 @@ def build_guide(world: dict) -> str:
     (
       "特性",
       f"<p>特性は、能力を底上げするスキル。町の道場で、{sk['price']:,}文で 1 つ学ぶ（張り出しの回ごと（3 行動ごと）に 1 回。払っても旅籠 1 泊分のお金が残るときだけ。行動回数は使わない）。"
-      "学べる特性の能力は地方ごとに決まっていて（町の情報）、種類と値は運しだい。"
+      f"学べる特性の能力は、町の地方の能力（町の情報）か、自分の役割の能力から 1 つで、1 : {cfg['dojo']['role_weight']} の割合で役割の能力になる（地方の能力が役割の能力でもあれば、その能力が出やすい）。種類と値は運しだい。"
       f"特性は {sk['size']} つまで持てる（同じ能力が重なってもよい）。{sk['size']} つに満たなければ、そのまま付ける。"
-      f"埋まっていれば、今の自分と、今の特性 1 つずつと入れ替えた自分を、"
-      f'<a href="training.html">調練</a>の {len(cfg["types"])} つの型と {game.SWAP_TRIALS} 回ずつ戦わせ、'
-      "勝つ割合がいちばん高くなる 1 つと入れ替える（同じなら、上がる量の少ない特性と。どれと替えても強くならなければ、同じ能力で上がる量の少ない特性と入れ替え、それもなければ付けず、捨てる）。"
+      "埋まっていれば、今の自分と、今の特性 1 つずつと入れ替えた自分を役割の物差しで比べ、"
+      "いちばん高くなる 1 つと入れ替える（同じなら、上がる量の少ない特性と。どれと替えても強くならなければ、同じ能力で上がる量の少ない特性と入れ替え、それもなければ付けず、捨てる）。"
+      f'槍と盾は、<a href="training.html">調練</a>の {len(cfg["types"])} つの型と {game.SWAP_TRIALS} 回ずつ戦わせて測る。'
+      "槍は倒す速さ（時間切れでなく倒して勝った数 ÷ 戦った時間）、盾は狙われやすさ（防御＋体力）× 倒れずにいられる長さ（戦った時間 ÷ 減った生命の割合）。"
+      "旗は戦わせず、特性を付けた気力＋機動で比べる。"
       "武具そのものはない。</p>"
       + table(
         ("種類", "出る割合", "値"),
@@ -1078,10 +1164,10 @@ def build_guide(world: dict) -> str:
       )
       + '<p class="note">+n% は、もとの能力に対する割合。</p>'
       + table(
-        ("地方", "道場で学べる能力"),
+        ("地方", "道場で学べる地方の能力"),
         [
           (escape(a["name"]), escape(B.STAT_NAMES[stat]))
-          for aid, a in world["areas"].items()
+          for aid, a in [*world["areas"].items(), *world["seas"].items()]  # 海域の町（大島）の道場も（#669）
           if (stat := world["season"]["dojo"]["stats"].get(aid))
         ],
       ),
@@ -1090,21 +1176,24 @@ def build_guide(world: dict) -> str:
   tac = cfg["tactics"]
   cards.append(
     (
-      "戦法",
-      "<p>戦法は、能力を上げず、戦い方を変えるスキル。大物・主ごとに 1 つ決まっていて、その大物のいる町"
-      "（主なら、その主の依頼を貼る町）の道場で覚える。戦法の枠は、大物・主をはじめて討つたびに 1 つ開く"
-      "（同じ相手は何度討っても 1 つ。何人かで討てば、1 人ずつ開く）。"
+      "戦法/禁呪",
+      "<p>戦法は、能力を上げず、戦い方を変えるスキル。大物・主ごとに 1 つ決まっていて、その大物のいる町の指南所で覚える。"
+      f"主の戦法は{game.FORBIDDEN}と呼ばれ、大物の戦法より強い。{game.FORBIDDEN}は、その主の依頼を貼る町の{game.GOMADO}で授かる。"
+      f"枠は戦法 {tac['size']['elite']}・{game.FORBIDDEN} {tac['size']['boss']} で、はじめから空いている。"
       f"その大物・主と同じ型の物の怪（どの地方・海域でもよい。大物・主は数えない）を、大物の戦法なら {tac['kills']['elite']} 体、"
-      f"主の戦法なら {tac['kills']['boss']} 体倒していて、その大物・主を討ったことがあり、枠に空きがあるときに、"
-      "その町の道場で覚えられる。"
+      f"主の禁呪なら {tac['kills']['boss']} 体倒していれば、"
+      f"その町の{game.SHINANJO}（{game.FORBIDDEN}なら{game.GOMADO}）で覚えられる（その大物・主を討っていなくてもよい）。"
       f"お金は使わない。高札の張り出しの回（{game.auction_period(world)} 行動）ごとに 1 つまで。"
-      "覚えた戦法は忘れない（付け替えない）。"
-      f"どの討伐で開いた枠に覚えてもよい。主の戦法は{game.FORBIDDEN}と呼ばれ、大物の戦法より強い。</p>"
+      "枠が埋まっていれば、1 つずつ入れ替えた自分を比べ（役割の系統の数、同じなら役割の物差し）、強くなるときだけ入れ替える。"
+      f"大物・主をはじめて討つと、その型の要の能力 2 つが、大物なら +{tac['first_kill']['elite']}、"
+      f"主なら +{tac['first_kill']['boss']} 上がる（同じ相手は何度討っても 1 回。役割・二つ名は変わらない）。"
+      "戦法/禁呪には槍・盾・旗の系統があり、2 つ覚えられるときは自分の役割の系統のものを先に覚える（合わないものも覚える）。</p>"
       + table(
-        ("戦法", "町", "大物・主", "型", "要る数", "効き"),
+        ("戦法/禁呪", "系統", "町", "大物・主", "型", "要る数", "効き"),
         [
           (
             tactic_badge(world, tid),
+            escape(cfg["roles"][t["line"]]["name"]),
             f'<span class="nowrap">{escape(world["places"][foe["town"]]["name"])}</span>',
             f'<span class="nowrap">{escape(foe["name"])}</span>',
             f'<span class="nowrap">{escape(cfg["types"][foe["type"]]["monster_name"])}</span>',
@@ -1115,8 +1204,48 @@ def build_guide(world: dict) -> str:
           if (foe := game.tactic_foe(world, tid))
         ],
       )
-      + '<p class="note">効きは、持ち主の能力（元の大物・主の型の要の能力）で決まる。禁呪（結界・甘露）は、大物・主との戦いでは組の全員にも効く（持ち主の能力で決まる効きのうち、組の中で一番大きいものだけ。重ならない）。'
+      + '<p class="note">効きは、持ち主の能力（元の大物・主の型の要の能力）で決まる。禁呪（結界・甘露）と旗の戦法（呪縛・鼓舞）は、大物・主との戦いでは組の全員にも効く（持ち主の能力で決まる効きのうち、組の中で一番大きいものだけ。重ならない。呪縛は大物・主を弱める）。'
       f"物の怪の討伐数は {SLAIN_SINCE} から数えている。</p>",
+    )
+  )
+  bl = cfg["blessings"]
+  cards.append(
+    (
+      "加護",
+      "<p>加護は、地方・海域ごとに 1 つ決まっていて、能力は上げず、戦いの初めから数えて "
+      f"{B.BOON_PERIOD:g} 秒ごとに 1 度発動するスキル（回数の上限はない）。中身は、その地方・海域の道場の能力に沿っていて、"
+      f"その能力の役割に向く。効きは、持ち主のその能力が {B.BOON_BASE:g} を超えるぶんに比例する（{B.BOON_BASE:g} 以下なら効かない。"
+      "その能力が特徴のもののふほどよく効く）。「次の一撃」「次に受ける一撃」の効きは、発動のあとの 1 回だけに効き、重ねて貯めない。"
+      "疾風・気合は、大物・主との戦いでは組の全員に効く（組の中で一番大きい効きだけ）。"
+      f"その地方・海域の物の怪を {bl['kills']} 体倒していれば、その加護の祠のある町に着いたときに受ける"
+      "（祠は地方・海域ごとに 1 つ。祠のない地方・海域の加護は、まだ受けられない）。"
+      f"お金は使わない。高札の張り出しの回ごとに 1 つまで。持てるのは {bl['size']} つまでで、枠は最初から空いている。"
+      "埋まっていれば、今の自分と、加護を 1 つずつ入れ替えた自分を比べ、役割に向き、効く加護の数がいちばん多くなる 1 つと入れ替える"
+      "（同じなら、特性の入れ替えと同じ役割の物差しで比べる）。"
+      "どれと替えても強くならなければ受けない（特性・戦法/禁呪・加護が変わるまでは、もう一度は試さない。入れ替えて外した加護も同じ）。</p>"
+      + table(
+        ("加護", "地方・海域", "道場の能力", "向く役割", "効き", "祠のある町"),
+        [
+          (
+            blessing_badge(world, {}, b),
+            f'<span class="nowrap">{escape(game.region_name(world, b))}</span>',
+            escape(B.STAT_NAMES[cfg["dojo"]["stats"][b]]),
+            escape(cfg["roles"][game.blessing_role(world, b)]["name"]),
+            escape(x["text"]),
+            escape(world["places"][town]["name"] if (town := game.blessing_shrine(world, b)) else "—"),
+          )
+          for b, x in bl["list"].items()
+        ],
+      )
+      + (
+        f'<p class="note">{escape("・".join(undecided))}の加護は、その地方・海域を開くときに決める。</p>'
+        if (
+          undecided := [
+            r["name"] for rid, r in [*world["areas"].items(), *world["seas"].items()] if rid not in bl["list"]
+          ]
+        )
+        else ""
+      ),
     )
   )
   rules = [
@@ -1144,7 +1273,7 @@ def build_guide(world: dict) -> str:
         if coef["taunt"] > 0
         else "狙いは倒れていないもののふからランダムに選ぶ"
       )
-      + "（狙いが倒れたら選び直す）。"
+      + f"（{coef['retarget']:g} 秒ごとと、狙いが倒れたときに引き直す）。"
       + (f"疲れ方は {coef['party_fade']:g} 倍。" if coef["party_fade"] != 1 else "")
       + f"{coef['party_time_limit']:g} 秒で倒せなければ逃げられる",
     ),
@@ -1167,10 +1296,9 @@ def build_guide(world: dict) -> str:
       "糶",
       f"高札は 1 日 {game.postings_per_day(world)} 回（{hours_text(posting_hours(world))}）張り出す"
       "（はがす・失敗した依頼を戻す・空いた枠に貼る）。"
-      "依頼は、行動のたびに、その前の糶で、町にいて依頼を持たないもののふが一斉に選ぶ（町に戻ったら、次の行動で受けられる）。"
+      "依頼は、行動のたびに、その前の糶で、町にいて依頼を持たないもののふが一斉に選ぶ（町に戻ったら、次の行動で受けられる。その行動で旅籠か野宿で休むもののふは、糶に出ない）。"
       "どのもののふも高札から 1 つ希望を出し、"
-      "重なった依頼はくじで決める。外れたもののふは、残りの依頼から選び直す。最後まで外れたもののふは、となりの町へ旅に出る"
-      "（目指す町にいるなら、町を離れずに散策する）",
+      "重なった依頼はくじで決める。外れたもののふは、残りの依頼から選び直す。最後まで外れたもののふは、となりの町へ旅に出る",
     ),
     (
       "討伐",
@@ -1186,25 +1314,58 @@ def build_guide(world: dict) -> str:
     ("依頼の失敗", "報酬はもらえない。高札の依頼は次の張り出しで、受付中に戻る（主は受付の期限までなら）"),
     (
       "長くいた町",
-      "町に着いてから、気質ごとの回数だけ高札が張り出されたら、依頼を受けず、となりの町へ旅に出る"
+      f"町に着いてから、高札が {cfg['stay_periods']} 回張り出されたら、依頼を受けず、となりの町へ旅に出る"
       "（その張り出しの回に依頼から帰ってきたばかりなら、旅に出るのは次の回）",
     ),
+    ("依頼の選び方", "受付中の依頼（大物・主を除く）から、どれも同じ割合で選ぶ"),
     (
-      "気質",
-      "もののふごとに決まっていて、変わらない。高札の依頼の選び方と、町にいる長さ（張り出しの回数）が変わる（下の表）",
+      "旅の行き先",
+      "となりの町のどれか。自分の役割の系統の戦法/禁呪でまだ覚えていないものがあれば、それを覚えられる町"
+      f"（{game.SHINANJO}・{game.GOMADO}）にいちばん近づくとなりの町へ向かう（その町にいれば、となりの町のどれか）",
     ),
   ]
-  cards.append(("依頼", table(("場面", "どうなるか"), quest_rows)))
-  temper_rows = [
-    (
-      escape(t["name"]),
-      escape(t["text"]),
-      f"張り出し {t['stay_days']} 回"
-      + (f"（よそでは {t['away_days']} 回）" if t["away_days"] != t["stay_days"] else ""),
+  for kind in ("elite", "boss"):
+    pc = game.party_cfg(world, kind)
+    who = cfg["combat"]["standards"][kind]["name"]
+    posted = (
+      f"{who}のいる町に、その{who}が貼られていなければ（受けられている間も含む）、張り出しのたびに {pc['post_chance']:.0%} の割合で貼る"
+      f"（受付は張り出し {cfg['quest_open_days']} 回まで）"
+      if kind == "elite"
+      else f"主のいる地方で大物が {pc['wake_after']} 体討たれる（組で討って 1 体と数える）と、主が目覚めて、主の町に貼る"
+      f"（受付は張り出し {pc['open_days']} 回まで）"
     )
-    for t in game.tempers(world).values()
+    quest_rows.append(
+      (
+        who,
+        f"{posted}。{game.party_size(world, kind)} 人で挑む。"
+        f"糶の最初のくじで、受付中の{who}を {pc['bid_rate']:.0%} の割合で望み、人数がそろえば組になる"
+        "（そろわなかったときや、くじで組に入れなかったときは、ひとりで受ける依頼を選び直す）。"
+        f"{steps_text(pc['steps'])}{trail_text(world) if kind == 'boss' else ''}。行き帰りは、ほかの道と同じく 1 行動ごとに道の出来事が起きる"
+        f"（{'霊場への山道' if kind == 'boss' else '町から出る道の 1 つ'}の物の怪）。"
+        "戦いは、そのときまで依頼を続けている組の人が、そのときの生命で挑む（行きで力尽きた人は組から抜ける）。"
+        f"報酬は、勝った 1 人ごとに {pc['reward']['gold']}文（勝った時点で受け取る。帰り道で力尽きても失わない）",
+      )
+    )
+  cards.append(("依頼", table(("場面", "どうなるか"), quest_rows)))
+  role_rows = [
+    (
+      escape(r["name"]),
+      "・".join(B.STAT_NAMES[k] for k in r["stats"]),
+      escape(r["text"]),
+      escape(W.SWAP_MEASURES.get(rid, "")),
+      "・".join(tactic_badge(world, tid) for tid in game.tactics(world) if game.tactic_line(world, tid) == rid),
+    )
+    for rid, r in cfg["roles"].items()
   ]
-  cards.append(("気質", table(("気質", "依頼の選び方", "町にいる長さ"), temper_rows)))
+  cards.append(
+    (
+      "役割",
+      "<p>もとの能力のうち、いちばん高い能力が入っている役割になる（同じ値なら能力の並びで先のもの。変わらない）。"
+      "道場では役割の能力を学びやすく、特性が埋まったときの入れ替えは役割の物差しで決める（特性）。"
+      "戦法/禁呪は系統の戦法を先に覚え、まだ覚えていない系統の戦法/禁呪を覚えられる町を目指して旅をする（戦法/禁呪）</p>"
+      + table(("役割", "能力", "役目", "特性の入れ替えの物差し", "系統の戦法/禁呪"), role_rows),
+    )
+  )
 
   def shares(table_: dict, names: dict) -> str:
     total = sum(table_.values())
@@ -1223,7 +1384,7 @@ def build_guide(world: dict) -> str:
     ),
     (
       "散策",
-      "町で依頼を受けず、旅にも出ないとき（目指す町に受けられる依頼がない・糶に出ていなかった・"
+      "町で依頼を受けず、旅にも出ないとき（糶に出ていなかった・"
       "長くいた町を離れるのを次の張り出しの回にする）は、町の周りを散策する: "
       + escape(shares(cfg["stroll_events"], event_names)),
     ),
@@ -1250,6 +1411,43 @@ def build_guide(world: dict) -> str:
     ),
   ]
   cards.append(("旅", table(("場面", "どうなるか"), travel_rows)))
+  prep, party = cfg["prep"], cfg["combat"]["party"]
+  act_steps = [
+    f"力尽きたあとなら、休む（{cfg['fall_rest']} 回ぶん）",
+    "道の途中なら、次の町へ進む（生命が減っても引き返さない）",
+    f"依頼を持っていなくて、生命が最大生命の {prep['inn_below']:.0%} を下回っていたら、旅籠か野宿で休む",
+    "依頼を持っていなければ、行動の前の糶で決まった依頼を受ける（行動回数は使わない）。"
+    "受けられる依頼がなければ、となりの町へ旅に出るか、町の周りを散策する",
+    "依頼を進める（討伐・大物・主・配達）。終わったら、報告する町へ戻る",
+  ]
+  grow_steps = [
+    "依頼の報酬で、お金（文）をためる",
+    f"町の道場で、{sk['price']:,}文で特性を学ぶ（持てるのは {sk['size']} つまで。埋まったら、強くなるときだけ付け替える）",
+    f"大物の依頼に {game.party_size(world, 'elite')} 人で挑む。はじめて討つと、その型の要の能力 2 つが +{tac['first_kill']['elite']} 上がる",
+    f"大物と同じ型の物の怪を {tac['kills']['elite']} 体倒していれば、大物のいる町の指南所で、その大物の戦法を覚える（{tac['size']['elite']} つまで。"
+    "埋まったら、強くなるときだけ入れ替える。その大物を討っていなくてもよい）",
+    f"主のいる地方で大物が {party['boss']['wake_after']} 体討たれる（組で討って 1 体と数える）と、主が目覚めて、主の依頼が貼られる",
+    f"主の依頼に {game.party_size(world, 'boss')} 人で挑む。主と同じ型の物の怪を {tac['kills']['boss']} 体倒していれば（主を討っていなくてもよい）、"
+    f"主の依頼を貼る町の{game.GOMADO}で、主の{game.FORBIDDEN}を授かる（{tac['size']['boss']} つまで。はじめて主を討つと、その型の要の能力 2 つが +{tac['first_kill']['boss']} 上がる）",
+    f"地方・海域の物の怪を {cfg['blessings']['kills']} 体倒していれば、その加護の祠のある町で、加護を受ける"
+    f"（{cfg['blessings']['size']} つまで）",
+  ]
+  cards.insert(
+    0,
+    (
+      "流れ",
+      "<p>1 回の行動では、上から順に見て、最初に当てはまることをする（依頼を受けるなど、行動回数を使わないことは、したあと続けて次を見る）。"
+      f"張り出しの時刻（{hours_text(posting_hours(world))}）なら、行動の前に高札を貼り替える。行動のたびに、その前の糶で依頼の受け手を決める。</p>"
+      + "<ol>"
+      + "".join(f"<li>{escape(t)}</li>" for t in act_steps)
+      + "</ol>"
+      + "<p>町に着いたら、依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 指南所で戦法を覚える・護摩堂で禁呪を授かる → 祠で加護を受ける、の順にする（どれも行動回数は使わない）。</p>"
+      + "<p>育ち方（能力は旅立ちのときに決まり、強くなるのはスキルを身につけたときだけ）:</p>"
+      + "<ol>"
+      + "".join(f"<li>{escape(t)}</li>" for t in grow_steps)
+      + "</ol>",
+    ),
+  )
   nav = (
     '<p class="guide-nav">'
     + "".join(f'<a class="pill" href="#g{i}">{escape(h)}</a>' for i, (h, _) in enumerate(cards))
@@ -1408,8 +1606,8 @@ def hp_meter(label: str, value: int, top: int, cls: str = "") -> str:
 
 
 def hero_head(world: dict, hero: dict, state: dict) -> str:
-  """見出し: 立ち絵・二つ名と名前・チップ（気質・日数・番付）・居場所・生命・お金。"""
-  h, st, tp = state["hero"], game.stats(world, state), game.temper(world, state)
+  """見出し: 立ち絵・二つ名と名前・チップ（役割・日数・番付）・居場所・生命・お金。"""
+  h, st, tp = state["hero"], game.stats(world, state), game.role_info(world, state)
   por = portrait(hero, "l", depth=1)
   d = state.get("duel")
   duel = f"番付 {d['rank']} 位 / {d['of']} 人" if d else "番付 —"
@@ -1429,9 +1627,16 @@ def hero_head(world: dict, hero: dict, state: dict) -> str:
     + hp_meter("生命", h["hp"], st["max_hp"], "low" if h["hp"] * 3 < st["max_hp"] else "")
     + '<div class="hp-facts">'
     + f'<span title="お金（どの町でも使える）">お金 <b>{h["gold"]}</b>文</span>'
-    + f'<span title="丸薬（戦いのあとに使う。#620）">💊丸薬 <b>{h["potions"]}</b></span>'
+    + potion_marks(world, h["potions"])
     + "</div></div></div>"
   )
+
+
+def potion_marks(world: dict, held: int) -> str:
+  """丸薬（#620）: 持てる数（potion.keep）の分だけ 💊 を並べ、持っていない分は薄くする。数は出さない（#705）。"""
+  keep = world["season"]["potion"]["keep"]
+  marks = "".join("<i>💊</i>" if i < held else '<i class="none">💊</i>' for i in range(max(keep, held)))
+  return f'<span class="potions" role="img" aria-label="丸薬 {held}/{keep}">丸薬 {marks}</span>'
 
 
 def hero_today(state: dict) -> str:
@@ -1486,18 +1691,14 @@ def hero_slain(world: dict, state: dict) -> str:
     + '<h4 class="hp-sub">地方・海域</h4>'
     + (bars([(places[p]["name"], n) for p, n in by_place]) if by_place else '<p class="note">まだない</p>')
   )
-  return (
-    f'<section class="hp-sec"><h3>討伐の内訳</h3><div class="hp-slain">{body}</div>'
-    '<p class="note">倒した物の怪と、討った大物・主の数（大物は依頼の町の地方、主は霊場の地方に数える）。'
-    f"物の怪は {SLAIN_SINCE} から数えている（それより前の分は入らない）</p></section>"
-  )
+  return f'<section class="hp-sec"><h3>討伐の内訳</h3><div class="hp-slain">{body}</div></section>'
 
 
 STAT_BAR_MAX = 300  # 能力の棒グラフの目盛り（もののふどうしで見比べられるよう固定）
 
 
 def hero_stats(world: dict, state: dict) -> str:
-  """能力の棒グラフ（もとの値と、スキルで上がった分を色で分ける。目盛りは STAT_BAR_MAX。超えた分は棒を満杯で止める）。"""
+  """能力の棒グラフ（もとの値と、はじめて討った大物・主とスキルで上がった分を色で分ける。目盛りは STAT_BAR_MAX。超えた分は棒を満杯で止める）。"""
   st = game.stats(world, state)
   now = {k: W.half_up(st[k]) for k in B.STATS}
 
@@ -1528,6 +1729,14 @@ def tactic_badge(world: dict, tid: str) -> str:
   return f'<span class="{cls}" title="{escape(t["text"])}"><b>{label}</b><s> </s><i>{escape(t["name"])}</i></span>'
 
 
+def blessing_badge(world: dict, state: dict, bid: str) -> str:
+  """加護のバッジ（「加護 | 剛撃」。地方と効きを title に。#660・#684）。"""
+  info = game.blessing_info(world, bid)
+  title = escape(f"{game.blessing_name(world, bid)}: {info['text']}")
+  name = escape(info["name"])
+  return f'<span class="sk bless" title="{title}"><b>加護</b><s> </s><i>{name}</i></span>'
+
+
 def skill_badge(world: dict, skill: dict) -> str:
   """特性のバッジ（例: 「武力 | +5」）。読み上げやコピーでは「武力 +5」になるよう、区切りに空白を入れる。"""
   unit = "%" if skill["kind"] == "rate" else ""
@@ -1535,34 +1744,42 @@ def skill_badge(world: dict, skill: dict) -> str:
 
 
 def skill_badges(world: dict, state: dict) -> str:
-  """特性のバッジと、戦法のバッジを並べる（ひとつもなければ「なし」）。"""
-  items = [f"<span>{skill_badge(world, sk)}</span>" for sk in state["skills"]] + [
-    f"<span>{tactic_badge(world, t)}</span>" for t in state["tactics"]
-  ]
+  """特性のバッジと、戦法/禁呪のバッジと、加護のバッジを並べる（ひとつもなければ「なし」）。"""
+  items = (
+    [f"<span>{skill_badge(world, sk)}</span>" for sk in state["skills"]]
+    + [f"<span>{tactic_badge(world, t)}</span>" for t in state["tactics"]]
+    + [f"<span>{blessing_badge(world, state, b)}</span>" for b in state["blessings"]]
+  )
   return f'<span class="sks">{"".join(items)}</span>' if items else "なし"
 
 
-def hero_skills(world: dict, state: dict) -> str:
-  """特性（skills.size の数だけ並べ、空きは「空き」。#576）と、戦法（覚えた戦法・枠の数・覚えるまでの討伐数）。"""
-  size = game.skill_size(world)
-  boxes = [f'<div class="hp-slot"><div class="n">{skill_badge(world, sk)}</div></div>' for sk in state["skills"]]
-  boxes += ['<div class="hp-slot empty"><div class="n">空き</div></div>'] * max(0, size - len(state["skills"]))
-  table = game.tactics(world)
-  held = "".join(
-    f'<div class="hp-slot"><div class="k">{escape(table[t]["text"])}</div><div class="n">{tactic_badge(world, t)}</div></div>'
-    for t in state["tactics"]
-  )
-  near = "、".join(
-    f"{table[t]['name']}（{world['places'][(foe := game.tactic_foe(world, t))['town']]['name']}・"
-    f"{world['season']['types'][foe['type']]['monster_name']} {n}/{game.tactic_need(world, t)}）"
-    for t, n in game.tactic_progress(world, state)[:3]
-  )
+def slot_row(label: str, filled: list[str], size: int) -> str:
+  """スキルの枠の 1 行（#710）: 左に名前、右に枠の数だけ箱を横に並べる（埋まった箱 filled と、残りは「空き」）。"""
+  empty = '<div class="hp-slot empty">空き</div>'
   return (
-    f'<section class="hp-sec"><h3>特性（{len(state["skills"])}/{size}）</h3><div class="hp-gear">'
-    + "".join(boxes)
-    + f"</div><h3>戦法（{len(state['tactics'])}/{game.tactic_slots(world, state)} 枠）</h3>"
-    + (f'<div class="hp-gear">{held}</div>' if held else '<p class="note">まだ覚えていない</p>')
-    + (f'<p class="note">あと少しの戦法: {escape(near)}</p>' if near else "")
+    f'<div class="hp-skill"><span class="hp-skill-k">{label}</span><div class="hp-slots">'
+    + "".join(f'<div class="hp-slot">{x}</div>' for x in filled)
+    + empty * max(0, size - len(filled))
+    + "</div></div>"
+  )
+
+
+def hero_skills(world: dict, state: dict) -> str:
+  """スキルの枠（#710）: 特性（skills.size。#576）・加護（blessings.size。#660）・戦法・禁呪（tactics.size。#703）を 1 行ずつ、
+  枠の数だけ箱を並べ、空きは「空き」。数（n/m）と、覚えるまでの討伐数は出さない（枠を見ればわかる。#705）。
+  効きの説明は、バッジに乗せたときに出す（title）。"""
+  return (
+    '<section class="hp-sec"><h3>スキル</h3>'
+    + slot_row("特性", [skill_badge(world, sk) for sk in state["skills"]], game.skill_size(world))
+    + slot_row("加護", [blessing_badge(world, state, b) for b in state["blessings"]], game.blessing_size(world))
+    + "".join(
+      slot_row(
+        label,
+        [tactic_badge(world, t) for t in game.held_tactics(world, state, kind)],
+        game.tactic_size(world, kind),
+      )
+      for kind, label in (("elite", "戦法"), ("boss", game.FORBIDDEN))
+    )
     + "</section>"
   )
 

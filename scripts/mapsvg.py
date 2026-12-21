@@ -1,7 +1,8 @@
 """世界の地図を SVG 画像にする（標準ライブラリだけで描く）。
 
-world/map.json の layout（大きさとベースの地図）と、場所ごとの pos（座標）、道ごとの path（線）を使う。
-layout.background にベースの地図（world/ の中の画像）があれば一番下に敷く。
+world/map.json の layout（最初に見せる範囲・地図の全体・ベースの地図）と、場所ごとの pos（座標）、道ごとの path（線）を使う。
+layout.background にベースの地図（world/ の中の画像）があれば、地図の全体（layout.bounds）に一番下に敷く。
+SVG の viewBox は最初に見せる範囲（layout.size と余白）で、地図の全体の範囲は data-full に書く（サイトで縮小・移動して見る。#695）。
 陸路・航路・霊場への道を描き、道の途中に移動にかかる行動回数の札を出す（町や名前に重なるときは道に沿ってずらす）。
 霊場への道は町からまっすぐ引き、行動回数は霊場の名前の下に添える（#340）。
 もののふがいる町（道の途中なら、進んだ分だけ道の上）には、名前の札を出す。
@@ -32,11 +33,11 @@ BADGE_R = 7  # 行動回数の札の半径（短い山道にも収まるよう�
 
 
 def badge(x: float, y: float, actions: int, kind: str = "land", cls: str = "road-cost") -> str:
-  """道の上に置く、移動にかかる行動回数の札（凡例の見本は cls を変える）。"""
+  """道の上に置く、移動にかかる行動回数の札（凡例の見本は cls を変える）。2 桁は字を小さくして札に収める（#673）。"""
   fill, stroke = BADGE_COLORS[kind]
   return (
     f'<g class="{cls}"><circle cx="{x:.0f}" cy="{y:.0f}" r="{BADGE_R}" fill="{fill}" stroke="{stroke}" '
-    f'stroke-width="1.5"/><text x="{x:.0f}" y="{y + 3.5:.0f}" text-anchor="middle" font-size="10" '
+    f'stroke-width="1.5"/><text x="{x:.0f}" y="{y + 3.5:.0f}" text-anchor="middle" font-size="{8 if actions >= 10 else 10}" '
     f'font-weight="bold" fill="{stroke}">{actions}</text></g>'
   )
 
@@ -189,15 +190,82 @@ def trail_access(world: dict) -> dict[str, tuple[str, int]]:
   return out
 
 
-def render(world: dict, entries: list[tuple[dict, dict]], grid: bool = False) -> str | None:
+TITLE = ("街道と霊場", "道の上の数字は、移動にかかる行動回数です")
+
+
+def legend_items(ly: float, here: bool) -> list[tuple[str, float, float, str]]:
+  """凡例の項目（見本の図形, 図形の左端の x, 文字の x, 文字）。図形は高さ ly の行に描く。"""
+  items = [
+    (f'<circle cx="34" cy="{ly - 5}" r="9" fill="#fff3c4" stroke="#6b4a1f" stroke-width="2.5"/>', 23, 50, "町"),
+    (
+      f'<path d="M100,{ly - 16} L110,{ly - 5} L100,{ly + 6} L90,{ly - 5} Z" fill="#3a1414" stroke="#e8c070" '
+      'stroke-width="2"/>',
+      88,
+      118,
+      "霊場",
+    ),
+    (f'<path d="M180,{ly - 5} H230" fill="none" {ROAD_STYLE["land"]}/>', 177, 238, "陸路"),
+    (f'<path d="M290,{ly - 5} H340" fill="none" {ROAD_STYLE["sea"]}/>', 287, 348, "航路"),
+    (f'<path d="M400,{ly - 5} H450" fill="none" {ROAD_STYLE["trail"]}/>', 397, 458, "霊場への道"),
+    (badge(590, ly - 5, 3, "land", "legend"), 581, 602, "移動にかかる行動回数"),
+  ]
+  if here:
+    items.append(
+      (
+        f'<circle cx="780" cy="{ly - 5}" r="9" fill="none" stroke="#dc2626" stroke-width="3"/>',
+        769,
+        796,
+        "もののふがいる場所",
+      )
+    )
+  return items
+
+
+def legend_svg(canvas_w: float, canvas_h: float, here: bool) -> list[str]:
+  """SVG の中に描く見出し（左上）と凡例（右下）。地図の上に重なるので、下に紙の色の札を敷く（確認用の地図で使う）。"""
+  ly = canvas_h - 22
+  legend_w = 940 if here else 770
+  out = [
+    '<g class="map-legend">',
+    '<rect x="12" y="12" width="320" height="58" rx="6" fill="#f6efdc" fill-opacity="0.9"/>',
+    f'<text x="24" y="38" font-size="24" font-weight="bold" fill="#3f2f22">{TITLE[0]}</text>',
+    f'<text x="24" y="60" font-size="13" fill="#6b5a48">{TITLE[1]}</text>',
+    f'<g transform="translate({canvas_w - legend_w - 24},0)">',
+    f'<rect x="12" y="{ly - 22}" width="{legend_w}" height="30" rx="6" fill="#f6efdc" fill-opacity="0.9"/>',
+  ]
+  for shape, _, tx, label in legend_items(ly, here):
+    out.append(shape)
+    out.append(f'<text x="{tx}" y="{ly}" font-size="13" fill="#3f2f22">{escape(label)}</text>')
+  out.append("</g></g>")
+  return out
+
+
+def legend_html(here: bool = False) -> str:
+  """サイトの絵図の枠の下に置く凡例（HTML。見本の図形は小さな SVG。#698）。"""
+  ly, parts = 17, []
+  for shape, x0, tx, label in legend_items(ly, here):
+    w = tx - 4 - x0
+    parts.append(
+      f'<span><svg width="{w}" height="26" viewBox="{x0} -1 {w} 26" aria-hidden="true">{shape}</svg>'
+      f"{escape(label)}</span>"
+    )
+  return '<div class="map-legend">' + "".join(parts) + "</div>"
+
+
+def render(world: dict, entries: list[tuple[dict, dict]], grid: bool = False, legend: bool = True) -> str | None:
   """SVG の文字列。map.json に layout がなければ None。entries は (名簿の行, 状態)。
+  legend=False なら、見出しと凡例を描かない（サイトの絵図は、枠の外に HTML で置く。#698）。
   もののふは、いる場所に赤い丸だけを出す（名前はマウスを乗せたときの説明）。"""
   layout = world.get("layout")
   if not layout:
     return None
   width, height = layout["size"]
+  bx0, by0, bx1, by1 = layout.get("bounds", (0, 0, width, height))
   ox, oy = PAD_X, PAD_TOP
   canvas_w, canvas_h = width + 2 * PAD_X, height + PAD_TOP + PAD_BOTTOM
+  # 地図の全体（SVG の座標）。最初に見せる範囲（余白を含む）も入るように広げる
+  fx0, fy0 = min(0, ox + bx0), min(0, oy + by0)
+  fw, fh = max(canvas_w, ox + bx1) - fx0, max(canvas_h, oy + by1) - fy0
   places = world["places"]
 
   def at(x: float, y: float) -> tuple[float, float]:
@@ -205,20 +273,22 @@ def render(world: dict, entries: list[tuple[dict, dict]], grid: bool = False) ->
 
   out = [
     f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
-    f'width="{canvas_w}" height="{canvas_h}" viewBox="0 0 {canvas_w} {canvas_h}" font-family="{FONT}">',
-    f'<rect width="{canvas_w}" height="{canvas_h}" fill="#f6efdc"/>',
+    f'width="{canvas_w}" height="{canvas_h}" viewBox="0 0 {canvas_w} {canvas_h}" '
+    f'data-full="{fx0} {fy0} {fw} {fh}" font-family="{FONT}">',
+    f'<rect x="{fx0}" y="{fy0}" width="{fw}" height="{fh}" fill="#f6efdc"/>',
   ]
 
-  # ベースの地図（なければ海の色だけ）
+  # ベースの地図（なければ海の色だけ）。地図の全体に敷く
+  bx, by, bw, bh = ox + bx0, oy + by0, bx1 - bx0, by1 - by0
   background = world.get("background")
   if background:
     out.append(
-      f'<image x="{ox}" y="{oy}" width="{width}" height="{height}" preserveAspectRatio="none" '
+      f'<image x="{bx}" y="{by}" width="{bw}" height="{bh}" preserveAspectRatio="none" '
       f'href="{background}" xlink:href="{background}"/>'
     )
   else:
-    out.append(f'<rect x="{ox}" y="{oy}" width="{width}" height="{height}" fill="#7496b0"/>')
-  out.append(f'<rect x="{ox}" y="{oy}" width="{width}" height="{height}" fill="none" stroke="#a08b70"/>')
+    out.append(f'<rect x="{bx}" y="{by}" width="{bw}" height="{bh}" fill="#7496b0"/>')
+  out.append(f'<rect x="{bx}" y="{by}" width="{bw}" height="{bh}" fill="none" stroke="#a08b70"/>')
 
   # 道（陸路は白いふちどりで見やすく）と、真ん中に行動回数の札
   out.append(f'<g transform="translate({ox},{oy})" fill="none">')
@@ -295,33 +365,7 @@ def render(world: dict, entries: list[tuple[dict, dict]], grid: bool = False) ->
   if grid:
     out += grid_lines(ox, oy, width, height)
 
-  # 見出しと凡例
-  out.append('<text x="24" y="38" font-size="24" font-weight="bold" fill="#3f2f22">街道と霊場</text>')
-  out.append('<text x="24" y="60" font-size="13" fill="#6b5a48">道の上の数字は、移動にかかる行動回数です</text>')
-  ly = canvas_h - 22
-  legend = [
-    (f'<circle cx="34" cy="{ly - 5}" r="9" fill="#fff3c4" stroke="#6b4a1f" stroke-width="2.5"/>', 50, "町"),
-    (
-      f'<path d="M100,{ly - 16} L110,{ly - 5} L100,{ly + 6} L90,{ly - 5} Z" fill="#3a1414" stroke="#e8c070" '
-      'stroke-width="2"/>',
-      118,
-      "霊場",
-    ),
-    (f'<path d="M180,{ly - 5} H230" fill="none" {ROAD_STYLE["land"]}/>', 238, "陸路"),
-    (f'<path d="M290,{ly - 5} H340" fill="none" {ROAD_STYLE["sea"]}/>', 348, "航路"),
-    (f'<path d="M400,{ly - 5} H450" fill="none" {ROAD_STYLE["trail"]}/>', 458, "霊場への道"),
-    (badge(590, ly - 5, 3, "land", "legend"), 602, "移動にかかる行動回数"),
-  ]
-  if here:
-    legend.append(
-      (
-        f'<circle cx="780" cy="{ly - 5}" r="9" fill="none" stroke="#dc2626" stroke-width="3"/>',
-        796,
-        "もののふがいる場所",
-      )
-    )
-  for shape, tx, label in legend:
-    out.append(shape)
-    out.append(f'<text x="{tx}" y="{ly}" font-size="13" fill="#3f2f22">{escape(label)}</text>')
+  if legend:
+    out += legend_svg(canvas_w, canvas_h, bool(here))
   out.append("</svg>")
   return "\n".join(out) + "\n"

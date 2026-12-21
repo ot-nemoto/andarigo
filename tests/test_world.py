@@ -246,6 +246,21 @@ class ValidateTest(unittest.TestCase):
 
     self.assertError(trail_between_towns, ["trail", "霊場"])
 
+  def test_trail_terrain_gives_its_monsters(self):
+    """霊場への山道の地形は、主の依頼の行き帰りの物の怪に使う（#606）。崩れていれば誤り。なければ物の怪は出ない。"""
+
+    def fuji(r):
+      return next(x for x in r["map"]["roads"] if {x["from"], x["to"]} == {"fuji", "kofu"})
+
+    self.assertError(lambda r: fuji(r).update(terrain=[["plain", -1]]), ["terrain"])
+    raw = copy.deepcopy(RAW)
+    del fuji(raw)["terrain"]
+    world = W.build(raw)
+    self.assertEqual(
+      world["trail_info"][("kofu", "fuji")], {"kind": "trail", "sea": None, "terrain": [], "monsters": []}
+    )
+    self.assertTrue(W.build(copy.deepcopy(RAW))["trail_info"][("fuji", "kofu")]["monsters"])
+
   def test_start_must_be_a_town(self):
     def change(r):
       r["map"]["starts"] = ["kumano"]
@@ -295,11 +310,16 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: r["map"]["areas"].append({"id": "kinai", "name": "x"}), ["areas", "重複"])
     self.assertError(lambda r: r["map"]["places"][0].update(en=""), ["en"])
     world = W.load_world()
-    self.assertEqual(len(world["areas"]), 7)
-    for p in world["places"].values():  # どの町・霊場にも地方と英語名がある
-      self.assertIn(p["area"], world["areas"])
+    self.assertEqual(len(world["areas"]), 9)
+    for p in world["places"].values():  # どの町・霊場にも地方と英語名がある（島の町は海域。#669）
+      self.assertIn(p["area"], {**world["areas"], **world["seas"]} if p["type"] == "town" else world["areas"])
       self.assertTrue(p["en"])
-    self.assertEqual({world["places"][t]["area"] for t in world["towns"]}, {"bando", "tokai"})
+    self.assertEqual({world["places"][t]["area"] for t in world["towns"]}, {"bando", "tokai", "pacific"})
+    self.assertEqual(world["places"]["oshima"]["area"], "pacific")
+    # 霊場は海域を地方にもてない。町でも、ない海域は書けない
+    dungeon = next(i for i, p in enumerate(RAW["map"]["places"]) if p["type"] == "dungeon")
+    self.assertError(lambda r: r["map"]["places"][dungeon].update(area="pacific"), ["area", "地方"])
+    self.assertError(lambda r: r["map"]["places"][0].update(area="moon_sea"), ["area", "地方"])
 
   def test_every_town_has_a_guild_size(self):
     self.assertError(lambda r: r["map"]["places"][0].pop("quests_per_day"), ["quests_per_day", "口入れ屋の規模"])
@@ -316,21 +336,23 @@ class ValidateTest(unittest.TestCase):
       self.assertTrue(a in opened and b in opened, (a, b))
     for r in world["trails"]:
       self.assertTrue({r["from"], r["to"]} & opened, r)
-    # 江戸〜宇治山田の航路は開いている（#336 で閉じ、#347 で開けた）
-    self.assertEqual(world["road_info"][("edo", "ujiyamada")]["kind"], "sea")
+    # 大海の航路は開いている（#336 で閉じ、#347 で開けた。#665 で大島を通る 2 本に分けた）
+    self.assertEqual(world["road_info"][("edo", "oshima")]["kind"], "sea")
+    self.assertEqual(world["road_info"][("oshima", "ujiyamada")]["kind"], "sea")
+    self.assertNotIn(("edo", "ujiyamada"), world["roads"])
     self.assertEqual(len(world["places"]), len(RAW["map"]["places"]))  # 町・霊場は地図に出す
 
   def test_closed_road_stays_closed_even_if_both_towns_are_open(self):
     raw = copy.deepcopy(RAW)
-    road = next(r for r in raw["map"]["roads"] if {r["from"], r["to"]} == {"ujiyamada", "edo"})
+    road = next(r for r in raw["map"]["roads"] if {r["from"], r["to"]} == {"oshima", "edo"})
     self.assertNotIn("closed", road)  # 今は開いている（#347）
     road["closed"] = True
-    self.assertNotIn(("edo", "ujiyamada"), W.build(raw)["roads"])
+    self.assertNotIn(("edo", "oshima"), W.build(raw)["roads"])
     road.pop("closed")
-    self.assertEqual(W.build(raw)["roads"][("edo", "ujiyamada")], road["distance"])  # 外すと開く
+    self.assertEqual(W.build(raw)["roads"][("edo", "oshima")], road["distance"])  # 外すと開く
 
     def bad(r):
-      next(x for x in r["map"]["roads"] if {x["from"], x["to"]} == {"ujiyamada", "edo"})["closed"] = "yes"
+      next(x for x in r["map"]["roads"] if {x["from"], x["to"]} == {"oshima", "edo"})["closed"] = "yes"
 
     self.assertError(bad, ["closed"])
 
@@ -393,6 +415,7 @@ class ValidateTest(unittest.TestCase):
       (lambda r: r["season"], "food"),
       (lambda r: r["season"], "hunger"),
       (lambda r: r["season"], "stay_days_max"),
+      (lambda r: r["season"], "tempers"),
       (lambda r: r["season"]["hero"], "gold"),
       (lambda r: r["season"]["hero"], "potions"),
       (lambda r: r["season"]["inn"], "full"),
@@ -422,13 +445,42 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: r["season"]["prep"].pop("potion_below"), ["prep: potion_below"])
     self.assertError(lambda r: r["season"]["road_events"].update(gather=5), ["road_events"])
 
-  def test_tempers_are_checked(self):
-    """気質（#559）。"""
-    self.assertError(lambda r: r["season"].update(tempers={}), ["tempers"])
-    self.assertError(lambda r: r["season"]["tempers"]["local"].pop("hunt"), ["local", "hunt"])
-    self.assertError(lambda r: r["season"]["tempers"]["local"].update(goal="sea"), ["local", "goal"])
-    self.assertError(lambda r: r["season"]["tempers"]["local"].update(stay_days=0), ["local", "stay_days"])
-    self.assertError(lambda r: r["season"]["tempers"]["local"].update(goal_rate=0.5), ["local", "goal_rate"])
+  def test_boss_trail_steps_are_checked(self):
+    """主の行き帰りは "trail"（霊場への山道の道のり）にできる。大物はできない。主の町と霊場は山道でつなぐ（#686）。"""
+    party = lambda r: r["season"]["combat"]["party"]  # noqa: E731
+    self.assertError(
+      lambda r: party(r)["elite"].update(steps=[["go", "trail"], ["fight", 1], ["back", 1]]), ["elite.steps"]
+    )
+    self.assertError(
+      lambda r: party(r)["boss"].update(steps=[["go", "road"], ["fight", 1], ["back", 4]]), ["boss.steps"]
+    )
+    self.assertError(
+      lambda r: party(r)["boss"].update(steps=[["go", 4], ["fight", "trail"], ["back", 4]]), ["boss.steps"]
+    )
+
+    def cut_trail(r):
+      r["map"]["roads"] = [
+        x for x in r["map"]["roads"] if not (x.get("kind") == "trail" and "fuji" in (x["from"], x["to"]))
+      ]
+
+    self.assertError(cut_trail, ["霊場への山道"])
+
+    def close_trail(r):
+      for x in r["map"]["roads"]:
+        if x.get("kind") == "trail" and "fuji" in (x["from"], x["to"]):
+          x["closed"] = True
+
+    self.assertError(close_trail, ["閉じていない霊場への山道"])
+
+  def test_roles_are_checked(self):
+    """役割（#680）。8 つの能力が、どれもちょうど 1 つの役割に入る。"""
+    self.assertError(lambda r: r["season"].update(roles={}), ["roles"])
+    self.assertError(lambda r: r["season"]["roles"]["spear"].pop("text"), ["spear", "text"])
+    self.assertError(lambda r: r["season"]["roles"]["spear"].update(stats=["might", "zzz"]), ["spear", "stats"])
+    self.assertError(lambda r: r["season"]["roles"]["spear"]["stats"].remove("wit"), ["roles の stats"])
+    self.assertError(lambda r: r["season"]["roles"]["banner"]["stats"].append("might"), ["roles の stats"])
+    self.assertError(lambda r: r["season"]["roles"].update(sword=r["season"]["roles"].pop("spear")), ["roles の ID"])
+    self.assertError(lambda r: r["season"].update(stay_periods=0), ["stay_periods"])
 
   def test_bad_hunt_texts(self):
     self.assertError(lambda r: r["hunts"]["places"].update(nowhere=["x"]), ["nowhere"])
@@ -448,17 +500,59 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: r["season"]["tactics"].update(kills=40), ["tactics.kills"])
     self.assertError(lambda r: r["season"]["tactics"]["kills"].update(boss=0), ["tactics.kills"])
     self.assertError(lambda r: r["season"]["tactics"]["kills"].pop("elite"), ["tactics.kills"])
-    self.assertError(lambda r: tl(r)["focus"].update(foe="dragon"), ["focus.foe"])
-    self.assertError(lambda r: tl(r)["focus"].update(foe=["great_eagle"]), ["focus.foe"])
-    self.assertError(lambda r: tl(r)["focus"].update(foe="griffon"), ["focus.foe"])  # ただの物の怪
-    self.assertError(lambda r: tl(r)["focus"].update(foe="nue"), ["focus", "1 つまで"])
-    self.assertError(lambda r: tl(r).pop("focus"), ["great_eagle の戦法"])
-    self.assertError(lambda r: tl(r)["focus"].update(effect="fly"), ["focus.effect"])
-    self.assertError(lambda r: tl(r)["focus"].update(value=0), ["focus.value"])
-    self.assertError(lambda r: tl(r)["focus"].update(value=1.5), ["focus.value"])
-    self.assertError(lambda r: tl(r)["focus"].update(name="鉄壁"), [".name", "重ならない"])
-    self.assertError(lambda r: tl(r)["focus"].pop("text"), ["focus"])
-    self.assertError(lambda r: tl(r)["focus"].update(type="monk"), ["focus"])  # 型・場所は書かない（大物・主で決まる）
+    self.assertError(lambda r: tl(r)["rally"].update(foe="dragon"), ["rally.foe"])
+    self.assertError(lambda r: tl(r)["rally"].update(foe=["great_eagle"]), ["rally.foe"])
+    self.assertError(lambda r: tl(r)["rally"].update(foe="griffon"), ["rally.foe"])  # ただの物の怪
+    self.assertError(lambda r: tl(r)["rally"].update(foe="nue"), ["rally", "1 つまで"])
+    self.assertError(lambda r: tl(r).pop("rally"), ["great_eagle の戦法"])
+    self.assertError(lambda r: tl(r)["rally"].update(effect="fly"), ["rally.effect"])
+    self.assertError(lambda r: tl(r)["rally"].update(value=0), ["rally.value"])
+    self.assertError(lambda r: tl(r)["rally"].update(value=1.5), ["rally.value"])
+    self.assertError(lambda r: tl(r)["rally"].update(name="鉄壁"), [".name", "重ならない"])
+    self.assertError(lambda r: tl(r)["rally"].pop("text"), ["rally"])
+    self.assertError(lambda r: tl(r)["rally"].update(type="monk"), ["rally"])  # 型・場所は書かない（大物・主で決まる）
+    self.assertError(lambda r: tl(r)["rally"].pop("line"), ["rally", "line"])  # 系統（#683）
+    self.assertError(lambda r: tl(r)["rally"].update(line="sword"), ["rally.line"])
+    self.assertError(
+      lambda r: tl(r)["rally"].update(effect="insight"), ["rally.effect"]
+    )  # 看破・調息の効き方はやめた（#683）
+
+  def test_blessings_are_checked(self):
+    """加護（#660）: kills・size は範囲の整数。list は地方・海域の ID → {name, effect, value, text}（#684）。
+    shrines は地方・海域の ID → 町の ID。"""
+    bl = lambda r: r["season"]["blessings"]  # noqa: E731
+    self.assertError(lambda r: r["season"].pop("blessings"), ["blessings"])
+    self.assertError(lambda r: bl(r).update(rate=8), ["blessings"])  # 型が合えば倍（rate・top）はやめた（#684）
+    self.assertError(lambda r: bl(r).update(kills=0), ["blessings の kills"])
+    self.assertError(lambda r: bl(r).update(size=1.5), ["blessings の size"])
+    one = lambda r: bl(r)["list"]["ou"]  # noqa: E731
+    self.assertError(lambda r: bl(r)["list"].update(moon=dict(one(r), name="月", effect="power")), ["list の moon"])
+    self.assertError(lambda r: bl(r)["list"].update(ou="berserker"), ["list の ou", "name・effect・value・text"])
+    self.assertError(lambda r: one(r).update(effect="fly"), ["ou.effect"])
+    self.assertError(lambda r: one(r).update(effect="power"), ["bando.effect は ou と重なって"])  # 坂東の剛撃と重なる
+    self.assertError(lambda r: one(r).update(name="剛撃"), ["bando.name", "重ならない"])
+    swap = lambda r: (bl(r)["list"]["pacific"].update(effect="haste"), bl(r)["list"]["tokai"].update(effect="flow"))  # noqa: E731
+    self.assertError(swap, ["tokai.effect は、その地方・海域の道場の能力（mob）"])  # 戦いの効きと道場の能力をそろえる
+    self.assertError(lambda r: one(r).update(value=0), ["ou.value"])
+    self.assertError(lambda r: one(r).update(value="1"), ["ou.value"])
+    self.assertError(lambda r: one(r).update(text=""), ["ou.text"])
+    self.assertError(lambda r: r["season"]["dojo"]["stats"].pop("ou"), ["dojo の stats にも ou"])
+    self.assertError(lambda r: bl(r).update(list={}), ["blessings の list"])
+    # 祠（#665）: 地方の祠はその地方の町、海域の祠はその海域の航路のある町
+    self.assertError(lambda r: bl(r).pop("shrines"), ["blessings"])
+    self.assertError(lambda r: bl(r).update(shrines=["odawara"]), ["blessings の shrines"])
+    self.assertError(lambda r: bl(r)["shrines"].update(moon="edo"), ["shrines の moon"])
+    self.assertError(lambda r: bl(r)["shrines"].update(bando="fuji"), ["shrines の bando は、map.json の町"])
+    self.assertError(lambda r: bl(r)["shrines"].update(bando="sumpu"), ["その地方の町"])
+    self.assertError(lambda r: bl(r)["shrines"].update(pacific="kofu"), ["その海域の開いた航路のある町"])
+    self.assertError(lambda r: bl(r)["shrines"].update(ou="sakata"), ["shrines の ou の sakata は、開放した町"])
+
+    def closed_sea(r):  # 祠の町への大海の航路が、どちらも閉じている
+      for x in r["map"]["roads"]:
+        if x.get("sea") == "pacific":
+          x["closed"] = True
+
+    self.assertError(closed_sea, ["その海域の開いた航路のある町"])
 
   def test_templates_are_needed(self):
     """共通の依頼が 1 つもなくてはいけない。"""
@@ -501,6 +595,16 @@ class ValidateTest(unittest.TestCase):
       del r["map"]["layout"]["size"]
 
     self.assertError(bad_layout, ["layout", "size"])
+
+    def small_bounds(r):
+      r["map"]["layout"]["bounds"] = [0, 0, 1000, 1000]  # 最初に見せる範囲（size）を含まない
+
+    self.assertError(small_bounds, ["layout.bounds"])
+
+    def bad_bounds(r):
+      r["map"]["layout"]["bounds"] = [-10, -10, 2000]
+
+    self.assertError(bad_bounds, ["layout.bounds"])
 
     def no_pos(r):
       del r["map"]["places"][0]["pos"]
@@ -717,8 +821,20 @@ class BattleDataTest(unittest.TestCase):
   def test_dojo_is_checked(self):
     dojo = lambda r: r["season"]["dojo"]  # noqa: E731
     self.assertError(lambda r: r["season"].pop("dojo"), ["dojo"])
-    self.assertError(lambda r: dojo(r)["stats"].pop("kyushu"), ["dojo", "stats", "kyushu"])
+    self.assertError(lambda r: dojo(r)["stats"].pop("kyushu"), ["dojo", "stats", "kyushu"])  # 加護のある地方
+    self.assertError(lambda r: dojo(r)["stats"].pop("bando"), ["dojo", "stats", "edo"])  # 開いた町の地方
+
+    def closed_area_without_stat(r):  # 開いていない地方（町を開いておらず、加護もない）の能力は、書かなくてよい（#696）
+      dojo(r)["stats"].pop("kyushu")
+      r["season"]["blessings"]["list"].pop("kyushu")
+
+    self.assertEqual([e for e in errors_after(closed_area_without_stat) if "dojo" in e], [])
     self.assertError(lambda r: dojo(r)["stats"].update(bando="luck"), ["dojo", "stats"])
+    self.assertError(lambda r: dojo(r)["stats"].update(moon="might"), ["dojo", "stats"])  # 地方・海域でない
+    self.assertError(lambda r: dojo(r)["stats"].update(inland_sea="might"), ["dojo", "stats"])  # 町のない海域
+    self.assertError(lambda r: dojo(r)["stats"].pop("pacific"), ["dojo", "stats", "oshima"])  # 大島の地方（#669）
+    for bad in (-1, "3", True, None, float("inf"), float("nan")):  # 役割の能力の重み（#682）
+      self.assertError(lambda r, bad=bad: dojo(r).update(role_weight=bad), ["dojo", "role_weight"])
 
   def test_dojo_needs_the_area_of_open_towns(self):
     def no_areas(r):

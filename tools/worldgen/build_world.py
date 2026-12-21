@@ -7,13 +7,13 @@ import json
 import math
 import shutil
 
+import japan
 import paths
-from lore import AREAS, DUNGEON_EN, SEAS, TEXT
+from lore import AREAS, DUNGEON_EN, SEA_TOWNS, SEAS, TEXT
 from names import NAMES
 from places import DUNGEONS, LABEL, TOWNS
 
-STEP = 2
-kind = paths.kind()
+kind, G = paths.kind()
 
 # 地形のマス → 物の怪の地形（道の地形の割合に使う）
 TERRAIN = {
@@ -52,6 +52,10 @@ TOWN_INFO = {
   "浜松": ("hamamatsu", "🏯", "遠江"),
   "清洲": ("kiyosu", "🏯", "尾張"),
   "宇治山田": ("ujiyamada", "⛩️", "伊勢"),
+  "大島": ("oshima", "⚓", "伊豆"),
+  "神津島": ("kozushima", "⚓", "伊豆"),
+  "三宅島": ("miyakejima", "⚓", "伊豆"),
+  "八丈島": ("hachijojima", "⚓", "伊豆"),
   "春日山": ("kasugayama", "🏯", "越後"),
   "金沢": ("kanazawa", "🛕", "加賀"),
   "一乗谷": ("ichijodani", "🏯", "越前"),
@@ -66,6 +70,13 @@ TOWN_INFO = {
   "博多": ("hakata", "⚓", "筑前"),
   "豊後府内": ("funai", "🏯", "豊後"),
   "鹿児島": ("kagoshima", "🏯", "薩摩"),
+  "種子島": ("tanegashima", "⚓", "大隅"),
+  "松前": ("matsumae", "⚓", "蝦夷"),
+  "余市": ("yoichi", "⚓", "蝦夷"),
+  "厚岸": ("akkeshi", "⚓", "蝦夷"),
+  "名瀬": ("naze", "⚓", "奄美"),
+  "那覇": ("naha", "⚓", "琉球"),
+  "今帰仁": ("nakijin", "🏯", "琉球"),
 }
 # 口入れ屋の規模（高札の依頼の枠の数）。どの町にも書く（都 6、港や大きな町 5、ふつうの町 4、小さな町 3）
 QUESTS_PER_DAY = {
@@ -81,6 +92,10 @@ QUESTS_PER_DAY = {
   "浜松": 4,
   "清洲": 4,
   "宇治山田": 4,
+  "大島": 3,
+  "神津島": 3,
+  "三宅島": 3,
+  "八丈島": 3,
   "春日山": 4,
   "金沢": 4,
   "一乗谷": 3,
@@ -95,6 +110,13 @@ QUESTS_PER_DAY = {
   "博多": 5,
   "豊後府内": 4,
   "鹿児島": 4,
+  "種子島": 3,
+  "松前": 4,
+  "余市": 3,
+  "厚岸": 3,
+  "名瀬": 3,
+  "那覇": 5,
+  "今帰仁": 3,
 }
 # 霊場の名前 → (ID, 地域)
 DUNGEON_INFO = {
@@ -109,10 +131,10 @@ DUNGEON_INFO = {
 }
 # 開放した町（もののふが行ける範囲）。ほかの町は地図に出すが、道（陸路・航路・霊場への道）は出さず、行けない。
 # 少しずつ開放していく（今は坂東と東海。#336）
-OPEN = ["江戸", "小田原", "甲府", "長野", "駿府", "浜松", "清洲", "宇治山田"]
+OPEN = ["江戸", "小田原", "甲府", "長野", "駿府", "浜松", "清洲", "宇治山田", "大島"]
 STARTS = ["江戸", "小田原", "長野"]  # 始まりの町（甲府からは始めない）
 # 両端の町を開放していても、閉じておく道（(町, 町)。map.json の道に closed: true を書く）。
-# 宇治山田〜江戸の航路は #336 で閉じ、#347 で開けた
+# 宇治山田〜江戸の航路は #336 で閉じ、#347 で開けた。#665 で大島を通る 2 本の航路に分けた
 CLOSED: list[tuple[str, str]] = []
 
 
@@ -133,12 +155,13 @@ def terrain_mix(path):
       for dx in range(-BAND, BAND + 1, 4):
         for dy in range(-BAND, BAND + 1, 4):
           if dx * dx + dy * dy <= BAND * BAND:
-            cells.add(((int(x) + dx) // 4, (int(y) + dy) // 4))
+            cells.add(((math.floor(x) + dx) // 4, (math.floor(y) + dy) // 4))
   count = {}
   for cx, cy in cells:
     x, y = cx * 4 + 2, cy * 4 + 2
-    if 0 <= x < 1600 and 0 <= y < 1000:
-      k = TERRAIN.get(kind[y // STEP][x // STEP])
+    i, j = G.cell(x, y)
+    if 0 <= i < len(kind[0]) and 0 <= j < len(kind):
+      k = TERRAIN.get(kind[j][i])
       if k:
         count[k] = count.get(k, 0) + 1
   total = sum(count.values()) or 1
@@ -149,6 +172,7 @@ def terrain_mix(path):
 def build_places():
   """町と霊場（world/map.json の places）。表（places.py・names.py・lore.py と、このファイルの表）から作る。"""
   area_of = {member: aid for aid, _, _, members in AREAS for member in members}
+  area_of |= {town: sid for sid, towns in SEA_TOWNS.items() for town in towns}  # 海域の町（#669）
   places = []
   for name, x, y in TOWNS:
     tid, emoji, region = TOWN_INFO[name]
@@ -238,7 +262,7 @@ def main():
     "seas": seas,
     "open": [pid(n) for n in OPEN],
     "starts": [pid(n) for n in STARTS],
-    "layout": {"size": [1600, 1000], "background": "map-base.svg"},
+    "layout": {"size": [japan.W, japan.H], "bounds": list(japan.BOUNDS), "background": "map-base.svg"},
     "places": places,
     "roads": roads,
   }

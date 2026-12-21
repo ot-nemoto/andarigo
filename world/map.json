@@ -6,12 +6,15 @@
   {"id": "hokuriku", "name": "北陸", "en": "Hokuriku"},
   {"id": "kinai", "name": "畿内", "en": "Kinai"},
   {"id": "saigoku", "name": "西国", "en": "Saigoku"},
-  {"id": "kyushu", "name": "九州", "en": "Kyushu"}
+  {"id": "kyushu", "name": "九州", "en": "Kyushu"},
+  {"id": "ezo", "name": "蝦夷", "en": "Ezo"},
+  {"id": "ryukyu", "name": "琉球", "en": "Ryukyu"}
  ],
  "seas": [
   {"id": "pacific", "name": "大海", "en": "Great Sea"},
   {"id": "sea_of_japan", "name": "北海", "en": "Northern Sea"},
-  {"id": "inland_sea", "name": "内海", "en": "Inner Sea"}
+  {"id": "inland_sea", "name": "内海", "en": "Inner Sea"},
+  {"id": "south_sea", "name": "南海", "en": "Southern Sea"}
  ],
  "open": [
   "edo",
@@ -21,7 +24,8 @@
   "sumpu",
   "hamamatsu",
   "kiyosu",
-  "ujiyamada"
+  "ujiyamada",
+  "oshima"
  ],
  "starts": [
   "edo",
@@ -32,6 +36,12 @@
   "size": [
    1600,
    1000
+  ],
+  "bounds": [
+   -360,
+   -440,
+   2080,
+   1480
   ],
   "background": "map-base.svg"
  },
@@ -193,6 +203,62 @@
    "text": "伊勢神宮の門前町。全国から参拝の人が集まり、御師が宿と案内をする。神域には、物の怪も近づかないという",
    "pos": [851,729],
    "quests_per_day": 4
+  },
+  {
+   "id": "oshima",
+   "type": "town",
+   "name": "大島",
+   "en": "Oshima",
+   "alias": "港町",
+   "area": "pacific",
+   "region": "伊豆",
+   "emoji": "⚓",
+   "text": "伊豆の沖に浮かぶ火の島。三原山がいつも煙を上げる。島の祠には、大海の神が祀られているという",
+   "pos": [1108,783],
+   "quests_per_day": 3,
+   "label": "right"
+  },
+  {
+   "id": "kozushima",
+   "type": "town",
+   "name": "神津島",
+   "en": "Kozushima",
+   "alias": "港町",
+   "area": "pacific",
+   "region": "伊豆",
+   "emoji": "⚓",
+   "text": "伊豆の島々の神が集まって、水を分けたという島の湊。黒く光る石が採れ、海の向こうまで運ばれる",
+   "pos": [1065,835],
+   "quests_per_day": 3,
+   "label": "left"
+  },
+  {
+   "id": "miyakejima",
+   "type": "town",
+   "name": "三宅島",
+   "en": "Miyakejima",
+   "alias": "港町",
+   "area": "pacific",
+   "region": "伊豆",
+   "emoji": "⚓",
+   "text": "伊豆の沖の火の島の湊。山が火を噴くたびに、浜の村は移ってきた。島の神は、噴く火を鎮めるという",
+   "pos": [1097,861],
+   "quests_per_day": 3,
+   "label": "right"
+  },
+  {
+   "id": "hachijojima",
+   "type": "town",
+   "name": "八丈島",
+   "en": "Hachijojima",
+   "alias": "港町",
+   "area": "pacific",
+   "region": "伊豆",
+   "emoji": "⚓",
+   "text": "黒潮を越えた南の島の湊。絹を織って年貢にする。渡る船は少なく、波の向こうの鬼の島の話が伝わる",
+   "pos": [1085,981],
+   "quests_per_day": 3,
+   "label": "right"
   },
   {
    "id": "kasugayama",
@@ -381,6 +447,97 @@
    "quests_per_day": 4
   },
   {
+   "id": "tanegashima",
+   "type": "town",
+   "name": "種子島",
+   "en": "Tanegashima",
+   "alias": "港町",
+   "area": "kyushu",
+   "region": "大隅",
+   "emoji": "⚓",
+   "text": "薩摩の南の島の港町。南蛮船が流れ着き、鉄砲が伝わった。鍛冶の槌の音が、浜まで響く",
+   "pos": [179,999],
+   "quests_per_day": 3
+  },
+  {
+   "id": "matsumae",
+   "type": "town",
+   "name": "松前",
+   "en": "Matsumae",
+   "alias": "港町",
+   "area": "ezo",
+   "region": "蝦夷",
+   "emoji": "⚓",
+   "text": "蝦夷地の南の端の湊。館に和人が集まり、海を渡って昆布や鮭を本州へ送る。冬の海峡は荒れ、渡る船を拒む",
+   "pos": [1433,25],
+   "quests_per_day": 4
+  },
+  {
+   "id": "yoichi",
+   "type": "town",
+   "name": "余市",
+   "en": "Yoichi",
+   "alias": "港町",
+   "area": "ezo",
+   "region": "蝦夷",
+   "emoji": "⚓",
+   "text": "蝦夷地の西の浜の湊。アイヌの村があり、鰊の群れが来る春には浜が銀色に光る。山にはカムイが宿るという",
+   "pos": [1555,-151],
+   "quests_per_day": 3
+  },
+  {
+   "id": "akkeshi",
+   "type": "town",
+   "name": "厚岸",
+   "en": "Akkeshi",
+   "alias": "港町",
+   "area": "ezo",
+   "region": "蝦夷",
+   "emoji": "⚓",
+   "text": "蝦夷地の東の入り江の湊。アイヌの人々が、北の島々の品を持って交易に集まる。霧の向こうから、見慣れぬ船が来ることもある",
+   "pos": [1923,-25],
+   "quests_per_day": 3
+  },
+  {
+   "id": "naze",
+   "type": "town",
+   "name": "名瀬",
+   "en": "Naze",
+   "alias": "港町",
+   "area": "ryukyu",
+   "region": "奄美",
+   "emoji": "⚓",
+   "text": "奄美大島の湊。琉球と薩摩を行き来する船が風を待つ。森の奥のガジュマルには、ケンムンが棲むという",
+   "pos": [-43,1219],
+   "quests_per_day": 3
+  },
+  {
+   "id": "naha",
+   "type": "town",
+   "name": "那覇",
+   "en": "Naha",
+   "alias": "港町",
+   "area": "ryukyu",
+   "region": "琉球",
+   "emoji": "⚓",
+   "text": "琉球の都、首里の湊。明や南の国々の船が出入りし、色とりどりの品が並ぶ。御嶽の森には、神が降りるという",
+   "pos": [-291,1417],
+   "quests_per_day": 5
+  },
+  {
+   "id": "nakijin",
+   "type": "town",
+   "name": "今帰仁",
+   "en": "Nakijin",
+   "alias": "城下町",
+   "area": "ryukyu",
+   "region": "琉球",
+   "emoji": "🏯",
+   "text": "琉球の北の山の城。長い石垣が尾根を走る。滅んだ北山の王の兵が、今も夜の石垣を守っているという",
+   "pos": [-251,1383],
+   "quests_per_day": 3
+  },
+  {
    "id": "hakkoda",
    "type": "dungeon",
    "name": "八甲田山",
@@ -459,7 +616,7 @@
   {
    "from": "kyoto",
    "to": "azuchi",
-   "distance": 1,
+   "distance": 2,
    "kind": "land",
    "terrain": [["forest",65],["mountain",19],["plain",16]],
    "path": [[785,641],[819,643],[825,637]]
@@ -467,7 +624,7 @@
   {
    "from": "azuchi",
    "to": "kiyosu",
-   "distance": 2,
+   "distance": 4,
    "kind": "land",
    "terrain": [["forest",57],["plain",27],["mountain",16]],
    "path": [[825,637],[841,639],[859,649],[891,649]]
@@ -475,7 +632,7 @@
   {
    "from": "kiyosu",
    "to": "hamamatsu",
-   "distance": 3,
+   "distance": 6,
    "kind": "land",
    "terrain": [["plain",57],["forest",41]],
    "path": [[891,649],[897,671],[949,721],[949,729],[955,735]]
@@ -483,7 +640,7 @@
   {
    "from": "hamamatsu",
    "to": "sumpu",
-   "distance": 2,
+   "distance": 4,
    "kind": "land",
    "terrain": [["plain",82],["forest",16]],
    "path": [[955,735],[961,741],[967,741],[979,729],[1009,729],[1025,723]]
@@ -491,7 +648,7 @@
   {
    "from": "sumpu",
    "to": "odawara",
-   "distance": 2,
+   "distance": 4,
    "kind": "land",
    "terrain": [["plain",74],["mountain",15]],
    "path": [[1025,723],[1039,713],[1107,715]]
@@ -499,7 +656,7 @@
   {
    "from": "odawara",
    "to": "edo",
-   "distance": 2,
+   "distance": 4,
    "kind": "land",
    "terrain": [["plain",79],["mountain",11]],
    "path": [[1107,715],[1123,713],[1135,701],[1161,701],[1179,683]]
@@ -507,7 +664,7 @@
   {
    "from": "edo",
    "to": "kofu",
-   "distance": 3,
+   "distance": 6,
    "kind": "land",
    "terrain": [["plain",54],["mountain",25],["forest",11]],
    "path": [[1179,683],[1163,683],[1151,671],[1103,671],[1097,665],[1083,665],[1069,651]]
@@ -515,7 +672,7 @@
   {
    "from": "kofu",
    "to": "sumpu",
-   "distance": 2,
+   "distance": 5,
    "kind": "land",
    "terrain": [["plain",50],["mountain",25],["forest",13]],
    "path": [[1069,651],[1069,659],[1053,675],[1053,695],[1025,723]]
@@ -523,7 +680,7 @@
   {
    "from": "kofu",
    "to": "nagano",
-   "distance": 3,
+   "distance": 7,
    "kind": "land",
    "terrain": [["forest",38],["mountain",28],["snow",20],["plain",11]],
    "path": [[1069,651],[1069,643],[1083,627],[1081,581],[1075,575],[1075,531],[1071,523]]
@@ -531,7 +688,7 @@
   {
    "from": "nagano",
    "to": "kasugayama",
-   "distance": 2,
+   "distance": 3,
    "kind": "land",
    "terrain": [["forest",44],["snow",35],["plain",11]],
    "path": [[1071,523],[1071,487],[1091,467]]
@@ -539,7 +696,7 @@
   {
    "from": "azuchi",
    "to": "tsuruga",
-   "distance": 2,
+   "distance": 4,
    "kind": "land",
    "terrain": [["forest",67],["mountain",17],["plain",16]],
    "path": [[825,637],[843,615],[843,583],[837,577]]
@@ -547,7 +704,7 @@
   {
    "from": "tsuruga",
    "to": "ichijodani",
-   "distance": 1,
+   "distance": 2,
    "kind": "land",
    "terrain": [["forest",49],["plain",38],["mountain",11]],
    "path": [[837,577],[839,565],[865,543]]
@@ -555,7 +712,7 @@
   {
    "from": "ichijodani",
    "to": "kanazawa",
-   "distance": 2,
+   "distance": 4,
    "kind": "land",
    "terrain": [["plain",45],["forest",33],["mountain",19]],
    "path": [[865,543],[873,543],[925,489]]
@@ -563,7 +720,7 @@
   {
    "from": "kanazawa",
    "to": "kasugayama",
-   "distance": 4,
+   "distance": 9,
    "kind": "land",
    "terrain": [["forest",41],["plain",23],["snow",20],["mountain",15]],
    "path": [[925,489],[987,489],[1003,477],[1043,471],[1049,467],[1065,467],[1069,463],[1087,463],[1091,467]]
@@ -571,7 +728,7 @@
   {
    "from": "edo",
    "to": "kurokawa",
-   "distance": 6,
+   "distance": 12,
    "kind": "land",
    "terrain": [["plain",47],["forest",26],["mountain",19]],
    "path": [[1179,683],[1203,659],[1205,609],[1217,597],[1217,515],[1255,477],[1263,479]]
@@ -579,7 +736,7 @@
   {
    "from": "kurokawa",
    "to": "yonezawa",
-   "distance": 2,
+   "distance": 3,
    "kind": "land",
    "terrain": [["mountain",44],["plain",20],["forest",19],["snow",16]],
    "path": [[1263,479],[1261,459],[1289,431],[1295,435]]
@@ -587,7 +744,7 @@
   {
    "from": "yonezawa",
    "to": "sakata",
-   "distance": 4,
+   "distance": 8,
    "kind": "land",
    "terrain": [["mountain",36],["forest",27],["snow",19],["plain",17]],
    "path": [[1295,435],[1263,397],[1261,383],[1277,363],[1277,345],[1307,313],[1311,313]]
@@ -595,7 +752,7 @@
   {
    "from": "sakata",
    "to": "tosaminato",
-   "distance": 7,
+   "distance": 14,
    "kind": "land",
    "terrain": [["forest",62],["plain",19],["mountain",12]],
    "path": [[1311,313],[1325,289],[1323,285],[1355,239],[1359,227],[1359,177],[1371,169],[1379,129],[1409,109],[1421,91],[1433,83]]
@@ -603,7 +760,7 @@
   {
    "from": "kyoto",
    "to": "osaka",
-   "distance": 1,
+   "distance": 2,
    "kind": "land",
    "terrain": [["forest",66],["plain",33]],
    "path": [[785,641],[769,661],[761,661],[751,671]]
@@ -611,7 +768,7 @@
   {
    "from": "osaka",
    "to": "imaicho",
-   "distance": 1,
+   "distance": 2,
    "kind": "land",
    "terrain": [["plain",48],["forest",34],["mountain",16]],
    "path": [[751,671],[763,687],[767,701]]
@@ -619,7 +776,7 @@
   {
    "from": "imaicho",
    "to": "ujiyamada",
-   "distance": 2,
+   "distance": 5,
    "kind": "land",
    "terrain": [["plain",70],["mountain",16],["forest",11]],
    "path": [[767,701],[791,725],[851,729]]
@@ -627,7 +784,7 @@
   {
    "from": "kiyosu",
    "to": "ujiyamada",
-   "distance": 3,
+   "distance": 6,
    "kind": "land",
    "terrain": [["plain",58],["forest",28],["mountain",15]],
    "path": [[891,649],[883,649],[841,695],[839,717],[851,729]]
@@ -635,7 +792,7 @@
   {
    "from": "osaka",
    "to": "hiroshima",
-   "distance": 8,
+   "distance": 16,
    "kind": "land",
    "terrain": [["forest",53],["plain",43]],
    "path": [[751,671],[737,661],[703,659],[689,649],[677,633],[661,629],[587,629],[573,635],[489,633],[461,619],[457,613]]
@@ -643,7 +800,7 @@
   {
    "from": "hiroshima",
    "to": "yamaguchi",
-   "distance": 3,
+   "distance": 6,
    "kind": "land",
    "terrain": [["forest",81],["mountain",14]],
    "path": [[457,613],[421,635],[387,635],[357,609]]
@@ -651,7 +808,7 @@
   {
    "from": "yamaguchi",
    "to": "hakata",
-   "distance": 4,
+   "distance": 7,
    "kind": "land",
    "terrain": [["forest",80],["mountain",13]],
    "path": [[357,609],[337,629],[315,627],[301,619],[295,623],[263,619],[237,645]]
@@ -659,7 +816,7 @@
   {
    "from": "hakata",
    "to": "funai",
-   "distance": 3,
+   "distance": 7,
    "kind": "land",
    "terrain": [["forest",64],["mountain",20],["plain",14]],
    "path": [[237,645],[243,649],[255,649],[325,719],[335,723]]
@@ -667,7 +824,7 @@
   {
    "from": "funai",
    "to": "kagoshima",
-   "distance": 7,
+   "distance": 14,
    "kind": "land",
    "terrain": [["forest",44],["jungle",18],["plain",17],["mountain",16]],
    "path": [[335,723],[343,731],[347,749],[345,775],[293,829],[279,829],[249,853],[227,865],[209,867],[203,861],[197,861],[171,879]]
@@ -675,7 +832,7 @@
   {
    "from": "hakata",
    "to": "kagoshima",
-   "distance": 7,
+   "distance": 13,
    "kind": "land",
    "terrain": [["forest",65],["plain",18]],
    "path": [[237,645],[215,667],[215,689],[211,693],[221,751],[179,795],[175,805],[175,873],[171,879]]
@@ -683,7 +840,7 @@
   {
    "from": "hakkoda",
    "to": "tosaminato",
-   "distance": 4,
+   "distance": 7,
    "kind": "trail",
    "terrain": [["forest",46],["mountain",23],["snow",18],["plain",11]],
    "path": [[1469,143],[1461,143],[1441,121],[1441,105],[1433,97],[1433,83]]
@@ -691,7 +848,7 @@
   {
    "from": "hiraizumi",
    "to": "yonezawa",
-   "distance": 9,
+   "distance": 18,
    "kind": "trail",
    "terrain": [["plain",44],["mountain",34],["snow",13]],
    "path": [[1429,343],[1405,367],[1405,389],[1349,445],[1315,445],[1309,439],[1295,435]]
@@ -699,7 +856,7 @@
   {
    "from": "fuji",
    "to": "kofu",
-   "distance": 2,
+   "distance": 4,
    "kind": "trail",
    "terrain": [["plain",41],["mountain",30],["forest",14],["volcano",10]],
    "path": [[1071,689],[1059,677],[1059,661],[1069,651]]
@@ -707,7 +864,7 @@
   {
    "from": "akiba",
    "to": "hamamatsu",
-   "distance": 2,
+   "distance": 4,
    "kind": "trail",
    "terrain": [["plain",57],["forest",38]],
    "path": [[977,701],[971,705],[967,727],[955,735]]
@@ -715,7 +872,7 @@
   {
    "from": "kumano",
    "to": "imaicho",
-   "distance": 5,
+   "distance": 9,
    "kind": "trail",
    "terrain": [["forest",37],["mountain",29],["plain",28]],
    "path": [[741,777],[739,765],[733,759],[733,721],[743,709],[763,705],[767,701]]
@@ -723,7 +880,7 @@
   {
    "from": "yomotsu_hirasaka",
    "to": "hiroshima",
-   "distance": 7,
+   "distance": 14,
    "kind": "trail",
    "terrain": [["forest",49],["mountain",38],["plain",13]],
    "path": [[543,501],[535,499],[521,519],[457,587],[457,613]]
@@ -731,7 +888,7 @@
   {
    "from": "tsurugi",
    "to": "shozui",
-   "distance": 3,
+   "distance": 5,
    "kind": "trail",
    "terrain": [["forest",49],["mountain",22],["plain",20]],
    "path": [[587,725],[605,707],[635,707]]
@@ -739,7 +896,7 @@
   {
    "from": "aso",
    "to": "funai",
-   "distance": 3,
+   "distance": 7,
    "kind": "trail",
    "terrain": [["forest",44],["mountain",25],["plain",19],["snow",10]],
    "path": [[273,747],[301,747],[319,729],[329,729],[335,723]]
@@ -747,7 +904,7 @@
   {
    "from": "osaka",
    "to": "shozui",
-   "distance": 2,
+   "distance": 4,
    "kind": "sea",
    "sea": "inland_sea",
    "terrain": [["sea",100]],
@@ -756,7 +913,7 @@
   {
    "from": "hiroshima",
    "to": "funai",
-   "distance": 2,
+   "distance": 5,
    "kind": "sea",
    "sea": "inland_sea",
    "terrain": [["sea",100]],
@@ -765,7 +922,7 @@
   {
    "from": "tsuruga",
    "to": "sakata",
-   "distance": 8,
+   "distance": 16,
    "kind": "sea",
    "sea": "sea_of_japan",
    "terrain": [["sea",100]],
@@ -773,12 +930,84 @@
   },
   {
    "from": "ujiyamada",
-   "to": "edo",
-   "distance": 6,
+   "to": "oshima",
+   "distance": 8,
    "kind": "sea",
    "sea": "pacific",
    "terrain": [["sea",100]],
-   "path": [[851,729],[853,727],[855,725],[869,725],[881,737],[911,737],[913,739],[919,739],[935,755],[945,761],[1029,761],[1061,793],[1079,793],[1107,765],[1129,765],[1151,743],[1159,727],[1171,715],[1171,701],[1183,689],[1178,683]]
+   "path": [[851,729],[853,727],[855,725],[869,725],[881,737],[911,737],[913,739],[919,739],[935,755],[945,761],[1029,761],[1061,793],[1105,793],[1113,785],[1113,783],[1108,783]]
+  },
+  {
+   "from": "oshima",
+   "to": "edo",
+   "distance": 4,
+   "kind": "sea",
+   "sea": "pacific",
+   "terrain": [["sea",100]],
+   "path": [[1108,783],[1113,783],[1117,777],[1151,743],[1159,727],[1171,715],[1171,701],[1183,689],[1178,683]]
+  },
+  {
+   "from": "oshima",
+   "to": "kozushima",
+   "distance": 4,
+   "kind": "sea",
+   "sea": "pacific",
+   "terrain": [["sea",100]],
+   "path": [[1108,783],[1113,783],[1107,791],[1089,793],[1079,803],[1079,809],[1071,817],[1071,833],[1067,837],[1065,835]]
+  },
+  {
+   "from": "kozushima",
+   "to": "miyakejima",
+   "distance": 4,
+   "kind": "sea",
+   "sea": "pacific",
+   "terrain": [["sea",100]],
+   "path": [[1065,835],[1067,837],[1071,841],[1073,849],[1089,865],[1093,865],[1095,867],[1097,865],[1097,861]]
+  },
+  {
+   "from": "miyakejima",
+   "to": "hachijojima",
+   "distance": 4,
+   "kind": "sea",
+   "sea": "pacific",
+   "terrain": [["sea",100]],
+   "path": [[1097,861],[1097,865],[1093,869],[1085,871],[1071,885],[1071,963],[1069,965],[1069,971],[1083,985],[1085,985],[1085,981]]
+  },
+  {
+   "from": "tosaminato",
+   "to": "matsumae",
+   "distance": 4,
+   "kind": "sea",
+   "sea": "sea_of_japan",
+   "terrain": [["sea",100]],
+   "path": [[1432,82],[1429,81],[1425,77],[1427,25],[1433,25]]
+  },
+  {
+   "from": "kagoshima",
+   "to": "tanegashima",
+   "distance": 4,
+   "kind": "sea",
+   "sea": "south_sea",
+   "terrain": [["sea",100]],
+   "path": [[171,879],[173,877],[175,879],[175,893],[177,895],[175,897],[173,915],[169,919],[169,945],[167,947],[167,959],[187,979],[189,995],[185,999],[179,999]]
+  },
+  {
+   "from": "tanegashima",
+   "to": "naze",
+   "distance": 9,
+   "kind": "sea",
+   "sea": "south_sea",
+   "terrain": [["sea",100]],
+   "path": [[179,999],[185,999],[185,1007],[189,1013],[187,1043],[167,1063],[105,1063],[-39,1207],[-43,1219]]
+  },
+  {
+   "from": "naze",
+   "to": "naha",
+   "distance": 10,
+   "kind": "sea",
+   "sea": "south_sea",
+   "terrain": [["sea",100]],
+   "path": [[-43,1219],[-39,1207],[-45,1199],[-53,1199],[-59,1205],[-113,1205],[-273,1365],[-279,1377],[-279,1387],[-285,1393],[-285,1399],[-297,1411],[-297,1413],[-291,1417]]
   }
  ]
 }

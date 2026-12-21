@@ -1487,9 +1487,12 @@ class Day:
         return
       seed = f"tactic-{state['id']}-{self.today.isoformat()}"
       before, shown = tactic_rank(self.world, state, state["tactics"], seed)
-      best = max(
-        (tactic_rank(self.world, state, [tid if x == out else x for x in state["tactics"]], seed), -i)
-        for i, out in enumerate(same)
+      best = max(  # 物差しが同じなら先のもの（日誌に書く数 then どうしは比べない）
+        (
+          (tactic_rank(self.world, state, [tid if x == out else x for x in state["tactics"]], seed), -i)
+          for i, out in enumerate(same)
+        ),
+        key=lambda r: (r[0][0], r[1]),
       )
       (after, then), i = best[0], -best[1]
       odds = "（" + "・".join(f"{k} {v} → {then[k]}" for k, v in shown.items()) + "）"

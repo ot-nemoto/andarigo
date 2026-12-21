@@ -767,10 +767,8 @@ def build_towns(world: dict) -> str:
     """町の祠で受ける加護のバッジと条件（#665）。"""
     need = cfg["blessings"]["kills"]
     return [
-      f'<span class="sk bless" title="{escape(game.blessing_name(world, b))}"><b>加護</b><s> </s>'
-      f"<i>{escape(game.region_name(world, b))}</i></span>"
-      f'<span class="note">（{escape(cfg["types"][game.blessings(world)[b]]["name"])}: '
-      f"{escape('・'.join(B.STAT_NAMES[k] for k in game.blessing_stats(world, b)))}。"
+      f"{blessing_badge(world, {}, b)}"
+      f'<span class="note">（{escape(game.blessing_info(world, b)["text"])}。'
       f"{escape(game.region_name(world, b))}の物の怪を {need} 体倒すと）</span>"
       for b in game.shrine_blessings(world, town)
     ]
@@ -1221,24 +1219,29 @@ def build_guide(world: dict) -> str:
   cards.append(
     (
       "加護",
-      "<p>加護は、地方・海域ごとに 1 つ決まっていて、その地方・海域の型の要の能力 2 つを、もとの能力の "
-      f"{bl['rate']}% 上げるスキル。もののふのもとの能力の上位 {bl['top']} つに、その 2 つの能力がどちらも入っていれば"
-      f"（型が合えば）、効きが倍の {bl['rate'] * 2}% になる。"
+      "<p>加護は、地方・海域ごとに 1 つ決まっていて、能力は上げず、戦いの初めから数えて "
+      f"{B.BOON_PERIOD:g} 秒ごとに 1 度発動するスキル（回数の上限はない）。中身は、その地方・海域の道場の能力に沿っていて、"
+      f"その能力の役割に向く。効きは、持ち主のその能力が {B.BOON_BASE:g} を超えるぶんに比例する（{B.BOON_BASE:g} 以下なら効かない。"
+      "その能力が特徴のもののふほどよく効く）。「次の一撃」「次に受ける一撃」の効きは、発動のあとの 1 回だけに効き、重ねて貯めない。"
+      "疾風・気合は、大物・主との戦いでは組の全員に効く（組の中で一番大きい効きだけ）。"
       f"その地方・海域の物の怪を {bl['kills']} 体倒していれば、その加護の祠のある町に着いたときに受ける"
       "（祠は地方・海域ごとに 1 つ。祠のない地方・海域の加護は、まだ受けられない）。"
       f"お金は使わない。高札の張り出しの回ごとに 1 つまで。持てるのは {bl['size']} つまでで、枠は最初から空いている。"
-      f"埋まっていれば、今の自分と、加護を 1 つずつ入れ替えた自分を調練の型と {game.SWAP_TRIALS} 回ずつ戦わせて、勝つ割合がいちばん高くなる 1 つと入れ替える（役割によらない）。"
+      "埋まっていれば、今の自分と、加護を 1 つずつ入れ替えた自分を比べ、役割に向き、効く加護の数がいちばん多くなる 1 つと入れ替える"
+      "（同じなら、特性の入れ替えと同じ役割の物差しで比べる）。"
       "どれと替えても強くならなければ受けない（特性・戦法/禁呪・加護が変わるまでは、もう一度は試さない。入れ替えて外した加護も同じ）。</p>"
       + table(
-        ("加護", "型", "上がる能力", "祠のある町"),
+        ("加護", "地方・海域", "道場の能力", "向く役割", "効き", "祠のある町"),
         [
           (
-            f'<span class="nowrap">{escape(game.blessing_name(world, b))}</span>',
-            f'<span class="nowrap">{escape(cfg["types"][tid]["name"])}</span>',
-            "・".join(B.STAT_NAMES[k] for k in game.blessing_stats(world, b)),
+            blessing_badge(world, {}, b),
+            f'<span class="nowrap">{escape(game.region_name(world, b))}</span>',
+            escape(B.STAT_NAMES[cfg["dojo"]["stats"][b]]),
+            escape(cfg["roles"][game.blessing_role(world, b)]["name"]),
+            escape(x["text"]),
             escape(world["places"][town]["name"] if (town := game.blessing_shrine(world, b)) else "—"),
           )
-          for b, tid in bl["list"].items()
+          for b, x in bl["list"].items()
         ],
       )
       + '<p class="note">'
@@ -1724,9 +1727,10 @@ def tactic_badge(world: dict, tid: str) -> str:
 
 
 def blessing_badge(world: dict, state: dict, bid: str) -> str:
-  """加護のバッジ（「加護 | 坂東」。上がる能力と効きを title に。#660）。"""
-  title = escape(game.blessing_text(world, state, bid))
-  name = escape(game.region_name(world, bid))
+  """加護のバッジ（「加護 | 剛撃」。地方と効きを title に。#660・#684）。"""
+  info = game.blessing_info(world, bid)
+  title = escape(f"{game.blessing_name(world, bid)}: {info['text']}")
+  name = escape(info["name"])
   return f'<span class="sk bless" title="{title}"><b>加護</b><s> </s><i>{name}</i></span>'
 
 

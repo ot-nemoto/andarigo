@@ -72,7 +72,9 @@ class DisplayTest(unittest.TestCase):
     self.assertIn("（2/2 枠）", full[3])  # 戦法の枠もいっぱい
     self.assertIn(f"〔{game.FORBIDDEN}〕", full[3])
     self.assertIn("加護: 坂東・大海（2/2）", full[3])
-    self.assertIn("坂東の加護（侍大将: ", view.build_text(WORLD, states[1]))  # 詳細には効きも出す
+    self.assertIn(
+      "坂東の加護〔剛撃〕、大海の加護〔受け流し〕", view.build_text(WORLD, states[1])
+    )  # 詳細には名も出す（#684）
 
   def test_location_shows_each_quest_and_its_step(self):
     """居場所の行に、依頼の種類と段取りを出す（状態は直接作る。#618）。"""

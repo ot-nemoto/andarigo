@@ -145,12 +145,12 @@ def tactic_effects(world: dict, state: dict) -> dict:
 
 # 加護（#660）: 地方・海域ごとに型 1 つ。その型の要の能力 2 つを、もとの能力の rate% 上げる
 def blessing_cfg(world: dict) -> dict:
-  """加護の決まり（season.json の blessings。{kills, size, rate, top, list: {地方・海域の ID: 型の ID}}）。"""
+  """加護の決まり（season.json の blessings。{kills, size, list, shrines}）。"""
   return world["season"]["blessings"]
 
 
 def blessings(world: dict) -> dict[str, str]:
-  """加護の一覧（{地方・海域の ID: 型の ID}。並びは season.json のとおり）。"""
+  """加護の一覧（{地方・海域の ID: {name, effect, value, text}}。並びは season.json のとおり）。"""
   return blessing_cfg(world)["list"]
 
 
@@ -169,30 +169,31 @@ def blessing_name(world: dict, bid: str) -> str:
   return f"{region_name(world, bid)}の加護"
 
 
-def blessing_stats(world: dict, bid: str) -> list[str]:
-  """加護で上がる能力（その型の要の能力 2 つ）。"""
-  return W.key_stats(world["season"], blessings(world)[bid])
+def blessing_info(world: dict, bid: str) -> dict:
+  """加護の中身（season.json の blessings.list。{name, effect, value, text}。#684）。"""
+  return blessings(world)[bid]
 
 
-def blessing_match(world: dict, state: dict, bid: str) -> bool:
-  """もとの能力の上位 blessings.top に、加護の型の要の能力が 2 つとも入るか（入れば効きが倍）。
-  境目で同じ値が並ぶ能力は、上位に入れない（world.types_of と同じ数え方）。"""
-  base = state["stats"]
-  edge = sorted(base.values(), reverse=True)[blessing_cfg(world)["top"]]
-  return all(base[k] > edge for k in blessing_stats(world, bid))
-
-
-def blessing_rate(world: dict, state: dict, bid: str) -> int:
-  """加護の効き（もとの能力の何 % 上がるか。型が合えば倍）。"""
-  rate = blessing_cfg(world)["rate"]
-  return rate * 2 if blessing_match(world, state, bid) else rate
+def blessing_role(world: dict, bid: str) -> str:
+  """加護の向く役割（その地方・海域の道場の能力が入っている役割。#684）。"""
+  stat = world["season"]["dojo"]["stats"][bid]
+  return next(rid for rid, r in world["season"]["roles"].items() if stat in r["stats"])
 
 
 def blessing_text(world: dict, state: dict, bid: str) -> str:
-  """加護の表示（例:「奥羽の加護（猛将: 体力・機動 +16%）」）。"""
-  names = "・".join(B.STAT_NAMES[k] for k in blessing_stats(world, bid))
-  tname = world["season"]["types"][blessings(world)[bid]]["name"]
-  return f"{blessing_name(world, bid)}（{tname}: {names} +{blessing_rate(world, state, bid)}%）"
+  """加護の表示（例:「坂東の加護〔剛撃〕」）。"""
+  return f"{blessing_name(world, bid)}〔{blessing_info(world, bid)['name']}〕"
+
+
+def works(world: dict, st: dict, bid: str) -> bool:
+  """加護 bid が、能力 st のもののふに効くか（道場の能力が battle.BOON_BASE を超えている。#684）。"""
+  return st[world["season"]["dojo"]["stats"][bid]] > B.BOON_BASE
+
+
+def boons(world: dict, state: dict) -> dict:
+  """もののふの加護の効き（{効き方: value}。battle.fighter の boons で、能力で数に直す。#684）。"""
+  table = blessings(world)
+  return {table[b]["effect"]: table[b]["value"] for b in state.get("blessings", []) if b in table}
 
 
 def region_of(monster: dict) -> str | None:
@@ -258,27 +259,25 @@ def stats(world: dict, state: dict) -> dict:
   out = {k: float(v) for k, v in state["stats"].items()}
   for skill in state["skills"]:
     out[skill["stat"]] += skill_gain(state, skill)
-  for bid in state.get("blessings", []):
-    rate = blessing_rate(world, state, bid)
-    for k in blessing_stats(world, bid):
-      out[k] += state["stats"][k] * rate / 100
   out["max_hp"] = B.max_hp(out, coef(world))
   return out
 
 
 SWAP_TRIALS = 100  # スキルを付け替えるか決めるとき、調練の型 1 つと戦う回数
+MARK_HEAD = "2:"  # 加護の入れ替えを断ったときの印の頭（#684 で物差しを変えた）
 
 
 def fighter(world: dict, state: dict, hp: float | None = None, team: dict | None = None) -> dict:
   """もののふ（状態）の fighter（能力は特性込み、戦法も持つ）。hp を省くと最大生命から。
   team は組の全員に効く戦法（battle.aura）。"""
-  return B.fighter(stats(world, state), hp, coef(world), tactic_effects(world, state), team)
+  return B.fighter(stats(world, state), hp, coef(world), tactic_effects(world, state), team, boons(world, state))
 
 
 def team_fighters(world: dict, states: list[dict], current: bool = False) -> list[dict]:
   """組（状態の一覧）の fighter。禁呪（結界・甘露）と旗の効き（呪縛・鼓舞。#681）は組の全員に効く（持ち主の能力で決まる。#584）。
   current なら今の生命から（大物・主の依頼。#606）、そうでなければ最大生命から（調練など）。"""
   team = B.aura([(stats(world, s), tactic_effects(world, s)) for s in states])
+  team |= B.boon_aura([(stats(world, s), boons(world, s)) for s in states])  # 旗の加護（疾風・気合。#684）も組の全員に
   return [fighter(world, s, s["hero"]["hp"] if current else None, team) for s in states]
 
 
@@ -314,6 +313,16 @@ def type_power(
   """スキル skills を付けたもののふが、調練の型と n 回ずつ一騎打ちをして勝つ割合（type_duels）。"""
   d = type_duels(world, state, skills, seed, n, blessings)
   return d["wins"] / d["fights"]
+
+
+def blessing_rank(world: dict, state: dict, held: list, seed: str) -> tuple[tuple, dict]:
+  """加護を held にしたときの物差し（#684）: (役割に合い、効く加護の数, 役割の物差し swap_measure) と、日誌に書く数。
+  効く加護は、道場の能力が battle.BOON_BASE を超えていて、効きが 0 にならないもの。"""
+  me = {**state, "blessings": held}
+  rid, st = role(world, state), stats(world, state)
+  fit = sum(1 for b in held if blessing_role(world, b) == rid and works(world, st, b))
+  value, shown = swap_measure(world, me, state["skills"], seed)
+  return (fit, value), {"役割に合い効く加護": f"{fit}", **shown}
 
 
 def swap_measure(world: dict, state: dict, skills: list, seed: str) -> tuple[float, dict]:
@@ -481,7 +490,9 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
     : blessing_size(world)
   ]
   declined = state.get("blessing_declined") if isinstance(state.get("blessing_declined"), dict) else {}
-  state["blessing_declined"] = {k: v for k, v in declined.items() if k in blessings(world) and isinstance(v, str)}
+  state["blessing_declined"] = {  # 物差しを変えた #684 より前の印は捨てる（もう一度試す）
+    k: v for k, v in declined.items() if k in blessings(world) and isinstance(v, str) and v.startswith(MARK_HEAD)
+  }
   record = state.get("record") if isinstance(state.get("record"), dict) else {}
   state["record"] = {k: record.get(k, 0) if type(record.get(k)) is int else 0 for k in RECORD_KEYS}
   slain = state.get("slain") if isinstance(state.get("slain"), dict) else {}
@@ -1443,16 +1454,17 @@ class Day:
       return
 
   def blessing_mark(self) -> str:
-    """特性・戦法/禁呪・加護の印（入れ替えを断ったときから、調練の結果が変わりうるものが変わったかを見る）。"""
+    """特性・戦法/禁呪・加護の印（入れ替えを断ったときから、物差しが変わりうるものが変わったかを見る）。
+    頭に MARK_HEAD を付ける（物差しを変えた #684 より前の印と見分ける）。"""
     s = self.state
-    return json.dumps([s["skills"], s["tactics"], s["blessings"]], ensure_ascii=False, sort_keys=True)
+    return MARK_HEAD + json.dumps([s["skills"], s["tactics"], s["blessings"]], ensure_ascii=False, sort_keys=True)
 
   def learn_blessing(self, town: str) -> None:
     """加護を覚える（糶 1 回ぶんごとに 1 つまで。お金は使わない。#660）。その地方・海域の物の怪を blessings.kills 体
     倒していて、その加護の祠のある町（blessings.shrines。#665）に着いたとき。2 つ覚えられれば season.json の並びで先のもの。
-    枠（blessings.size）に空きがあれば覚える。埋まっていれば、調練の型と戦わせて（type_power。役割によらない）、
-    勝つ割合がいちばん高くなる 1 つと入れ替える。どれと替えても上がらなければ覚えず、特性・戦法/禁呪・加護が変わるまでは試さない。
-    入れ替えて外した加護も、同じく変わるまでは試さない（調練の揺れで行ったり来たりしないため）。"""
+    枠（blessings.size）に空きがあれば覚える。埋まっていれば、1 つずつ入れ替えた自分を blessing_rank（役割に合い効く加護の数、
+    同じなら役割の物差し。#684）で比べ、いちばん高くなる 1 つと入れ替える。どれと替えても上がらなければ覚えず、
+    特性・戦法/禁呪・加護が変わるまでは試さない。入れ替えて外した加護も、同じく変わるまでは試さない（調練の揺れで行ったり来たりしないため）。"""
     state = self.state
     if self.blessed:
       return
@@ -1474,13 +1486,12 @@ class Day:
         self.log(f"{head}（{len(held)}/{size}）")
         return
       seed = f"bless-{state['id']}-{self.today.isoformat()}"
-      before = type_power(self.world, state, state["skills"], seed, blessings=held)
+      before, shown = blessing_rank(self.world, state, held, seed)
       best = max(
-        (type_power(self.world, state, state["skills"], seed, blessings=[*held[:i], bid, *held[i + 1 :]]), -i)
-        for i in range(len(held))
+        (blessing_rank(self.world, state, [*held[:i], bid, *held[i + 1 :]], seed), -i) for i in range(len(held))
       )
-      after, i = best[0], -best[1]
-      odds = f"（調練の型に勝つ割合 {before:.0%} → {after:.0%}）"
+      (after, then), i = best[0], -best[1]
+      odds = "（" + "・".join(f"{k} {v} → {then[k]}" for k, v in shown.items()) + "）"
       if after > before:
         out = held[i]
         held[i] = bid

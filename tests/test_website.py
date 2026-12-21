@@ -554,7 +554,10 @@ class PagesTest(unittest.TestCase):
     state.update(blessings=["bando"], slain={pacific: 50})
     html = website.build_hero(WORLD, hero, state)
     self.assertIn("<h3>加護（1/2）</h3>", html)
-    self.assertIn('<span class="sk bless" title="坂東の加護（侍大将: ', html)
+    self.assertIn(
+      '<span class="sk bless" title="坂東の加護: 5 秒ごとに、次の一撃が重くなる（「武力が 50 を超えるぶん × 1%」）"><b>加護</b><s> </s><i>剛撃</i>',
+      html,
+    )
     need = WORLD["season"]["blessings"]["kills"]
     self.assertIn(f"あと少しの加護: 大海の加護（大海の物の怪 50/{need}）", html)
 
@@ -742,13 +745,18 @@ class PagesTest(unittest.TestCase):
     bl = WORLD["season"]["blessings"]
     self.assertIn("<h3>加護</h3>", html)  # 加護（#660）
     self.assertIn(f"その地方・海域の物の怪を {bl['kills']} 体倒していれば", html)
-    self.assertIn(f"効きが倍の {bl['rate'] * 2}%", html)
+    self.assertIn("5 秒ごとに 1 度発動するスキル", html)  # #684
+    for b, x in bl["list"].items():  # 加護の表: 道場の能力・向く役割・効き
+      stat = website.B.STAT_NAMES[WORLD["season"]["dojo"]["stats"][b]]
+      role = WORLD["season"]["roles"][game.blessing_role(WORLD, b)]["name"]
+      self.assertIn(f"<td>{stat}</td><td>{role}</td><td>{escape(x['text'])}</td>", html)
     self.assertIn("北海・内海の加護は、航路が開いたときに決める", html)
     self.assertIn("その加護の祠のある町に着いたときに受ける", html)  # #665
     self.assertIn("<th>祠のある町</th>", html)
     for b, want in (("bando", "小田原"), ("tokai", "宇治山田"), ("pacific", "大島"), ("ou", "—")):
       name = escape(game.blessing_name(WORLD, b))
-      self.assertRegex(html, rf'<span class="nowrap">{name}</span></td><td>.*?</td><td>[^<]*</td><td>{want}</td>')
+      region = escape(game.region_name(WORLD, b))
+      self.assertRegex(html, rf'<span class="nowrap">{region}</span></td>(<td>[^<]*</td>){{3}}<td>{want}</td>')
     self.assertIn("主の依頼を貼る町の護摩堂で授かる", html)
     # 戦法は指南所（#671）。手引きに、戦法を道場で覚えるという文を残さない
     self.assertIn("その大物のいる町の指南所で覚える", html)

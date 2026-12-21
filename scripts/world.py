@@ -548,12 +548,13 @@ def _check_tactics(c: _Check) -> None:
       err(f"season.json: tactics.list に、大物・主 {fid} の戦法を書いてください")
 
 
-BLESSING_KEYS = ("kills", "size", "rate", "top", "list", "shrines")
+BLESSING_KEYS = ("kills", "size", "list", "shrines")
 
 
 def _check_blessings(c: _Check, area_ids: set | None) -> None:
   """season.json の blessings（加護。#660）: 覚えるのに要る、その地方・海域の討伐の数（kills）・持てる数（size）・
-  効き（rate。もとの能力の %）・型が合うとみる上位の数（top）・地方・海域ごとの型（list）・覚える祠のある町（shrines。#665）。"""
+  地方・海域ごとの加護（list。{name, effect, value, text}。効き方 effect は battle.BOONS で、重ならない。#684）・
+  覚える祠のある町（shrines。#665）。"""
   err, b = c.err, c.season.get("blessings")
   if not isinstance(b, dict) or set(b) != set(BLESSING_KEYS):
     err(f"season.json: blessings（加護）は {{{', '.join(BLESSING_KEYS)}}} にしてください")
@@ -561,20 +562,38 @@ def _check_blessings(c: _Check, area_ids: set | None) -> None:
   for key, low, high in (
     ("kills", 1, BIG),
     ("size", 1, SKILL_SIZE_MAX),
-    ("rate", 1, 100),
-    ("top", 2, len(HERO_STATS) - 1),
   ):
     if type(b[key]) is not int or not low <= b[key] <= high:
       err(f"season.json: blessings の {key} は {low}〜{high} の整数にしてください")
   regions = (area_ids or set()) | (c.sea_ids or set())
   if not isinstance(b["list"], dict) or not b["list"]:
-    err("season.json: blessings の list は {地方・海域の ID: 型の ID} にしてください")
+    err("season.json: blessings の list は {地方・海域の ID: {name, effect, value, text}} にしてください")
     return
-  for rid, tid in b["list"].items():
+  effects: dict = {}
+  names: set = set()
+  dojo = c.season.get("dojo", {}).get("stats", {}) if isinstance(c.season.get("dojo"), dict) else {}
+  for rid, x in b["list"].items():
+    where = f"season.json: blessings の list の {rid}"
     if regions and rid not in regions:
-      err(f"season.json: blessings の list の {rid} は、map.json の地方・海域の ID にしてください")
-    if not _hashable(tid) or tid not in c.types:
-      err(f"season.json: blessings の list の {rid} の型は、season.json の types の ID にしてください")
+      err(f"{where} は、map.json の地方・海域の ID にしてください")
+    if isinstance(dojo, dict) and dojo and rid not in dojo:
+      err(f"{where}: 加護の役割は道場の能力で決まるので、dojo の stats にも {rid} を書いてください")
+    if not isinstance(x, dict) or set(x) != {"name", "effect", "value", "text"}:
+      err(f"{where} には name・effect・value・text を書いてください")
+      continue
+    if not isinstance(x["name"], str) or not x["name"] or x["name"] in names:
+      err(f"{where}.name は、ほかの加護と重ならない名前にしてください")
+    names.add(x["name"] if isinstance(x["name"], str) else None)
+    if not isinstance(x["text"], str) or not x["text"]:
+      err(f"{where}.text（加護の説明）を書いてください")
+    if not _hashable(x["effect"]) or x["effect"] not in battle.BOONS:
+      err(f"{where}.effect（効き方）は {'・'.join(battle.BOONS)} のどれかにしてください")
+    elif x["effect"] in effects:
+      err(f"{where}.effect は {effects[x['effect']]} と重なっています（効き方は加護ごとに 1 つ）")
+    else:
+      effects[x["effect"]] = rid
+    if not (_num(x["value"]) and 0 < x["value"] <= 10):
+      err(f"{where}.value（効き）は 0 より大きく 10 以下の数にしてください")
   # 祠（shrines）: {地方・海域の ID: 町の ID}。地方の祠はその地方の町、海域の祠はその海域の航路のある町に置く。
   # 祠のない地方・海域の加護は覚えられない（まだ開いていない地方は、開くときに祠を足す）
   shrines = b["shrines"]

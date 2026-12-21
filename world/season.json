@@ -70,9 +70,16 @@
  "blessings": {
   "kills": 120,
   "size": 2,
-  "rate": 8,
-  "top": 3,
-  "list": {"ou": "berserker", "bando": "general", "tokai": "ninja", "hokuriku": "commander", "kinai": "swordsman", "saigoku": "tactician", "kyushu": "monk", "pacific": "strategist"},
+  "list": {
+   "ou": {"name": "不撓", "effect": "mend", "value": 0.0008, "text": "5 秒ごとに、自分の生命が戻る（最大生命の「体力が 50 を超えるぶん × 0.08%」）"},
+   "bando": {"name": "剛撃", "effect": "power", "value": 0.01, "text": "5 秒ごとに、次の一撃が重くなる（「武力が 50 を超えるぶん × 1%」）"},
+   "tokai": {"name": "疾風", "effect": "haste", "value": 0.04, "text": "5 秒ごとに、次の一撃までの待ちが縮む（「機動が 50 を超えるぶん × 0.04 秒」）。大物・主との戦いでは、組の全員に効く"},
+   "hokuriku": {"name": "金剛", "effect": "adamant", "value": 0.01, "text": "5 秒ごとに、次に受ける一撃が軽くなる（「防御が 50 を超えるぶん × 1%」。100% なら打ち消す）"},
+   "kinai": {"name": "連閃", "effect": "flurry", "value": 0.014, "text": "5 秒ごとに、次の一撃のあと、すぐにもう一撃（割合は「武芸が 50 を超えるぶん × 1.4%」）"},
+   "saigoku": {"name": "奇策", "effect": "feint", "value": 0.004, "text": "5 秒ごとに、次の一撃が、かわされず、ガードされず、読み打ちになる（割合は「軍略が 50 を超えるぶん × 0.4%」）"},
+   "kyushu": {"name": "気合", "effect": "spirit", "value": 0.025, "text": "5 秒ごとに、疲れが戻る（「気力が 50 を超えるぶん × 0.025 秒」）。大物・主との戦いでは、組の全員に効く"},
+   "pacific": {"name": "受け流し", "effect": "flow", "value": 0.007, "text": "5 秒ごとに、次に受ける一撃（かわしたものは数えない）を受け流し（反撃はしない）、相手の次の一撃までの待ちを 1 秒のばす（割合は「見切が 50 を超えるぶん × 0.7%」）"}
+  },
   "shrines": {"bando": "odawara", "tokai": "ujiyamada", "pacific": "oshima"}
  },
  "strong_power": 1.3,

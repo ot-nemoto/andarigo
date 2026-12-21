@@ -782,7 +782,13 @@ class BlessingTest(unittest.TestCase):
     return state
 
   def test_each_region_has_a_type_and_a_shrine(self):
-    self.assertEqual(game.blessing_stats(WORLD, "bando"), W.key_stats(WORLD["season"], "general"))
+    # 加護の向く役割は、その地方・海域の道場の能力で決まる（#684）
+    roles = {b: game.blessing_role(WORLD, b) for b in game.blessings(WORLD)}
+    self.assertEqual(roles["bando"], "spear")  # 武力
+    self.assertEqual(roles["tokai"], "banner")  # 機動
+    self.assertEqual(roles["pacific"], "shield")  # 見切
+    self.assertEqual(collections.Counter(roles.values()), {"spear": 3, "shield": 3, "banner": 2})
+    self.assertEqual(game.blessing_text(WORLD, hero(), "bando"), "坂東の加護〔剛撃〕")
     self.assertEqual(game.blessing_shrine(WORLD, "bando"), "odawara")
     self.assertEqual(game.blessing_shrine(WORLD, "tokai"), "ujiyamada")
     self.assertEqual(game.blessing_shrine(WORLD, "pacific"), "oshima")  # 大海の祠は大島
@@ -802,7 +808,7 @@ class BlessingTest(unittest.TestCase):
     d = day_of(state)
     d.learn_blessing("odawara")
     self.assertEqual(state["blessings"], ["bando"])
-    self.assertIn("小田原で、坂東の加護（", d.events[-1])
+    self.assertIn("小田原で、坂東の加護〔剛撃〕を受けた", d.events[-1])
     self.assertIn("（1/2）", d.events[-1])
 
   def test_sea_blessing_at_the_island_shrine(self):
@@ -829,50 +835,57 @@ class BlessingTest(unittest.TestCase):
     day_of(state).learn_blessing("ujiyamada")
     self.assertEqual(state["blessings"], ["bando", "tokai"])
 
-  def test_matching_type_doubles_the_effect(self):
-    """もとの能力の上位 3 つに、加護の型の要の能力が 2 つとも入れば、効きが倍（#660）。"""
-    keys = game.blessing_stats(WORLD, "bando")
-    state = hero()
-    rate = WORLD["season"]["blessings"]["rate"]
-    others = [k for k in B.STATS if k not in keys]
-    for match, top in ((True, [*keys, others[0]]), (False, [keys[0], *others[:2]])):
-      base = dict.fromkeys(B.STATS, 26)
-      base.update(zip(top, (100, 90, 80), strict=True))
-      state["stats"], state["blessings"] = base, ["bando"]
-      self.assertEqual(game.blessing_match(WORLD, state, "bando"), match)
-      want = rate * 2 if match else rate
-      self.assertEqual(game.blessing_rate(WORLD, state, "bando"), want)
-      got = game.stats(WORLD, state)
-      for k in keys:
-        self.assertAlmostEqual(got[k], base[k] * (1 + want / 100))
-      self.assertEqual(got[others[1]], base[others[1]])  # ほかの能力は上がらない
+  def test_boons_reach_the_fighter(self):
+    """加護は能力を上げず、fighter の加護の効きに入る（#684）。旗の加護（疾風・気合）は組の全員に効く。"""
+    state, plain = hero(), hero()
+    for s in (state, plain):
+      s["stats"] |= {"might": 80, "mob": 70}
+    state["blessings"] = ["bando", "tokai"]
+    self.assertEqual(game.stats(WORLD, state), game.stats(WORLD, plain))  # 能力は上げない
+    bl = WORLD["season"]["blessings"]["list"]
+    value = {"power": bl["bando"]["value"], "haste": bl["tokai"]["value"]}
+    self.assertEqual(game.boons(WORLD, state), value)
+    x = {"power": value["power"] * (80 - B.BOON_BASE), "haste": value["haste"] * (70 - B.BOON_BASE)}  # 能力で数に直す
+    for k, v in game.fighter(WORLD, state)["boons"].items():
+      self.assertAlmostEqual(v, x[k])
+    mate = hero("h2")
+    mate["stats"]["mob"] = 40
+    me, other = game.team_fighters(WORLD, [state, mate])
+    self.assertEqual(set(me["boons"]), {"power", "haste"})
+    self.assertEqual(set(other["boons"]), {"haste"})  # 剛撃は持ち主だけ、疾風は組の全員（持ち主の機動で）
+    self.assertAlmostEqual(other["boons"]["haste"], x["haste"])
 
   def test_full_slots_swap_by_training(self):
-    """枠が埋まっていれば、調練の型に勝つ割合がいちばん高くなる 1 つと入れ替える。外した加護は、何か変わるまで試さない。"""
+    """枠が埋まっていれば、役割に合い効く加護の数、同じなら役割の物差しがいちばん高くなる 1 つと入れ替える（#684）。
+    外した加護は、何か変わるまで試さない。"""
     state = self.killed(bando=self.NEED, tokai=self.NEED)
-    state["blessings"] = ["tokai", "pacific"]
+    state["stats"] = dict.fromkeys(B.STATS, 50) | {"might": 60}  # 槍
+    state["blessings"] = ["tokai", "pacific"]  # 旗・盾の加護
 
-    def power(world, st, skills, seed, n=game.SWAP_TRIALS, blessings=None):  # 加護ごとの上がり幅の和
-      return sum({"tokai": 0.1, "pacific": 0.3, "bando": 0.2}[x] for x in blessings)  # 今 0.4、東海と替えて 0.5
+    def power(world, st, skills, seed):  # 加護ごとの上がり幅の和（役割に合う数で先に決まる）
+      v = sum({"tokai": 0.3, "pacific": 0.1, "bando": 0.0}[x] for x in st["blessings"])
+      return v, {"物差し": f"{v:.1f}"}
 
-    with mock.patch.object(game, "type_power", side_effect=power) as calls:
+    with mock.patch.object(game, "swap_measure", side_effect=power) as calls:
       d = day_of(state)
       d.learn_blessing("odawara")
-      self.assertEqual(state["blessings"], ["bando", "pacific"])  # 東海と入れ替えると、いちばん上がる
-      self.assertIn("東海の加護と入れ替えた", d.events[-1])
+      self.assertEqual(state["blessings"], ["tokai", "bando"])  # 槍の坂東が入り、物差しの低い大海と入れ替える
+      self.assertIn("大海の加護と入れ替えた（役割に合い効く加護 0 → 1・物差し 0.4 → 0.3）", d.events[-1])
       n = calls.call_count
-      day_of(state).learn_blessing("ujiyamada")  # 外した東海は受けられるが、何も変わっていないので試さない
+      state["slain"][region_monster("pacific")] = self.NEED
+      day_of(state).learn_blessing("oshima")  # 外した大海は受けられるが、何も変わっていないので試さない
       self.assertEqual(calls.call_count, n)
-    self.assertEqual(state["blessings"], ["bando", "pacific"])
+    self.assertEqual(state["blessings"], ["tokai", "bando"])
 
   def test_no_gain_declines_until_something_changes(self):
-    """どれと替えても強くならなければ受けず、特性か加護が変わるまでは調練もしない。"""
+    """どれと替えても強くならなければ受けず、特性か加護が変わるまでは比べもしない。"""
     state = self.killed(bando=self.NEED)
-    state["blessings"] = ["ou", "kyushu"]
-    with mock.patch.object(game, "type_power", return_value=0.5) as power:
+    state["stats"] = dict.fromkeys(B.STATS, 50) | {"might": 60, "art": 60, "wit": 60}  # 槍
+    state["blessings"] = ["kinai", "saigoku"]  # 槍に合い効く加護 2 つ。坂東（槍）と替えても数は同じ
+    with mock.patch.object(game, "swap_measure", return_value=(0.5, {"物差し": "0.5"})) as power:
       d = day_of(state)
       d.learn_blessing("odawara")
-      self.assertEqual(state["blessings"], ["ou", "kyushu"])
+      self.assertEqual(state["blessings"], ["kinai", "saigoku"])
       self.assertIn("受けなかった", d.events[-1])
       calls = power.call_count
       day_of(state).learn_blessing("odawara")
@@ -880,6 +893,14 @@ class BlessingTest(unittest.TestCase):
       state["tactics"].append("parry")
       day_of(state).learn_blessing("odawara")
       self.assertGreater(power.call_count, calls)  # 戦法/禁呪が変われば試す（特性・加護も同じ）
+
+  def test_a_blessing_that_does_not_work_does_not_count(self):
+    """役割に合っても、道場の能力が BOON_BASE 以下で効かない加護は、数に入れない。"""
+    state = hero()
+    state["stats"] = dict.fromkeys(B.STATS, 40) | {"might": 90, "art": 60}  # 槍。軍略は 40
+    with mock.patch.object(game, "swap_measure", return_value=(0.5, {})):
+      self.assertEqual(game.blessing_rank(WORLD, state, ["kinai", "saigoku"], "s")[0], (1, 0.5))
+      self.assertEqual(game.blessing_rank(WORLD, state, ["kinai", "bando"], "s")[0], (2, 0.5))
 
   def test_old_and_broken_states(self):
     """#660 より前の状態（blessings がない）は空にし、ない加護・重なり・枠を超えた分は外す。"""
@@ -894,6 +915,11 @@ class BlessingTest(unittest.TestCase):
       path.write_text(json.dumps(state), encoding="utf-8")
       got = game.load_state(WORLD, path, "h1", "試し")
       self.assertEqual((got["blessings"], got["blessing_declined"]), (["bando", "ou"], {}))
+      mark = game.MARK_HEAD + "[]"
+      state.update(blessings=["bando"], blessing_declined={"ou": "[[], [], []]", "tokai": mark})
+      path.write_text(json.dumps(state), encoding="utf-8")
+      got = game.load_state(WORLD, path, "h1", "試し")
+      self.assertEqual(got["blessing_declined"], {"tokai": mark})  # 物差しを変えた #684 より前の印は捨てる
 
   def test_progress(self):
     state = self.killed(bando=30, pacific=50, ou=10)

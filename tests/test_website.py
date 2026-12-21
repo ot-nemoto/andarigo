@@ -632,6 +632,10 @@ class PagesTest(unittest.TestCase):
     # タブは陸の地方と海域が 1 つずつ（島の町の海域が、地方のタブにも出て重ならない。#669）
     tabs = re.findall(r'id="panel-(\w+)"', html)
     self.assertEqual(sorted(tabs), sorted([*WORLD["areas"], *WORLD["seas"]]))
+    ezo = html.split('id="panel-ezo"')[1].split("</section>")[0]  # 物の怪のまだいない地方（#696）
+    self.assertIn("物の怪は、この地方を開くときに決めます", ezo)
+    self.assertNotIn("下の物の怪は", ezo)
+    self.assertIn("下の物の怪は", html.split('id="panel-ou"')[1].split("</section>")[0])
     for m in WORLD["monsters"].values():
       self.assertIn(f"<td>{escape(m['name'])}</td>", html)
     monk = next(m for m in WORLD["monsters"].values() if m["type"] == "monk")

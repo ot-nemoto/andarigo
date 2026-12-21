@@ -1002,6 +1002,8 @@ def build_monsters(world: dict) -> str:
       ""
       if set(members) & set(world["towns"])
       else '<div class="card"><p class="note">まだ開放されていません。下の物の怪は、この地方を開放すると道に出ます。</p></div>'
+      if mids or foes
+      else '<div class="card"><p class="note">まだ開放されていません。物の怪は、この地方を開くときに決めます。</p></div>'  # 蝦夷・琉球（#696）
     )
     return note + road_card("街道", routes) + (monster_table(mids, foes) if mids or foes else "")
 

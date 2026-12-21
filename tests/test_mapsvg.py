@@ -170,7 +170,8 @@ class RenderTest(unittest.TestCase):
     self.assertEqual([(r.get("x"), r.get("width")) for r in sea], [(str(pad[0] + x0), str(x1 - x0))])
 
   def test_heading_and_legend_can_be_hidden_together(self):
-    """見出しと凡例は 1 つの class="map-legend" の中（サイトで縮小したときに消す。#695）。"""
+    """見出しと凡例は 1 つの class="map-legend" の中。legend=False なら描かない（サイトは枠の外に HTML で置く。#698）。"""
+    self.assertNotIn("map-legend", mapsvg.render(WORLD, [], legend=False))
     root = ET.fromstring(mapsvg.render(WORLD, []))
     groups = [g for g in root.iter(f"{NS}g") if g.get("class") == "map-legend"]
     self.assertEqual(len(groups), 1)

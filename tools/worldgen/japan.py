@@ -1,8 +1,9 @@
 """日本の陸と海。海岸線（経度・緯度）を地図の座標に置き、少しだけ揺らして塗る。
 
 - 本州・九州・四国と、佐渡・隠岐・対馬・壱岐・五島・天草・淡路・小豆島・伊豆大島（LAND）を、
-  地図（1600 × 1000）にいちばん大きく入る傾きに回して置く。三宅島・八丈島（IZU）も同じ置き方で描く（#695）
-- 北海道と南西諸島（奄美大島〜沖縄本島）は、本州と同じ傾きで、別の倍率の枠（INSETS）に描く（#695）
+  地図の最初に見せる範囲（1600 × 1000）にいちばん大きく入る傾きに回して置く
+- 北海道・南西諸島（奄美大島〜沖縄本島）・三宅島・八丈島（OUTER）も、同じ置き方（実寸）で描く。
+  これらは最初に見せる範囲の外にはみ出すので、地図の全体（BOUNDS）はそれより広い（#695）
 - 海岸線は少しだけ揺らす（WARP・FINE）。海の深さは、陸からの距離で決める
 使い方: ほかのモジュールから to_map / from_map / generate を使う。
 """
@@ -11,9 +12,13 @@ import math
 from collections import deque
 
 import land as base
+from grid import Grid
 
-W, H, STEP = base.W, base.H, base.STEP
-GW, GH = base.GW, base.GH
+W, H, STEP = base.W, base.H, base.STEP  # W × H は、地図の最初に見せる範囲（x 0〜W、y 0〜H）
+BOUNDS = (-360, -440, 2080, 1480)  # 地図の全体（x0, y0, x1, y1）。北海道・南西諸島まで入る（#695）
+X0, Y0 = BOUNDS[:2]  # マス目の原点（STEP の倍数）
+GW, GH = (BOUNDS[2] - X0) // STEP, (BOUNDS[3] - Y0) // STEP
+GRID = Grid(X0, Y0)  # マス目と地図の座標の行き来
 
 # 海岸線（経度, 緯度）。手でなぞったおおまかな形
 HONSHU = [
@@ -84,10 +89,11 @@ ISLANDS = [
   blob(139.38, 34.75, 0.05, 0.07),  # 伊豆大島
 ]  # 最初は佐渡
 LAND = [HONSHU, KYUSHU, SHIKOKU, *ISLANDS]  # 本州の置き方（傾き・倍率）は、この陸から決める
+# ここから下の陸は、置き方を変えないよう LAND の外に置く（#695）
 IZU = [
   blob(139.53, 34.08, 0.05, 0.05),
   blob(139.79, 33.11, 0.07, 0.04),
-]  # 三宅島・八丈島（置き方を変えないよう LAND の外）
+]  # 三宅島・八丈島
 HOKKAIDO = [
   (140.20, 41.40), (140.05, 41.48), (140.12, 41.87), (139.95, 42.15), (139.85, 42.45), (140.22, 42.79), (140.35, 43.05),
   (140.47, 43.37), (140.75, 43.22), (141.00, 43.20), (141.32, 43.25), (141.45, 43.60), (141.63, 43.94), (141.70, 44.40),
@@ -103,11 +109,14 @@ OKINAWA = [
 ]  # fmt: skip
 AMAMI = [(129.20, 28.32), (129.45, 28.48), (129.70, 28.45), (129.55, 28.25), (129.35, 28.08), (129.20, 28.15)]
 NANSEI = [
+  blob(130.97, 30.60, 0.06, 0.24),  # 種子島
+  blob(130.53, 30.35, 0.13, 0.11),  # 屋久島
   AMAMI,  # 奄美大島
   blob(128.95, 27.80, 0.07, 0.12),  # 徳之島
   blob(128.60, 27.37, 0.08, 0.05),  # 沖永良部島
   OKINAWA,  # 沖縄本島
 ]
+OUTER = IZU + [HOKKAIDO] + NANSEI
 LAKES = [
   [(136.15, 35.45), (136.25, 35.35), (136.05, 35.15), (135.90, 35.03), (135.95, 35.20), (136.05, 35.35)],  # 琵琶湖
   blob(140.35, 36.05, 0.12, 0.07),  # 霞ヶ浦
@@ -147,63 +156,26 @@ def to_map(lon, lat):
 
 
 def from_map(x, y):
-  """地図の座標を経度・緯度に戻す（枠の中なら、その枠の置き方で。#695）。"""
-  if f := projection(x, y):
-    return f.from_map(x, y)
+  """地図の座標を経度・緯度に戻す。"""
   u, v = _rotate((x - OX) / SCALE, (y - OY) / SCALE, -ANGLE)
   return u / K, -v
 
 
-class Inset:
-  """本州とは別の倍率で描く枠（#695）。傾きは本州と同じ（ANGLE）で、枠 box（x0, y0, x1, y1）にいちばん大きく入れる。"""
-
-  def __init__(self, name, polys, box, margin=16):
-    self.name, self.polys, self.box = name, polys, box
-    pts = [_rotate(lon * K, -lat, ANGLE) for poly in polys for lon, lat in poly]
-    x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
-    y0, y1 = min(p[1] for p in pts), max(p[1] for p in pts)
-    bw, bh = box[2] - box[0] - 2 * margin, box[3] - box[1] - 2 * margin
-    self.scale = min(bw / (x1 - x0), bh / (y1 - y0))
-    self.ox = box[0] + (box[2] - box[0] - (x1 - x0) * self.scale) / 2 - x0 * self.scale
-    self.oy = box[1] + (box[3] - box[1] - (y1 - y0) * self.scale) / 2 - y0 * self.scale
-    self.km_per_px = KM_PER_DEGREE / self.scale
-
-  def to_map(self, lon, lat):
-    x, y = _rotate(lon * K, -lat, ANGLE)
-    return x * self.scale + self.ox, y * self.scale + self.oy
-
-  def from_map(self, x, y):
-    u, v = _rotate((x - self.ox) / self.scale, (y - self.oy) / self.scale, -ANGLE)
-    return u / K, -v
-
-  def holds(self, x, y):
-    return self.box[0] <= x <= self.box[2] and self.box[1] <= y <= self.box[3]
-
-
-# 枠: 北海道は左上の海、南西諸島は右下の海（どちらも本州・島と重ならない）
-INSETS = [Inset("北海道", [HOKKAIDO], (24, 24, 540, 372)), Inset("南西諸島", NANSEI, (1200, 790, 1576, 976))]
-
-
-def projection(x, y):
-  """地図の座標 (x, y) を描いている置き方（枠の中なら枠の Inset、ほかは None ＝本州の置き方）。"""
-  return next((f for f in INSETS if f.holds(x, y)), None)
-
-
-def raster(polys, proj=None):
-  """経度・緯度の多角形を、地図のマス目（STEP px）に塗る（[y][x] → 中か）。proj は経度・緯度 → 地図の座標（省くと to_map）。"""
+def raster(polys):
+  """経度・緯度の多角形を、地図のマス目（STEP px）に塗る（[y][x] → 中か）。"""
   mask = [[False] * GW for _ in range(GH)]
   for poly in polys:
-    p = [(proj or to_map)(*q) for q in poly]
+    p = [to_map(*q) for q in poly]
     for j in range(GH):
-      y = j * STEP + 1
+      y = GRID.cy(j)
       xs = sorted(
         ax + (y - ay) * (bx - ax) / (by - ay)
         for (ax, ay), (bx, by) in zip(p, p[1:] + p[:1])
         if (ay <= y < by) or (by <= y < ay)
       )
       for a, b in zip(xs[::2], xs[1::2]):
-        for i in range(max(0, int(a) // STEP), min(GW, int(b) // STEP + 1)):
-          if a <= i * STEP + 1 <= b:
+        for i in range(max(0, GRID.cell(a, 0)[0]), min(GW, GRID.cell(b, 0)[0] + 1)):
+          if a <= GRID.cx(i) <= b:
             mask[j][i] = True
   return mask
 
@@ -228,30 +200,24 @@ def _distance(grid, start):
 
 def generate(seed="japan"):
   """陸と海（land.generate の FLAT と同じ形）。陸は land / beach、海は浅い順に shallow / sea / deep / abyss。"""
-  mask = raster(LAND + IZU)
-  for f in INSETS:
-    inner = raster(f.polys, f.to_map)
-    for j in range(GH):
-      for i in range(GW):
-        if inner[j][i] and f.holds(i * STEP + 1, j * STEP + 1):
-          mask[j][i] = True
+  mask = raster(LAND + OUTER)
   nx, ny, nf = base.Noise(f"{seed}-x"), base.Noise(f"{seed}-y"), base.Noise(f"{seed}-f")
   land = [[False] * GW for _ in range(GH)]
   for j in range(GH):
-    y = j * STEP + 1
+    y = GRID.cy(j)
     for i in range(GW):
-      x = i * STEP + 1
+      x = GRID.cx(i)
       wx = x + nx.fbm(x / 120, y / 120, 4) * WARP + nf.fbm(x / 18, y / 18, 2) * FINE
       wy = y + ny.fbm(x / 120, y / 120, 4) * WARP + nf.fbm(x / 18 + 7, y / 18, 2) * FINE
-      ii, jj = int(wx) // STEP, int(wy) // STEP
+      ii, jj = GRID.cell(wx, wy)
       land[j][i] = 0 <= ii < GW and 0 <= jj < GH and mask[jj][ii]
   to_land, to_sea = _distance(land, True), _distance(land, False)
   elev = [[0.0] * GW for _ in range(GH)]
   kind = [[None] * GW for _ in range(GH)]
   for j in range(GH):
-    y = j * STEP + 1
+    y = GRID.cy(j)
     for i in range(GW):
-      x = i * STEP + 1
+      x = GRID.cx(i)
       if land[j][i]:
         d = to_sea[j][i]
         elev[j][i] = d * 0.01

@@ -13,11 +13,12 @@ import sys
 import paths  # noqa: E402
 import terrain as gt  # noqa: E402
 
-STEP = 2
+STEP = gt.STEP
 sys.setrecursionlimit(100000)
 with open(paths.TERRAIN, "rb") as f:
   data = pickle.load(f)
 kind, height, rivers = data["kind"], data["height"], data["rivers"]
+X0, Y0 = data.get("origin", (0, 0))  # マス目の角 (i, j) は、地図の座標 (X0 + i * STEP, Y0 + j * STEP)
 GH, GW = len(kind), len(kind[0])
 COLOR = gt.COLOR
 WATER = ["abyss", "deep", "sea", "shallow"]
@@ -92,7 +93,9 @@ def area(pts):
 
 def smooth_loop(corners):
   """マスの角（階段）→ 辺の中点でならし、px に直して点を間引く。"""
-  mids = [((a[0] + b[0]) / 2 * STEP, (a[1] + b[1]) / 2 * STEP) for a, b in zip(corners, corners[1:] + corners[:1])]
+  mids = [
+    (X0 + (a[0] + b[0]) / 2 * STEP, Y0 + (a[1] + b[1]) / 2 * STEP) for a, b in zip(corners, corners[1:] + corners[:1])
+  ]
   if len(mids) < 4:
     return None
   # 閉じた線を、いちばん離れた 2 点で分けてから間引く
@@ -136,9 +139,9 @@ def mask_of(test):
 
 def main(out_path):
   parts = [
-    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {GW * STEP} {GH * STEP}" '
+    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{X0} {Y0} {GW * STEP} {GH * STEP}" '
     f'width="{GW * STEP}" height="{GH * STEP}">',
-    f'<rect width="100%" height="100%" fill="{hexc(COLOR["abyss"])}"/>',
+    f'<rect x="{X0}" y="{Y0}" width="{GW * STEP}" height="{GH * STEP}" fill="{hexc(COLOR["abyss"])}"/>',
   ]
   # 海: 深い順に「それより浅いところ全部」を塗り重ねる
   for n, w in enumerate(WATER[1:], 1):
@@ -190,13 +193,6 @@ def main(out_path):
     )
   # 極地の氷
   parts.append(layer(mask_of(lambda i, j: kind[j][i] == "ice"), hexc(COLOR["ice"])))
-  # 枠（北海道・南西諸島。#695）の縁。名前は描かない（文字はサイトが重ねる）
-  for f in gt.japan.INSETS:
-    x0, y0, x1, y1 = f.box
-    parts.append(
-      f'<rect x="{x0}" y="{y0}" width="{x1 - x0}" height="{y1 - y0}" fill="none" '
-      f'stroke="{hexc(COLOR["beach"])}" stroke-width="3" stroke-opacity="0.85"/>'
-    )
   parts.append("</svg>")
   svg = "\n".join(p for p in parts if p)
   with open(out_path, "w", encoding="utf-8") as f:

@@ -115,7 +115,7 @@ KNOWN_KEYS = {
   "combat": ("coef", "standards", "standard_fights", "party", "duel_bouts"),
   "type": ("name", "monster_name", "text", "stats"),
   "map.json": ("areas", "seas", "layout", "places", "roads", "open", "starts"),
-  "layout": ("size", "background"),
+  "layout": ("size", "bounds", "background"),
   "area": ("id", "name", "en"),
   "place": ("id", "type", "name", "area", "alias", "region", "text", "en", "emoji", "pos", "label", "quests_per_day"),
   "road": ("from", "to", "kind", "distance", "terrain", "sea", "path", "closed"),
@@ -801,7 +801,7 @@ def _check_places(c: _Check, area_ids: set | None):
 
 
 def _check_layout(c: _Check):
-  """map.json の layout（地図の大きさとベースの地図）。"""
+  """map.json の layout（最初に見せる範囲の大きさ・地図の全体の範囲・ベースの地図）。"""
   err, mp, places, raw = c.err, c.mp, c.places, c.raw
   layout = mp.get("layout")
   if layout is not None:
@@ -811,6 +811,20 @@ def _check_layout(c: _Check):
     if not isinstance(layout, dict) or not _point_ok(layout.get("size")):
       err("map.json: layout には size（[幅, 高さ]）を書いてください")
     else:
+      w, h = layout["size"]
+      bounds = layout.get("bounds")
+      if bounds is not None and not (
+        isinstance(bounds, list)
+        and len(bounds) == 4
+        and all(_num(v) for v in bounds)
+        and bounds[0] <= 0
+        and bounds[1] <= 0
+        and bounds[2] >= w
+        and bounds[3] >= h
+      ):
+        err(
+          "map.json: layout.bounds は [x0, y0, x1, y1]（地図の全体の範囲。size の範囲 0〜幅・0〜高さを含む）にしてください"
+        )
       name = layout.get("background")
       if name is not None:
         bg = raw.get("background")

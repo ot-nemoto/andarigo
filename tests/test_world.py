@@ -596,6 +596,16 @@ class ValidateTest(unittest.TestCase):
 
     self.assertError(bad_layout, ["layout", "size"])
 
+    def small_bounds(r):
+      r["map"]["layout"]["bounds"] = [0, 0, 1000, 1000]  # 最初に見せる範囲（size）を含まない
+
+    self.assertError(small_bounds, ["layout.bounds"])
+
+    def bad_bounds(r):
+      r["map"]["layout"]["bounds"] = [-10, -10, 2000]
+
+    self.assertError(bad_bounds, ["layout.bounds"])
+
     def no_pos(r):
       del r["map"]["places"][0]["pos"]
 

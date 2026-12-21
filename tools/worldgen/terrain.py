@@ -14,8 +14,7 @@ import zlib
 import japan
 import land as base
 
-W, H, STEP = base.W, base.H, base.STEP
-GW, GH = base.GW, base.GH
+STEP, GW, GH = japan.STEP, japan.GW, japan.GH
 
 COLOR = dict(base.COLOR)
 COLOR.update(
@@ -89,22 +88,17 @@ RANGES = [
   volcano("大山", 133.54, 35.37, 9),
   volcano("御嶽山", 137.48, 35.89, 8),
 ]
-# 枠（#695）の中の山。枠ごとの置き方で地図に置く（幅は px）
-HOKKAIDO, NANSEI = japan.INSETS
-
-
-def LI(frame, *pts):
-  """経度・緯度の点の並びを、枠 frame の中の地図の座標の並びにする。"""
-  return [frame.to_map(lon, lat) for lon, lat in pts]
+# 北海道・南西諸島（#695）の山。火山でない山の幅は WIDEN 倍になる
 
 
 RANGES += [
-  ("日高山脈", "mount", LI(HOKKAIDO, (142.75, 43.1), (142.95, 42.6), (143.2, 42.1)), 10),
-  ("北見山地", "hill", LI(HOKKAIDO, (142.3, 44.6), (142.9, 44.1)), 10),
-  ("大雪山", "volcano", LI(HOKKAIDO, (142.85, 43.64), (142.89, 43.68)), 9),
-  ("羊蹄山", "volcano", LI(HOKKAIDO, (140.80, 42.81), (140.84, 42.85)), 6),
-  ("湯湾岳", "hill", LI(NANSEI, (129.30, 28.30), (129.40, 28.28)), 8),
-  ("やんばるの山", "hill", LI(NANSEI, (128.05, 26.65), (128.22, 26.80)), 8),
+  ("日高山脈", "mount", L((142.75, 43.1), (142.95, 42.6), (143.2, 42.1)), 14),
+  ("北見山地", "hill", L((142.3, 44.6), (142.9, 44.1)), 14),
+  volcano("大雪山", 142.87, 43.66, 12),
+  volcano("羊蹄山", 140.82, 42.83, 8),
+  ("湯湾岳", "hill", L((129.30, 28.30), (129.40, 28.28)), 8),
+  ("やんばるの山", "hill", L((128.05, 26.65), (128.22, 26.80)), 8),
+  volcano("宮之浦岳", 130.50, 30.33, 9),
 ]
 # 地域: (名前, 地形, 中心, 半径) 後ろほど上に塗る。中心は経度・緯度、半径は px
 AREAS = [
@@ -137,8 +131,8 @@ AREAS = [
   ("越後の雪原", "tundra", japan.to_map(138.6, 37.25), (34, 22)),
   ("南九州の照葉樹林", "jungle", japan.to_map(131.0, 31.6), (45, 35)),
   ("土佐の照葉樹林", "jungle", japan.to_map(133.6, 33.3), (40, 14)),
-  ("石狩平野", "plain", HOKKAIDO.to_map(141.6, 43.2), (16, 12)),
-  ("十勝平野", "plain", HOKKAIDO.to_map(143.2, 42.9), (18, 14)),
+  ("石狩平野", "plain", japan.to_map(141.6, 43.2), (22, 17)),
+  ("十勝平野", "plain", japan.to_map(143.2, 42.9), (26, 20)),
 ]
 # 川: 山から海・湖へ
 RIVERS = [
@@ -156,8 +150,9 @@ RIVERS = [
     [(133.6, 33.85), (134.1, 34.05), (134.6, 34.07)],  # 吉野川
     [(133.0, 33.3), (132.85, 33.1), (132.95, 32.93)],  # 四万十川
     [(130.95, 32.25), (130.6, 32.5)],  # 球磨川
+    [(142.9, 43.7), (142.2, 43.6), (141.75, 43.4), (141.4, 43.25)],  # 石狩川
   ]
-] + [LI(HOKKAIDO, (142.9, 43.7), (142.2, 43.6), (141.75, 43.4), (141.4, 43.25))]  # 石狩川
+]
 # 説明用の名前（地図そのものには描かない）
 LABELS = (
   [
@@ -181,10 +176,11 @@ def stamp_lines(grid, lines, width_of, value_of, noise):
     for (ax, ay), (bx, by) in zip(line, line[1:]):
       x0, x1 = min(ax, bx) - width * 1.6, max(ax, bx) + width * 1.6
       y0, y1 = min(ay, by) - width * 1.6, max(ay, by) + width * 1.6
-      for j in range(max(0, int(y0) // STEP), min(GH, int(y1) // STEP + 1)):
-        y = j * STEP + 1
-        for i in range(max(0, int(x0) // STEP), min(GW, int(x1) // STEP + 1)):
-          x = i * STEP + 1
+      (i0, j0), (i1, j1) = japan.GRID.cell(x0, y0), japan.GRID.cell(x1, y1)
+      for j in range(max(0, j0), min(GH, j1 + 1)):
+        y = japan.GRID.cy(j)
+        for i in range(max(0, i0), min(GW, i1 + 1)):
+          x = japan.GRID.cx(i)
           wob = 1 + 0.55 * noise.fbm(x / 110, y / 110, 3) + 0.35 * noise.fbm(x / 28, y / 28 + 5, 2)
           d = seg_dist(x, y, ax, ay, bx, by) / (width * wob)
           if d < 1:
@@ -220,9 +216,9 @@ def generate():
   out = [[None] * GW for _ in range(GH)]
   height = [[0.0] * GW for _ in range(GH)]
   for j in range(GH):
-    y = j * STEP + 1
+    y = japan.GRID.cy(j)
     for i in range(GW):
-      x = i * STEP + 1
+      x = japan.GRID.cx(i)
       k = kind[j][i]
       if k != "land":
         out[j][i] = k  # 海と砂浜
@@ -263,6 +259,7 @@ def generate():
         b = "river"
       out[j][i] = b
   generate.rivers = [pts for pts, _, _ in wiggled]  # 川の線（ベクター化で使う）
+  generate.origin = (japan.GRID.x0, japan.GRID.y0)  # マス目の原点（左上のマスの角の地図の座標）
   return out, height
 
 
@@ -289,7 +286,7 @@ def write_png(path, kind, height):
   plte = b"".join(bytes(c) for c in sorted(palette, key=palette.get))
   png = (
     b"\x89PNG\r\n\x1a\n"
-    + chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 3, 0, 0, 0))
+    + chunk(b"IHDR", struct.pack(">IIBBBBB", GW * STEP, GH * STEP, 8, 3, 0, 0, 0))
     + chunk(b"PLTE", plte)
     + chunk(b"IDAT", zlib.compress(raw, 9))
     + chunk(b"IEND", b"")
@@ -300,10 +297,11 @@ def write_png(path, kind, height):
 
 
 def write_labels(path, png_name):
+  w, h, x0, y0 = GW * STEP, GH * STEP, japan.GRID.x0, japan.GRID.y0
   texts = "".join(f'<text x="{x}" y="{y}" font-size="{s}" text-anchor="middle">{n}</text>' for n, (x, y), s in LABELS)
   svg = (
-    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">'
-    f'<image href="{png_name}" width="{W}" height="{H}"/>'
+    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x0} {y0} {w} {h}" width="{w}" height="{h}">'
+    f'<image href="{png_name}" x="{x0}" y="{y0}" width="{w}" height="{h}"/>'
     f'<g font-family="sans-serif" font-weight="bold" fill="#2b2b2b" stroke="#fff" '
     f'stroke-width="3" paint-order="stroke">{texts}</g></svg>'
   )

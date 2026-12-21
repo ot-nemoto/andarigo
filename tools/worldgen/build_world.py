@@ -7,13 +7,13 @@ import json
 import math
 import shutil
 
+import japan
 import paths
 from lore import AREAS, DUNGEON_EN, SEA_TOWNS, SEAS, TEXT
 from names import NAMES
 from places import DUNGEONS, LABEL, TOWNS
 
-STEP = 2
-kind = paths.kind()
+kind, G = paths.kind()
 
 # 地形のマス → 物の怪の地形（道の地形の割合に使う）
 TERRAIN = {
@@ -139,8 +139,9 @@ def terrain_mix(path):
   count = {}
   for cx, cy in cells:
     x, y = cx * 4 + 2, cy * 4 + 2
-    if 0 <= x < 1600 and 0 <= y < 1000:
-      k = TERRAIN.get(kind[y // STEP][x // STEP])
+    i, j = G.cell(x, y)
+    if 0 <= i < len(kind[0]) and 0 <= j < len(kind):
+      k = TERRAIN.get(kind[j][i])
       if k:
         count[k] = count.get(k, 0) + 1
   total = sum(count.values()) or 1
@@ -241,7 +242,7 @@ def main():
     "seas": seas,
     "open": [pid(n) for n in OPEN],
     "starts": [pid(n) for n in STARTS],
-    "layout": {"size": [1600, 1000], "background": "map-base.svg"},
+    "layout": {"size": [japan.W, japan.H], "bounds": list(japan.BOUNDS), "background": "map-base.svg"},
     "places": places,
     "roads": roads,
   }

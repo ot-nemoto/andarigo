@@ -817,7 +817,7 @@ class PagesTest(unittest.TestCase):
       self.assertIn(f"勝った 1 人ごとに {pc['reward']['gold']}文", row)
     self.assertIn("行き 1・戦い 1・帰り 1 行動", website.steps_text([["go", 1], ["fight", 1], ["back", 1]]))  # 表示の形
     trail = website.steps_text([["go", "trail"], ["fight", 1], ["back", "trail"]])  # 主の行き帰りは山道の道のり（#686）
-    self.assertEqual(trail, "行き 霊場への山道の道のり・戦い 1・帰り 霊場への山道の道のり 行動")
+    self.assertEqual(trail, "行きは霊場への山道の道のりぶん・戦い 1 行動・帰りは霊場への山道の道のりぶん")
     self.assertIn(
       f"張り出しのたびに {party['elite']['post_chance']:.0%} の割合で貼る（受付は張り出し {cfg['quest_open_days']} 回まで）",
       html,

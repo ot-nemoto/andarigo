@@ -1059,8 +1059,13 @@ STEP_NAMES = {"go": "行き", "fight": "戦い", "back": "帰り"}
 
 
 def steps_text(steps: list) -> str:
-  """大物・主の依頼の段取り（例: 行き 1・戦い 1・帰り 1 行動。行動が "trail" なら「霊場への山道の道のり」。#686）。"""
-  return "・".join(f"{STEP_NAMES[k]} {'霊場への山道の道のり' if n == 'trail' else n}" for k, n in steps) + " 行動"
+  """大物・主の依頼の段取り（例: 行き 1・戦い 1・帰り 1 行動）。行動が "trail" の段取りがあれば
+  「行きは霊場への山道の道のりぶん・戦い 1 行動・帰りは霊場への山道の道のりぶん」の形（#686）。"""
+  if all(n != "trail" for _, n in steps):
+    return "・".join(f"{STEP_NAMES[k]} {n}" for k, n in steps) + " 行動"
+  return "・".join(
+    f"{STEP_NAMES[k]}は霊場への山道の道のりぶん" if n == "trail" else f"{STEP_NAMES[k]} {n} 行動" for k, n in steps
+  )
 
 
 FIRST_ACTION_HOUR = game.DAY_START_HOUR + 1  # 1 回目の行動の時刻（1 日の始まりの 1 時間後。rpg.due_slots）

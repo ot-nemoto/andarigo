@@ -1225,8 +1225,13 @@ def _check_party_foes(c: _Check):
           if area in areas:
             err(f"{where}: 主は 1 つの地方に 1 体までです（{area}）")
           areas.add(area)
-          if not any(r.get("kind") == "trail" and {r.get("from"), r.get("to")} == {town, dungeon} for r in c.roads):
-            err(f"{where}: town と dungeon は、霊場への山道（map.json の roads の kind が trail）でつないでください")
+          if not any(
+            r.get("kind") == "trail" and r.get("closed") is not True and {r.get("from"), r.get("to")} == {town, dungeon}
+            for r in c.roads
+          ):
+            err(
+              f"{where}: town と dungeon は、閉じていない霊場への山道（map.json の roads の kind が trail）でつないでください"
+            )
 
 
 def _check_keys(c: _Check):

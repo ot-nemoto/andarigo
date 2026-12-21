@@ -465,6 +465,13 @@ class ValidateTest(unittest.TestCase):
 
     self.assertError(cut_trail, ["霊場への山道"])
 
+    def close_trail(r):
+      for x in r["map"]["roads"]:
+        if x.get("kind") == "trail" and "fuji" in (x["from"], x["to"]):
+          x["closed"] = True
+
+    self.assertError(close_trail, ["閉じていない霊場への山道"])
+
   def test_roles_are_checked(self):
     """役割（#680）。8 つの能力が、どれもちょうど 1 つの役割に入る。"""
     self.assertError(lambda r: r["season"].update(roles={}), ["roles"])

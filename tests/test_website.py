@@ -583,6 +583,10 @@ class PagesTest(unittest.TestCase):
       self.assertIn(f"<td>{x['name']}</td>", guide)
       self.assertIn(f"<td>{website.escape(website.W.SWAP_MEASURES[rid])}</td>", guide)  # 特性の入れ替えの物差し（#682）
     self.assertIn(f"1 : {WORLD['season']['dojo']['role_weight']} の割合で役割の能力", guide)
+    for tid, tac in WORLD["season"]["tactics"]["list"].items():  # 戦法/禁呪の表に系統（#683）
+      self.assertIn(
+        f"{website.tactic_badge(WORLD, tid)}</td><td>{WORLD['season']['roles'][tac['line']]['name']}</td>", guide
+      )
     self.assertIn(f"役割: {t['name']}", view.build_text(WORLD, state))
     self.assertNotIn("気質", guide + html + view.build_text(WORLD, state))
 

@@ -65,8 +65,29 @@ def skill_size(world: dict) -> int:
 
 
 def tactics(world: dict) -> dict:
-  """戦法の一覧（season.json の tactics.list。{戦法の ID: {name, foe, effect, value, text}}。#574・#578）。"""
+  """戦法の一覧（season.json の tactics.list。{戦法の ID: {line, name, foe, effect, value, text}}。#574・#578）。"""
   return world["season"]["tactics"]["list"]
+
+
+def tactic_line(world: dict, tid: str) -> str:
+  """戦法の系統（役割の ID。槍・盾・旗。#683）。"""
+  return tactics(world)[tid]["line"]
+
+
+RENAMED_TACTICS = {"insight": "hex", "focus": "rally"}  # 作り直した戦法（#683。看破 → 呪縛、調息 → 鼓舞）
+
+
+def goal_towns(world: dict, state: dict) -> list[str]:
+  """目指す町（#683）: 自分の役割の系統の戦法/禁呪で、まだ覚えていないものを覚えられる町（大物の町の指南所・主の町の護摩堂）。
+  開いている町だけ。どれも覚えていれば空（目指さない）。覚えるのに要る討伐数と枠の空きは見ない
+  （大物の依頼はその町に貼られるので、目指す町にいると、枠を開く大物の依頼にも挑みやすい）。"""
+  rid = role(world, state)
+  towns = {
+    tactic_foe(world, tid)["town"]
+    for tid in tactics(world)
+    if tactic_line(world, tid) == rid and tid not in state["tactics"]
+  }
+  return [t for t in world["towns"] if t in towns]
 
 
 def tactic_foe(world: dict, tid: str) -> dict:
@@ -453,7 +474,8 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
   skills = state.get("skills")
   state["skills"] = [sk for sk in (skills if isinstance(skills, list) else []) if skill_ok(sk)][: skill_size(world)]
   held = state.get("tactics") if isinstance(state.get("tactics"), list) else []
-  state["tactics"] = [t for t in dict.fromkeys(x for x in held if isinstance(x, str)) if t in tactics(world)]
+  held = [RENAMED_TACTICS.get(x, x) for x in held if isinstance(x, str)]  # 看破 → 呪縛・調息 → 鼓舞（#683）
+  state["tactics"] = [t for t in dict.fromkeys(held) if t in tactics(world)]
   held = state.get("blessings") if isinstance(state.get("blessings"), list) else []  # #660 より前の状態にはない
   state["blessings"] = [b for b in dict.fromkeys(x for x in held if isinstance(x, str)) if b in blessings(world)][
     : blessing_size(world)
@@ -954,8 +976,14 @@ def make_quest(world: dict, t: dict, town: str, rng: random.Random) -> dict | No
 
 
 def patrol(world: dict, state: dict, rng: random.Random) -> dict:
-  """合う依頼がないときの旅（報酬なし）。となりの町のどれかへ向かう。"""
-  to = rng.choice(world["neighbors"][state["place"]])
+  """合う依頼がないとき・町に居ついたときの旅（報酬なし）。となりの町のどれかへ向かう。目指す町（goal_towns。#683）があり、
+  その外にいれば、目指す町にいちばん近づくとなりの町へ向かう。"""
+  options = world["neighbors"][state["place"]]
+  goals = goal_towns(world, state)
+  if goals and state["place"] not in goals:
+    near = {o: min(world["dist"].get(o, {}).get(g, W.BIG) for g in goals) for o in options}
+    options = [o for o in options if near[o] == min(near.values())]
+  to = rng.choice(options)
   return {
     "type": "patrol",
     "name": "旅",
@@ -1394,12 +1422,14 @@ class Day:
     """町の指南所で戦法を覚え、護摩堂で禁呪を授かる（糶 1 回ぶんごとに 1 回。お金は使わない。#574・#578）。町で覚えられるのは、その町の大物の戦法と、
     その町に依頼を貼る主の禁呪。その大物・主の型の物の怪を tactics.kills（大物 40・主 60）体倒していて、
     戦法/禁呪の枠（討ったことのある大物・主の種類の数）に空きがあるとき覚える（その大物・主を討っていなくてもよい。#659）。
-    どの相手を討って開いた枠でもよい。2 つ覚えられれば、season.json の並びで先のもの。"""
+    どの相手を討って開いた枠でもよい。2 つ覚えられれば、自分の役割の系統のもの（#683）、同じなら season.json の並びで先のもの。
+    役割に合わないものも覚える。"""
     state = self.state
     if self.tactic_learned or len(state["tactics"]) >= tactic_slots(self.world, state):
       return
     kills = type_kills(self.world, state)
-    for tid, t in tactics(self.world).items():
+    rid = role(self.world, state)
+    for tid, t in sorted(tactics(self.world).items(), key=lambda kv: kv[1]["line"] != rid):
       foe = tactic_foe(self.world, tid)
       if tid in state["tactics"] or foe["town"] != town or kills.get(foe["type"], 0) < tactic_need(self.world, tid):
         continue

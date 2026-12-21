@@ -1195,12 +1195,14 @@ def build_guide(world: dict) -> str:
       f"主の禁呪なら {tac['kills']['boss']} 体倒していて、枠に空きがあるときに、"
       f"その町の{game.SHINANJO}（{game.FORBIDDEN}なら{game.GOMADO}）で覚えられる（その大物・主を討っていなくてもよい。枠はどの大物・主を討って開いたものでもよい）。"
       f"お金は使わない。高札の張り出しの回（{game.auction_period(world)} 行動）ごとに 1 つまで。"
-      "覚えた戦法/禁呪は忘れない（付け替えない）。</p>"
+      "覚えた戦法/禁呪は忘れない（付け替えない）。"
+      "戦法/禁呪には槍・盾・旗の系統があり、2 つ覚えられるときは自分の役割の系統のものを先に覚える（合わないものも覚える）。</p>"
       + table(
-        ("戦法/禁呪", "町", "大物・主", "型", "要る数", "効き"),
+        ("戦法/禁呪", "系統", "町", "大物・主", "型", "要る数", "効き"),
         [
           (
             tactic_badge(world, tid),
+            escape(cfg["roles"][t["line"]]["name"]),
             f'<span class="nowrap">{escape(world["places"][foe["town"]]["name"])}</span>',
             f'<span class="nowrap">{escape(foe["name"])}</span>',
             f'<span class="nowrap">{escape(cfg["types"][foe["type"]]["monster_name"])}</span>',
@@ -1211,7 +1213,7 @@ def build_guide(world: dict) -> str:
           if (foe := game.tactic_foe(world, tid))
         ],
       )
-      + '<p class="note">効きは、持ち主の能力（元の大物・主の型の要の能力）で決まる。禁呪（結界・甘露）は、大物・主との戦いでは組の全員にも効く（持ち主の能力で決まる効きのうち、組の中で一番大きいものだけ。重ならない）。'
+      + '<p class="note">効きは、持ち主の能力（元の大物・主の型の要の能力）で決まる。禁呪（結界・甘露）と旗の戦法（呪縛・鼓舞）は、大物・主との戦いでは組の全員にも効く（持ち主の能力で決まる効きのうち、組の中で一番大きいものだけ。重ならない。呪縛は大物・主を弱める）。'
       f"物の怪の討伐数は {SLAIN_SINCE} から数えている。</p>",
     )
   )
@@ -1314,6 +1316,11 @@ def build_guide(world: dict) -> str:
       "（その張り出しの回に依頼から帰ってきたばかりなら、旅に出るのは次の回）",
     ),
     ("依頼の選び方", "受付中の依頼（大物・主を除く）から、どれも同じ割合で選ぶ"),
+    (
+      "旅の行き先",
+      "となりの町のどれか。自分の役割の系統の戦法/禁呪でまだ覚えていないものがあれば、それを覚えられる町"
+      f"（{game.SHINANJO}・{game.GOMADO}）にいちばん近づくとなりの町へ向かう（その町にいれば、となりの町のどれか）",
+    ),
   ]
   for kind in ("elite", "boss"):
     pc = game.party_cfg(world, kind)
@@ -1344,6 +1351,7 @@ def build_guide(world: dict) -> str:
       "・".join(B.STAT_NAMES[k] for k in r["stats"]),
       escape(r["text"]),
       escape(W.SWAP_MEASURES.get(rid, "")),
+      "・".join(tactic_badge(world, tid) for tid in game.tactics(world) if game.tactic_line(world, tid) == rid),
     )
     for rid, r in cfg["roles"].items()
   ]
@@ -1351,8 +1359,9 @@ def build_guide(world: dict) -> str:
     (
       "役割",
       "<p>もとの能力のうち、いちばん高い能力が入っている役割になる（同じ値なら能力の並びで先のもの。変わらない）。"
-      "道場では役割の能力を学びやすく、特性が埋まったときの入れ替えは役割の物差しで決める（特性）</p>"
-      + table(("役割", "能力", "役目", "特性の入れ替えの物差し"), role_rows),
+      "道場では役割の能力を学びやすく、特性が埋まったときの入れ替えは役割の物差しで決める（特性）。"
+      "戦法/禁呪は系統の戦法を先に覚え、まだ覚えていない系統の戦法/禁呪を覚えられる町を目指して旅をする（戦法/禁呪）</p>"
+      + table(("役割", "能力", "役目", "特性の入れ替えの物差し", "系統の戦法/禁呪"), role_rows),
     )
   )
 

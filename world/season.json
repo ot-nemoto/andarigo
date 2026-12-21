@@ -55,16 +55,16 @@
  "tactics": {
   "kills": {"elite": 40, "boss": 60},
   "list": {
-   "undying": {"name": "不屈", "foe": "sea_monk", "effect": "undying", "value": 0.008, "text": "戦いに 1 度、倒れる一撃を (体力＋機動)÷2 × 0.8% の割合で耐え、最大 HP の 30% で踏みとどまる"},
-   "focus": {"name": "調息", "foe": "great_eagle", "effect": "focus", "value": 0.00008, "text": "戦いの中で、1 秒ごとに最大 HP の 気力 × 0.008% が戻る"},
-   "parry": {"name": "受太刀", "foe": "rock_golem", "effect": "parry", "value": 0.004, "text": "相手の一撃をガードしたら、自分の一撃の 防御 × 0.4% で斬り返す"},
-   "afterimage": {"name": "残影", "foe": "yeti", "effect": "afterimage", "value": 0.006, "text": "相手の一撃をかわしたときの反撃が 見切 × 0.6% 重い"},
-   "insight": {"name": "看破", "foe": "nue", "effect": "insight", "value": 0.006, "text": "読み打ちの倍率が 軍略 × 0.006 上がる"},
-   "charge": {"name": "猛進", "foe": "tenryu_serpent", "effect": "charge", "value": 0.008, "text": "一撃が ((体力＋機動)÷2 − 40) × 0.8% 重い"},
-   "combo": {"name": "連撃", "foe": "giant_centipede", "effect": "combo", "value": 0.003, "text": "一撃が当たったら、武芸 × 0.3% の割合でもう一撃（80% まで）"},
-   "wall": {"name": "鉄壁", "foe": "ushi_oni", "effect": "wall", "value": 0.008, "text": "受ける一撃のダメージが ((防御＋見切)÷2 − 40) × 0.8% 減る（60% まで。反撃で受ける分は変わらない）"},
-   "barrier": {"name": "結界", "foe": "den_lord", "effect": "barrier", "value": 0.008, "text": "防御・見切が (防御＋見切)÷2 × 0.8% 上がる。大物・主との戦いでは、組の全員にも効く"},
-   "nectar": {"name": "甘露", "foe": "akiba_sanjakubo", "effect": "nectar", "value": 0.006, "text": "疲れ方が (気力＋体力)÷2 × 0.6% ゆるく（80% まで）、1 秒ごとに最大 HP の (気力＋体力)÷2 × 0.008% が戻る。大物・主との戦いでは、組の全員にも効く"}
+   "undying": {"line": "shield", "name": "不屈", "foe": "sea_monk", "effect": "undying", "value": 0.008, "text": "戦いに 1 度、倒れる一撃を (体力＋機動)÷2 × 0.8% の割合で耐え、最大 HP の 30% で踏みとどまる"},
+   "rally": {"line": "banner", "name": "鼓舞", "foe": "great_eagle", "effect": "rally", "value": 0.003, "text": "一撃が (気力＋機動)÷2 × 0.3% 重い（50% まで）。大物・主との戦いでは、組の全員にも効く"},
+   "parry": {"line": "shield", "name": "受太刀", "foe": "rock_golem", "effect": "parry", "value": 0.004, "text": "相手の一撃をガードしたら、自分の一撃の 防御 × 0.4% で斬り返す"},
+   "afterimage": {"line": "spear", "name": "残影", "foe": "yeti", "effect": "afterimage", "value": 0.006, "text": "相手の一撃をかわしたときの反撃が 見切 × 0.6% 重い"},
+   "hex": {"line": "banner", "name": "呪縛", "foe": "nue", "effect": "hex", "value": 0.003, "text": "戦いの間、相手の武力・武芸が (気力＋機動)÷2 × 0.3% 下がる（50% まで）。大物・主との戦いでは、組の一番大きい効きが大物・主に効く"},
+   "charge": {"line": "spear", "name": "猛進", "foe": "tenryu_serpent", "effect": "charge", "value": 0.008, "text": "一撃が ((体力＋機動)÷2 − 40) × 0.8% 重い"},
+   "combo": {"line": "spear", "name": "連撃", "foe": "giant_centipede", "effect": "combo", "value": 0.003, "text": "一撃が当たったら、武芸 × 0.3% の割合でもう一撃（80% まで）"},
+   "wall": {"line": "shield", "name": "鉄壁", "foe": "ushi_oni", "effect": "wall", "value": 0.008, "text": "受ける一撃のダメージが ((防御＋見切)÷2 − 40) × 0.8% 減る（60% まで。反撃で受ける分は変わらない）"},
+   "barrier": {"line": "shield", "name": "結界", "foe": "den_lord", "effect": "barrier", "value": 0.006, "text": "受ける一撃のダメージ（受太刀の斬り返しも）が (防御＋見切)÷2 × 0.6% 減る（50% まで。反撃で受ける分は変わらない）。大物・主との戦いでは、組の全員にも効く"},
+   "nectar": {"line": "banner", "name": "甘露", "foe": "akiba_sanjakubo", "effect": "nectar", "value": 0.006, "text": "疲れ方が (気力＋体力)÷2 × 0.6% ゆるく（80% まで）、1 秒ごとに最大 HP の (気力＋体力)÷2 × 0.008% が戻る。大物・主との戦いでは、組の全員にも効く"}
   }
  },
  "blessings": {

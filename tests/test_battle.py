@@ -190,10 +190,10 @@ class BattleTest(unittest.TestCase):
 ART_OWNER = {
   "undying": "猛将",
   "charge": "猛将",
-  "focus": "僧兵",
+  "rally": "僧兵",  # 調息を作り直した（#683）
   "parry": "侍大将",
   "afterimage": "忍び",
-  "insight": "軍師",
+  "hex": "軍師",  # 看破を作り直した（#683）
   "combo": "剣豪",
   "wall": "名将",
   "barrier": "名将",
@@ -230,10 +230,8 @@ class ArtTest(unittest.TestCase):
       {
         "undying": 0.008,
         "charge": 0.008,
-        "focus": 0.00008,
         "parry": 0.004,
         "afterimage": 0.006,
-        "insight": 0.006,
         "combo": 0.003,
         "wall": 0.008,
       },
@@ -242,10 +240,8 @@ class ArtTest(unittest.TestCase):
     want = {
       "guts": 0.56,
       "dmg_mul": 1.24,
-      "regen": 0.008,
       "parry": 0.36,
       "ctr_mul": 1.42,
-      "read_add": 0.3,
       "combo": 0.3,
       "wall": 0.32,
     }
@@ -312,16 +308,25 @@ class ArtTest(unittest.TestCase):
     got = self.hit(me, B.fighter(TYPES["忍び"], arts={"afterimage": 0.006}), FixedRng(0.0))[1]
     self.assertAlmostEqual(got, base * (1 + 0.006 * TYPES["忍び"]["sight"]))
 
-  def test_insight_makes_read_hits_heavier(self):
-    """看破: 読み打ちの倍率が value×軍略 上がる。"""
-    plain, ins = B.fighter(TYPES["軍師"]), B.fighter(TYPES["軍師"], arts={"insight": 0.006})
-    ev, gd, rd = self.rates(plain, B.fighter(TYPES["名将"]))
-    rng = SeqRng(ev + gd + rd / 2, 0.999)  # 読み打ち、会心なし
-    base = self.hit(plain, B.fighter(TYPES["名将"]), rng)[0]
-    rng = SeqRng(ev + gd + rd / 2, 0.999)
-    got = self.hit(ins, B.fighter(TYPES["名将"]), rng)[0]
-    c = B.DEFAULT_COEF
-    self.assertAlmostEqual(got, base * (c["read_mul"] + 0.006 * TYPES["軍師"]["wit"]) / c["read_mul"])
+  def test_barrier_makes_hits_lighter(self):
+    """結界（#683）: 受ける一撃（ガードして通る分・受太刀の斬り返しも）が value×(防御＋見切)÷2 の割合だけ軽い。
+    鉄壁と掛け合わせる。防御・見切は上げない。反撃で受ける分は変わらない。"""
+    me = TYPES["名将"]
+    w = 0.004 * (me["guard"] + me["sight"]) / 2
+    plain, ward = B.fighter(me), B.fighter(me, arts={"barrier": 0.004})
+    self.assertEqual(ward["s0"], plain["s0"])  # 能力は上げない
+    self.assertAlmostEqual(ward["fx"]["ward"], w)
+    base = self.hit(B.fighter(TYPES["剣豪"]), plain, SeqRng(0.999, 0.999))[0]
+    got = self.hit(B.fighter(TYPES["剣豪"]), ward, SeqRng(0.999, 0.999))[0]
+    self.assertAlmostEqual(got, base * (1 - w))
+    both = B.fighter(me, arts={"barrier": 0.004, "wall": 0.008})
+    self.assertAlmostEqual(
+      self.hit(B.fighter(TYPES["剣豪"]), both, SeqRng(0.999, 0.999))[0], base * (1 - w) * (1 - both["fx"]["wall"])
+    )
+    back = self.hit(B.fighter(TYPES["剣豪"]), plain, FixedRng(0.0))[1]  # かわされた反撃は変わらない
+    self.assertAlmostEqual(self.hit(B.fighter(TYPES["剣豪"]), ward, FixedRng(0.0))[1], back)
+    huge = dict(me, guard=1000, sight=1000)
+    self.assertEqual(B.fighter(huge, arts={"barrier": 0.004})["fx"]["ward"], B.BARRIER_MAX)
 
   def test_combo_strikes_twice(self):
     """連撃: 当たったら、value×武芸 の割合でもう一撃（同じ重さ）。"""
@@ -336,16 +341,15 @@ class ArtTest(unittest.TestCase):
     team = B.aura(
       [(lo, {"barrier": 0.008}), (hi, {"barrier": 0.008, "undying": 0.008}), (TYPES["猛将"], {"nectar": 0.006})]
     )
-    g = 0.008 * (hi["guard"] + hi["sight"]) / 2
+    g = min(B.BARRIER_MAX, 0.008 * (hi["guard"] + hi["sight"]) / 2)
     x = (TYPES["猛将"]["spi"] + TYPES["猛将"]["vit"]) / 2
     self.assertEqual(set(team), {"barrier", "tenacity", "regen"})
     self.assertAlmostEqual(team["barrier"], g)
     self.assertAlmostEqual(team["tenacity"], 0.006 * x)
     self.assertAlmostEqual(team["regen"], 0.006 / 75 * x)
     f = B.fighter(lo, arts={"barrier": 0.008}, team=team)
-    self.assertAlmostEqual(f["s0"]["guard"], lo["guard"] * (1 + g))
-    self.assertAlmostEqual(f["s0"]["sight"], lo["sight"] * (1 + g))
-    self.assertEqual(f["s0"]["might"], lo["might"])
+    self.assertAlmostEqual(f["fx"]["ward"], g)  # 自分のより大きい組の結界（#683 から、能力は上げない）
+    self.assertEqual(f["s0"], {k: lo[k] for k in B.STATS})
     self.assertAlmostEqual(f["fx"]["tenacity"], 0.006 * x)
 
   def test_hex_weakens_the_foe_only_during_the_fight(self):
@@ -423,13 +427,13 @@ class ArtTest(unittest.TestCase):
 
   def test_own_aura_works_alone(self):
     """禁呪は、持ち主だけで戦うときも自分に効く。"""
-    f = B.fighter(TYPES["名将"], arts={"barrier": 0.008})
-    self.assertGreater(f["s0"]["guard"], TYPES["名将"]["guard"])
+    f = B.fighter(TYPES["名将"], arts={"barrier": 0.004})
+    self.assertGreater(f["fx"]["ward"], 0)
 
   def test_regen_heals_up_to_max(self):
-    """調息: 1 秒ごとに最大 HP の value×気力 の割合だけ戻る（最大 HP まで）。"""
-    f = B.fighter(TYPES["僧兵"], arts={"focus": 0.00008})
-    self.assertAlmostEqual(f["fx"]["regen"], 0.00008 * TYPES["僧兵"]["spi"])
+    """甘露の戻り: 1 秒ごとに最大 HP の value÷75×(気力＋体力)÷2 の割合だけ戻る（最大 HP まで）。"""
+    f = B.fighter(TYPES["僧兵"], arts={"nectar": 0.006})
+    self.assertAlmostEqual(f["fx"]["regen"], 0.006 / 75 * (TYPES["僧兵"]["spi"] + TYPES["僧兵"]["vit"]) / 2)
     f["cm"] = 0.0
     f["hp"] = f["hp_max"] - 1
     for _ in range(100):

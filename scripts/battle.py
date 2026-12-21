@@ -36,31 +36,24 @@ FADE = ("guard", "might", "art", "mob", "wit", "sight")  # 疲れで落ちる能
 # 戦法の効き方（#584。元の大物・主の型の要の能力に合わせる）。効き（value）の意味（能力は持ち主の、戦い始めの能力）:
 #   undying    不屈   戦いに 1 度、倒れる一撃を value×(体力＋機動)÷2 の割合で耐え、最大 HP の 30% で踏みとどまる
 #   charge     猛進   一撃が (1 + value×((体力＋機動)÷2 − 40)) 倍（40 より下なら効かない）
-#   focus      調息   1 秒ごとに最大 HP の value×気力 の割合だけ戻る
 #   parry      受太刀 相手の一撃をガードしたら、自分の一撃（相手の防御で減る）× value×防御 で斬り返す
 #   afterimage 残影   かわしたときの反撃が (1 + value×見切) 倍
-#   insight    看破   読み打ちの倍率が value×軍略 だけ上がる
 #   combo      連撃   一撃が当たったら（ガードされずに）、value×武芸 の割合でもう一撃（同じ重さ。かわされず、ガードもされない）
 #   wall       鉄壁   受ける一撃（ガードして通る分・受太刀も）が (1 − value×((防御＋見切)÷2 − 40)) 倍（反撃は変わらない）
-#   barrier    結界   組の全員の防御・見切が (1 + value×(防御＋見切)÷2) 倍（禁呪）
+#   barrier    結界   組の全員が受ける一撃（鉄壁と同じ分）が (1 − value×(防御＋見切)÷2) 倍（禁呪。#683 で、防御・見切を上げるのをやめた）
 #   nectar     甘露   組の全員の疲れ方が value×(気力＋体力)÷2 の割合だけゆるく、1 秒ごとに最大 HP の
 #                     value÷75×(気力＋体力)÷2 の割合だけ戻る（禁呪）
-#   hex        呪縛   相手の武力・武芸が value×(気力＋機動)÷2 の割合だけ下がる（旗の効き。#681）
-#   rally      鼓舞   組の全員の一撃が (1 + value×(気力＋機動)÷2) 倍（旗の効き。#681）
+#   hex        呪縛   相手の武力・武芸が value×(気力＋機動)÷2 の割合だけ下がる（旗の効き。#681。#683 で看破を作り直した）
+#   rally      鼓舞   組の全員の一撃が (1 + value×(気力＋機動)÷2) 倍（旗の効き。#681。#683 で調息を作り直した）
 # 禁呪（barrier・nectar）と旗の効き（hex・rally）は、大物・主との戦いでは組の全員にも効く。持ち主の能力で数に直し、
 # 組の中で一番大きい効きだけ（重ならない）。1 対 1 では持ち主にだけ効く（呪縛は相手を弱める）。
-ARTS = (
-  *("undying", "charge", "focus", "parry", "afterimage", "insight", "combo", "wall", "barrier", "nectar"),
-  *("hex", "rally"),
-)
+ARTS = ("undying", "charge", "parry", "afterimage", "combo", "wall", "barrier", "nectar", "hex", "rally")
 # 同じ効き方の戦法を 2 つ以上持つときは足し合わせ、この上限で止める（#574）
 ART_CAPS = {
   "undying": 0.02,
   "charge": 0.02,
-  "focus": 0.0002,
   "parry": 0.01,
   "afterimage": 0.015,
-  "insight": 0.015,
   "combo": 0.008,
   "wall": 0.02,
   "barrier": 0.02,
@@ -72,6 +65,7 @@ ART_CAPS = {
 GUTS_HP = 0.3  # 不屈で踏みとどまる HP（最大 HP の割合）
 COMBO_MAX = 0.8  # 連撃の割合
 WALL_MAX = 0.6  # 鉄壁で軽くなる割合
+BARRIER_MAX = 0.5  # 結界で軽くなる割合
 TENACITY_MAX = 0.8  # 甘露で疲れ方がゆるくなる割合
 NECTAR_REGEN = 75  # 甘露の HP の戻り = 疲れのゆるさの value ÷ 75
 HEX_MAX = 0.5  # 呪縛で相手の武力・武芸が下がる割合
@@ -92,21 +86,17 @@ def _avg(stats: dict, *keys: str) -> float:
 
 
 def resolve(arts: dict, stats: dict) -> dict:
-  """自分だけに効く戦法（arts）を、持ち主の能力 stats で数に直す（{guts, dmg_mul, regen, parry, ctr_mul, read_add,
-  combo, wall}。効かないものは入れない）。"""
+  """自分だけに効く戦法（arts）を、持ち主の能力 stats で数に直す（{guts, dmg_mul, parry, ctr_mul, combo, wall}。
+  効かないものは入れない）。"""
   fx: dict = {}
   if v := arts.get("undying"):
     fx["guts"] = min(1.0, v * _avg(stats, "vit", "mob"))
   if v := arts.get("charge"):
     fx["dmg_mul"] = 1 + v * max(0.0, _avg(stats, "vit", "mob") - LINE)
-  if v := arts.get("focus"):
-    fx["regen"] = v * stats["spi"]
   if v := arts.get("parry"):
     fx["parry"] = v * stats["guard"]
   if v := arts.get("afterimage"):
     fx["ctr_mul"] = 1 + v * stats["sight"]
-  if v := arts.get("insight"):
-    fx["read_add"] = v * stats["wit"]
   if v := arts.get("combo"):
     fx["combo"] = min(COMBO_MAX, v * stats["art"])
   if v := arts.get("wall"):
@@ -118,7 +108,7 @@ def _aura_of(arts: dict, stats: dict) -> dict:
   """禁呪と旗の効き（組の全員に効く戦法）を、持ち主の能力 stats で数に直す（{barrier, tenacity, regen, hex, rally}）。"""
   out: dict = {}
   if v := arts.get("barrier"):
-    out["barrier"] = v * _avg(stats, "guard", "sight")
+    out["barrier"] = min(BARRIER_MAX, v * _avg(stats, "guard", "sight"))
   if v := arts.get("nectar"):
     x = _avg(stats, "spi", "vit")
     out["tenacity"] = min(TENACITY_MAX, v * x)
@@ -204,14 +194,14 @@ def fighter(
 ) -> dict:
   """戦う者。stats は 8 つの能力（STATS）。hp を省くと最大 HP から始める。
   arts は自分の戦法の効き（{効き方: 効き}。combine の戻り値）、team は組の全員に効く禁呪と旗の効き（aura の戻り値）。
-  戦法は stats（結界で上がる前）で数に直して fx に持つ。自分のものと組のものは、大きいほうだけ効く。
+  戦法は stats で数に直して fx に持つ。自分のものと組のものは、大きいほうだけ効く。
   s0 は戦い始めの能力、s は疲れで落ちた今の能力（_refresh で毎 0.1 秒決め直す）。"""
   c = coef or DEFAULT_COEF
   arts = arts or {}
   fx = resolve(arts, stats)
   tm = _larger([_aura_of(arts, stats), team or {}])
-  if g := tm.get("barrier"):
-    stats = {k: v * (1 + g) if k in ("guard", "sight") else v for k, v in stats.items()}
+  if tm.get("barrier"):  # 結界: 受ける一撃が軽い（鉄壁と掛け合わせる。#683）
+    fx["ward"] = tm["barrier"]
   if tm.get("tenacity"):
     fx["tenacity"] = tm["tenacity"]
   if tm.get("regen"):
@@ -258,7 +248,7 @@ def _hurt(f: dict, dmg: float, rng: random.Random) -> None:
 
 
 def _tick(f: dict, dt: float) -> None:
-  """0.1 秒たった: 攻撃の待ちを減らし、調息・甘露があれば HP が戻る。"""
+  """0.1 秒たった: 攻撃の待ちを減らし、甘露があれば HP が戻る。"""
   f["cm"] -= dt
   if (v := f["fx"].get("regen")) and 0 < f["hp"] < f["hp_max"]:
     f["hp"] = min(f["hp_max"], f["hp"] + f["hp_max"] * v * dt)
@@ -274,9 +264,14 @@ def _attack(s: dict, c: dict) -> float:
   return s["might"] * (1 - c["art_share"]) + s["art"] * c["art_share"]
 
 
+def _shield(fx: dict) -> float:
+  """受ける一撃の倍率（鉄壁と結界。掛け合わせる。反撃で受ける分には効かない）。"""
+  return (1 - fx.get("wall", 0)) * (1 - fx.get("ward", 0))
+
+
 def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   """me が op を攻める（攻撃の時が来ていれば）。回避 → ガード → 読み打ち → 命中。HP を書き換える。
-  戦法（#584）: 猛進・受太刀・残影・看破・連撃・鉄壁・不屈もここで効かせる。"""
+  戦法（#584）: 猛進・受太刀・残影・連撃・鉄壁・結界・不屈もここで効かせる。"""
   if me["cm"] > 0:
     return
   me["cm"] = me["itv"]
@@ -288,7 +283,7 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   gd = gd0 * math.exp(-s["wit"] / c["gd_pt"])
   rd = gd0 - gd
   dmg = (c["dmg0"] + c["dmg"] * _attack(s, c)) * max(0.1, 1 - c["mel_guard"] * o["guard"])
-  dmg *= (1 - ox.get("wall", 0)) * mx.get("dmg_mul", 1)
+  dmg *= _shield(ox) * mx.get("dmg_mul", 1)
   r = rng.random()
   if r < ev:  # かわされて、反撃を受ける（自分の機動で減る。相手の残影で重い）
     back = c["counter"] * (c["dmg0"] + c["dmg"] * _attack(o, c))
@@ -297,11 +292,11 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
     _hurt(op, dmg * c["gd_through"], rng)
     if p := ox.get("parry"):
       back = (c["dmg0"] + c["dmg"] * _attack(o, c)) * max(0.1, 1 - c["mel_guard"] * s["guard"])
-      _hurt(me, back * p * (1 - mx.get("wall", 0)), rng)
+      _hurt(me, back * p * _shield(mx), rng)
   else:
     if rng.random() < c["crit"] * s["wit"]:
       dmg *= c["crit_mul"]
-    _hurt(op, dmg * (c["read_mul"] + mx.get("read_add", 0) if r < ev + gd + rd else 1.0), rng)
+    _hurt(op, dmg * (c["read_mul"] if r < ev + gd + rd else 1.0), rng)
     if (k := mx.get("combo")) and op["hp"] > 0 and rng.random() < k:  # 連撃: もう一撃
       _hurt(op, dmg, rng)
 

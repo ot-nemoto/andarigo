@@ -121,17 +121,18 @@ class StatsTest(unittest.TestCase):
     state = hero(tactics=["barrier", "undying"])
     st = game.stats(WORLD, state)
     self.assertEqual(st["guard"], state["stats"]["guard"])
-    self.assertEqual(game.tactic_effects(WORLD, state), {"barrier": 0.008, "undying": 0.008})
+    self.assertEqual(game.tactic_effects(WORLD, state), {"barrier": 0.006, "undying": 0.008})
     other = hero("h2")
     me, mate = game.team_fighters(WORLD, [state, other])
-    g = 0.008 * (st["guard"] + st["sight"]) / 2
-    self.assertAlmostEqual(mate["s0"]["guard"], game.stats(WORLD, other)["guard"] * (1 + g))
+    g = min(B.BARRIER_MAX, 0.006 * (st["guard"] + st["sight"]) / 2)
+    self.assertAlmostEqual(mate["fx"]["ward"], g)  # 結界は受ける一撃を軽くする（#683）
+    self.assertEqual(mate["s0"]["guard"], game.stats(WORLD, other)["guard"])
     self.assertAlmostEqual(me["guts"], min(1.0, 0.008 * (st["vit"] + st["mob"]) / 2))
     self.assertEqual(mate["guts"], 0)
 
   def test_effects_are_gathered_by_kind(self):
     """戦法の効きは、効き方ごとにまとめる（battle.ART_CAPS で止める）。"""
-    self.assertEqual(game.tactic_effects(WORLD, hero(tactics=["wall", "focus"])), {"wall": 0.008, "focus": 0.00008})
+    self.assertEqual(game.tactic_effects(WORLD, hero(tactics=["wall", "rally"])), {"wall": 0.008, "rally": 0.003})
     self.assertEqual(game.tactic_effects(WORLD, hero(tactics=["nothing"])), {})
 
   def test_title_pool_follows_the_stats(self):
@@ -387,6 +388,14 @@ class InnTest(unittest.TestCase):
     state = hero()
     self.assertEqual(state["hero"]["potions"], 0)
     self.assertEqual(set(state["hero"]), {"hp", "gold", "potions"})
+
+  def test_load_renames_remade_tactics(self):
+    """看破は呪縛、調息は鼓舞に読み替える（#683）。"""
+    state = hero(tactics=["insight", "wall", "focus", "hex"])
+    with tempfile.TemporaryDirectory() as tmp:
+      path = Path(tmp) / "h1.json"
+      path.write_text(json.dumps(state), encoding="utf-8")
+      self.assertEqual(game.load_state(WORLD, path, "h1")["tactics"], ["hex", "wall", "rally"])
 
   def test_load_keeps_potions_up_to_the_limit(self):
     keep = WORLD["season"]["potion"]["keep"]
@@ -670,6 +679,48 @@ class TacticTest(unittest.TestCase):
     day_of(state).learn_tactic("kofu")
     self.assertEqual(state["tactics"], ["parry", "barrier"])  # 覚えたものは 2 度覚えない
 
+  def test_tactics_have_role_lines(self):
+    """戦法/禁呪の系統（#683）: 槍は猛進・連撃・残影、盾は鉄壁・不屈・受太刀・結界、旗は呪縛・鼓舞・甘露。"""
+    lines = collections.defaultdict(set)
+    for tid in game.tactics(WORLD):
+      lines[game.tactic_line(WORLD, tid)].add(tid)
+    self.assertEqual(
+      dict(lines),
+      {
+        "spear": {"charge", "combo", "afterimage"},
+        "shield": {"wall", "undying", "parry", "barrier"},
+        "banner": {"hex", "rally", "nectar"},
+      },
+    )
+
+  def test_role_line_is_learned_first(self):
+    """2 つ覚えられれば、役割の系統のものを先に覚える。合わないものも、あとで覚える（#683）。"""
+    for st, first, second in (({"spi": 60}, "nectar", "charge"), ({"might": 60}, "charge", "nectar")):
+      state = self.trained({"mud_golem": self.ELITE, "griffon": self.BOSS})  # 荒魂（猛進）・法力（甘露）。枠 1 つ
+      state["stats"] = {k: 50 for k in B.STATS} | st  # 旗・槍
+      day_of(state).learn_tactic("hamamatsu")
+      self.assertEqual(state["tactics"], [first])
+      state["slain"]["tenryu_serpent"] = 1  # 枠 2 つ
+      day_of(state).learn_tactic("hamamatsu")
+      self.assertEqual(state["tactics"], [first, second])
+
+  def test_goal_towns_follow_the_role_line(self):
+    """目指す町は、役割の系統の戦法/禁呪で、まだ覚えていないものを覚えられる町（#683）。どれも覚えていれば目指さない。"""
+    banner = hero(stats={k: 50 for k in B.STATS} | {"spi": 60})
+    self.assertEqual(game.goal_towns(WORLD, banner), ["odawara", "sumpu", "hamamatsu"])  # 鼓舞・呪縛・甘露
+    banner["tactics"] = ["rally", "nectar", "wall"]
+    self.assertEqual(game.goal_towns(WORLD, banner), ["sumpu"])
+    banner["tactics"].append("hex")
+    self.assertEqual(game.goal_towns(WORLD, banner), [])
+    shield = hero(stats={k: 50 for k in B.STATS} | {"guard": 60})
+    self.assertEqual(game.goal_towns(WORLD, shield), ["edo", "kofu", "ujiyamada"])  # 不屈・受太刀と結界・鉄壁
+    shield["slain"] = {"rock_golem": 1}  # 枠 1 つで、ほかの系統の戦法で埋まっていても目指す（枠の空きは見ない）
+    shield["tactics"] = ["rally"]
+    self.assertEqual(game.goal_towns(WORLD, shield), ["edo", "kofu", "ujiyamada"])
+    world = copy.deepcopy(WORLD)
+    world["towns"] = [t for t in world["towns"] if t != "kofu"]  # 開いていない町は目指さない
+    self.assertEqual(game.goal_towns(world, shield), ["edo", "ujiyamada"])
+
   def test_visit_town_learns_a_tactic(self):
     state = self.trained({"wild_boar": self.ELITE})
     day_of(state).visit_town("kofu")
@@ -681,7 +732,7 @@ class TacticTest(unittest.TestCase):
     state["tactics"] = ["parry"]
     got = game.tactic_progress(WORLD, state)
     # 古老（牛鬼・酒呑童子）と飛礫（大天狗・秋葉三尺坊）の戦法/禁呪を、要る数に近い順に（同じなら tactics.list の順）。覚えたものは出さない
-    self.assertEqual(got, [("wall", 30), ("focus", 20), ("barrier", 30), ("nectar", 20)])
+    self.assertEqual(got, [("wall", 30), ("rally", 20), ("barrier", 30), ("nectar", 20)])
     del state["slain"]["den_lord"], state["slain"]["akiba_sanjakubo"]  # 討ったことのない主の禁呪も出す（#659）
     self.assertEqual(game.tactic_progress(WORLD, state), got)
 
@@ -1665,8 +1716,22 @@ class RoleTest(unittest.TestCase):
 
   def test_patrol_goes_to_a_neighbor(self):
     s = hero()
+    s["tactics"] = [tid for tid in game.tactics(WORLD) if game.tactic_line(WORLD, tid) == game.role(WORLD, s)]
     places = {game.patrol(WORLD, s, random.Random(i))["place"] for i in range(40)}
-    self.assertEqual(places, set(WORLD["neighbors"][s["place"]]))
+    self.assertEqual(places, set(WORLD["neighbors"][s["place"]]))  # 目指す町がなければ、となりの町のどれか
+
+  def test_patrol_heads_for_the_goal_towns(self):
+    """目指す町（goal_towns）の外にいれば、目指す町にいちばん近づくとなりの町へ向かう。中にいれば、となりのどれか（#683）。"""
+    s = hero(stats={k: 50 for k in B.STATS} | {"spi": 60})  # 旗: 小田原・駿府・浜松
+    s["tactics"] = ["rally", "nectar"]  # 残りは呪縛（駿府）
+    s["place"] = "kiyosu"
+    dist = WORLD["dist"]
+    for i in range(20):
+      to = game.patrol(WORLD, s, random.Random(i))["place"]
+      self.assertEqual(dist[to]["sumpu"], min(dist[o]["sumpu"] for o in WORLD["neighbors"]["kiyosu"]))
+    s["place"] = "sumpu"
+    places = {game.patrol(WORLD, s, random.Random(i))["place"] for i in range(40)}
+    self.assertEqual(places, set(WORLD["neighbors"]["sumpu"]))
 
   def test_empty_board_sends_everyone_on_a_trip(self):
     s = hero()

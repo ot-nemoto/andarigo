@@ -114,7 +114,7 @@
 | `id` / `name` | もののふの ID と名前（名前は名簿 `world/roster.json` のもの。読むたびに名簿に合わせる） |
 | `stats` | もとの 8 つの能力（気力 `spi`・防御 `guard`・武力 `might`・武芸 `art`・体力 `vit`・機動 `mob`・軍略 `wit`・見切 `sight`）。整数で、合計は `world/season.json` の `hero.total`（400）。もののふの ID で決まり（`game.random_stats`）、変わらない |
 | `skills` | 特性の一覧（`season.json` の `skills.size`（4）まで。同じ特性が重なってもよい）。特性は `{"stat": 能力, "kind": "flat"（+n）か "rate"（もとの能力の +n%）, "value": n}` |
-| `tactics` | 覚えた戦法の ID（覚えた順。`season.json` の `tactics.list`）。読み込むときに、今の world/ にない戦法と重なりを外す。戦法/禁呪の枠の数は書かず、`slain` の大物・主の種類の数からその場で数える |
+| `tactics` | 覚えた戦法の ID（覚えた順。`season.json` の `tactics.list`）。読み込むときに、作り直した戦法を読み替え（看破 `insight` → 呪縛 `hex`、調息 `focus` → 鼓舞 `rally`。#683。`game.RENAMED_TACTICS`）、今の world/ にない戦法と重なりを外す。戦法/禁呪の枠の数は書かず、`slain` の大物・主の種類の数からその場で数える |
 | `blessings` | 持っている加護（地方・海域の ID。`season.json` の `blessings.list`。`blessings.size`（2）まで。#660）。読み込むときに、今の world/ にない加護と重なりと、枠を超えた分を外す。#660 より前の状態にはなく、空にする |
 | `blessing_declined` | 枠が埋まっていて、入れ替えても強くならず受けなかった加護と、入れ替えて外した加護（`{加護: そのときの特性・戦法/禁呪・加護の印（JSON の文字列）}`）。どれかが変わるまでは、その加護を試さない（調練を何度も回さないため）。なければ `{}` |
 | `day` | 進めた日数 |

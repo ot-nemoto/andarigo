@@ -502,7 +502,7 @@ def _check_skills(c: _Check):
 
 def _check_tactics(c: _Check) -> None:
   """season.json の tactics（戦法。#574・#578）: 覚えるのに要る討伐の数（kills。大物の戦法 elite・主の戦法 boss）と、
-  大物・主ごとの戦法の一覧（list）。foe は monsters.json の大物・主の ID で、どの大物・主にも 1 つずつ書く。
+  大物・主ごとの戦法の一覧（list）。foe は monsters.json の大物・主の ID で、どの大物・主にも 1 つずつ書く。line は系統（役割の ID。#683）。
   効き方（effect）は battle.ARTS。"""
   err, t = c.err, c.season.get("tactics")
   if not isinstance(t, dict) or set(t) != {"kills", "list"}:
@@ -523,9 +523,11 @@ def _check_tactics(c: _Check) -> None:
   given: dict = {}
   for tid, x in t["list"].items():
     where = f"season.json: tactics.list.{tid}"
-    if not isinstance(x, dict) or set(x) != {"name", "foe", "effect", "value", "text"}:
-      err(f"{where} には name・foe・effect・value・text を書いてください")
+    if not isinstance(x, dict) or set(x) != {"line", "name", "foe", "effect", "value", "text"}:
+      err(f"{where} には line・name・foe・effect・value・text を書いてください")
       continue
+    if not _hashable(x["line"]) or x["line"] not in SWAP_MEASURES:
+      err(f"{where}.line（系統。#683）は役割の ID（{'・'.join(SWAP_MEASURES)}）にしてください")
     if not isinstance(x["name"], str) or not x["name"] or x["name"] in names:
       err(f"{where}.name は、ほかの戦法と重ならない名前にしてください")
     names.add(x["name"] if isinstance(x["name"], str) else None)

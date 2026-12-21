@@ -714,6 +714,12 @@ class TacticTest(unittest.TestCase):
     self.assertEqual(game.goal_towns(WORLD, banner), [])
     shield = hero(stats={k: 50 for k in B.STATS} | {"guard": 60})
     self.assertEqual(game.goal_towns(WORLD, shield), ["edo", "kofu", "ujiyamada"])  # 不屈・受太刀と結界・鉄壁
+    shield["slain"] = {"rock_golem": 1}  # 枠 1 つで、ほかの系統の戦法で埋まっていても目指す（枠の空きは見ない）
+    shield["tactics"] = ["rally"]
+    self.assertEqual(game.goal_towns(WORLD, shield), ["edo", "kofu", "ujiyamada"])
+    world = copy.deepcopy(WORLD)
+    world["towns"] = [t for t in world["towns"] if t != "kofu"]  # 開いていない町は目指さない
+    self.assertEqual(game.goal_towns(world, shield), ["edo", "ujiyamada"])
 
   def test_visit_town_learns_a_tactic(self):
     state = self.trained({"wild_boar": self.ELITE})

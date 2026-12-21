@@ -63,7 +63,7 @@
    "charge": {"line": "spear", "name": "猛進", "foe": "tenryu_serpent", "effect": "charge", "value": 0.008, "text": "一撃が ((体力＋機動)÷2 − 40) × 0.8% 重い"},
    "combo": {"line": "spear", "name": "連撃", "foe": "giant_centipede", "effect": "combo", "value": 0.003, "text": "一撃が当たったら、武芸 × 0.3% の割合でもう一撃（80% まで）"},
    "wall": {"line": "shield", "name": "鉄壁", "foe": "ushi_oni", "effect": "wall", "value": 0.008, "text": "受ける一撃のダメージが ((防御＋見切)÷2 − 40) × 0.8% 減る（60% まで。反撃で受ける分は変わらない）"},
-   "barrier": {"line": "shield", "name": "結界", "foe": "den_lord", "effect": "barrier", "value": 0.006, "text": "受ける一撃のダメージが (防御＋見切)÷2 × 0.6% 減る（50% まで。反撃で受ける分は変わらない）。大物・主との戦いでは、組の全員にも効く"},
+   "barrier": {"line": "shield", "name": "結界", "foe": "den_lord", "effect": "barrier", "value": 0.006, "text": "受ける一撃のダメージ（受太刀の斬り返しも）が (防御＋見切)÷2 × 0.6% 減る（50% まで。反撃で受ける分は変わらない）。大物・主との戦いでは、組の全員にも効く"},
    "nectar": {"line": "banner", "name": "甘露", "foe": "akiba_sanjakubo", "effect": "nectar", "value": 0.006, "text": "疲れ方が (気力＋体力)÷2 × 0.6% ゆるく（80% まで）、1 秒ごとに最大 HP の (気力＋体力)÷2 × 0.008% が戻る。大物・主との戦いでは、組の全員にも効く"}
   }
  },

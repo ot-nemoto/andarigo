@@ -79,7 +79,8 @@ RENAMED_TACTICS = {"insight": "hex", "focus": "rally"}  # 作り直した戦法�
 
 def goal_towns(world: dict, state: dict) -> list[str]:
   """目指す町（#683）: 自分の役割の系統の戦法/禁呪で、まだ覚えていないものを覚えられる町（大物の町の指南所・主の町の護摩堂）。
-  開いている町だけ。どれも覚えていれば空（目指さない）。"""
+  開いている町だけ。どれも覚えていれば空（目指さない）。覚えるのに要る討伐数と枠の空きは見ない
+  （大物の依頼はその町に貼られるので、目指す町にいると、枠を開く大物の依頼にも挑みやすい）。"""
   rid = role(world, state)
   towns = {
     tactic_foe(world, tid)["town"]

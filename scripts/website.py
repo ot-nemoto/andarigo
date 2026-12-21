@@ -197,6 +197,7 @@ font-size:18px;cursor:pointer}
 .zoom button.wide{width:auto;padding:0 10px;font-size:13px}
 .zoom button[aria-pressed="true"]{background:#6b4a1f;border-color:#6b4a1f;color:#fffaf0}
 #map.no-cost .road-cost,#map.no-name .place-name{display:none}
+#map.zoomed-out .map-legend{display:none}
 @media (max-width:480px){.zoom{right:4px;top:4px;gap:3px}.zoom button{width:28px;height:28px;font-size:15px}
 .zoom button.wide{padding:0 6px;font-size:12px}}
 .hp-head{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:end;margin:16px 0 18px}
@@ -284,15 +285,18 @@ h2.hp-name{font-size:30px;line-height:1.2;margin:0 0 8px;border:0;padding:0;font
 """
 
 # 地図の拡大・移動（ホイール・ドラッグ・ボタン）。viewBox を変えるだけ。
+# 最初は SVG の viewBox（今の本州・九州・四国のあたり）を見せ、縮小・移動で地図の全体（data-full。北海道・沖縄まで）を見られる（#695）。
 # 縮小しきった地図の上では、ホイールやスマホの縦のスワイプでページをスクロールできる
 MAP_JS = """
 (()=>{const box=document.getElementById('map'),svg=box.querySelector('svg');if(!svg)return;
-const full=svg.viewBox.baseVal,home=[full.x,full.y,full.width,full.height];let v=home.slice();
-const set=()=>{svg.setAttribute('viewBox',v.join(' '));box.classList.toggle('zoomed',v[2]<home[2]);};
-const clamp=()=>{v[2]=Math.min(home[2],Math.max(home[2]/8,v[2]));v[3]=v[2]*home[3]/home[2];
-v[0]=Math.min(home[0]+home[2]-v[2],Math.max(home[0],v[0]));v[1]=Math.min(home[1]+home[3]-v[3],Math.max(home[1],v[1]));};
+const vb=svg.viewBox.baseVal,home=[vb.x,vb.y,vb.width,vb.height],r0=home[3]/home[2];
+const full=(svg.dataset.full||home.join(' ')).split(' ').map(Number),wmax=Math.max(full[2],full[3]/r0);let v=home.slice();
+const set=()=>{svg.setAttribute('viewBox',v.join(' '));box.classList.toggle('zoomed',v[2]<home[2]);box.classList.toggle('zoomed-out',v[2]>home[2]);};
+const fit=(p,s,a,b)=>s>=b?a+(b-s)/2:Math.min(a+b-s,Math.max(a,p));
+const clamp=()=>{v[2]=Math.min(wmax,Math.max(home[2]/8,v[2]));v[3]=v[2]*r0;
+v[0]=fit(v[0],v[2],full[0],full[2]);v[1]=fit(v[1],v[3],full[1],full[3]);};
 const zoom=(k,fx=.5,fy=.5)=>{const w=v[2]*k,h=v[3]*k;v[0]+=(v[2]-w)*fx;v[1]+=(v[3]-h)*fy;v[2]=w;v[3]=h;clamp();set();};
-box.addEventListener('wheel',e=>{if(e.deltaY>0&&v[2]>=home[2])return;e.preventDefault();
+box.addEventListener('wheel',e=>{if(e.deltaY>0&&v[2]>=wmax)return;e.preventDefault();
 const r=svg.getBoundingClientRect();zoom(e.deltaY<0?0.8:1.25,(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);},{passive:false});
 let drag=null;
 box.addEventListener('pointerdown',e=>{if(e.target.closest('a,button'))return;drag=[e.clientX,e.clientY];
@@ -303,6 +307,7 @@ const end=()=>{drag=null;box.classList.remove('drag');};
 box.addEventListener('pointerup',end);box.addEventListener('pointercancel',end);
 document.getElementById('zin').onclick=()=>zoom(0.7);document.getElementById('zout').onclick=()=>zoom(1/0.7);
 document.getElementById('zhome').onclick=()=>{v=home.slice();set();};
+document.getElementById('zall').onclick=()=>{v=[0,0,wmax,wmax*r0];clamp();set();};
 // 行動回数の札と、町・霊場の名前の出し分け（#338。押されている＝出ている。状態は覚えない）
 for(const[id,cls]of[['tcost','no-cost'],['tname','no-name']]){const b=document.getElementById(id);
 b.onclick=()=>{const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(on));box.classList.toggle(cls,!on);};}})();
@@ -445,10 +450,11 @@ def build_map(world: dict, today: date) -> str:
     svg = svg[svg.index("<svg") :]
     body.append(
       '<div id="map">' + svg + '<div class="zoom"><button id="zin" title="拡大">＋</button>'
-      '<button id="zout" title="縮小">－</button><button id="zhome" class="wide">全体</button>'
+      '<button id="zout" title="縮小">－</button><button id="zhome" class="wide" title="最初の範囲に戻す">戻す</button>'
+      '<button id="zall" class="wide" title="北海道・沖縄まで、地図の全体を見せる">全体</button>'
       '<button id="tcost" class="wide" aria-pressed="true" title="道の上の行動回数を出す・消す">行動回数</button>'
       '<button id="tname" class="wide" aria-pressed="true" title="町と霊場の名前を出す・消す">名前</button></div></div>'
-      '<p class="note">ホイールやボタンで拡大、ドラッグで移動できます。町や霊場の印にマウスを乗せると説明が出ます。'
+      '<p class="note">ホイールやボタンで拡大・縮小、ドラッグで移動できます。縮小すると北海道・沖縄まで見られます（「全体」で地図の全体、「戻す」で最初の範囲）。町や霊場の印にマウスを乗せると説明が出ます。'
       f"道の上の数字は移動にかかる行動回数です（もののふは 1 日に {world['season']['actions_per_day']} 回行動します）。"
       "霊場への山道は点線です。"
       "「行動回数」「名前」のボタンで、道の上の数字と、町・霊場の名前を出したり消したりできます。</p>"

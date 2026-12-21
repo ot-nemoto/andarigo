@@ -1,7 +1,8 @@
 """世界の地図を SVG 画像にする（標準ライブラリだけで描く）。
 
-world/map.json の layout（大きさとベースの地図）と、場所ごとの pos（座標）、道ごとの path（線）を使う。
-layout.background にベースの地図（world/ の中の画像）があれば一番下に敷く。
+world/map.json の layout（最初に見せる範囲・地図の全体・ベースの地図）と、場所ごとの pos（座標）、道ごとの path（線）を使う。
+layout.background にベースの地図（world/ の中の画像）があれば、地図の全体（layout.bounds）に一番下に敷く。
+SVG の viewBox は最初に見せる範囲（layout.size と余白）で、地図の全体の範囲は data-full に書く（サイトで縮小・移動して見る。#695）。
 陸路・航路・霊場への道を描き、道の途中に移動にかかる行動回数の札を出す（町や名前に重なるときは道に沿ってずらす）。
 霊場への道は町からまっすぐ引き、行動回数は霊場の名前の下に添える（#340）。
 もののふがいる町（道の途中なら、進んだ分だけ道の上）には、名前の札を出す。
@@ -196,8 +197,12 @@ def render(world: dict, entries: list[tuple[dict, dict]], grid: bool = False) ->
   if not layout:
     return None
   width, height = layout["size"]
+  bx0, by0, bx1, by1 = layout.get("bounds", (0, 0, width, height))
   ox, oy = PAD_X, PAD_TOP
   canvas_w, canvas_h = width + 2 * PAD_X, height + PAD_TOP + PAD_BOTTOM
+  # 地図の全体（SVG の座標）。最初に見せる範囲（余白を含む）も入るように広げる
+  fx0, fy0 = min(0, ox + bx0), min(0, oy + by0)
+  fw, fh = max(canvas_w, ox + bx1) - fx0, max(canvas_h, oy + by1) - fy0
   places = world["places"]
 
   def at(x: float, y: float) -> tuple[float, float]:
@@ -205,20 +210,22 @@ def render(world: dict, entries: list[tuple[dict, dict]], grid: bool = False) ->
 
   out = [
     f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
-    f'width="{canvas_w}" height="{canvas_h}" viewBox="0 0 {canvas_w} {canvas_h}" font-family="{FONT}">',
-    f'<rect width="{canvas_w}" height="{canvas_h}" fill="#f6efdc"/>',
+    f'width="{canvas_w}" height="{canvas_h}" viewBox="0 0 {canvas_w} {canvas_h}" '
+    f'data-full="{fx0} {fy0} {fw} {fh}" font-family="{FONT}">',
+    f'<rect x="{fx0}" y="{fy0}" width="{fw}" height="{fh}" fill="#f6efdc"/>',
   ]
 
-  # ベースの地図（なければ海の色だけ）
+  # ベースの地図（なければ海の色だけ）。地図の全体に敷く
+  bx, by, bw, bh = ox + bx0, oy + by0, bx1 - bx0, by1 - by0
   background = world.get("background")
   if background:
     out.append(
-      f'<image x="{ox}" y="{oy}" width="{width}" height="{height}" preserveAspectRatio="none" '
+      f'<image x="{bx}" y="{by}" width="{bw}" height="{bh}" preserveAspectRatio="none" '
       f'href="{background}" xlink:href="{background}"/>'
     )
   else:
-    out.append(f'<rect x="{ox}" y="{oy}" width="{width}" height="{height}" fill="#7496b0"/>')
-  out.append(f'<rect x="{ox}" y="{oy}" width="{width}" height="{height}" fill="none" stroke="#a08b70"/>')
+    out.append(f'<rect x="{bx}" y="{by}" width="{bw}" height="{bh}" fill="#7496b0"/>')
+  out.append(f'<rect x="{bx}" y="{by}" width="{bw}" height="{bh}" fill="none" stroke="#a08b70"/>')
 
   # 道（陸路は白いふちどりで見やすく）と、真ん中に行動回数の札
   out.append(f'<g transform="translate({ox},{oy})" fill="none">')
@@ -295,10 +302,16 @@ def render(world: dict, entries: list[tuple[dict, dict]], grid: bool = False) ->
   if grid:
     out += grid_lines(ox, oy, width, height)
 
-  # 見出しと凡例
+  # 見出し（左上）と凡例（右下。左下の種子島・屋久島に重ねない）。地図の上に重なるので、下に紙の色の札を敷く。
+  # サイトの絵図で最初の範囲より縮小したときは出さない（class="map-legend"）
+  ly = canvas_h - 22
+  legend_w = 940 if here else 770
+  out.append('<g class="map-legend">')
+  out.append('<rect x="12" y="12" width="320" height="58" rx="6" fill="#f6efdc" fill-opacity="0.9"/>')
   out.append('<text x="24" y="38" font-size="24" font-weight="bold" fill="#3f2f22">街道と霊場</text>')
   out.append('<text x="24" y="60" font-size="13" fill="#6b5a48">道の上の数字は、移動にかかる行動回数です</text>')
-  ly = canvas_h - 22
+  out.append(f'<g transform="translate({canvas_w - legend_w - 24},0)">')
+  out.append(f'<rect x="12" y="{ly - 22}" width="{legend_w}" height="30" rx="6" fill="#f6efdc" fill-opacity="0.9"/>')
   legend = [
     (f'<circle cx="34" cy="{ly - 5}" r="9" fill="#fff3c4" stroke="#6b4a1f" stroke-width="2.5"/>', 50, "町"),
     (
@@ -323,5 +336,6 @@ def render(world: dict, entries: list[tuple[dict, dict]], grid: bool = False) ->
   for shape, tx, label in legend:
     out.append(shape)
     out.append(f'<text x="{tx}" y="{ly}" font-size="13" fill="#3f2f22">{escape(label)}</text>')
+  out.append("</g></g>")
   out.append("</svg>")
   return "\n".join(out) + "\n"

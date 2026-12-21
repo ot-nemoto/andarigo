@@ -249,6 +249,15 @@ class SiteTest(unittest.TestCase):
     self.assertNotIn("ホーム", html)
     self.assertNotIn("map.html", html)  # メニューに地図のページはない
 
+  def test_map_starts_at_the_view_and_can_show_the_whole_map(self):
+    """最初は今の範囲を見せ、「全体」で北海道・沖縄までの地図の全体、「戻す」で最初の範囲（#695）。"""
+    html = website.build_map(WORLD, DAY)
+    self.assertIn('<button id="zhome" class="wide" title="最初の範囲に戻す">戻す</button>', html)
+    self.assertIn('<button id="zall" class="wide" title="北海道・沖縄まで、地図の全体を見せる">全体</button>', html)
+    self.assertIn("data-full=", html)
+    self.assertIn("svg.dataset.full", website.MAP_JS)
+    self.assertIn("#map.zoomed-out .map-legend{display:none}", html)  # 縮小したら、見出しと凡例は出さない
+
   def test_map_can_hide_costs_and_names(self):
     """絵図の右上のボタンで、行動回数の札と町・霊場の名前を出し分ける（初めは両方出す。#338）。"""
     html = website.build_map(WORLD, DAY)

@@ -261,24 +261,58 @@ def team_fighters(world: dict, states: list[dict], current: bool = False) -> lis
   return [fighter(world, s, s["hero"]["hp"] if current else None, team) for s in states]
 
 
-def type_power(
+def type_duels(
   world: dict, state: dict, skills: list, seed: str, n: int = SWAP_TRIALS, blessings: list | None = None
-) -> float:
-  """スキル skills を付けたもののふが、調練の型（season.json の types。型どおりの配分）と n 回ずつ一騎打ちをして、
-  勝つ割合を型どうし平均したもの。生命が満タンから、先に動く側は交互。乱数は seed と型で決まる（比べる 2 つを同じ乱数で戦わせる）。
-  blessings を渡すと、加護をそれに替えて戦わせる（#660）。"""
+) -> dict:
+  """スキル skills を付けたもののふが、調練の型（season.json の types。型どおりの配分）と n 回ずつ一騎打ちをした合計。
+  生命が満タンから、先に動く側は交互。乱数は seed と型で決まる（比べる 2 つを同じ乱数で戦わせる）。
+  blessings を渡すと、加護をそれに替えて戦わせる（#660）。
+  戻り値: {fights: 戦った数, wins: 勝った数, kills: 時間切れでなく倒して勝った数, time: 戦った秒の合計,
+  lost: 減った生命の割合（最大生命に対する）の合計}。"""
   c, types = coef(world), world["season"]["types"]
   me = {**state, "skills": skills} | ({} if blessings is None else {"blessings": blessings})
-  wins = 0
+  out = {"fights": 0, "wins": 0, "kills": 0, "time": 0.0, "lost": 0.0}
   for tid, t in types.items():
     rng = random.Random(f"{seed}-{tid}")
     for i in range(n):
       fa, fb = fighter(world, me), B.fighter(t["stats"], None, c)
-      if i % 2 == 0:
-        wins += B.fight(fa, fb, rng, c)["winner"] == 0
-      else:
-        wins += B.fight(fb, fa, rng, c)["winner"] == 1
-  return wins / (n * len(types))
+      first = i % 2 == 0
+      r = B.fight(fa, fb, rng, c) if first else B.fight(fb, fa, rng, c)
+      won = r["winner"] == (0 if first else 1)
+      out["fights"] += 1
+      out["wins"] += won
+      out["kills"] += won and not r["timeout"]
+      out["time"] += r["time"]
+      out["lost"] += 1 - fa["hp"] / fa["hp_max"]
+  return out
+
+
+def type_power(
+  world: dict, state: dict, skills: list, seed: str, n: int = SWAP_TRIALS, blessings: list | None = None
+) -> float:
+  """スキル skills を付けたもののふが、調練の型と n 回ずつ一騎打ちをして勝つ割合（type_duels）。"""
+  d = type_duels(world, state, skills, seed, n, blessings)
+  return d["wins"] / d["fights"]
+
+
+def swap_measure(world: dict, state: dict, skills: list, seed: str) -> tuple[float, dict]:
+  """特性を入れ替えるときの物差し（役割ごと。#682）。(大きいほど良い値, 日誌に書く数 {名前: 値})。
+  - 槍: 調練の型を倒す速さ。時間切れでなく倒して勝った数 ÷ 戦った秒の合計（1 分あたりの数にして書く）
+  - 盾: 狙われやすさ（防御＋体力）× 倒れずにいられる長さ（戦った秒の合計 ÷ 減った生命の割合の合計。
+    同じ減り方でいつまで立っていられるか）
+  - 旗: 気力＋機動（特性込み。組の全員に効く呪縛・鼓舞の効きが決まる能力）。戦わせない"""
+  rid = role(world, state)
+  if rid == "banner":
+    st = stats(world, {**state, "skills": skills})
+    v = st["spi"] + st["mob"]
+    return v, {"気力＋機動": f"{v:.0f}"}
+  d = type_duels(world, state, skills, seed)
+  if rid == "spear":
+    v = d["kills"] / d["time"] * 60 if d["time"] else 0.0
+    return v, {"調練の型を 1 分に倒す数": f"{v:.2f}"}
+  st = stats(world, {**state, "skills": skills})
+  aim, last = st["guard"] + st["vit"], d["time"] / max(d["lost"], 1e-9)
+  return aim * last, {"防御＋体力": f"{aim:.0f}", "倒れずにいられる長さ": f"{last:.0f}秒"}
 
 
 def coef(world: dict) -> dict:
@@ -1293,12 +1327,16 @@ class Day:
 
   # 道場 ----------------------------------------------------------------------------
   def draw_skill(self, town: str) -> dict:
-    """town の道場で学ぶ特性。能力は町の地方の能力（season.json の dojo）。種類と値はランダム。"""
+    """town の道場で学ぶ特性。能力は、町の地方の能力（season.json の dojo.stats）と、自分の役割の能力から 1 つ
+    （役割の能力のどれも同じ割合）のどちらかで、1 : dojo.role_weight の割合で役割の能力（#682）。種類と値はランダム。"""
     sk, rng = self.cfg["skills"], self.rng
+    own = role_info(self.world, self.state)["stats"]
+    w = self.cfg["dojo"]["role_weight"]
+    stat = rng.choice(own) if rng.random() < w / (1 + w) else dojo_stat(self.world, town)
     kinds = list(sk["kinds"])
     kind = rng.choices(kinds, [sk["kinds"][k] for k in kinds])[0]
     values, weights = zip(*sk[kind], strict=True)
-    return {"stat": dojo_stat(self.world, town), "kind": kind, "value": rng.choices(values, weights)[0]}
+    return {"stat": stat, "kind": kind, "value": rng.choices(values, weights)[0]}
 
   def learn_skill(self, town: str) -> None:
     """町の道場でスキルを学ぶ（糶 1 回ぶんごとに 1 回。行動回数は使わない）。代金（skills.price）はお金で払い、
@@ -1315,8 +1353,8 @@ class Day:
 
   def attach_skill(self, skill: dict, head: str) -> None:
     """学んだ特性を付ける（#576）。skills.size に満たなければ、そのまま付ける（同じ能力が重なってもよい）。
-    埋まっていれば、今の自分と、今の特性 1 つずつと入れ替えた自分を調練の型と戦わせて（type_power）、
-    勝つ割合がいちばん高くなる 1 つと入れ替える（同じなら、上がる量の少ない特性と）。今より上がらなければ、
+    埋まっていれば、今の自分と、今の特性 1 つずつと入れ替えた自分を役割の物差し（swap_measure。#682）で比べ、
+    いちばん高くなる 1 つと入れ替える（同じなら、上がる量の少ない特性と）。今より上がらなければ、
     同じ能力で上がる量の少ない特性があれば、そのうちいちばん少ないものと入れ替え、なければ付けない。head は日誌の書き出し。"""
     skills, size = self.state["skills"], skill_size(self.world)
     if len(skills) < size:
@@ -1324,18 +1362,18 @@ class Day:
       self.log(f"{head}。特性に付けた（{len(skills)}/{size}）")
       return
     seed = f"swap-{self.state['id']}-{self.today.isoformat()}"
-    before = type_power(self.world, self.state, skills, seed)
-    tried: dict = {}  # 同じ特性と入れ替えるときは 1 度だけ戦わせる
+    before, shown = swap_measure(self.world, self.state, skills, seed)
+    tried: dict = {}  # 同じ特性と入れ替えるときは 1 度だけ比べる
     best = None
     for i, now in enumerate(skills):
       key = (now["stat"], now["kind"], now["value"])
       if key not in tried:
-        tried[key] = type_power(self.world, self.state, [*skills[:i], skill, *skills[i + 1 :]], seed)
-      rank = (tried[key], -skill_gain(self.state, now))
+        tried[key] = swap_measure(self.world, self.state, [*skills[:i], skill, *skills[i + 1 :]], seed)
+      rank = (tried[key][0], -skill_gain(self.state, now))
       if best is None or rank > best[0]:
-        best = (rank, i)
-    (after, _), i = best
-    odds = f"（調練の型に勝つ割合 {before:.0%} → {after:.0%}）"
+        best = (rank, i, tried[key][1])
+    (after, _), i, then = best
+    odds = "（" + "・".join(f"{k} {v} → {then[k]}" for k, v in shown.items()) + "）"
     gain = skill_gain(self.state, skill)
     weaker = [j for j, now in enumerate(skills) if now["stat"] == skill["stat"] and skill_gain(self.state, now) < gain]
     if after > before:
@@ -1348,7 +1386,8 @@ class Day:
       skills[j] = skill
       self.log(f"{head}。同じ能力で上がる量の少ない〔{now_text}〕と付け替えた")
     else:
-      self.log(f"{head}が、どれと替えても強くならないので、付けなかった（調練の型に勝つ割合 {before:.0%}）")
+      now = "・".join(f"{k} {v}" for k, v in shown.items())
+      self.log(f"{head}が、どれと替えても強くならないので、付けなかった（{now}）")
 
   def learn_tactic(self, town: str) -> None:
     """町の指南所で戦法を覚え、護摩堂で禁呪を授かる（糶 1 回ぶんごとに 1 回。お金は使わない。#574・#578）。町で覚えられるのは、その町の大物の戦法と、
@@ -1380,7 +1419,7 @@ class Day:
   def learn_blessing(self, town: str) -> None:
     """加護を覚える（糶 1 回ぶんごとに 1 つまで。お金は使わない。#660）。その地方・海域の物の怪を blessings.kills 体
     倒していて、その加護の祠のある町（blessings.shrines。#665）に着いたとき。2 つ覚えられれば season.json の並びで先のもの。
-    枠（blessings.size）に空きがあれば覚える。埋まっていれば、特性と同じく調練の型と戦わせて（type_power）、
+    枠（blessings.size）に空きがあれば覚える。埋まっていれば、調練の型と戦わせて（type_power。役割によらない）、
     勝つ割合がいちばん高くなる 1 つと入れ替える。どれと替えても上がらなければ覚えず、特性・戦法/禁呪・加護が変わるまでは試さない。
     入れ替えて外した加護も、同じく変わるまでは試さない（調練の揺れで行ったり来たりしないため）。"""
     state = self.state

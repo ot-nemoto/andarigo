@@ -579,8 +579,10 @@ class PagesTest(unittest.TestCase):
     self.assertIn(f'<span class="hp-chip" title="{t["text"]}">{t["name"]}</span>', html)
     self.assertIn(f'<span class="note">{t["name"]}</span>', website.build_heroes(WORLD, entries, today))
     guide = website.build_guide(WORLD)
-    for x in WORLD["season"]["roles"].values():
+    for rid, x in WORLD["season"]["roles"].items():
       self.assertIn(f"<td>{x['name']}</td>", guide)
+      self.assertIn(f"<td>{website.escape(website.W.SWAP_MEASURES[rid])}</td>", guide)  # 特性の入れ替えの物差し（#682）
+    self.assertIn(f"1 : {WORLD['season']['dojo']['role_weight']} の割合で役割の能力", guide)
     self.assertIn(f"役割: {t['name']}", view.build_text(WORLD, state))
     self.assertNotIn("気質", guide + html + view.build_text(WORLD, state))
 

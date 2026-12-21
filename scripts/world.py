@@ -47,6 +47,12 @@ ENEMY_KINDS = (
   "elite",
   "boss",
 )  # 敵の種類（物の怪・大物・主）。能力の合計は combat.standards の total（種類ごとに一律）
+# 役割ごとの、特性を入れ替えるときの物差し（game.swap_measure。#682）。役割の ID はこの 3 つ
+SWAP_MEASURES = {
+  "spear": "調練の型を倒す速さ",
+  "shield": "狙われやすさ（防御＋体力）× 倒れずにいられる長さ",
+  "banner": "気力＋機動",
+}
 MEASURES = {"hp": "もののふの残り生命（負けは 0）", "win": "勝つ割合"}  # 強さを測る値（combat.standards の measure）
 QUEST_TYPES = ("hunt", "deliver")
 ROAD_EVENTS = ("battle", "nothing")  # 宝箱は #590 でなくした
@@ -105,7 +111,7 @@ KNOWN_KEYS = {
   "stroll_events": STROLL_EVENTS,
   "skills": ("price", "size", "kinds", *SKILL_KINDS),
   "skills.kinds": SKILL_KINDS,
-  "dojo": ("stats",),
+  "dojo": ("stats", "role_weight"),
   "combat": ("coef", "standards", "standard_fights", "party", "duel_bouts"),
   "type": ("name", "monster_name", "text", "stats"),
   "map.json": ("areas", "seas", "layout", "places", "roads", "open", "starts"),
@@ -605,6 +611,10 @@ def _check_roles(c: _Check) -> None:
   if not isinstance(rs, dict) or not rs:
     err("season.json: roles（役割の一覧 {ID: {name, text, stats}}）を書いてください")
     return
+  if set(rs) != set(SWAP_MEASURES):
+    err(
+      f"season.json: roles の ID は {'・'.join(SWAP_MEASURES)} にしてください（特性の入れ替えの物差しが役割ごとに決まっているため。#682）"
+    )
   seen: dict = {}
   for rid, r in rs.items():
     where = f"season.json の roles の {rid!r}"
@@ -626,12 +636,15 @@ def _check_roles(c: _Check) -> None:
 
 def _check_dojo(c: _Check, area_ids: set | None) -> None:
   """season.json の dojo（町の道場で学べる特性）。stats は地方 → 能力（すべての地方に書く。町のある海域も。#669）。
-  道場ごとの枠（slots）はやめた（#576）。"""
+  role_weight は役割の能力が出る重み（地方の能力を 1 として。#682）。道場ごとの枠（slots）はやめた（#576）。"""
   err, places = c.err, c.places
   dojo = c.season.get("dojo")
   if not isinstance(dojo, dict) or "stats" not in dojo:
-    err("season.json: dojo（道場で学べる特性）は {stats: {地方: 能力}} にしてください")
+    err("season.json: dojo（道場で学べる特性）は {stats: {地方: 能力}, role_weight: 役割の能力の重み} にしてください")
     return
+  rw = dojo.get("role_weight")
+  if isinstance(rw, bool) or not isinstance(rw, (int, float)) or rw < 0:
+    err("season.json: dojo の role_weight（役割の能力が出る重み。地方の能力を 1 として）は 0 以上の数にしてください")
   stats = dojo["stats"]
   if not isinstance(stats, dict) or not all(isinstance(v, str) and v in HERO_STATS for v in stats.values()):
     err(f"season.json: dojo の stats は {{地方: 能力（{'・'.join(HERO_STATS)}）}} にしてください")

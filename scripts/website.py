@@ -740,7 +740,7 @@ def build_towns(world: dict) -> str:
   towns = [t for t, p in places.items() if p["type"] == "town"]
 
   def dojo(town: str) -> str:
-    """道場の行: 学べる特性のバッジ（能力は地方ごと。種類と値は表のどれか）。"""
+    """道場の行: 地方の能力の特性のバッジ（種類と値は表のどれか）。役割の能力も出る（#682）。"""
     stat = game.dojo_stat(world, town)
     badges = "".join(
       skill_badge(world, {"stat": stat, "kind": kind, "value": v})
@@ -749,7 +749,7 @@ def build_towns(world: dict) -> str:
     )
     return (
       f'<span class="dojo">{badges}</span>'
-      f'<span class="note nowrap">（{cfg["skills"]["price"]:,}文で 1 つ。張り出しの回ごとに 1 回）</span>'
+      f'<span class="note nowrap">（{cfg["skills"]["price"]:,}文で 1 つ。張り出しの回ごとに 1 回。役割の能力も出る）</span>'
     )
 
   def town_tactics(town: str, forbidden: bool) -> list[str]:
@@ -1157,11 +1157,13 @@ def build_guide(world: dict) -> str:
     (
       "特性",
       f"<p>特性は、能力を底上げするスキル。町の道場で、{sk['price']:,}文で 1 つ学ぶ（張り出しの回ごと（3 行動ごと）に 1 回。払っても旅籠 1 泊分のお金が残るときだけ。行動回数は使わない）。"
-      "学べる特性の能力は地方ごとに決まっていて（町の情報）、種類と値は運しだい。"
+      f"学べる特性の能力は、町の地方の能力（町の情報）か、自分の役割の能力から 1 つで、1 : {cfg['dojo']['role_weight']} の割合で役割の能力になる。種類と値は運しだい。"
       f"特性は {sk['size']} つまで持てる（同じ能力が重なってもよい）。{sk['size']} つに満たなければ、そのまま付ける。"
-      f"埋まっていれば、今の自分と、今の特性 1 つずつと入れ替えた自分を、"
-      f'<a href="training.html">調練</a>の {len(cfg["types"])} つの型と {game.SWAP_TRIALS} 回ずつ戦わせ、'
-      "勝つ割合がいちばん高くなる 1 つと入れ替える（同じなら、上がる量の少ない特性と。どれと替えても強くならなければ、同じ能力で上がる量の少ない特性と入れ替え、それもなければ付けず、捨てる）。"
+      "埋まっていれば、今の自分と、今の特性 1 つずつと入れ替えた自分を役割の物差しで比べ、"
+      "いちばん高くなる 1 つと入れ替える（同じなら、上がる量の少ない特性と。どれと替えても強くならなければ、同じ能力で上がる量の少ない特性と入れ替え、それもなければ付けず、捨てる）。"
+      f'槍と盾は、<a href="training.html">調練</a>の {len(cfg["types"])} つの型と {game.SWAP_TRIALS} 回ずつ戦わせて測る。'
+      "槍は倒す速さ（時間切れでなく倒して勝った数 ÷ 戦った時間）、盾は狙われやすさ（防御＋体力）× 倒れずにいられる長さ（戦った時間 ÷ 減った生命の割合）。"
+      "旗は戦わせず、特性を付けた気力＋機動で比べる。"
       "武具そのものはない。</p>"
       + table(
         ("種類", "出る割合", "値"),
@@ -1172,7 +1174,7 @@ def build_guide(world: dict) -> str:
       )
       + '<p class="note">+n% は、もとの能力に対する割合。</p>'
       + table(
-        ("地方", "道場で学べる能力"),
+        ("地方", "道場で学べる地方の能力"),
         [
           (escape(a["name"]), escape(B.STAT_NAMES[stat]))
           for aid, a in [*world["areas"].items(), *world["seas"].items()]  # 海域の町（大島）の道場も（#669）
@@ -1223,7 +1225,7 @@ def build_guide(world: dict) -> str:
       f"その地方・海域の物の怪を {bl['kills']} 体倒していれば、その加護の祠のある町に着いたときに受ける"
       "（祠は地方・海域ごとに 1 つ。祠のない地方・海域の加護は、まだ受けられない）。"
       f"お金は使わない。高札の張り出しの回ごとに 1 つまで。持てるのは {bl['size']} つまでで、枠は最初から空いている。"
-      "埋まっていれば、特性と同じく、調練の型と戦わせて、勝つ割合がいちばん高くなる 1 つと入れ替える。"
+      f"埋まっていれば、今の自分と、加護を 1 つずつ入れ替えた自分を調練の型と {game.SWAP_TRIALS} 回ずつ戦わせて、勝つ割合がいちばん高くなる 1 つと入れ替える（役割によらない）。"
       "どれと替えても強くならなければ受けない（特性・戦法/禁呪・加護が変わるまでは、もう一度は試さない。入れ替えて外した加護も同じ）。</p>"
       + table(
         ("加護", "型", "上がる能力", "祠のある町"),
@@ -1337,14 +1339,20 @@ def build_guide(world: dict) -> str:
     )
   cards.append(("依頼", table(("場面", "どうなるか"), quest_rows)))
   role_rows = [
-    (escape(r["name"]), "・".join(B.STAT_NAMES[k] for k in r["stats"]), escape(r["text"]))
-    for r in cfg["roles"].values()
+    (
+      escape(r["name"]),
+      "・".join(B.STAT_NAMES[k] for k in r["stats"]),
+      escape(r["text"]),
+      escape(W.SWAP_MEASURES.get(rid, "")),
+    )
+    for rid, r in cfg["roles"].items()
   ]
   cards.append(
     (
       "役割",
-      "<p>もとの能力のうち、いちばん高い能力が入っている役割になる（同じ値なら能力の並びで先のもの。変わらない）</p>"
-      + table(("役割", "能力", "役目"), role_rows),
+      "<p>もとの能力のうち、いちばん高い能力が入っている役割になる（同じ値なら能力の並びで先のもの。変わらない）。"
+      "道場では役割の能力を学びやすく、特性が埋まったときの入れ替えは役割の物差しで決める（特性）</p>"
+      + table(("役割", "能力", "役目", "特性の入れ替えの物差し"), role_rows),
     )
   )
 

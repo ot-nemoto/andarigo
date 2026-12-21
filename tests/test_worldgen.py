@@ -28,6 +28,9 @@ from worldgen_helper import (  # noqa: E402  地形を読み込むモジュー�
   vectorize,
 )
 
+import grid  # noqa: E402  worldgen_helper が tools/worldgen を sys.path に入れてから読む
+import japan  # noqa: E402
+
 MAP = json.loads((ROOT / "world" / "map.json").read_text(encoding="utf-8"))
 MAP_PLACES = {p["id"]: p for p in MAP["places"]}
 
@@ -41,10 +44,13 @@ class TablesTest(unittest.TestCase):
 
   def test_names_are_unique_and_positions_are_inside_the_map(self):
     self.assertEqual(len(self.ALL), len(set(self.ALL)))
-    w, h = MAP["layout"]["size"]
+    x0, y0, x1, y1 = MAP["layout"]["bounds"]
     spots = [(x, y) for _, x, y in places.TOWNS + places.DUNGEONS]
     self.assertEqual(len(spots), len(set(spots)))  # 同じ座標に 2 つ置かない
     for x, y in spots:
+      self.assertTrue(x0 <= x < x1 and y0 <= y < y1, (x, y))
+    w, h = MAP["layout"]["size"]
+    for x, y in spots:  # 今の町・霊場は、どれも最初に見せる範囲の中（北海道・南西諸島には、まだ置かない。#696）
       self.assertTrue(0 <= x < w and 0 <= y < h, (x, y))
 
   def test_every_town_has_its_tables(self):
@@ -116,7 +122,9 @@ class CommittedMapTest(unittest.TestCase):
     )
     self.assertEqual(MAP["open"], [build_world.pid(n) for n in build_world.OPEN])
     self.assertEqual(MAP["starts"], [build_world.pid(n) for n in build_world.STARTS])
-    self.assertEqual(MAP["layout"], {"size": [1600, 1000], "background": "map-base.svg"})
+    self.assertEqual(
+      MAP["layout"], {"size": [1600, 1000], "bounds": [-360, -440, 2080, 1480], "background": "map-base.svg"}
+    )
 
   def test_roads_match_the_route_tables(self):
     """道の端点は表の町・霊場・航路と合う（道の線そのものは、地形から作るので、ここでは見ない）。"""
@@ -308,6 +316,40 @@ class GeometryTest(unittest.TestCase):
     self.assertEqual(len(out), 1)
     self.assertEqual(set(out[0]), {(1, 1), (2, 1), (3, 1), (3, 2), (3, 3), (2, 3), (1, 3), (1, 2)})  # 2x2 の外周 8 点
     self.assertAlmostEqual(vectorize.area(out[0]), 4)
+
+
+class GridTest(unittest.TestCase):
+  """マス目と地図の座標の行き来（マス目の原点はマイナスでもよい。#695）。"""
+
+  def test_cells_and_centres_round_trip(self):
+    g = grid.Grid(-360, -440)
+    self.assertEqual((g.cx(0), g.cy(0)), (-359, -439))
+    for i, j in ((0, 0), (5, 7), (180, 220), (1219, 959)):
+      self.assertEqual(g.cell(g.cx(i), g.cy(j)), (i, j))
+    self.assertEqual(g.cell(-0.5, -0.5), (179, 219))  # マイナスの座標も、左上のマスに入る
+    self.assertEqual(g.cell(0, 0), (180, 220))
+    self.assertEqual(grid.Grid().cell(3.9, 5), (1, 2))  # 原点 (0, 0) は、これまでどおり x // STEP
+
+  def test_bounds_hold_the_view_and_the_outer_islands(self):
+    x0, y0, x1, y1 = japan.BOUNDS
+    self.assertTrue(x0 <= 0 and y0 <= 0 and x1 >= japan.W and y1 >= japan.H)
+    self.assertEqual((x0 % grid.STEP, y0 % grid.STEP), (0, 0))
+    for name, lon, lat in (
+      ("札幌", 141.35, 43.06),
+      ("稚内", 141.67, 45.4),
+      ("根室", 145.58, 43.33),
+      ("那覇", 127.68, 26.21),
+    ):
+      x, y = japan.to_map(lon, lat)
+      self.assertTrue(x0 + 20 <= x <= x1 - 20 and y0 + 20 <= y <= y1 - 20, name)  # 海の余白を残して入る
+      self.assertFalse(0 <= x <= japan.W and 0 <= y <= japan.H, name)  # 最初に見せる範囲の外
+
+  def test_outer_islands_are_drawn_at_their_real_place(self):
+    mask = japan.raster([japan.HOKKAIDO])
+    i, j = japan.GRID.cell(*japan.to_map(141.35, 43.06))  # 札幌
+    self.assertTrue(mask[j][i])
+    i, j = japan.GRID.cell(*japan.to_map(130.0, 35.0))  # 日本海
+    self.assertFalse(mask[j][i])
 
 
 class LandTest(unittest.TestCase):

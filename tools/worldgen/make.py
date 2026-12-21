@@ -35,7 +35,9 @@ def make_terrain():
   kind, height = terrain.generate()
   paths.CACHE.mkdir(exist_ok=True)
   with open(paths.TERRAIN, "wb") as f:
-    pickle.dump({"kind": kind, "height": height, "rivers": terrain.generate.rivers}, f)
+    pickle.dump(
+      {"kind": kind, "height": height, "rivers": terrain.generate.rivers, "origin": terrain.generate.origin}, f
+    )
 
 
 def main():

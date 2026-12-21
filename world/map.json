@@ -34,6 +34,12 @@
    1600,
    1000
   ],
+  "bounds": [
+   -360,
+   -440,
+   2080,
+   1480
+  ],
   "background": "map-base.svg"
  },
  "places": [

@@ -31,6 +31,7 @@ from worldgen_helper import (  # noqa: E402  地形を読み込むモジュー�
 )
 
 _saved_path = list(sys.path)
+import grid as grid_mod  # noqa: E402  （テストの中の grid という変数と分ける）
 import make  # noqa: E402  tools/worldgen は、worldgen_helper が sys.path に入れてある
 
 sys.path[:] = _saved_path  # make.py は、読み込むときに tools/worldgen を sys.path の先頭に入れる（持ち込まない）
@@ -125,8 +126,12 @@ class SmallLand(unittest.TestCase):
   def small_land(cls):
     """land・terrain を小さくする差し替え（with で使う）。"""
     stack = contextlib.ExitStack()
-    for module in (land, terrain):
-      stack.enter_context(mock.patch.multiple(module, W=cls.W, H=cls.H, GW=cls.W // 2, GH=cls.H // 2))
+    stack.enter_context(mock.patch.multiple(land, W=cls.W, H=cls.H, GW=cls.W // 2, GH=cls.H // 2))
+    for module in (terrain, terrain.japan):
+      stack.enter_context(mock.patch.multiple(module, GW=cls.W // 2, GH=cls.H // 2))
+    stack.enter_context(
+      mock.patch.object(terrain.japan, "GRID", grid_mod.Grid(740, 520))
+    )  # 地図のうち、若狭湾のあたり（陸と海）
     stack.enter_context(mock.patch.multiple(land, CX=80, CY=50, SX=1.6))
     return stack
 
@@ -195,6 +200,7 @@ class TerrainGenerateTest(SmallLand):
     self.assertEqual((len(height), len(height[0])), (terrain.GH, terrain.GW))
     self.assertTrue(set(row_k for row in kind for row_k in row) <= set(terrain.COLOR))
     self.assertNotIn("land", {k for row in kind for k in row})  # 陸は、気候の地形に塗り分けられる
+    self.assertTrue({"shallow", "forest"} <= {k for row in kind for k in row})  # 海と陸の両方がある
     again, _ = terrain.generate()
     self.assertEqual(kind, again)
     self.assertTrue(all(0 <= h <= 1 for row in height for h in row))
@@ -219,7 +225,8 @@ class TerrainGenerateTest(SmallLand):
 
   def test_stamp_lines_draws_a_band_around_the_line(self):
     grid = [[None] * 20 for _ in range(10)]
-    terrain.stamp_lines(grid, [([(4, 10), (36, 10)], 4, "hill")], None, lambda c: c, land.Noise("flat"))
+    with mock.patch.object(terrain.japan, "GRID", grid_mod.Grid(0, 0)):
+      terrain.stamp_lines(grid, [([(4, 10), (36, 10)], 4, "hill")], None, lambda c: c, land.Noise("flat"))
     tags = {cell[1] for row in grid for cell in row if cell}
     self.assertEqual(tags, {"hill"})
     self.assertTrue(grid[5][10] is not None)  # 線の上
@@ -468,7 +475,9 @@ class BuildWorldMainTest(unittest.TestCase):
     self.assertEqual(svg, "<svg/>")
     self.assertIn("町・霊場 35、道 4", text)
     self.assertEqual([p["id"] for p in mp["places"]], [p["id"] for p in build_world.build_places()])
-    self.assertEqual(mp["layout"], {"size": [1600, 1000], "background": "map-base.svg"})
+    self.assertEqual(
+      mp["layout"], {"size": [1600, 1000], "bounds": [-360, -440, 2080, 1480], "background": "map-base.svg"}
+    )
     self.assertEqual(mp["open"], [build_world.pid(n) for n in build_world.OPEN])
 
   def test_roads_come_from_the_json_files(self):
@@ -526,6 +535,7 @@ class MakeStepsTest(unittest.TestCase):
     terrain_mod = self.fake("terrain", calls, "generate")
     terrain_mod.generate.side_effect = lambda: calls.append(("terrain", "generate", ())) or ([["plain"]], [[0.0]])
     terrain_mod.generate.rivers = [[(1, 2)]]
+    terrain_mod.generate.origin = (-4, -6)
     fakes = {
       "terrain": terrain_mod,
       "roads": self.fake("roads", calls),
@@ -550,8 +560,8 @@ class MakeStepsTest(unittest.TestCase):
       ],
     )
     self.assertEqual(
-      saved, {"kind": [["plain"]], "height": [[0.0]], "rivers": [[(1, 2)]]}
-    )  # 地形・高さ・川を .cache に残す
+      saved, {"kind": [["plain"]], "height": [[0.0]], "rivers": [[(1, 2)]], "origin": (-4, -6)}
+    )  # 地形・高さ・川・マス目の原点を .cache に残す
     for label in ("地形", "陸路", "航路", "行動回数", "SVG", "world/"):
       self.assertIn(label, text)
     self.assertIn("python -m unittest", text)

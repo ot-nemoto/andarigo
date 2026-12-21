@@ -12,7 +12,15 @@ SEA = CACHE / "sea.json"  # 航路（sea.py）
 BASE_SVG = CACHE / "map-base.svg"  # ベースの地図（vectorize.py）
 
 
-def kind():
-  """地形のマス目（2px 単位、[y][x] → 地形の名前）。"""
+def terrain():
+  """地形のファイル（kind: マス目 [y][x] → 地形の名前、height、rivers、origin: マス目の原点）。"""
   with open(TERRAIN, "rb") as f:
-    return pickle.load(f)["kind"]
+    return pickle.load(f)
+
+
+def kind():
+  """地形のマス目（2px 単位、[y][x] → 地形の名前）と、そのマス目と地図の座標の行き来（grid.Grid）。"""
+  from grid import Grid
+
+  data = terrain()
+  return data["kind"], Grid(*data.get("origin", (0, 0)))

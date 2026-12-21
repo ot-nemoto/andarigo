@@ -158,6 +158,31 @@ class RenderTest(unittest.TestCase):
     root = ET.fromstring(mapsvg.render(WORLD, []))
     self.assertEqual(root.get("width"), str(WORLD["layout"]["size"][0] + 2 * mapsvg.PAD_X))
 
+  def test_view_is_the_size_and_the_whole_map_is_in_data_full(self):
+    """viewBox は最初に見せる範囲（size と余白）。地図の全体（bounds）は data-full に書き、ベースの地図を敷く（#695）。"""
+    w, h = WORLD["layout"]["size"]
+    x0, y0, x1, y1 = WORLD["layout"]["bounds"]
+    root = ET.fromstring(mapsvg.render({**WORLD, "background": None}, []))
+    pad = mapsvg.PAD_X, mapsvg.PAD_TOP
+    self.assertEqual(root.get("viewBox"), f"0 0 {w + 2 * pad[0]} {h + pad[1] + mapsvg.PAD_BOTTOM}")
+    self.assertEqual(root.get("data-full"), f"{pad[0] + x0} {pad[1] + y0} {x1 - x0} {y1 - y0}")
+    sea = [r for r in root.iter(f"{NS}rect") if r.get("fill") == "#7496b0"]
+    self.assertEqual([(r.get("x"), r.get("width")) for r in sea], [(str(pad[0] + x0), str(x1 - x0))])
+
+  def test_heading_and_legend_can_be_hidden_together(self):
+    """見出しと凡例は 1 つの class="map-legend" の中（サイトで縮小したときに消す。#695）。"""
+    root = ET.fromstring(mapsvg.render(WORLD, []))
+    groups = [g for g in root.iter(f"{NS}g") if g.get("class") == "map-legend"]
+    self.assertEqual(len(groups), 1)
+    texts = [t.text for t in groups[0].iter(f"{NS}text")]
+    self.assertIn("街道と霊場", texts)
+    self.assertIn("航路", texts)
+
+  def test_without_bounds_the_whole_map_is_the_view(self):
+    layout = {k: v for k, v in WORLD["layout"].items() if k != "bounds"}
+    root = ET.fromstring(mapsvg.render({**WORLD, "layout": layout}, []))
+    self.assertEqual(root.get("data-full"), root.get("viewBox"))
+
   def test_no_layout_means_no_image(self):
     self.assertIsNone(mapsvg.render({**WORLD, "layout": None}, []))
 

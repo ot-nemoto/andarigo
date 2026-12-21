@@ -10,12 +10,13 @@ import heapq
 import json
 import math
 
+import grid
 import paths
 from places import DUNGEONS, SEA_ROUTES, TOWNS
 from roads import length_km, simplify
 
-STEP = 2
-kind = paths.kind()
+STEP = grid.STEP
+kind, G = paths.kind()
 GH, GW = len(kind), len(kind[0])
 COST = {"shallow": 2.0, "sea": 1.0, "deep": 1.0, "abyss": 1.0}
 SANDBAR = 25  # 細い砂州（海岸の砂浜のマス）は、船で越えられるが通りにくい
@@ -48,7 +49,7 @@ OCEAN = ocean_cells()
 
 
 def nearest_water(x, y):
-  ci, cj = x // STEP, y // STEP
+  ci, cj = G.cell(x, y)
   cand = [
     (math.hypot(a - ci, b - cj), (a, b))
     for a in range(max(0, ci - 60), min(GW, ci + 61))
@@ -67,10 +68,10 @@ def near_towns(a, b):
   for n, (x, y) in pos.items():
     if n in (a, b):
       continue
-    ci, cj = x // STEP, y // STEP
+    ci, cj = G.cell(x, y)
     for i in range(ci - r, ci + r + 1):
       for j in range(cj - r, cj + r + 1):
-        if math.hypot(i * STEP + 1 - x, j * STEP + 1 - y) <= CLEAR + STEP:
+        if math.hypot(G.cx(i) - x, G.cy(j) - y) <= CLEAR + STEP:
           out.add((i, j))
   return out
 
@@ -105,7 +106,7 @@ def sea_path(a, b):
   cells = [g]
   while cells[-1] != s:
     cells.append(prev[cells[-1]])
-  pts = [(i * STEP + 1, j * STEP + 1) for i, j in reversed(cells)]
+  pts = [(G.cx(i), G.cy(j)) for i, j in reversed(cells)]
   return [pos[a]] + simplify(pts, 1.2) + [pos[b]], round(dist[g])
 
 
@@ -116,7 +117,8 @@ def check(pts):
     n = max(2, int(math.hypot(bx - ax, by - ay) // 2))
     for t in range(n + 1):
       x, y = ax + (bx - ax) * t / n, ay + (by - ay) * t / n
-      if kind[int(y) // STEP][int(x) // STEP] not in COST and kind[int(y) // STEP][int(x) // STEP] != "beach":
+      i, j = G.cell(x, y)
+      if kind[j][i] not in COST and kind[j][i] != "beach":
         bad += 1
   return bad
 

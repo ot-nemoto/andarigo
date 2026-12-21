@@ -162,12 +162,14 @@ class BattleTest(unittest.TestCase):
     self.assertAlmostEqual(r["time"], 180, delta=0.15)  # 0.1 秒刻みの和なので、端数の誤差がある
 
   def test_foe_attacks_only_its_target(self):
-    """大物は 1 人だけを狙う。かわさない（見切・機動 0 の）大物なら、狙われていないもののふの HP は減らない。"""
+    """大物は 1 人だけを狙う。かわさない（見切・機動 0 の）大物なら、狙われていないもののふの HP は減らない
+    （引き直さないようにして試す）。"""
     hits = []
     foe = TYPES["侍大将"] | {"sight": 0, "mob": 0}
+    once = B.DEFAULT_COEF | {"retarget": 1e9}
     for seed in range(10):
       party = self.party("僧兵", "僧兵")
-      r = B.fight_party(party, B.fighter(foe), random.Random(seed))
+      r = B.fight_party(party, B.fighter(foe, coef=once), random.Random(seed), once)
       if r["down"] == 0:
         hits.append(sum(f["hp"] < f["hp_max"] for f in party))
     self.assertTrue(hits)
@@ -185,6 +187,39 @@ class BattleTest(unittest.TestCase):
     self.assertAlmostEqual(picks.count(1) / len(picks), 0.5, delta=0.03)
     self.assertEqual(B._aim(party, [0], rng, B.DEFAULT_COEF), 0)  # 倒れた人は選ばない
 
+  def test_cover_draws_the_foe(self):
+    """仁王立ち（#693）: 狙いの重みが (1 + cover) 倍。2 人とも持てば打ち消し合い、ほかの人も狙われる。"""
+    plain = {k: 0 for k in B.STATS}
+    rng, even = random.Random(0), B.DEFAULT_COEF | {"taunt": 0.0}
+    party = [B.fighter(plain), B.fighter(plain)]
+    party[1]["fx"]["cover"] = 3.0
+    picks = [B._aim(party, [0, 1], rng, even) for _ in range(4000)]
+    self.assertAlmostEqual(picks.count(1) / len(picks), 0.8, delta=0.03)  # 4 : 1
+    party = [B.fighter(plain), B.fighter(plain), B.fighter(plain)]
+    party[1]["fx"]["cover"] = party[2]["fx"]["cover"] = 3.0
+    picks = [B._aim(party, [0, 1, 2], rng, even) for _ in range(4000)]
+    self.assertAlmostEqual(picks.count(0) / len(picks), 1 / 9, delta=0.03)  # 1 : 4 : 4
+    st = dict(TYPES["猛将"])
+    fx = B.fighter(st, arts={"cover": 0.03})["fx"]
+    self.assertAlmostEqual(fx["cover"], min(B.COVER_MAX, 0.03 * (st["guard"] + st["vit"]) / 2))
+    self.assertEqual(B.fighter(st, arts={"cover": 1.0})["fx"]["cover"], B.COVER_MAX)
+
+  def test_foe_retargets_every_few_seconds(self):
+    """大物は retarget 秒（3 秒。#693）ごとに狙いを引き直す。引き直す時に、くじを引く。"""
+    self.assertEqual(B.DEFAULT_COEF["retarget"], 3)
+    calls = []
+    real = B._aim
+
+    def spy(party, left, rng, c):
+      calls.append(len(left))
+      return real(party, left, rng, c)
+
+    foe = TYPES["侍大将"] | {"sight": 0, "mob": 0}
+    with mock.patch.object(B, "_aim", side_effect=spy):
+      r = B.fight_party(self.party("僧兵", "僧兵"), B.fighter(foe), random.Random(0))
+    self.assertEqual(r["down"], 0)  # 倒れずに終わった戦いなら、引いた回数は 1 + 3 秒ごとの回数
+    self.assertEqual(len(calls), 1 + int((r["time"] - 1e-9) // 3))
+
 
 # 戦法の効き方 → 元の型
 ART_OWNER = {
@@ -198,7 +233,9 @@ ART_OWNER = {
   "wall": "名将",
   "barrier": "名将",
   "nectar": "猛将",
+  "cover": "侍大将",  # 1 対 1 では効かない（大物・主の狙いだけ。#693）
 }
+PARTY_ONLY = {"cover"}  # 組の戦いでだけ効く戦法
 
 
 class ArtTest(unittest.TestCase):
@@ -585,6 +622,8 @@ class BalanceTest(unittest.TestCase):
   def test_each_art_helps_its_type(self):
     """どの戦法も、元の型のもののふが持てば勝ちやすくなる（season.json の値で）。"""
     for t in WORLD["season"]["tactics"]["list"].values():
+      if t["effect"] in PARTY_ONLY:
+        continue
       me = ART_OWNER[t["effect"]]
       self.assertGreater(self.wins({t["effect"]: t["value"]}, me, "侍大将"), self.wins({}, me, "侍大将"), t["effect"])
 

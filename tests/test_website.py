@@ -539,7 +539,7 @@ class PagesTest(unittest.TestCase):
     # 討ったことのない大物・主の戦法/禁呪も、要る数に近い順に出す（#659）
     tactics, types, places = WORLD["season"]["tactics"], WORLD["season"]["types"], WORLD["places"]
     near = []
-    for tid, kind, n in (("wall", "elite", 30), ("parry", "elite", 24), ("barrier", "boss", 30)):
+    for tid, kind, n in (("wall", "elite", 30), ("parry", "elite", 24), ("cover", "elite", 24)):  # 仁王立ち（#693）
       t = tactics["list"][tid]
       foe = WORLD["elites" if kind == "elite" else "bosses"][t["foe"]]
       need = tactics["kills"][kind]
@@ -685,7 +685,7 @@ class PagesTest(unittest.TestCase):
     self.assertIn("<th>護摩堂</th><td>なし</td>", card)  # 江戸には主の依頼がない
     self.assertIn("<th>指南所</th><td><span", card)  # 江戸の指南所は海坊主の戦法
     oshima = html.split('id="oshima"')[1].split('<div class="card')[0]
-    self.assertIn("<th>指南所</th><td>なし</td>", oshima)  # 大島には大物がいない
+    self.assertIn("<th>指南所</th><td><span", oshima)  # 大島の指南所は磯撫の仁王立ち（#693）
     self.assertIn("<th>祠</th><td>なし</td>", card)
     for town in WORLD["towns"]:
       one = html.split(f'id="{town}"')[1].split('<div class="card')[0]

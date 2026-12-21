@@ -159,8 +159,12 @@ class SiteTest(unittest.TestCase):
     root = ET.fromstring(svg)  # 正しい SVG として埋め込まれている
     self.assertEqual(list(root.iter("{http://www.w3.org/2000/svg}a")), [])  # 地図に名札（リンク）は出さない
     self.assertIsNone(root.find('.//{http://www.w3.org/2000/svg}g[@class="hero"]'))
-    self.assertIn("街道と霊場", svg)
-    self.assertNotIn("もののふがいる場所", svg)
+    self.assertNotIn("街道と霊場", html)  # 見出しは出さない。凡例は地図の枠の外（#698）
+    self.assertLess(html.index('<div id="map">'), html.index('<div class="map-legend">'))  # 凡例は枠の下
+    legend = html[html.index('<div class="map-legend">') :]
+    for label in ("町", "霊場", "陸路", "航路", "霊場への道", "移動にかかる行動回数"):
+      self.assertIn(f"</svg>{label}</span>", legend)
+    self.assertNotIn("もののふがいる場所", html)
     self.assertNotIn("まだ入れない", svg)
     self.assertNotIn("もののふの居場所", html)  # 地図のページにもののふの一覧は出さない（もののふのページで見る）
     self.assertNotIn('href="heroes/h1.html"', html)
@@ -256,7 +260,6 @@ class SiteTest(unittest.TestCase):
     self.assertIn('<button id="zall" class="wide" title="北海道・沖縄まで、地図の全体を見せる">全体</button>', html)
     self.assertIn("data-full=", html)
     self.assertIn("svg.dataset.full", website.MAP_JS)
-    self.assertIn("#map.zoomed-out .map-legend{display:none}", html)  # 縮小したら、見出しと凡例は出さない
 
   def test_map_can_hide_costs_and_names(self):
     """絵図の右上のボタンで、行動回数の札と町・霊場の名前を出し分ける（初めは両方出す。#338）。"""

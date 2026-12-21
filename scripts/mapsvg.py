@@ -190,8 +190,71 @@ def trail_access(world: dict) -> dict[str, tuple[str, int]]:
   return out
 
 
-def render(world: dict, entries: list[tuple[dict, dict]], grid: bool = False) -> str | None:
+TITLE = ("街道と霊場", "道の上の数字は、移動にかかる行動回数です")
+
+
+def legend_items(ly: float, here: bool) -> list[tuple[str, float, float, str]]:
+  """凡例の項目（見本の図形, 図形の左端の x, 文字の x, 文字）。図形は高さ ly の行に描く。"""
+  items = [
+    (f'<circle cx="34" cy="{ly - 5}" r="9" fill="#fff3c4" stroke="#6b4a1f" stroke-width="2.5"/>', 23, 50, "町"),
+    (
+      f'<path d="M100,{ly - 16} L110,{ly - 5} L100,{ly + 6} L90,{ly - 5} Z" fill="#3a1414" stroke="#e8c070" '
+      'stroke-width="2"/>',
+      88,
+      118,
+      "霊場",
+    ),
+    (f'<path d="M180,{ly - 5} H230" fill="none" {ROAD_STYLE["land"]}/>', 177, 238, "陸路"),
+    (f'<path d="M290,{ly - 5} H340" fill="none" {ROAD_STYLE["sea"]}/>', 287, 348, "航路"),
+    (f'<path d="M400,{ly - 5} H450" fill="none" {ROAD_STYLE["trail"]}/>', 397, 458, "霊場への道"),
+    (badge(590, ly - 5, 3, "land", "legend"), 581, 602, "移動にかかる行動回数"),
+  ]
+  if here:
+    items.append(
+      (
+        f'<circle cx="780" cy="{ly - 5}" r="9" fill="none" stroke="#dc2626" stroke-width="3"/>',
+        769,
+        796,
+        "もののふがいる場所",
+      )
+    )
+  return items
+
+
+def legend_svg(canvas_w: float, canvas_h: float, here: bool) -> list[str]:
+  """SVG の中に描く見出し（左上）と凡例（右下）。地図の上に重なるので、下に紙の色の札を敷く（確認用の地図で使う）。"""
+  ly = canvas_h - 22
+  legend_w = 940 if here else 770
+  out = [
+    '<g class="map-legend">',
+    '<rect x="12" y="12" width="320" height="58" rx="6" fill="#f6efdc" fill-opacity="0.9"/>',
+    f'<text x="24" y="38" font-size="24" font-weight="bold" fill="#3f2f22">{TITLE[0]}</text>',
+    f'<text x="24" y="60" font-size="13" fill="#6b5a48">{TITLE[1]}</text>',
+    f'<g transform="translate({canvas_w - legend_w - 24},0)">',
+    f'<rect x="12" y="{ly - 22}" width="{legend_w}" height="30" rx="6" fill="#f6efdc" fill-opacity="0.9"/>',
+  ]
+  for shape, _, tx, label in legend_items(ly, here):
+    out.append(shape)
+    out.append(f'<text x="{tx}" y="{ly}" font-size="13" fill="#3f2f22">{escape(label)}</text>')
+  out.append("</g></g>")
+  return out
+
+
+def legend_html(here: bool = False) -> str:
+  """サイトの絵図の枠の下に置く凡例（HTML。見本の図形は小さな SVG。#698）。"""
+  ly, parts = 17, []
+  for shape, x0, tx, label in legend_items(ly, here):
+    w = tx - 4 - x0
+    parts.append(
+      f'<span><svg width="{w}" height="26" viewBox="{x0} -1 {w} 26" aria-hidden="true">{shape}</svg>'
+      f"{escape(label)}</span>"
+    )
+  return '<div class="map-legend">' + "".join(parts) + "</div>"
+
+
+def render(world: dict, entries: list[tuple[dict, dict]], grid: bool = False, legend: bool = True) -> str | None:
   """SVG の文字列。map.json に layout がなければ None。entries は (名簿の行, 状態)。
+  legend=False なら、見出しと凡例を描かない（サイトの絵図は、枠の外に HTML で置く。#698）。
   もののふは、いる場所に赤い丸だけを出す（名前はマウスを乗せたときの説明）。"""
   layout = world.get("layout")
   if not layout:
@@ -302,40 +365,7 @@ def render(world: dict, entries: list[tuple[dict, dict]], grid: bool = False) ->
   if grid:
     out += grid_lines(ox, oy, width, height)
 
-  # 見出し（左上）と凡例（右下。左下の種子島・屋久島に重ねない）。地図の上に重なるので、下に紙の色の札を敷く。
-  # サイトの絵図で最初の範囲より縮小したときは出さない（class="map-legend"）
-  ly = canvas_h - 22
-  legend_w = 940 if here else 770
-  out.append('<g class="map-legend">')
-  out.append('<rect x="12" y="12" width="320" height="58" rx="6" fill="#f6efdc" fill-opacity="0.9"/>')
-  out.append('<text x="24" y="38" font-size="24" font-weight="bold" fill="#3f2f22">街道と霊場</text>')
-  out.append('<text x="24" y="60" font-size="13" fill="#6b5a48">道の上の数字は、移動にかかる行動回数です</text>')
-  out.append(f'<g transform="translate({canvas_w - legend_w - 24},0)">')
-  out.append(f'<rect x="12" y="{ly - 22}" width="{legend_w}" height="30" rx="6" fill="#f6efdc" fill-opacity="0.9"/>')
-  legend = [
-    (f'<circle cx="34" cy="{ly - 5}" r="9" fill="#fff3c4" stroke="#6b4a1f" stroke-width="2.5"/>', 50, "町"),
-    (
-      f'<path d="M100,{ly - 16} L110,{ly - 5} L100,{ly + 6} L90,{ly - 5} Z" fill="#3a1414" stroke="#e8c070" '
-      'stroke-width="2"/>',
-      118,
-      "霊場",
-    ),
-    (f'<path d="M180,{ly - 5} H230" fill="none" {ROAD_STYLE["land"]}/>', 238, "陸路"),
-    (f'<path d="M290,{ly - 5} H340" fill="none" {ROAD_STYLE["sea"]}/>', 348, "航路"),
-    (f'<path d="M400,{ly - 5} H450" fill="none" {ROAD_STYLE["trail"]}/>', 458, "霊場への道"),
-    (badge(590, ly - 5, 3, "land", "legend"), 602, "移動にかかる行動回数"),
-  ]
-  if here:
-    legend.append(
-      (
-        f'<circle cx="780" cy="{ly - 5}" r="9" fill="none" stroke="#dc2626" stroke-width="3"/>',
-        796,
-        "もののふがいる場所",
-      )
-    )
-  for shape, tx, label in legend:
-    out.append(shape)
-    out.append(f'<text x="{tx}" y="{ly}" font-size="13" fill="#3f2f22">{escape(label)}</text>')
-  out.append("</g></g>")
+  if legend:
+    out += legend_svg(canvas_w, canvas_h, bool(here))
   out.append("</svg>")
   return "\n".join(out) + "\n"

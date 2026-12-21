@@ -1257,9 +1257,15 @@ def build_guide(world: dict) -> str:
           for b, x in bl["list"].items()
         ],
       )
-      + '<p class="note">'
-      + escape("・".join(world["seas"][s]["name"] for s in world["seas"] if s not in bl["list"]) or "")
-      + ("の加護は、航路が開いたときに決める。</p>" if any(s not in bl["list"] for s in world["seas"]) else "</p>"),
+      + (
+        f'<p class="note">{escape("・".join(undecided))}の加護は、その地方・海域を開くときに決める。</p>'
+        if (
+          undecided := [
+            r["name"] for rid, r in [*world["areas"].items(), *world["seas"].items()] if rid not in bl["list"]
+          ]
+        )
+        else ""
+      ),
     )
   )
   rules = [

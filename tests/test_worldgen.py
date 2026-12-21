@@ -49,9 +49,13 @@ class TablesTest(unittest.TestCase):
     self.assertEqual(len(spots), len(set(spots)))  # 同じ座標に 2 つ置かない
     for x, y in spots:
       self.assertTrue(x0 <= x < x1 and y0 <= y < y1, (x, y))
+    # 蝦夷・琉球（#696）のほかの町・霊場は、どれも最初に見せる範囲の中（松前は、実際の位置でも範囲の中）
     w, h = MAP["layout"]["size"]
-    for x, y in spots:  # 今の町・霊場は、どれも最初に見せる範囲の中（北海道・南西諸島には、まだ置かない。#696）
-      self.assertTrue(0 <= x < w and 0 <= y < h, (x, y))
+    outer = {m for aid, _, _, members in lore.AREAS if aid in ("ezo", "ryukyu") for m in members}
+    for n, x, y in places.TOWNS + places.DUNGEONS:
+      if n not in outer:
+        self.assertTrue(0 <= x < w and 0 <= y < h, n)
+    self.assertTrue(any(not (0 <= x < w and 0 <= y < h) for n, x, y in places.TOWNS if n in outer))
 
   def test_every_town_has_its_tables(self):
     towns = set(self.TOWN_NAMES)

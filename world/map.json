@@ -6,12 +6,15 @@
   {"id": "hokuriku", "name": "北陸", "en": "Hokuriku"},
   {"id": "kinai", "name": "畿内", "en": "Kinai"},
   {"id": "saigoku", "name": "西国", "en": "Saigoku"},
-  {"id": "kyushu", "name": "九州", "en": "Kyushu"}
+  {"id": "kyushu", "name": "九州", "en": "Kyushu"},
+  {"id": "ezo", "name": "蝦夷", "en": "Ezo"},
+  {"id": "ryukyu", "name": "琉球", "en": "Ryukyu"}
  ],
  "seas": [
   {"id": "pacific", "name": "大海", "en": "Great Sea"},
   {"id": "sea_of_japan", "name": "北海", "en": "Northern Sea"},
-  {"id": "inland_sea", "name": "内海", "en": "Inner Sea"}
+  {"id": "inland_sea", "name": "内海", "en": "Inner Sea"},
+  {"id": "south_sea", "name": "南海", "en": "Southern Sea"}
  ],
  "open": [
   "edo",
@@ -400,6 +403,97 @@
    "text": "薩摩の城下町。錦江湾をはさんで、火を噴く桜島と向き合う。灰の降る日は、火の物の怪が騒ぐという",
    "pos": [171,879],
    "quests_per_day": 4
+  },
+  {
+   "id": "tanegashima",
+   "type": "town",
+   "name": "種子島",
+   "en": "Tanegashima",
+   "alias": "港町",
+   "area": "kyushu",
+   "region": "大隅",
+   "emoji": "⚓",
+   "text": "薩摩の南の島の港町。南蛮船が流れ着き、鉄砲が伝わった。鍛冶の槌の音が、浜まで響く",
+   "pos": [179,999],
+   "quests_per_day": 3
+  },
+  {
+   "id": "matsumae",
+   "type": "town",
+   "name": "松前",
+   "en": "Matsumae",
+   "alias": "港町",
+   "area": "ezo",
+   "region": "蝦夷",
+   "emoji": "⚓",
+   "text": "蝦夷地の南の端の湊。館に和人が集まり、海を渡って昆布や鮭を本州へ送る。冬の海峡は荒れ、渡る船を拒む",
+   "pos": [1433,25],
+   "quests_per_day": 4
+  },
+  {
+   "id": "yoichi",
+   "type": "town",
+   "name": "余市",
+   "en": "Yoichi",
+   "alias": "港町",
+   "area": "ezo",
+   "region": "蝦夷",
+   "emoji": "⚓",
+   "text": "蝦夷地の西の浜の湊。アイヌの村があり、鰊の群れが来る春には浜が銀色に光る。山にはカムイが宿るという",
+   "pos": [1555,-151],
+   "quests_per_day": 3
+  },
+  {
+   "id": "akkeshi",
+   "type": "town",
+   "name": "厚岸",
+   "en": "Akkeshi",
+   "alias": "港町",
+   "area": "ezo",
+   "region": "蝦夷",
+   "emoji": "⚓",
+   "text": "蝦夷地の東の入り江の湊。アイヌの人々が、北の島々の品を持って交易に集まる。霧の向こうから、見慣れぬ船が来ることもある",
+   "pos": [1923,-25],
+   "quests_per_day": 3
+  },
+  {
+   "id": "naze",
+   "type": "town",
+   "name": "名瀬",
+   "en": "Naze",
+   "alias": "港町",
+   "area": "ryukyu",
+   "region": "奄美",
+   "emoji": "⚓",
+   "text": "奄美大島の湊。琉球と薩摩を行き来する船が風を待つ。森の奥のガジュマルには、ケンムンが棲むという",
+   "pos": [-43,1219],
+   "quests_per_day": 3
+  },
+  {
+   "id": "naha",
+   "type": "town",
+   "name": "那覇",
+   "en": "Naha",
+   "alias": "港町",
+   "area": "ryukyu",
+   "region": "琉球",
+   "emoji": "⚓",
+   "text": "琉球の都、首里の湊。明や南の国々の船が出入りし、色とりどりの品が並ぶ。御嶽の森には、神が降りるという",
+   "pos": [-291,1417],
+   "quests_per_day": 5
+  },
+  {
+   "id": "nakijin",
+   "type": "town",
+   "name": "今帰仁",
+   "en": "Nakijin",
+   "alias": "城下町",
+   "area": "ryukyu",
+   "region": "琉球",
+   "emoji": "🏯",
+   "text": "琉球の北の山の城。長い石垣が尾根を走る。滅んだ北山の王の兵が、今も夜の石垣を守っているという",
+   "pos": [-251,1383],
+   "quests_per_day": 3
   },
   {
    "id": "hakkoda",
@@ -809,6 +903,42 @@
    "sea": "pacific",
    "terrain": [["sea",100]],
    "path": [[1108,783],[1113,783],[1117,777],[1151,743],[1159,727],[1171,715],[1171,701],[1183,689],[1178,683]]
+  },
+  {
+   "from": "tosaminato",
+   "to": "matsumae",
+   "distance": 4,
+   "kind": "sea",
+   "sea": "sea_of_japan",
+   "terrain": [["sea",100]],
+   "path": [[1432,82],[1429,81],[1425,77],[1427,25],[1433,25]]
+  },
+  {
+   "from": "kagoshima",
+   "to": "tanegashima",
+   "distance": 4,
+   "kind": "sea",
+   "sea": "south_sea",
+   "terrain": [["sea",100]],
+   "path": [[171,879],[173,877],[175,879],[175,893],[177,895],[175,897],[173,915],[169,919],[169,945],[167,947],[167,959],[187,979],[189,995],[185,999],[179,999]]
+  },
+  {
+   "from": "tanegashima",
+   "to": "naze",
+   "distance": 9,
+   "kind": "sea",
+   "sea": "south_sea",
+   "terrain": [["sea",100]],
+   "path": [[179,999],[185,999],[185,1007],[189,1013],[187,1043],[167,1063],[105,1063],[-39,1207],[-43,1219]]
+  },
+  {
+   "from": "naze",
+   "to": "naha",
+   "distance": 10,
+   "kind": "sea",
+   "sea": "south_sea",
+   "terrain": [["sea",100]],
+   "path": [[-43,1219],[-39,1207],[-45,1199],[-53,1199],[-59,1205],[-113,1205],[-273,1365],[-279,1377],[-279,1387],[-285,1393],[-285,1399],[-297,1411],[-297,1413],[-291,1417]]
   }
  ]
 }

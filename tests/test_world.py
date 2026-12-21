@@ -310,7 +310,7 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: r["map"]["areas"].append({"id": "kinai", "name": "x"}), ["areas", "重複"])
     self.assertError(lambda r: r["map"]["places"][0].update(en=""), ["en"])
     world = W.load_world()
-    self.assertEqual(len(world["areas"]), 7)
+    self.assertEqual(len(world["areas"]), 9)
     for p in world["places"].values():  # どの町・霊場にも地方と英語名がある（島の町は海域。#669）
       self.assertIn(p["area"], {**world["areas"], **world["seas"]} if p["type"] == "town" else world["areas"])
       self.assertTrue(p["en"])
@@ -821,7 +821,14 @@ class BattleDataTest(unittest.TestCase):
   def test_dojo_is_checked(self):
     dojo = lambda r: r["season"]["dojo"]  # noqa: E731
     self.assertError(lambda r: r["season"].pop("dojo"), ["dojo"])
-    self.assertError(lambda r: dojo(r)["stats"].pop("kyushu"), ["dojo", "stats", "kyushu"])
+    self.assertError(lambda r: dojo(r)["stats"].pop("kyushu"), ["dojo", "stats", "kyushu"])  # 加護のある地方
+    self.assertError(lambda r: dojo(r)["stats"].pop("bando"), ["dojo", "stats", "edo"])  # 開いた町の地方
+
+    def closed_area_without_stat(r):  # 開いていない地方（町を開いておらず、加護もない）の能力は、書かなくてよい（#696）
+      dojo(r)["stats"].pop("kyushu")
+      r["season"]["blessings"]["list"].pop("kyushu")
+
+    self.assertEqual([e for e in errors_after(closed_area_without_stat) if "dojo" in e], [])
     self.assertError(lambda r: dojo(r)["stats"].update(bando="luck"), ["dojo", "stats"])
     self.assertError(lambda r: dojo(r)["stats"].update(moon="might"), ["dojo", "stats"])  # 地方・海域でない
     self.assertError(lambda r: dojo(r)["stats"].update(inland_sea="might"), ["dojo", "stats"])  # 町のない海域

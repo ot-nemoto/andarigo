@@ -570,18 +570,19 @@ class PagesTest(unittest.TestCase):
     self.assertIn("160文", card)
     self.assertIn("0文", card)
 
-  def test_temper_is_shown(self):
-    """気質（#559）: 詳細の見出しのチップ・一覧のカード・手引きの表・毎日のログに出す。"""
+  def test_role_is_shown(self):
+    """役割（#680）: 詳細の見出しのチップ・一覧のカード・手引きの表・毎日のログに出す。気質は出さない。"""
     entries, _, today = party(2, 1)
     hero, state = entries[0]
-    t = game.temper(WORLD, state)
+    t = game.role_info(WORLD, state)
     html = website.build_hero(WORLD, hero, state)
     self.assertIn(f'<span class="hp-chip" title="{t["text"]}">{t["name"]}</span>', html)
     self.assertIn(f'<span class="note">{t["name"]}</span>', website.build_heroes(WORLD, entries, today))
     guide = website.build_guide(WORLD)
-    for x in game.tempers(WORLD).values():
-      self.assertIn(x["name"], guide)
-    self.assertIn(f"気質: {t['name']}", view.build_text(WORLD, state))
+    for x in WORLD["season"]["roles"].values():
+      self.assertIn(f"<td>{x['name']}</td>", guide)
+    self.assertIn(f"役割: {t['name']}", view.build_text(WORLD, state))
+    self.assertNotIn("気質", guide + html + view.build_text(WORLD, state))
 
   def test_hero_page_shows_slain_breakdown(self):
     entries, _, _ = party(2, 2)
@@ -777,7 +778,7 @@ class PagesTest(unittest.TestCase):
     self.assertIn(f"高札の張り出しの回（{period} 行動）ごとに 1 つまで", html)  # 戦法（tactic_learned は turn の目印）
     self.assertIn(f"受けていた依頼は失敗になる。{cfg['fall_rest']} 回ぶん休んでから、また行動する", html)
     self.assertIn("高札の依頼は次の張り出しで、受付中に戻る（主は受付の期限までなら）", html)
-    self.assertIn("気質ごとの回数だけ高札が張り出されたら", html)
+    self.assertIn(f"町に着いてから、高札が {cfg['stay_periods']} 回張り出されたら", html)
     for word in ("翌朝", "日数", "その日はもう行動しない", "1 日 1 つ", "依頼が終わって行動が残ったら"):
       self.assertNotIn(word, html)
 

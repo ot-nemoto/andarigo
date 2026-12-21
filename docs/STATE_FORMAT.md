@@ -82,8 +82,6 @@
   "id": "h1",
   "name": "アリス",
   "stats": {"spi": 64, "guard": 16, "might": 14, "art": 28, "vit": 28, "mob": 93, "wit": 30, "sight": 127},
-  "temper": "seeker",
-  "temper_dealt": true,
   "skills": [{"stat": "wit", "kind": "flat", "value": 5}, {"stat": "sight", "kind": "rate", "value": 20}],
   "tactics": ["wall"],
   "day": 130,
@@ -115,8 +113,6 @@
 |---|---|
 | `id` / `name` | もののふの ID と名前（名前は名簿 `world/roster.json` のもの。読むたびに名簿に合わせる） |
 | `stats` | もとの 8 つの能力（気力 `spi`・防御 `guard`・武力 `might`・武芸 `art`・体力 `vit`・機動 `mob`・軍略 `wit`・見切 `sight`）。整数で、合計は `world/season.json` の `hero.total`（400）。もののふの ID で決まり（`game.random_stats`）、変わらない |
-| `temper` | 気質（`world/season.json` の `tempers` の ID。地元 `local`・行商 `merchant`・腕試し `bold`・求道 `seeker`）。依頼の選び方と町にいる長さ（張り出しの回の数）が変わる。実行のたびに、名簿のもののふの間で人数がそろうように配り（`game.deal_tempers`）、配ったら変えない。気質のない状態・消えた気質は、読み込むときに仮に ID から付け（`game.temper_of`）、配り直す |
-| `temper_dealt` | 名簿のもののふの間で気質を配ったか（`true` なら、もう変えない） |
 | `skills` | 特性の一覧（`season.json` の `skills.size`（4）まで。同じ特性が重なってもよい）。特性は `{"stat": 能力, "kind": "flat"（+n）か "rate"（もとの能力の +n%）, "value": n}` |
 | `tactics` | 覚えた戦法の ID（覚えた順。`season.json` の `tactics.list`）。読み込むときに、今の world/ にない戦法と重なりを外す。戦法/禁呪の枠の数は書かず、`slain` の大物・主の種類の数からその場で数える |
 | `blessings` | 持っている加護（地方・海域の ID。`season.json` の `blessings.list`。`blessings.size`（2）まで。#660）。読み込むときに、今の world/ にない加護と重なりと、枠を超えた分を外す。#660 より前の状態にはなく、空にする |
@@ -132,7 +128,7 @@
 | `road` | 道を進んでいる途中なら `{"to": 行き先の町, "left": 残りの行動回数}`、町にいれば `null` |
 | `quest` | 受けている依頼（なければ `null`）。`type` は `hunt`（討伐）/ `deliver`（配達）/ `patrol`（となりの町への旅。報酬なし）/ `elite`（大物）/ `boss`（主）。`place` が目的地、`report` が報告する町（旅は `null`）、`progress` / `count` が進み具合、`cost` が必要な行動回数、`reward` が報酬 `{"gold": 値}`（お金。`town` は依頼を出した町）。討伐は `steps`（残りの段取り）と `away`（町から何行動離れているか。絵図に描く位置）、配達は `danger`（危なさ。道の物の怪の能力の倍率）と `cargo`（荷）。大物・主は `foe`（相手）、`members`（組の全員の ID）、`allies`（ほかのメンバーの名前）、`battle`（「戦い」の行動の前に決まった戦いの結果 `{"win", "time", "timeout", "hp": このもののふの戦いのあとの生命, "allies": 一緒に戦った人の名前}`。決まるまではない。#606 より前に受けた依頼は、組ができた糶で決まった結果を持ち、`allies` はない）、`credited`（勝って討った扱いにした。報酬などは受け取り済みで、帰り道で力尽きても失敗にしない。#606）、`steps`（`go`・`fight`・`back` の残りの段取り）と `away`。報酬はお金（`reward` が `{"gold": 値}`。#574 より前に受けた依頼の `skill`・`art` は使わない）。はじめて討った相手なら、戦法/禁呪の枠が 1 つ開く |
 | `taken` | この行動で受けた依頼の ID（同じ依頼を 2 度受けないために使う。行動ごとに消す） |
-| `stay` | 今の町に着いた日 `{"town": 町, "since": 日付, "since_tick": 着いた張り出しの回}`。着いた回から、気質の `stay_days` 回（目指す町の外では `away_days` 回）の張り出しがたったら旅に出る（`since_tick` のない状態は `since` の日の 0 回目とする） |
+| `stay` | 今の町に着いた日 `{"town": 町, "since": 日付, "since_tick": 着いた張り出しの回}`。着いた回から、`season.json` の `stay_periods` 回（全員同じ）の張り出しがたったら旅に出る（`since_tick` のない状態は `since` の日の 0 回目とする） |
 | `record` | これまでの成績（倒した物の怪・依頼の達成と失敗・討伐と配達ごとの達成・力尽きた回数・道場で学んだ特性の回数 `skills_learned`・大物と主を討った数 `elites_won`・`bosses_won`・総当たりの番付で勝った・負けた回数の通算 `duel_wins`・`duel_losses`（2026-12-19 から数える）） |
 | `slain` | 倒した物の怪と、討った大物・主（`monsters.json` の `monsters`・`elites`・`bosses` の ID → 回数）。物の怪は勝った回数（強い物の怪も同じ ID。逃げられたら数えない）で、2026-12-16 より前の討伐は数えていないので、合計は `record.kills` より少ないことがある。物の怪と大物・主の ID は重ならない（world のチェック） |
 | `duel` | 最後の総当たりの番付 `{"date", "rank", "wins", "losses", "of"（その日の人数）}`（まだなければ `null`） |
@@ -144,6 +140,7 @@
 - workflow が動かなかった日の進め方は、[DATA_FLOW.md](DATA_FLOW.md) の「バッチが抜けた・遅れたとき」に書きます（`last_date`・`slots` から、残りの行動を決めます）。
 - 読み込むときに、足りない項目は初期値で補います。壊れたスキル・成績の値は外し、`world/` から消えた場所にいれば最初の町に戻し、
   消えた場所・町・物の怪を参照する依頼は取り消します（日誌に知らせを残す）。
+- 気質のあったころの `temper`・`temper_dealt`（#559・#564）は、読み込むときに捨てます（気質は #680 でやめた）。
 - `hero.potions` がない・壊れている状態は 0 に、`potion.keep` を超えていれば `keep` にします（#620）。`hero.gold` が負や整数でなければ 0 にします。
 - `stats` がない・合計が違う状態（レベル制のころの状態。本番（master）の v0.6.0 の状態は、次のリリースのあと初めて読むときにここを通る）は、読み込むときに新しい形式で作り直します。引き継ぐのは名前・居場所（開放した町なら）・最後に寄った町・`day`・`last_date`・日誌で、能力は配り直し、生命は満タンにします（レベル・武具・特性・シーズンの記録は捨てる）。次の日の日誌に、決まりが変わったことを書きます。
 

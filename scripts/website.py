@@ -547,7 +547,7 @@ def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> 
     heroes.append(
       (f'<div class="card hcard">{por}<div class="txt">' if por else '<div class="card">')
       + f'<h3><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a> '
-      + f'<span class="note">{escape(game.temper(world, s)["name"])}</span>'
+      + f'<span class="note">{escape(game.role_info(world, s)["name"])}</span>'
       + "</h3>"
       f"<div>{escape(view.location(world, s))}</div>"
       f"<div>生命 {hero['hp']}/{st['max_hp']}　{hero['gold']}文　💊{hero['potions']}　{escape(view.duel_text(s))}</div>"
@@ -1274,8 +1274,7 @@ def build_guide(world: dict) -> str:
       "（はがす・失敗した依頼を戻す・空いた枠に貼る）。"
       "依頼は、行動のたびに、その前の糶で、町にいて依頼を持たないもののふが一斉に選ぶ（町に戻ったら、次の行動で受けられる。その行動で旅籠か野宿で休むもののふは、糶に出ない）。"
       "どのもののふも高札から 1 つ希望を出し、"
-      "重なった依頼はくじで決める。外れたもののふは、残りの依頼から選び直す。最後まで外れたもののふは、となりの町へ旅に出る"
-      "（目指す町にいるなら、町を離れずに散策する）",
+      "重なった依頼はくじで決める。外れたもののふは、残りの依頼から選び直す。最後まで外れたもののふは、となりの町へ旅に出る",
     ),
     (
       "討伐",
@@ -1291,13 +1290,10 @@ def build_guide(world: dict) -> str:
     ("依頼の失敗", "報酬はもらえない。高札の依頼は次の張り出しで、受付中に戻る（主は受付の期限までなら）"),
     (
       "長くいた町",
-      "町に着いてから、気質ごとの回数だけ高札が張り出されたら、依頼を受けず、となりの町へ旅に出る"
+      f"町に着いてから、高札が {cfg['stay_periods']} 回張り出されたら、依頼を受けず、となりの町へ旅に出る"
       "（その張り出しの回に依頼から帰ってきたばかりなら、旅に出るのは次の回）",
     ),
-    (
-      "気質",
-      "もののふごとに決まっていて、変わらない。高札の依頼の選び方と、町にいる長さ（張り出しの回数）が変わる（下の表）",
-    ),
+    ("依頼の選び方", "受付中の依頼（大物・主を除く）から、どれも同じ割合で選ぶ"),
   ]
   for kind in ("elite", "boss"):
     pc = game.party_cfg(world, kind)
@@ -1322,16 +1318,17 @@ def build_guide(world: dict) -> str:
       )
     )
   cards.append(("依頼", table(("場面", "どうなるか"), quest_rows)))
-  temper_rows = [
-    (
-      escape(t["name"]),
-      escape(t["text"]),
-      f"張り出し {t['stay_days']} 回"
-      + (f"（よそでは {t['away_days']} 回）" if t["away_days"] != t["stay_days"] else ""),
-    )
-    for t in game.tempers(world).values()
+  role_rows = [
+    (escape(r["name"]), "・".join(B.STAT_NAMES[k] for k in r["stats"]), escape(r["text"]))
+    for r in cfg["roles"].values()
   ]
-  cards.append(("気質", table(("気質", "依頼の選び方", "町にいる長さ"), temper_rows)))
+  cards.append(
+    (
+      "役割",
+      "<p>もとの能力のうち、いちばん高い能力が入っている役割になる（同じ値なら能力の並びで先のもの。変わらない）</p>"
+      + table(("役割", "能力", "役目"), role_rows),
+    )
+  )
 
   def shares(table_: dict, names: dict) -> str:
     total = sum(table_.values())
@@ -1350,7 +1347,7 @@ def build_guide(world: dict) -> str:
     ),
     (
       "散策",
-      "町で依頼を受けず、旅にも出ないとき（目指す町に受けられる依頼がない・糶に出ていなかった・"
+      "町で依頼を受けず、旅にも出ないとき（糶に出ていなかった・"
       "長くいた町を離れるのを次の張り出しの回にする）は、町の周りを散策する: "
       + escape(shares(cfg["stroll_events"], event_names)),
     ),
@@ -1571,8 +1568,8 @@ def hp_meter(label: str, value: int, top: int, cls: str = "") -> str:
 
 
 def hero_head(world: dict, hero: dict, state: dict) -> str:
-  """見出し: 立ち絵・二つ名と名前・チップ（気質・日数・番付）・居場所・生命・お金。"""
-  h, st, tp = state["hero"], game.stats(world, state), game.temper(world, state)
+  """見出し: 立ち絵・二つ名と名前・チップ（役割・日数・番付）・居場所・生命・お金。"""
+  h, st, tp = state["hero"], game.stats(world, state), game.role_info(world, state)
   por = portrait(hero, "l", depth=1)
   d = state.get("duel")
   duel = f"番付 {d['rank']} 位 / {d['of']} 人" if d else "番付 —"

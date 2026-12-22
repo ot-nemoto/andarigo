@@ -30,6 +30,16 @@ ruff format .                          # フォーマッター（インデント
 - 遅いテスト（`RegenerationTest`）は、地図の生成（`tools/worldgen/make.py`）を一時ディレクトリの中だけで通しで動かし、コミット済みの `world/map.json`・`world/map-base.svg` と完全に一致するかを確かめる（乱数の種が決まっているので、同じ地図になる）。`tools/worldgen/` を直したときや、`world/map.json` を手で直したときに動かす。ふだんのテストでは飛ばす
 - PR を作った・更新したとき（と master への push・毎日の実行のあと）に、サイト公開のワークフロー（`.github/workflows/pages.yml`）が CI としてリンター・フォーマット・テストを確かめる（PR では公開しない。同じリポジトリから master 宛ての PR だけは、プレビュー `pr-<番号>` を出す）
 
+## コメントから Claude に頼む
+
+Issue・PR のコメントに `@claude` と書くと、GitHub Actions の中で Claude Code が動く（`.github/workflows/claude.yml`）。Issue を作るときの本文や、PR のレビューに `@claude` があっても動くので、例として書くときは気をつける。
+
+- 頼み方: Issue に作業の中身を書き、`@claude この Issue を進めて` とコメントする。Claude は調査結果と方針をコメントして止まる。方針でよければ `@claude 承認。進めて` とコメントすると、PR の作成・レビューと対応・CI の確認まで進み、最後に結果をまとめてコメントする。マージは人が行う（結果のまとめが付くまでマージしない）
+- PR ができたあとの直しは、その PR に `@claude` を付けたコメントで頼む。前の依頼が終わってから、1 回のコメントにまとめて頼む（依頼はリポジトリ全体で 1 つずつ順に動く。前の依頼の途中に同じ PR へ次を頼むと、前の実行の push で止まる）
+- 動かせるのは、リポジトリの持ち主だけ（ほかの人のコメントでは動かない）。`@claude` の前後には半角の空白を入れる（ないと `Check the mention` のステップが失敗する）
+- 動かないときは、[Actions の画面](https://github.com/ot-nemoto/warriors-road/actions/workflows/claude.yml) でコメントを書いた時刻の実行を見る（Claude 自身のコメントでも灰色（Skipped）の実行が増える）
+- トークンの期限が切れたら、Claude Code の入ったターミナルで `claude setup-token` を実行し、出た文字列で [Secrets](https://github.com/ot-nemoto/warriors-road/settings/secrets/actions) の `CLAUDE_CODE_OAUTH_TOKEN` を更新する（文字列はチャット・Issue に貼らない）
+
 ---
 
 ## もののふの冒険（テキスト RPG）
@@ -142,6 +152,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 | `.github/actions/r2-state` | ゲームの状態を Cloudflare R2 から取得する・R2 に保存する |
 | `.github/actions/restore-state` | 取得した状態（アーティファクト）で `.state/` を置き換える（毎日の実行とサイトの書き出しで使う） |
 | `.github/workflows/pages.yml` | CI（Ruff のリンター・フォーマット、テスト）と、サイトの公開。master・develop への push と、毎日の実行（開発の張り出しのバッチのあとは除く）のあとに、CI が通ったら website.py でサイトを書き出して Cloudflare Pages に公開する。同じリポジトリから master への PR は、プレビュー `pr-<番号>` を出す。流れは [docs/DATA_FLOW.md](docs/DATA_FLOW.md) |
+| `.github/workflows/claude.yml` | Issue・PR のコメントの `@claude` で Claude Code を動かす（持ち主のコメントだけ。依頼は 1 つずつ順に動く。Secret `CLAUDE_CODE_OAUTH_TOKEN` を使う）。使い方は上の「コメントから Claude に頼む」 |
 
 ```sh
 python scripts/rpg.py --dry-run --actions 4       # 記録せずに今日の分を試す（行動回数を指定。名簿のもののふで）

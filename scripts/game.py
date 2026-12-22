@@ -33,7 +33,7 @@ RECORD_KEYS = (
   "delivers_done",
   "deaths",
   "skills_learned",
-  "elites_won",  # 討った大物（何人かで討っても、1 人 1 体と数える）
+  "elites_won",  # 討った大物（前の形式の組で討っても、1 人 1 体と数える）
   "bosses_won",  # 討った主
   "duel_wins",  # 総当たりの番付で勝った回数の通算（#597 から数える）
   "duel_losses",  # 総当たりの番付で負けた回数の通算
@@ -563,18 +563,13 @@ def save_state(state: dict, path: Path) -> None:
 
 
 # ---- 依頼 -----------------------------------------------------------------------------
-PARTY_TYPES = ("elite", "boss")  # 何人かで挑む依頼（大物・主）
+PARTY_TYPES = ("elite", "boss")  # 大物・主の依頼（1 人で挑む。#726 より前は何人かで組んで挑んだ）
 QUEST_TYPES = ("hunt", "deliver", "patrol", *PARTY_TYPES)
 
 
 def party_cfg(world: dict, kind: str) -> dict:
   """大物・主の依頼の決まり（season.json の combat.party）。"""
   return world["season"]["combat"]["party"][kind]
-
-
-def party_size(world: dict, kind: str) -> int:
-  """大物・主に挑む人数（combat.standards の size）。"""
-  return world["season"]["combat"]["standards"][kind]["size"]
 
 
 def foe_of(world: dict, quest: dict) -> dict | None:
@@ -598,7 +593,8 @@ def party_quest_ok(world: dict, quest: dict, steps: bool = True) -> bool:
   members, battle, path = quest.get("members"), quest.get("battle"), quest.get("steps")
   return (
     isinstance(members, list)
-    and len(members) == party_size(world, quest["type"])
+    and len(members) >= 1  # 1 人（#726）。前の形式の 2〜3 人の組も、最後まで進める
+    and all(isinstance(h, str) for h in members)
     # 戦いの結果は「戦い」の行動で決まる（#606）。前の形式は、組ができたときに決めた結果を持っている
     and (
       battle is None
@@ -1043,7 +1039,9 @@ def quest_detail(world: dict, quest: dict) -> str:
   if quest["type"] in PARTY_TYPES:
     foe = foe_of(world, quest)
     where = places[foe["dungeon"]]["name"] if quest["type"] == "boss" else f"{place}の近く"
-    return f"{where}で{foe['name']}を {party_size(world, quest['type'])} 人で討つ"
+    members = quest.get("members") or []
+    together = f"（{len(members)} 人で）" if len(members) > 1 else ""  # 前の形式の組（#726 より前）
+    return f"{where}で{foe['name']}を討つ{together}"
   if quest["type"] == "hunt":
     return (
       f"{places[quest['report']]['name']}と{place}の間の道で"
@@ -1067,7 +1065,7 @@ def quest_text(world: dict, quest: dict) -> str:
 
 def pick_quest(board: list, rng: random.Random, taken=()) -> dict | None:
   """高札（board）から、もののふが選ぶ、ひとりで受ける依頼（なければ None）。受付中で、この行動でまだ受けていない依頼から
-  均等に選ぶ（#680）。大物・主は何人かそろわないと受けられないので、糶（pick_bid）でだけ選ぶ。"""
+  均等に選ぶ（#680）。大物・主は、糶（pick_bid）で bid_rate の割合で望むときだけ選ぶ。"""
   entries = [e for e in board if e["status"] == "open" and e["id"] not in taken and e.get("type") not in PARTY_TYPES]
   return rng.choice(entries) if entries else None
 
@@ -1174,7 +1172,7 @@ def auction_for_slot(
       bids: dict[str, list[str]] = {}
       for hid in left:
         rng = random.Random(f"auction-{d.isoformat()}-{slot}-{hid}-{rnd}")
-        # 大物・主を望むのは最初の回だけ（回をまたいで希望者を合わせないので、あとの回は 1 人で受ける依頼から選ぶ）
+        # 大物・主を望むのは最初の回だけ（外れたもののふは、あとの回でふつうの依頼から選び直す）
         e = pick_bid(world, [e for e in board_ if e["id"] in free], rng, rnd == 1)
         if e is not None:
           bids.setdefault(e["id"], []).append(hid)
@@ -1185,14 +1183,12 @@ def auction_for_slot(
       for eid, bidders in bids.items():
         e = next(x for x in board_ if x["id"] == eid)
         rng.shuffle(bidders)
-        if e.get("type") in PARTY_TYPES:
-          left += form_party(world, auction, e, bidders, states, d, name)
-          if e["id"] in auction["parties"]:
-            free.discard(eid)
-          continue
         winner = bidders[0]
         free.discard(eid)
         auction["won"][winner] = eid
+        # 大物・主も 1 人で受ける（#726）。受ける人は、依頼を受ける番に join_party で受ける
+        if e.get("type") in PARTY_TYPES:
+          auction["parties"][eid] = {"members": [winner], "names": {winner: states[winner]["name"]}}
         if len(bidders) > 1:
           note(winner, f"{name}の糶で、{e['name']}を {len(bidders)} 人で取り合い、くじに当たった")
         elif winner in lost:
@@ -1202,27 +1198,6 @@ def auction_for_slot(
         for h in bidders[1:]:
           lost.add(h)
           left.append(h)
-
-
-def form_party(world: dict, auction: dict, e: dict, bidders: list[str], states: dict, d: date, town: str) -> list[str]:
-  """大物・主の依頼の組を作る。希望者（くじの順）が人数に届けば、先頭から人数分で組になる（戦いは「戦い」の行動のときに、
-  その時点の組の生命で決める。party_fights。#606）。届かなければ組にならない。
-  組に入れなかったもののふを返す（ひとりで受ける依頼を選び直す）。"""
-  size = party_size(world, e["type"])
-  if len(bidders) < size:
-    for hid in bidders:
-      auction["notes"].setdefault(hid, []).append(f"{town}の糶で{e['name']}を望んだが、{size} 人そろわなかった")
-    return bidders
-  members = bidders[:size]
-  names = {h: states[h]["name"] for h in members}
-  auction["parties"][e["id"]] = {"members": members, "names": names}
-  for hid in members:
-    auction["won"][hid] = e["id"]
-    others = "・".join(names[h] for h in members if h != hid)
-    auction["notes"].setdefault(hid, []).append(f"{town}の糶で、{others}と組んで{e['name']}に挑むことになった")
-  for hid in bidders[size:]:
-    auction["notes"].setdefault(hid, []).append(f"{town}の糶で{e['name']}を望んだが、くじに外れた")
-  return bidders[size:]
 
 
 def with_text(allies: list[str]) -> str:

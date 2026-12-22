@@ -751,8 +751,12 @@ def prune_guild(world: dict, guild: dict) -> list[str]:
   for town, entries in guild.get("towns", {}).items():
     if not isinstance(entries, list):
       continue
-    kept = [e for e in entries if not isinstance(e, dict) or quest_ok(world, e, steps=False)]
-    dropped += [e.get("id") for e in entries if isinstance(e, dict) and e not in kept]
+    kept = []
+    for e in entries:
+      if not isinstance(e, dict) or quest_ok(world, e, steps=False):
+        kept.append(e)
+      else:
+        dropped.append(e.get("id"))
     guild["towns"][town] = kept
   return dropped
 

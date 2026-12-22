@@ -785,7 +785,9 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: r["season"]["combat"]["coef"].update(party_time_limit=0.05), ["party_time_limit"])
     self.assertError(lambda r: r["season"]["combat"].pop("standards"), ["combat.standards"])
     self.assertError(lambda r: r["season"]["combat"]["standards"].pop("boss"), ["combat.standards"])
-    self.assertError(lambda r: r["season"]["combat"]["standards"]["boss"].update(size=1), ["combat.standards.boss"])
+    self.assertError(
+      lambda r: r["season"]["combat"]["standards"]["boss"].update(size=2), ["combat.standards.boss"]
+    )  # 大物・主も 1 人で挑む（#726）
     self.assertError(
       lambda r: r["season"]["combat"]["standards"]["monster"].update(size=2), ["combat.standards.monster"]
     )
@@ -897,7 +899,7 @@ class BattleDataTest(unittest.TestCase):
       self.assertEqual(sorted(kinds), sorted(world["season"]["types"]), home)
 
   def test_elites_and_bosses_meet_the_key_rule(self):
-    """大物・主の能力は、型の要の 2 つが key_min 以上、それ以外が other_max 以下（standards。大物 130・115、主 165・145）。"""
+    """大物・主の能力は、型の要の 2 つが key_min 以上、それ以外が other_max 以下（standards。大物 125・110、主 150・135）。"""
     season = WORLD["season"]
     for group, kind in (("elites", "elite"), ("bosses", "boss")):
       std = season["combat"]["standards"][kind]
@@ -909,9 +911,9 @@ class BattleDataTest(unittest.TestCase):
           else:
             self.assertLessEqual(v, std["other_max"], (m["id"], k))
         self.assertTrue(W.fits_type(season, m["type"], m["stats"], kind), m["id"])
-    loose = {"spi": 300, "guard": 100, "might": 120, "art": 100, "vit": 160, "mob": 50, "wit": 40, "sight": 50}
+    loose = {"spi": 300, "guard": 100, "might": 120, "art": 100, "vit": 145, "mob": 50, "wit": 40, "sight": 50}
     self.assertIn("monk", W.types_of(season, loose))  # 上位 2 つには入る
-    self.assertFalse(W.fits_type(season, "monk", loose, "boss"))  # 体力 160 が主の下限 165 に届かない
+    self.assertFalse(W.fits_type(season, "monk", loose, "boss"))  # 体力 145 が主の下限 150 に届かない
     self.assertTrue(W.fits_type(season, "monk", loose))  # 種類がなければ上位 2 つだけを見る
 
   def test_key_rule_is_checked(self):
@@ -920,26 +922,26 @@ class BattleDataTest(unittest.TestCase):
 
     self.assertError(lambda r: std(r).pop("key_min"), ["combat.standards.boss"])  # 2 つそろえて書く
     self.assertError(lambda r: std(r).update(key_min=100, other_max=120), ["combat.standards.boss"])
-    self.assertError(lambda r: std(r).update(key_min=500), ["combat.standards.boss"])  # 合計 920 に 2 つ入らない
-    self.assertError(lambda r: std(r).update(other_max=50), ["combat.standards.boss"])  # 配りきれない
-    self.assertError(lambda r: std(r).update(total="920"), ["combat.standards.boss"])  # 合計が数でなくても落ちない
+    self.assertError(lambda r: std(r).update(key_min=500), ["combat.standards.boss"])  # 合計 850 に 2 つ入らない
+    self.assertError(lambda r: std(r).update(other_max=40), ["combat.standards.boss"])  # 配りきれない
+    self.assertError(lambda r: std(r).update(total="850"), ["combat.standards.boss"])  # 合計が数でなくても落ちない
     self.assertEqual(errors_after(lambda r: [std(r).pop("key_min"), std(r).pop("other_max")]), [])
 
   def test_stat_cap_comes_from_standards(self):
-    """能力 1 つの上限: 大物 250・主 300（standards の stat_max）。書いていない物の怪は hero.stat_max を合計の比でのばした値。"""
+    """能力 1 つの上限: 大物 240・主 275（standards の stat_max）。書いていない物の怪は hero.stat_max を合計の比でのばした値。"""
     season = WORLD["season"]
-    self.assertEqual(W.stat_cap(season, 730, "elite"), 250)
-    self.assertEqual(W.stat_cap(season, 920, "boss"), 300)
+    self.assertEqual(W.stat_cap(season, 700, "elite"), 240)
+    self.assertEqual(W.stat_cap(season, 850, "boss"), 275)
     self.assertEqual(W.stat_cap(season, 160, "monster"), season["hero"]["stat_max"] * 160 / season["hero"]["total"])
     self.assertEqual(W.stat_cap(season, 730), season["hero"]["stat_max"] * 730 / season["hero"]["total"])
-    for kind, cap in (("elite", 250), ("boss", 300)):
+    for kind, cap in (("elite", 240), ("boss", 275)):
       self.assertLessEqual(
         max(W.foe_stats(season, "swordsman", season["combat"]["standards"][kind]["total"], "x", kind).values()), cap
       )
 
   def test_enemy_stats_are_dealt_within_the_type(self):
-    """物の怪・大物・主の能力は、種類ごとに一律の合計を ID で決まる乱数で配り、その型が当てはまるもの。
-    同じ型でも能力は敵ごとに違う。射手はいない（#580）。物の怪のお金はどれも同じ。"""
+    """物の怪・大物・主の能力は、種類ごとに一律の合計で、その型が当てはまるもの。物の怪は ID で決まる乱数で配り、
+    大物・主は monsters.json に書いた固定の値（#726）。同じ型でも能力は敵ごとに違う。射手はいない（#580）。物の怪のお金はどれも同じ。"""
     season = WORLD["season"]
     for group, kind in (("monsters", "monster"), ("elites", "elite"), ("bosses", "boss")):
       total = season["combat"]["standards"][kind]["total"]
@@ -949,14 +951,59 @@ class BattleDataTest(unittest.TestCase):
         self.assertTrue(all(type(v) is int and 0 <= v <= cap for v in m["stats"].values()), m["id"])
         self.assertIn(m["type"], W.types_of(season, m["stats"]), m["id"])
         self.assertNotIn("ranged", m, m["id"])
-        self.assertEqual(m["stats"], W.monster_stats(season, m, kind), m["id"])  # ID で決まる（毎回同じ）
+        if kind == "monster":
+          self.assertEqual(m["stats"], W.monster_stats(season, m, kind), m["id"])  # ID で決まる（毎回同じ）
     for m in WORLD["monsters"].values():
       self.assertNotIn("gold", m)  # 物の怪を倒してもお金は入らない（#558）
     monks = [m["stats"] for m in WORLD["monsters"].values() if m["type"] == "monk"]
     self.assertEqual(len({tuple(s.values()) for s in monks}), len(monks))  # 同じ型でも能力は違う
 
-  def test_party_foe_stats_come_from_the_id(self):
-    """大物・主の能力は、種類と ID で決まる乱数で配り、型の条件に合うもの（強さは合わせない）。"""
+  def test_party_foe_stats_are_fixed(self):
+    """大物・主の能力は monsters.json に書いた固定の値（#726）。乱数では作らない。"""
+    expected = {  # Issue #726 の本文の表（気力・防御・武力・武芸・体力・機動・軍略・見切）
+      "sea_monk": (95, 22, 91, 97, 148, 141, 79, 27),
+      "great_eagle": (150, 46, 87, 53, 178, 54, 92, 40),
+      "rock_golem": (12, 157, 240, 26, 69, 83, 36, 77),
+      "yeti": (20, 44, 83, 40, 31, 181, 61, 240),
+      "nue": (170, 27, 34, 95, 65, 101, 176, 32),
+      "tenryu_serpent": (52, 75, 101, 37, 125, 181, 95, 34),
+      "giant_centipede": (34, 45, 152, 159, 68, 80, 53, 109),
+      "ushi_oni": (72, 141, 98, 14, 88, 29, 22, 236),
+      "isonade": (14, 151, 240, 39, 63, 82, 81, 30),
+      "den_lord": (19, 227, 112, 93, 127, 22, 61, 189),
+      "akiba_sanjakubo": (219, 89, 73, 58, 165, 66, 61, 119),
+    }
+    got = {mid: tuple(m["stats"][k] for k in battle.STATS) for mid, m in (WORLD["elites"] | WORLD["bosses"]).items()}
+    self.assertEqual(got, expected)
+    self.assertEqual(list(battle.STATS), ["spi", "guard", "might", "art", "vit", "mob", "wit", "sight"])
+    with mock.patch.object(W, "monster_stats", side_effect=AssertionError("乱数で作らない")):
+      foe = W.party_foe(WORLD["season"], WORLD["places"], RAW["elites"][0], "elite")
+    self.assertEqual(foe["stats"], RAW["elites"][0]["stats"])
+
+  def test_party_foe_stats_are_checked(self):
+    """大物・主の能力の抜け・合計・条件の誤りは、どの相手の何が違うかを知らせる（#726）。"""
+
+    def foe(r, i=0, key="elites"):
+      return r[key][i]
+
+    self.assertError(lambda r: foe(r).pop("stats"), ["elites の sea_monk", "stats"])
+    self.assertError(lambda r: foe(r)["stats"].pop("spi"), ["sea_monk", "気力（spi）", "ありません"])
+    self.assertError(lambda r: foe(r)["stats"].update(luck=1), ["sea_monk", "luck", "能力ではありません"])
+    self.assertError(lambda r: foe(r)["stats"].update(spi=0), ["sea_monk", "気力（spi）", "正の整数"])
+    self.assertError(lambda r: foe(r)["stats"].update(spi=95.5), ["sea_monk", "気力（spi）", "正の整数"])
+    self.assertError(lambda r: foe(r)["stats"].update(spi=96), ["sea_monk", "合計 701", "total（700）"])
+    self.assertError(  # 合計はそのまま、要の体力を下げて機動に回す（猛将の要は体力・機動）
+      lambda r: foe(r)["stats"].update(vit=100, spi=143), ["sea_monk", "気力（spi）", "other_max（110）"]
+    )
+    self.assertError(lambda r: foe(r)["stats"].update(vit=120, spi=123), ["sea_monk", "体力（vit）", "key_min（125）"])
+    self.assertError(
+      lambda r: foe(r, 0, "bosses")["stats"].update(guard=280, sight=136), ["bosses の den_lord", "stat_max（275）"]
+    )
+    self.assertError(lambda r: foe(r, 0, "bosses").update(type="monk"), ["den_lord", "型 monk に当てはまりません"])
+    self.assertError(lambda r: r["monster_drafts"][0].update(stats={}), ["stats は書けません"])  # 出番待ちには書かない
+
+  def test_monster_stats_come_from_the_id(self):
+    """物の怪（と、調練の見本）の能力は、種類と ID で決まる乱数で配り、型の条件に合うもの（強さは合わせない）。"""
     season = WORLD["season"]
     foe = {"id": "x", "type": "ninja"}
     stats = W.monster_stats(season, foe, "elite")

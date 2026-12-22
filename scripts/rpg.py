@@ -288,6 +288,8 @@ def advance_all(
     except (Exception, SystemExit) as e:  # noqa: BLE001
       fail(hero, e)
   guild = store.load_guild()
+  for eid in game.prune_guild(world, guild):  # 今の地図に合わない依頼は、糶より前に取り下げる（#714）
+    print(f"今の決まりに合わない依頼 {eid} を高札から取り下げました")
   errors: dict = {}
   if actions is None:  # 前の日の番付が抜けていれば、先に決める（試すときは除く。#645）
     failed += not rank_missed_days(world, loaded, today)

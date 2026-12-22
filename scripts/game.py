@@ -744,6 +744,23 @@ def new_guild() -> dict:
   return {"towns": {}, "refreshed": {}}
 
 
+def prune_guild(world: dict, guild: dict) -> list[str]:
+  """高札から、今の world/ に合わない依頼（もうない道の討伐など）を取り下げ、取り下げた依頼の ID を返す。
+  張り出し（refresh_guild）を待たずに、読み込んだときに外す（地図を変えた版の最初の糶で取ると、進められない。#714）。"""
+  dropped = []
+  for town, entries in guild.get("towns", {}).items():
+    if not isinstance(entries, list):
+      continue
+    kept = []
+    for e in entries:
+      if not isinstance(e, dict) or quest_ok(world, e, steps=False):
+        kept.append(e)
+      else:
+        dropped.append(e.get("id"))
+    guild["towns"][town] = kept
+  return dropped
+
+
 def last_open_tick(world: dict, entry: dict) -> int:
   """受付中の依頼を受けられる最後の張り出しの回の通し番号（貼られた回から quest_open_days 回。主は目覚めた回から open_days 回で、
   失敗して受付中に戻っても延びない。#612 から、日ではなく張り出しの回で数える）。"""

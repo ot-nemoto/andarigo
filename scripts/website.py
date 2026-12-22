@@ -1975,7 +1975,9 @@ def main() -> int:
   entries = store.current_entries(world)
   today = date.fromisoformat(a.date) if a.date else shown_day(entries)
   report = training.cached_report(world, a.training_cache)
-  written = write_site(world, entries, today, store.load_guild(), out, training_report=report)
+  guild = store.load_guild()
+  game.prune_guild(world, guild)  # もう受けられない依頼は出さない（#714）
+  written = write_site(world, entries, today, guild, out, training_report=report)
   print(f"{a.out} に {len(written)} ファイルを書き出しました")
   return 0
 

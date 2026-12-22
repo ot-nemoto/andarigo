@@ -450,6 +450,23 @@ class HeroesTest(unittest.TestCase):
     self.assertEqual([c.args[-1] for c in auction.call_args_list], [0, 1, 2])  # 行動ごとに糶をした
     self.assertEqual(json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))["auction"]["slot"], 2)
 
+  def test_board_entries_off_the_current_map_are_dropped_before_the_auction(self):
+    """前の版が張り出した、今の地図にない道の討伐が高札に残っていても、糶より前に取り下げて進める（#714）。"""
+    for i in range(4):
+      self.new_game(f"者{i}")
+    self.batch("board", hour=6)
+    guild = json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))
+    stale = []
+    for town, entries in guild["towns"].items():  # 討伐はすべて、つながっていない町との間の道にする
+      far = next(t for t in WORLD["towns"] if t != town and (town, t) not in WORLD["roads"])
+      for e in entries:
+        e.update(type="hunt", report=town, place=far, monster=next(iter(WORLD["monsters"])), steps=[])
+        stale.append(e["id"])
+    store.save_guild(guild)
+    self.assertEqual(self.batch("act", hour=7), 0)  # 取り下げなければ、受けたもののふが道の情報を引けずに失敗する
+    ids = {e["id"] for es in json.loads(store.GUILD_PATH.read_text(encoding="utf-8"))["towns"].values() for e in es}
+    self.assertFalse(ids & set(stale))
+
   def test_the_act_batch_holds_the_auction_when_the_board_did_not_run(self):
     for i in range(4):
       self.new_game(f"者{i}")

@@ -1991,7 +1991,7 @@ def advance(
 
 # ---- 総当たりの番付 -------------------------------------------------------------------
 def duel(world: dict, a: dict, b: dict, rng: random.Random) -> tuple[int, int]:
-  """もののふ a と b（状態）が、combat.duel_bouts 回戦う（どちらも生命は満タンから。先に動く側を交互に入れ替える）。
+  """もののふ a と b（状態）が、combat.duel_bouts 回戦う（どちらも生命は満タンから。2 回以上なら、先に動く側を交互に入れ替える）。
   (a の勝ち数, b の勝ち数)。もののふの生命は変えない。"""
   c = coef(world)
   wins = [0, 0]

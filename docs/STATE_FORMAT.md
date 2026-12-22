@@ -101,11 +101,11 @@
   "record": {"kills": 152, "quests_done": 48, "quests_failed": 6, "hunts_done": 28, "delivers_done": 20,
              "deaths": 7, "skills_learned": 10, "elites_won": 3, "bosses_won": 1, "duel_wins": 520, "duel_losses": 380},
   "slain": {"wild_boar": 30, "wild_dog": 12, "rock_golem": 2, "nue": 1, "den_lord": 1},
-  "duel": {"date": "2027-04-08", "rank": 3, "wins": 40, "losses": 18, "of": 30},
+  "duel": {"date": "2027-04-08", "rank": 3, "wins": 20, "losses": 9, "of": 30},
   "best_rank": 1,
   "last": {"date": "2027-04-09", "actions": 5, "events": ["鎧猪を倒した（8秒）", "…"]},
   "journal": [{"date": "2027-04-09", "actions": 5, "text": "鎧猪を倒した（8秒） / …"},
-              {"date": "2027-04-08", "actions": 12, "text": "… / 総当たりの番付: 3 位（40 勝 18 敗）"}]
+              {"date": "2027-04-08", "actions": 12, "text": "… / 総当たりの番付: 3 位（20 勝 9 敗）"}]
 }
 ```
 

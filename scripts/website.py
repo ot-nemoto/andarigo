@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""GitHub Pages に載せるサイト（HTML）を書き出す。冒険は進めない（今の状態を見せるだけ）。
+"""サイト（HTML）を書き出す。冒険は進めない（今の状態を見せるだけ）。
 
 ページ:
   index.html          諸国絵図（拡大・移動ができる。町や霊場にマウスを乗せると説明が出る）
@@ -24,7 +24,6 @@ from __future__ import annotations
 import argparse
 import copy
 import functools
-import json
 import math
 import os
 import shutil
@@ -32,7 +31,7 @@ import sys
 from datetime import UTC, date, datetime
 from html import escape
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 sys.path.insert(0, os.path.dirname(__file__))
 import battle as B  # noqa: E402
@@ -1955,28 +1954,9 @@ def shown_day(entries: list[tuple[dict, dict]]) -> date:
   return date.fromisoformat(max(days)) if days else datetime.now(UTC).astimezone(common.JST).date()
 
 
-def redirect_pages(files: list[Path], out: Path, base_url: str) -> None:
-  """旧サイトの各ページから、同じページの新しい URL へ移す。"""
-  redirect = urlsplit(base_url)
-  if redirect.scheme != "https" or not redirect.hostname or redirect.query or redirect.fragment:
-    raise SystemExit("移転先には HTTPS のサイト URL を指定してください")
-  shutil.rmtree(out / "img", ignore_errors=True)  # もののふの絵は、案内のページでは使わない（#374）
-  for path in files:
-    target = base_url.rstrip("/") + "/" + path.relative_to(out).as_posix()
-    encoded = json.dumps(target, ensure_ascii=True).replace("<", r"\u003c")
-    path.write_text(
-      '<!doctype html><html lang="ja"><head><meta charset="utf-8">'
-      "<title>もののふ道中の移転先</title></head><body>"
-      f'<p>もののふ道中は移転しました。<a href="{escape(target)}">新しいサイトを開く</a></p>'
-      f"<script>location.replace({encoded} + location.search + location.hash)</script></body></html>\n",
-      encoding="utf-8",
-    )
-
-
 def main() -> int:
-  ap = argparse.ArgumentParser(description="GitHub Pages に載せるサイトを書き出す")
+  ap = argparse.ArgumentParser(description="サイトを書き出す")
   ap.add_argument("out", help="書き出す先のディレクトリ（中身は作り直す）")
-  ap.add_argument("--redirect-to", help="書き出す各ページを移転先への案内にする")
   ap.add_argument("--date", help="表示する日付（既定はもののふを最後に進めた日。まだ誰も進めていなければ今日の JST）")
   ap.add_argument("--training-cache", type=Path, help="調練結果を再利用するファイル")
   ap.add_argument("--version", default="dev", help="表示する版（例: v0.1.5、v0.1.5-dev。既定は dev）")
@@ -1994,12 +1974,10 @@ def main() -> int:
   world = W.load_world()
   entries = store.current_entries(world)
   today = date.fromisoformat(a.date) if a.date else shown_day(entries)
-  report = None if a.redirect_to else training.cached_report(world, a.training_cache)
+  report = training.cached_report(world, a.training_cache)
   guild = store.load_guild()
   game.prune_guild(world, guild)  # もう受けられない依頼は出さない（#714）
   written = write_site(world, entries, today, guild, out, training_report=report)
-  if a.redirect_to:
-    redirect_pages(written, out, a.redirect_to)
   print(f"{a.out} に {len(written)} ファイルを書き出しました")
   return 0
 

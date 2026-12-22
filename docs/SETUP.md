@@ -21,7 +21,6 @@
 - 本番のゲームは、リリース前の変更が入らないように、**master のワークフローで動かす**（#314）。
   - Worker は本番の `adventure.yml` を master で動かすので、master の `adventure.yml` と `update-game-state.yml` で動く（#637）。R2 を扱う action も、そのゲームのブランチのものを使う
   - 本番の公開は、develop の `pages.yml` が受けたら、master の `pages.yml` に引き継ぐ（`workflow_dispatch` の `after_game`）
-  - github-pages environment のデプロイ用ブランチは、名前で `master` を許可している（デフォルトブランチには関係しない）
 - `Closes #番号` は、デフォルトブランチ（develop）へのマージで Issue を閉じる。master へのリリース PR の `Closes` では閉じない。
   本番で確かめてから閉じたい Issue は、develop 宛ての PR に `Refs #番号` を書き、本番で確かめてから手で閉じる
 - 本番も開発も、張り出し・行動・番付のバッチに分けて、同じ時刻に起動する（時刻は [DATA_FLOW.md](DATA_FLOW.md) の「ゲームのバッチ」）。抜けた・遅れたときの扱いは [DATA_FLOW.md](DATA_FLOW.md) の「バッチが抜けた・遅れたとき」。
@@ -54,16 +53,10 @@ Cloudflare Pages で Direct Upload のプロジェクトを作成し、本番ブ
 | Secret | `CLOUDFLARE_API_TOKEN` | Cloudflare の API トークン（R2 と Worker のデプロイにも使う。「4.」「5.」） |
 | Variable または Secret | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare のアカウント ID |
 | Variable | `CLOUDFLARE_PAGES_PROJECT` | Direct Upload プロジェクトの実際の名前 |
-| Variable | `PRODUCTION_SITE_URL` | 切り替え確認後に設定する Cloudflare の本番 HTTPS URL |
 
 `CLOUDFLARE_PAGES_PROJECT` を設定すると、`pages.yml` が Cloudflare にも配信する。GitHub Actions の実行結果の **Summary** に公開 URL が載る。本番 PR のプレビューは、GitHub が作るマージ結果のコードと、R2 の本番の状態で生成する。PR の番号が 123 なら、プレビュー名は `pr-123`。
 
-本番・開発・本番 PR のプレビューが表示できることを確認してから `PRODUCTION_SITE_URL` を登録する。次回の公開で旧 GitHub Pages が移転案内になる。切り替えを戻す場合は `PRODUCTION_SITE_URL` を消して、master で公開を再実行する。
-
-旧 GitHub Pages（移転案内）は、master の `pages.yml` が今も公開している。
-
-- Settings → Pages の Source は「GitHub Actions」にしておく
-- 公開（`deploy-pages`）が一時的に失敗したら、30 秒待って 1 回だけやり直す（アップロード直後のアーティファクトが見えず、たまに失敗するため）
+前の GitHub Pages（移転先への案内）への公開はやめた（#716）。
 
 ## 4. ゲームの状態を R2 に置く
 

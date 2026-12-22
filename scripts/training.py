@@ -3,17 +3,18 @@
 
 - 型どうし: 型 A と型 B が HP 満タンから戦い、A が勝つ割合（先に動く側は交互に入れ替える）。
 - 敵の強さ（物の怪・大物・主で同じ作り方。season.json の combat.standards）:
-  1. 挑むのは型どおりのもののふ（合計 400・スキルなし・HP 満タン）。人数は size（物の怪 1・大物 2・主 3）
-  2. 敵の能力は、種類ごとに一律の能力の合計（total。物の怪 185・大物 730・主 920）を乱数で配り、その型が当てはまるもの
+  1. 挑むのは型どおりのもののふ（合計 400・スキルなし・HP 満タン）。人数は size（どれも 1 人。#726）
+  2. 敵の能力は、種類ごとに一律の能力の合計（total。物の怪 160・大物 700・主 850）を乱数で配り、その型が当てはまるもの
      （world.foe_stats）。同じ型でも敵ごとに能力が違うので、型ごとに何体かと戦い、ならす（foes）。
-     物の怪は、その型の実際の物の怪（生息地ごとに 1 体ずつ）。大物・主は数が少ないので、同じ作り方の見本 SAMPLES 体。
+     物の怪は、その型の実際の物の怪（生息地ごとに 1 体ずつ）。大物・主は数が少ないので、物の怪と同じ作り方で
+     合計と型の条件をそろえた見本 SAMPLES 体（実際の大物・主の能力は monsters.json に書いた固定の値。#726）。
      値は敵ごとに平均してから、敵どうし同じ重みでならす（trial）
-     型ごとの強さの違い（手強い型・やさしい型）と、組み合わせごとの相性は、配分の違いから自然に出るので、調整しない
-  3. 型の重なりを許すすべての組み合わせで挑み、組み合わせごとの値（measure: 残り HP か勝つ割合）を出す
+     型ごとの強さの違い（手強い型・やさしい型）と、型どうしの相性は、配分の違いから自然に出るので、調整しない
+  3. すべての型で挑み、型ごとの値（measure: 残り HP か勝つ割合）を出す（コードは、何人かの組の型の組み合わせも扱える）
   4. 基準の値（score）を目安（goal）と比べる。
      物の怪は、全部の型・全部の組み合わせ（型）をならした平均（目安は target。合わせ直すなら calibrate で total を探す）。
-     大物・主は、型ごとのいちばん勝てる組の値（表の「最高」）を、型どうしで平均したもの（目安は best）。大物・主の強さは
-     合わせない（実際の 1 体ごとの能力は、型の条件に合う配分を ID で決まる乱数で選ぶだけ）ので、この値は参考
+     大物・主は、敵の型ごとのいちばん勝てるもののふの型の値（表の「最高」）を、型どうしで平均したもの（目安は best）。
+     大物・主の強さは合わせない（実際の 1 体ごとの能力は monsters.json に書いた固定の値）ので、この値は参考
   5. 戦う回数は、敵の型ごとに、全組み合わせ合わせて combat.standard_fights 戦（組み合わせごとに割る）
 """
 
@@ -102,7 +103,7 @@ def trial(world: dict, kind: str, party: list[dict], foe: list[dict], n: int, se
     k = counts[j] % len(party)
     me = [B.fighter(s, None, c) for s in party[k:] + party[:k]]
     enemy = B.fighter(foe[j], None, c)
-    if len(me) == 1:
+    if kind == "monster":  # 物の怪とは 1 対 1。大物・主とは、1 人でも game と同じ fight_party で戦う（#726）
       win = B.fight(me[0], enemy, rng, c)["winner"] == 0
     else:
       win = B.fight_party(me, enemy, rng, c)["win"]
@@ -167,12 +168,12 @@ def overall(table: dict[str, dict]) -> float:
 
 
 def best_mean(table: dict[str, dict]) -> float:
-  """型ごとの、いちばん勝てる組の値（表の「最高」）を、型どうしで平均したもの。"""
+  """型ごとの、いちばん勝てる組（1 人なら型）の値（表の「最高」）を、型どうしで平均したもの。"""
   return sum(row["high"] for row in table.values()) / len(table)
 
 
 def goal(world: dict, kind: str) -> float:
-  """種類 kind の目安: 大物・主は best（いちばん勝てる組の勝つ割合）、物の怪は target（全体の平均）。"""
+  """種類 kind の目安: 大物・主は best（いちばん勝てる型の勝つ割合）、物の怪は target（全体の平均）。"""
   std = standard(world, kind)
   return std["best"] if "best" in std else std["target"]
 

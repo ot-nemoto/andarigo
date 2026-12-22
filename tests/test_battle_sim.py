@@ -56,9 +56,12 @@ class TrainingTest(unittest.TestCase):
   def test_combos_follow_the_size(self):
     n = len(WORLD["season"]["types"])
     self.assertEqual(len(training.combos(WORLD, "monster")), n)  # 1 人: 型の数だけ
-    self.assertEqual(len(training.combos(WORLD, "elite")), n * (n + 1) // 2)  # 2 人: 重なりを許す 2 つの組み合わせ
-    self.assertEqual(len(training.combos(WORLD, "boss")), n * (n + 1) * (n + 2) // 6)  # 3 人: 同じく 3 つ
-    self.assertIn("monk+monk", training.combos(WORLD, "elite"))  # 型の重なりを許す
+    self.assertEqual(training.combos(WORLD, "elite"), list(WORLD["season"]["types"]))  # 大物・主も 1 人（#726）
+    self.assertEqual(training.combos(WORLD, "boss"), list(WORLD["season"]["types"]))
+    world = copy.deepcopy(WORLD)
+    world["season"]["combat"]["standards"]["elite"]["size"] = 2
+    self.assertEqual(len(training.combos(world, "elite")), n * (n + 1) // 2)  # 2 人なら、重なりを許す 2 つの組み合わせ
+    self.assertIn("monk+monk", training.combos(world, "elite"))
 
   def test_every_kind_fights_about_the_same_number_of_times(self):
     """戦う回数は、全組み合わせ合わせて standard_fights 戦（組み合わせごとに割って切り上げ）。"""
@@ -177,13 +180,13 @@ class BattleSimTest(unittest.TestCase):
     code, out = run("--enemy", "elite", "-n", "1")
     self.assertEqual(code, 0)
     self.assertIn(
-      f"大物に 2 人で挑んだときの勝つ割合（型の組み合わせ {len(training.combos(WORLD, 'elite'))} 通り。各 1 戦。"
-      f"目安はいちばん勝てる組の、型の平均 {training.goal(WORLD, 'elite'):.0%}）。"
+      f"大物に 1 人で挑んだときの勝つ割合（もののふの型 {len(WORLD['season']['types'])} 通り。各 1 戦。"
+      f"目安はいちばん勝てる型の、平均 {training.goal(WORLD, 'elite'):.0%}）。"
       f"能力の合計 {training.standard(WORLD, 'elite')['total']}（一律）",
       out,
     )
-    self.assertIn("組み合わせ＼型", out)
-    self.assertIn("僧兵+僧兵\t", out)
+    self.assertIn("もののふ＼型", out)
+    self.assertIn("\n僧兵\t", out)
     code, out = run("--enemy", "monster", "-n", "1")
     self.assertIn("物の怪に 1 人で挑んだときのもののふの残り生命", out)
 
@@ -194,7 +197,7 @@ class BattleSimTest(unittest.TestCase):
     self.assertEqual(code, 0)
     self.assertIn("一律の能力の合計", out)
     self.assertIn(f"（今 {training.standard(WORLD, 'boss')['total']}）", out)
-    self.assertIn("いちばん勝てる組の、型の平均 ", out)
+    self.assertIn("いちばん勝てる型の、平均 ", out)
     self.assertIn("（最高の平均）", out)
     _, out = run("--enemy", "monster", "-n", "1")
     self.assertIn(f"目安は全体の平均 {training.goal(WORLD, 'monster'):.0%}", out)

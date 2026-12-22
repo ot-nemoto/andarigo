@@ -1,6 +1,5 @@
 import ast
 import copy
-import math
 import re
 import sys
 import tempfile
@@ -665,7 +664,7 @@ class PagesTest(unittest.TestCase):
         self.assertIn(row, html)
         self.assertIn(f'<td class="num">{reward}</td></tr>', html.split(row)[1].split("</tr>")[0] + "</tr>")
       self.assertIn(f'class="chip" data-f="{kind}"', html)  # 絞り込みのボタン
-    self.assertIn("大物は 2 人、主は 3 人", html)
+    self.assertIn("高札に出る依頼を 1 人で受けて戦う", html)  # #726
     for boss in WORLD["bosses"].values():  # 主の生息地は霊場
       self.assertIn(f'<span class="habitat">主</span> {WORLD["places"][boss["dungeon"]]["name"]}', html)
     for t in WORLD["season"]["types"].values():
@@ -852,7 +851,9 @@ class PagesTest(unittest.TestCase):
     self.assertIn(
       "依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 指南所で戦法を覚える・護摩堂で禁呪を授かる → 祠で加護を受ける", flow
     )  # game.Day.visit_town の順
-    self.assertIn(f"大物が {party['boss']['wake_after']} 体討たれる（組で討って 1 体と数える）と、主が目覚めて", flow)
+    self.assertIn(f"大物が {party['boss']['wake_after']} 体討たれると、主が目覚めて", flow)
+    self.assertIn("大物の依頼に 1 人で挑む", flow)
+    self.assertIn("主の依頼に 1 人で挑む", flow)
     self.assertIn(f"{cfg['skills']['price']:,}文で特性を学ぶ（持てるのは {cfg['skills']['size']} つまで", flow)
     kills = cfg["tactics"]["kills"]
     self.assertIn(f"物の怪を {kills['elite']} 体倒していれば", flow)
@@ -866,11 +867,13 @@ class PagesTest(unittest.TestCase):
       self.assertIn(
         f"{website.steps_text(pc['steps'])}{roads}。行き帰りは、ほかの道と同じく 1 行動ごとに道の出来事が起きる", row
       )
-      self.assertIn("そのときまで依頼を続けている組の人が、そのときの生命で挑む", row)
+      self.assertIn(f"そのときの生命で挑む（{name}の生命は、挑むたびに満タン）", row)
       self.assertIn("勝った時点で受け取る。帰り道で力尽きても失わない", row)
-      self.assertIn(f"{game.party_size(WORLD, kind)} 人で挑む", row)
-      self.assertIn(f"受付中の{name}を {pc['bid_rate']:.0%} の割合で望み", row)
-      self.assertIn(f"勝った 1 人ごとに {pc['reward']['gold']}文", row)
+      self.assertIn("1 人で挑む", row)
+      self.assertIn(
+        f"受付中の{name}を {pc['bid_rate']:.0%} の割合で望む。望んだ人が何人もいれば、くじで 1 人に決める", row
+      )
+      self.assertIn(f"報酬は {pc['reward']['gold']}文", row)
     self.assertIn("行き 1・戦い 1・帰り 1 行動", website.steps_text([["go", 1], ["fight", 1], ["back", 1]]))  # 表示の形
     trail = website.steps_text([["go", "trail"], ["fight", 1], ["back", "trail"]])  # 主の行き帰りは山道の道のり（#686）
     self.assertEqual(trail, "行きは霊場への山道の道のりぶん・戦い 1 行動・帰りは霊場への山道の道のりぶん")
@@ -896,18 +899,19 @@ class PagesTest(unittest.TestCase):
     monster, elite = training.goal(WORLD, "monster"), training.goal(WORLD, "elite")
     for text in (
       "物の怪（1 人で挑む。",
-      "大物（2 人で挑む。",
-      "主（3 人で挑む。",
+      "大物（1 人で挑む。",
+      "主（1 人で挑む。",
       f"物の怪は 1 人で全体の平均の残り生命 {monster:.0%}",
-      f"大物は 2 人でいちばん勝てる組の勝つ割合 {elite:.0%}",
-      f"型ごとのいちばん勝てる組の勝つ割合（最高）の、型どうしの平均を、目安 {elite:.0%} と並べる",
+      f"大物は 1 人でいちばん勝てる型の勝つ割合 {elite:.0%}",
+      f"大物の型ごとの、いちばん勝てるもののふの型の勝つ割合（最高）の、型どうしの平均を、目安 {elite:.0%} と並べる",
       f"全体の平均の目安は {monster:.0%}",
     ):
       self.assertIn(text, html)
-    self.assertIn(f"大物（2 人で挑む。能力の合計 {WORLD['season']['combat']['standards']['elite']['total']}）", html)
-    # 型どうし n 行 + 敵 3 種の、型ごとのまとめ n 行と全体 1 行、組み合わせごとの行（物の怪 n・大物 2 人・主 3 人の組）
-    self.assertEqual(html.count('<th scope="row">'), n + 3 * (n + 1) + n + math.comb(n + 1, 2) + math.comb(n + 2, 3))
-    self.assertIn("僧兵＋僧兵＋僧兵", html)  # 挑む組は、もののふの型の名前
+    self.assertIn(f"大物（1 人で挑む。能力の合計 {WORLD['season']['combat']['standards']['elite']['total']}）", html)
+    # 型どうし n 行 + 敵 3 種の、型ごとのまとめ n 行と全体 1 行、もののふの型ごとの行（どれも 1 人で n 行。#726）
+    self.assertEqual(html.count('<th scope="row">'), n + 3 * (n + 1) + 3 * n)
+    for words in ("2 人で", "3 人で", "何人かで", "組み合わせごとに 4 回"):  # 1 人で挑む形の説明だけ（#726）
+      self.assertNotIn(words, html.split("<h3>型どうしの勝率</h3>")[1])
     self.assertIn("<th>主の型</th>", html)
     for t in WORLD["season"]["types"].values():  # 敵の型は、物の怪の型の名前
       self.assertIn(f'<th scope="row">{t["monster_name"]}</th>', html)

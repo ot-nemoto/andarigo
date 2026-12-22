@@ -32,7 +32,7 @@ ruff format .                          # フォーマッター（インデント
 
 ## コメントから Claude に頼む
 
-Issue・PR のコメントに `@claude` と書くと、GitHub Actions の中で Claude Code が動く（`.github/workflows/claude.yml`）。
+Issue・PR のコメントに `@claude` と書くと、GitHub Actions の中で Claude Code が動く（`.github/workflows/claude.yml`）。Issue を作るときの本文や、PR のレビューに `@claude` があっても動くので、例として書くときは気をつける。
 
 - 頼み方: Issue に作業の中身を書き、`@claude この Issue を進めて` とコメントする。Claude は調査結果と方針をコメントして止まる。方針でよければ `@claude 承認。進めて` とコメントすると、PR の作成・レビューと対応・CI の確認まで進み、最後に結果をまとめてコメントする。マージは人が行う（結果のまとめが付くまでマージしない）
 - PR ができたあとの直しは、その PR に `@claude` を付けたコメントで頼む。前の依頼が終わってから、1 回のコメントにまとめて頼む（依頼はリポジトリ全体で 1 つずつ順に動く。前の依頼の途中に同じ PR へ次を頼むと、前の実行の push で止まる）

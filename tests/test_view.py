@@ -87,7 +87,7 @@ class DisplayTest(unittest.TestCase):
     cases = [
       ({**hunt, "steps": [["go", 1]]}, f"{monster} 0/{hunt['count']}（狩り場へ）"),
       ({**hunt, "steps": [["hunt", 1]]}, f"{monster} 0/{hunt['count']}"),
-      ({**hunt, "steps": [["back", 1]], "progress": hunt["count"]}, "（帰り道）（報告へ）"),
+      ({**hunt, "steps": [["back", 1]], "progress": hunt["count"]}, "（帰り道）（報告へ）"),  # #732 より前に倒した討伐
       (
         {"type": "patrol", "place": "odawara", "report": None, "progress": 0, "count": 1},
         f"{WORLD['places']['odawara']['name']}へ旅",
@@ -103,6 +103,9 @@ class DisplayTest(unittest.TestCase):
       line = view.location(WORLD, state)
       self.assertIn(text, line, quest)
       self.assertNotIn("\n", line)
+    # 倒した時点で達成になった討伐は、帰るだけ（報告はしない。#732）
+    state["quest"] = {**hunt, "steps": [["back", 1]], "progress": hunt["count"], "credited": True}
+    self.assertTrue(view.location(WORLD, state).endswith("（帰り道）"))
 
   def test_detail_shows_the_current_quest(self):
     state = play(1)

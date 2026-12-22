@@ -1835,7 +1835,7 @@ class DuelTest(unittest.TestCase):
     strong = hero("h1", stats={k: 50 for k in B.STATS})
     strong["skills"] = [rate(stat, 1000) for stat in ("might", "vit", "guard", "sight")]
     weak = hero("h2", stats={k: 50 for k in B.STATS})
-    self.assertEqual(game.duel(WORLD, strong, weak, random.Random(0)), (2, 0))
+    self.assertEqual(game.duel(WORLD, strong, weak, random.Random(0)), (WORLD["season"]["combat"]["duel_bouts"], 0))
 
   def test_ranking(self):
     states = [hero(f"h{i}") for i in range(5)]

@@ -1995,7 +1995,9 @@ def main() -> int:
   entries = store.current_entries(world)
   today = date.fromisoformat(a.date) if a.date else shown_day(entries)
   report = None if a.redirect_to else training.cached_report(world, a.training_cache)
-  written = write_site(world, entries, today, store.load_guild(), out, training_report=report)
+  guild = store.load_guild()
+  game.prune_guild(world, guild)  # もう受けられない依頼は出さない（#714）
+  written = write_site(world, entries, today, guild, out, training_report=report)
   if a.redirect_to:
     redirect_pages(written, out, a.redirect_to)
   print(f"{a.out} に {len(written)} ファイルを書き出しました")

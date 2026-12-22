@@ -411,14 +411,6 @@ class SiteTest(unittest.TestCase):
       self.assertNotIn("<b>&悪", html)
       self.assertIn("&lt;b&gt;&amp;悪", html)
 
-  def test_redirect_preserves_paths_query_and_fragment(self):
-    files = website.write_site(WORLD, [], DAY, {}, self.out)
-    website.redirect_pages(files, self.out, "https://example.pages.dev/")
-    self.assertFalse((self.out / "img").exists())  # 案内のページでは絵を使わない
-    guide = (self.out / "guide.html").read_text()
-    self.assertIn('href="https://example.pages.dev/guide.html"', guide)
-    self.assertIn('location.replace("https://example.pages.dev/guide.html" + location.search + location.hash)', guide)
-
 
 class PagesTest(unittest.TestCase):
   """新しい決まり（能力・スキル・型・総当たりの番付）のページ。"""

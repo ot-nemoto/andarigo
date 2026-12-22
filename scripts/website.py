@@ -830,7 +830,7 @@ MONSTER_NOTE = (
 FOE_KINDS = {"elite": "大物", "boss": "主"}  # 物の怪の表の、道では出会わない敵（生息地の札・絞り込みの値）
 FOE_NOTE = (
   "大物・主は道では出会わず、口入れ屋の高札に出る依頼を 1 人で受けて戦う（相手の生命は、挑むたびに満タン）。"
-  "生息地は、大物は依頼の出る町、主は霊場（主の依頼は、霊場の近くの町に出る）。お金は、討ったときにもらえる依頼の報酬（ふつうの物の怪を倒してもお金は入らない）。"
+  "生息地は、大物は依頼の出る町、主は霊場（主の依頼は、霊場の近くの町に出る）。"
   "はじめて討った相手なら、その型の要の能力 2 つが上がる（大物 +{elite_up}・主 +{boss_up}。同じ相手は何度討っても 1 回。手引きの戦法/禁呪）。"
 )
 
@@ -906,11 +906,11 @@ def build_monsters(world: dict) -> str:
       f"<td>{escape(kind)}</td>"
       f'<td class="num">{B.max_hp(s, coef)}</td>'
       + "".join(f'<td class="num">{W.half_up(s[k])}</td>' for k in B.STATS)
-      + '<td class="num">—</td></tr>'
+      + "</tr>"
     )
 
   def foe_row(foe: dict) -> str:
-    """大物・主の 1 行（生息地は種類の札と、大物は依頼の出る町・主は霊場。お金は 1 人分の報酬）。"""
+    """大物・主の 1 行（生息地は種類の札と、大物は依頼の出る町・主は霊場）。"""
     kind = foe["kind"]
     s = foe["stats"]
     shown.add(kind)
@@ -921,7 +921,7 @@ def build_monsters(world: dict) -> str:
       f"<td>{escape(types[foe['type']]['monster_name'])}</td>"
       f'<td class="num">{W.half_up(B.max_hp(s, coef) * coef["foe_hp"])}</td>'
       + "".join(f'<td class="num">{W.half_up(s[k])}</td>' for k in B.STATS)
-      + f'<td class="num">{game.party_cfg(world, kind)["reward"]["gold"]}</td></tr>'
+      + "</tr>"
     )
 
   def monster_table(mids: list[str], foes: list[dict] | None = None) -> str:
@@ -938,9 +938,9 @@ def build_monsters(world: dict) -> str:
       '<div class="card board"><div class="scroll"><table class="wide-table monsters"><colgroup><col style="width:7em">'
       '<col style="width:7.5em"><col style="width:4em"><col style="width:3.5em">'
       + '<col style="width:3em">' * len(B.STATS)
-      + '<col style="width:3em"></colgroup><tr><th>名前</th><th>生息地</th><th>型</th><th class="num">生命</th>'
+      + '</colgroup><tr><th>名前</th><th>生息地</th><th>型</th><th class="num">生命</th>'
       + "".join(f'<th class="num">{name}</th>' for name in STAT_SHORT_NAMES)
-      + '<th class="num">お金</th></tr>'
+      + "</tr>"
       + "".join(monster_row(mid) for mid in ordered(mids))
       + "".join(foe_row(f) for f in foes)
       + f'</table></div><p class="note">{note}</p></div>'

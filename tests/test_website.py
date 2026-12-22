@@ -647,11 +647,10 @@ class PagesTest(unittest.TestCase):
     self.assertIn(f'<td class="num">{hp}</td>', html)
     for t in WORLD["season"]["types"].values():  # 物の怪には、物の怪の型の名前で出す
       self.assertIn(f"<td>{t['monster_name']}</td>", html)
-    # 大物・主も、能力つきで出す（生息地は札と依頼の出る町、お金は 1 人分の報酬。物の怪は「—」）
+    # 大物・主も、能力つきで出す（生息地は札と依頼の出る町）
     types = WORLD["season"]["types"]
     for kind, foes in (("elite", WORLD["elites"]), ("boss", WORLD["bosses"])):
       self.assertTrue(foes)
-      reward = WORLD["season"]["combat"]["party"][kind]["reward"]["gold"]
       for f in foes.values():
         coef = WORLD["season"]["combat"]["coef"]
         hp = website.W.half_up(
@@ -662,9 +661,14 @@ class PagesTest(unittest.TestCase):
           f'{WORLD["places"][f.get("dungeon") or f["town"]]["name"]}</td><td>{types[f["type"]]["monster_name"]}</td><td class="num">{hp}</td>'
         )
         self.assertIn(row, html)
-        self.assertIn(f'<td class="num">{reward}</td></tr>', html.split(row)[1].split("</tr>")[0] + "</tr>")
       self.assertIn(f'class="chip" data-f="{kind}"', html)  # 絞り込みのボタン
     self.assertIn("高札に出る依頼を 1 人で受けて戦う", html)  # #726
+    self.assertNotIn("お金", html)  # お金が入るのは高札の依頼の報酬だけなので、物の怪の表には出さない（#730）
+    for table in re.findall(r"<table.*?</table>", html, re.S):  # 列の幅の指定・見出し・各行の列の数がそろう
+      columns = 4 + len(website.B.STATS)  # 名前・生息地・型・生命と、能力
+      self.assertEqual(table.count("<col "), columns)
+      for tr in re.findall(r"<tr.*?</tr>", table, re.S):
+        self.assertEqual(len(re.findall(r"<t[hd][ >]", tr)), columns)
     for boss in WORLD["bosses"].values():  # 主の生息地は霊場
       self.assertIn(f'<span class="habitat">主</span> {WORLD["places"][boss["dungeon"]]["name"]}', html)
     for t in WORLD["season"]["types"].values():

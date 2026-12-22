@@ -4,10 +4,10 @@
 docs/BALANCE.md の「強さの作り方」）。
 
 - 既定: 型（season.json の types）どうしの勝率の表（行の型が列の型に勝つ割合）
-- --enemy monster|elite|boss: 型のもののふ（の組み合わせ）が、各型の敵（能力の合計は種類ごとに一律）に挑んだときの値
-  （残り HP か勝つ割合）。型ごとの手強さと、組み合わせごとの相性が分かる
-- --calibrate monster|elite|boss: 目安になる、一律の能力の合計（standards の total）を探す（物の怪は全部の型・全部の
-  組み合わせの平均が target、大物・主は型ごとのいちばん勝てる組の値の平均が best）。大物・主の合計は変えない（730・920）
+- --enemy monster|elite|boss: 型のもののふ 1 人が、各型の敵（能力の合計は種類ごとに一律）に挑んだときの値
+  （残り HP か勝つ割合）。型ごとの手強さと、型どうしの相性が分かる
+- --calibrate monster|elite|boss: 目安になる、一律の能力の合計（standards の total）を探す（物の怪は全部の型の平均が
+  target、大物・主は敵の型ごとのいちばん勝てる型の値の平均が best）。大物・主の合計は変えない（700・850）
   ので、大物・主の結果は参考（大物・主の強さは合わせない）
 - --stats: 能力を直に書いたもののふ（「気力,防御,武力,武芸,体力,機動,軍略,見切」の 8 つの数）と、型ごとの勝率
 
@@ -59,12 +59,12 @@ def parse_stats(text: str) -> dict[str, int]:
 
 
 def aim_label(world: dict, kind: str) -> str:
-  """目安と比べる値の呼び名（全体の平均・いちばん勝てる組の、型の平均）。"""
-  return "いちばん勝てる組の、型の平均" if "best" in training.standard(world, kind) else "全体の平均"
+  """目安と比べる値の呼び名（全体の平均・いちばん勝てる型の、平均）。"""
+  return "いちばん勝てる型の、平均" if "best" in training.standard(world, kind) else "全体の平均"
 
 
 def aim_text(world: dict, kind: str) -> str:
-  """目安の言葉（例: 全体の平均 80%・いちばん勝てる組の、型の平均 50%）。"""
+  """目安の言葉（例: 全体の平均 80%・いちばん勝てる型の、平均 50%）。"""
   return f"{aim_label(world, kind)} {training.goal(world, kind):.0%}"
 
 
@@ -72,7 +72,7 @@ def heading(world: dict, kind: str, n: int) -> str:
   std = training.standard(world, kind)
   what = W.MEASURES[std["measure"]]
   return (
-    f"{std['name']}に {std['size']} 人で挑んだときの{what}（型の組み合わせ {len(training.combos(world, kind))} 通り。"
+    f"{std['name']}に {std['size']} 人で挑んだときの{what}（もののふの型 {len(training.combos(world, kind))} 通り。"
     f"各 {n} 戦。目安は{aim_text(world, kind)}）"
   )
 
@@ -94,7 +94,7 @@ def print_enemy(world: dict, kind: str, n: int, jobs: int) -> None:
     table = training.enemy_table(world, kind, n, None, mapper)
   print_rows(world, table)
   print()
-  print("組み合わせ＼型\t" + "\t".join(short(world, ft) for ft in table))
+  print("もののふ＼型\t" + "\t".join(short(world, ft) for ft in table))
   for combo in training.combos(world, kind):
     print(combo_name(world, combo) + "\t" + "\t".join(f"{row['values'][combo]:.1%}" for row in table.values()))
 

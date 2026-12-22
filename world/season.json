@@ -26,8 +26,8 @@
   "duel_bouts": 1,
   "standards": {
    "monster": {"name": "物の怪", "size": 1, "total": 160, "measure": "hp", "target": 0.8},
-   "elite": {"name": "大物", "size": 2, "total": 730, "stat_max": 250, "key_min": 130, "other_max": 115, "measure": "win", "best": 0.5},
-   "boss": {"name": "主", "size": 3, "total": 920, "stat_max": 300, "key_min": 165, "other_max": 145, "measure": "win", "best": 0.5}
+   "elite": {"name": "大物", "size": 1, "total": 700, "stat_max": 240, "key_min": 125, "other_max": 110, "measure": "win", "best": 0.071},
+   "boss": {"name": "主", "size": 1, "total": 850, "stat_max": 275, "key_min": 150, "other_max": 135, "measure": "win", "best": 0.023}
   },
   "standard_fights": 8400,
   "party": {
@@ -58,16 +58,16 @@
   "first_kill": {"elite": 3, "boss": 5},
   "list": {
    "undying": {"line": "shield", "name": "不屈", "foe": "sea_monk", "effect": "undying", "value": 0.008, "text": "戦いに 1 度、倒れる一撃を (体力＋機動)÷2 × 0.8% の割合で耐え、最大 HP の 30% で踏みとどまる"},
-   "rally": {"line": "banner", "name": "鼓舞", "foe": "great_eagle", "effect": "rally", "value": 0.003, "text": "一撃が (気力＋機動)÷2 × 0.3% 重い（50% まで）。大物・主との戦いでは、組の全員にも効く"},
+   "rally": {"line": "banner", "name": "鼓舞", "foe": "great_eagle", "effect": "rally", "value": 0.003, "text": "一撃が (気力＋機動)÷2 × 0.3% 重い（50% まで）"},
    "parry": {"line": "shield", "name": "受太刀", "foe": "rock_golem", "effect": "parry", "value": 0.004, "text": "相手の一撃をガードしたら、自分の一撃の 防御 × 0.4% で斬り返す"},
    "afterimage": {"line": "spear", "name": "残影", "foe": "yeti", "effect": "afterimage", "value": 0.006, "text": "相手の一撃をかわしたときの反撃が 見切 × 0.6% 重い"},
-   "hex": {"line": "banner", "name": "呪縛", "foe": "nue", "effect": "hex", "value": 0.003, "text": "戦いの間、相手の武力・武芸が (気力＋機動)÷2 × 0.3% 下がる（50% まで）。大物・主との戦いでは、組の一番大きい効きが大物・主に効く"},
+   "hex": {"line": "banner", "name": "呪縛", "foe": "nue", "effect": "hex", "value": 0.003, "text": "戦いの間、相手の武力・武芸が (気力＋機動)÷2 × 0.3% 下がる（50% まで）"},
    "charge": {"line": "spear", "name": "猛進", "foe": "tenryu_serpent", "effect": "charge", "value": 0.008, "text": "一撃が ((体力＋機動)÷2 − 40) × 0.8% 重い"},
    "combo": {"line": "spear", "name": "連撃", "foe": "giant_centipede", "effect": "combo", "value": 0.003, "text": "一撃が当たったら、武芸 × 0.3% の割合でもう一撃（80% まで）"},
    "wall": {"line": "shield", "name": "鉄壁", "foe": "ushi_oni", "effect": "wall", "value": 0.008, "text": "受ける一撃のダメージが ((防御＋見切)÷2 − 40) × 0.8% 減る（60% まで。反撃で受ける分は変わらない）"},
-   "cover": {"line": "shield", "name": "仁王立ち", "foe": "isonade", "effect": "cover", "value": 0.03, "text": "大物・主との戦いで、狙われやすさ（狙いのくじの重み）が (1 + (防御＋体力)÷2 × 3%) 倍になる（4 倍まで）。仲間をかばう"},
-   "barrier": {"line": "shield", "name": "結界", "foe": "den_lord", "effect": "barrier", "value": 0.006, "text": "受ける一撃のダメージ（受太刀の斬り返しも）が (防御＋見切)÷2 × 0.6% 減る（50% まで。反撃で受ける分は変わらない）。大物・主との戦いでは、組の全員にも効く"},
-   "nectar": {"line": "banner", "name": "甘露", "foe": "akiba_sanjakubo", "effect": "nectar", "value": 0.006, "text": "疲れ方が (気力＋体力)÷2 × 0.6% ゆるく（80% まで）、1 秒ごとに最大 HP の (気力＋体力)÷2 × 0.008% が戻る。大物・主との戦いでは、組の全員にも効く"}
+   "cover": {"line": "shield", "name": "仁王立ち", "foe": "isonade", "effect": "cover", "value": 0.03, "text": "大物・主との戦いで、狙われやすさ（狙いのくじの重み）が (1 + (防御＋体力)÷2 × 3%) 倍になる（4 倍まで）。仲間をかばう（大物・主に 1 人で挑むときは効かない）"},
+   "barrier": {"line": "shield", "name": "結界", "foe": "den_lord", "effect": "barrier", "value": 0.006, "text": "受ける一撃のダメージ（受太刀の斬り返しも）が (防御＋見切)÷2 × 0.6% 減る（50% まで。反撃で受ける分は変わらない）"},
+   "nectar": {"line": "banner", "name": "甘露", "foe": "akiba_sanjakubo", "effect": "nectar", "value": 0.006, "text": "疲れ方が (気力＋体力)÷2 × 0.6% ゆるく（80% まで）、1 秒ごとに最大 HP の (気力＋体力)÷2 × 0.008% が戻る"}
   }
  },
  "blessings": {
@@ -76,11 +76,11 @@
   "list": {
    "ou": {"name": "不撓", "effect": "mend", "value": 0.0008, "text": "5 秒ごとに、自分の生命が戻る（最大生命の「体力が 50 を超えるぶん × 0.08%」）"},
    "bando": {"name": "剛撃", "effect": "power", "value": 0.01, "text": "5 秒ごとに、次の一撃が重くなる（「武力が 50 を超えるぶん × 1%」）"},
-   "tokai": {"name": "疾風", "effect": "haste", "value": 0.04, "text": "5 秒ごとに、次の一撃までの待ちが縮む（「機動が 50 を超えるぶん × 0.04 秒」）。大物・主との戦いでは、組の全員に効く"},
+   "tokai": {"name": "疾風", "effect": "haste", "value": 0.04, "text": "5 秒ごとに、次の一撃までの待ちが縮む（「機動が 50 を超えるぶん × 0.04 秒」）"},
    "hokuriku": {"name": "金剛", "effect": "adamant", "value": 0.01, "text": "5 秒ごとに、次に受ける一撃が軽くなる（「防御が 50 を超えるぶん × 1%」。100% なら打ち消す）"},
    "kinai": {"name": "連閃", "effect": "flurry", "value": 0.014, "text": "5 秒ごとに、次の一撃のあと、すぐにもう一撃（割合は「武芸が 50 を超えるぶん × 1.4%」）"},
    "saigoku": {"name": "奇策", "effect": "feint", "value": 0.004, "text": "5 秒ごとに、次の一撃が、かわされず、ガードされず、読み打ちになる（割合は「軍略が 50 を超えるぶん × 0.4%」）"},
-   "kyushu": {"name": "気合", "effect": "spirit", "value": 0.025, "text": "5 秒ごとに、疲れが戻る（「気力が 50 を超えるぶん × 0.025 秒」）。大物・主との戦いでは、組の全員に効く"},
+   "kyushu": {"name": "気合", "effect": "spirit", "value": 0.025, "text": "5 秒ごとに、疲れが戻る（「気力が 50 を超えるぶん × 0.025 秒」）"},
    "pacific": {"name": "受け流し", "effect": "flow", "value": 0.007, "text": "5 秒ごとに、次に受ける一撃（かわしたものは数えない）を受け流し（反撃はしない）、相手の次の一撃までの待ちを 1 秒のばす（割合は「見切が 50 を超えるぶん × 0.7%」）"}
   },
   "shrines": {"bando": "odawara", "tokai": "ujiyamada", "pacific": "oshima"}
@@ -100,7 +100,7 @@
  "roles": {
   "spear": {"name": "槍", "text": "攻めの役。一撃と手数で相手を削る", "stats": ["might", "art", "wit"]},
   "shield": {"name": "盾", "text": "守りの役。相手の攻めを引き受けて耐える", "stats": ["guard", "vit", "sight"]},
-  "banner": {"name": "旗", "text": "支えの役。組を強め、相手を弱める", "stats": ["spi", "mob"]}
+  "banner": {"name": "旗", "text": "支えの役。一撃を重くし、相手を弱める", "stats": ["spi", "mob"]}
  },
  "stay_periods": 5,
  "scenery": ["風が吹き抜けていく", "道端に小さな花が咲いている", "遠くで鳥が鳴いている"],

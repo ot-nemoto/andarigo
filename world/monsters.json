@@ -234,19 +234,19 @@
   {"id": "akamata", "name": "アカマタ", "type": "tactician", "terrain": "jungle", "area": "kyushu"}
  ],
  "elites": [
-  {"id": "sea_monk", "name": "海坊主", "type": "berserker", "town": "edo", "quest": "入り江の海坊主", "text": "入り江から現れ、舟を大波でひっくり返す"},
-  {"id": "great_eagle", "name": "大天狗", "type": "monk", "town": "odawara", "quest": "箱根の大天狗", "text": "箱根の峠に棲み、疲れを知らずに旅人を追い回す"},
-  {"id": "rock_golem", "name": "だいだらぼっち", "type": "general", "town": "kofu", "quest": "裾野のだいだらぼっち", "text": "富士の裾野をまたいで歩く大男。硬く、一撃が重い"},
-  {"id": "yeti", "name": "雪女", "type": "ninja", "town": "nagano", "quest": "吹雪の雪女", "text": "吹雪とともに現れ、音もなく急所を突く"},
-  {"id": "nue", "name": "鵺", "type": "strategist", "town": "sumpu", "quest": "安倍の山の鵺", "text": "正体のつかめない声で鳴き、守りの隙を読む"},
-  {"id": "tenryu_serpent", "name": "天竜川の大蛇", "type": "berserker", "town": "hamamatsu", "quest": "天竜川の大蛇", "text": "暴れ川の主。押し流すように突き進み、なかなか倒れない"},
-  {"id": "giant_centipede", "name": "大百足", "type": "swordsman", "town": "kiyosu", "quest": "三河の山の大百足", "text": "無数の脚で、息つく間もなく斬りかかる"},
-  {"id": "ushi_oni", "name": "牛鬼", "type": "commander", "town": "ujiyamada", "quest": "伊勢の浜の牛鬼", "text": "浜に現れる牛の頭の鬼。攻めも守りも隙がない"},
-  {"id": "isonade", "name": "磯撫", "type": "general", "town": "oshima", "quest": "大島沖の磯撫", "text": "大きな尾びれで、舟の上の人を海へさらう"}
+  {"id": "sea_monk", "name": "海坊主", "type": "berserker", "town": "edo", "quest": "入り江の海坊主", "text": "入り江から現れ、舟を大波でひっくり返す", "stats": {"spi": 95, "guard": 22, "might": 91, "art": 97, "vit": 148, "mob": 141, "wit": 79, "sight": 27}},
+  {"id": "great_eagle", "name": "大天狗", "type": "monk", "town": "odawara", "quest": "箱根の大天狗", "text": "箱根の峠に棲み、疲れを知らずに旅人を追い回す", "stats": {"spi": 150, "guard": 46, "might": 87, "art": 53, "vit": 178, "mob": 54, "wit": 92, "sight": 40}},
+  {"id": "rock_golem", "name": "だいだらぼっち", "type": "general", "town": "kofu", "quest": "裾野のだいだらぼっち", "text": "富士の裾野をまたいで歩く大男。硬く、一撃が重い", "stats": {"spi": 12, "guard": 157, "might": 240, "art": 26, "vit": 69, "mob": 83, "wit": 36, "sight": 77}},
+  {"id": "yeti", "name": "雪女", "type": "ninja", "town": "nagano", "quest": "吹雪の雪女", "text": "吹雪とともに現れ、音もなく急所を突く", "stats": {"spi": 20, "guard": 44, "might": 83, "art": 40, "vit": 31, "mob": 181, "wit": 61, "sight": 240}},
+  {"id": "nue", "name": "鵺", "type": "strategist", "town": "sumpu", "quest": "安倍の山の鵺", "text": "正体のつかめない声で鳴き、守りの隙を読む", "stats": {"spi": 170, "guard": 27, "might": 34, "art": 95, "vit": 65, "mob": 101, "wit": 176, "sight": 32}},
+  {"id": "tenryu_serpent", "name": "天竜川の大蛇", "type": "berserker", "town": "hamamatsu", "quest": "天竜川の大蛇", "text": "暴れ川の主。押し流すように突き進み、なかなか倒れない", "stats": {"spi": 52, "guard": 75, "might": 101, "art": 37, "vit": 125, "mob": 181, "wit": 95, "sight": 34}},
+  {"id": "giant_centipede", "name": "大百足", "type": "swordsman", "town": "kiyosu", "quest": "三河の山の大百足", "text": "無数の脚で、息つく間もなく斬りかかる", "stats": {"spi": 34, "guard": 45, "might": 152, "art": 159, "vit": 68, "mob": 80, "wit": 53, "sight": 109}},
+  {"id": "ushi_oni", "name": "牛鬼", "type": "commander", "town": "ujiyamada", "quest": "伊勢の浜の牛鬼", "text": "浜に現れる牛の頭の鬼。攻めも守りも隙がない", "stats": {"spi": 72, "guard": 141, "might": 98, "art": 14, "vit": 88, "mob": 29, "wit": 22, "sight": 236}},
+  {"id": "isonade", "name": "磯撫", "type": "general", "town": "oshima", "quest": "大島沖の磯撫", "text": "大きな尾びれで、舟の上の人を海へさらう", "stats": {"spi": 14, "guard": 151, "might": 240, "art": 39, "vit": 63, "mob": 82, "wit": 81, "sight": 30}}
  ],
  "bosses": [
-  {"id": "den_lord", "name": "酒呑童子", "type": "commander", "dungeon": "fuji", "town": "kofu", "quest": "富士山の酒呑童子", "text": "鬼の頭領。坂東の大物が討たれると、山の奥で目を覚ます"},
-  {"id": "akiba_sanjakubo", "name": "秋葉三尺坊", "type": "monk", "dungeon": "akiba", "town": "hamamatsu", "quest": "秋葉山の秋葉三尺坊", "text": "火をまとう大天狗。東海の大物が討たれると、火をまとって山から駆け下りる"}
+  {"id": "den_lord", "name": "酒呑童子", "type": "commander", "dungeon": "fuji", "town": "kofu", "quest": "富士山の酒呑童子", "text": "鬼の頭領。坂東の大物が討たれると、山の奥で目を覚ます", "stats": {"spi": 19, "guard": 227, "might": 112, "art": 93, "vit": 127, "mob": 22, "wit": 61, "sight": 189}},
+  {"id": "akiba_sanjakubo", "name": "秋葉三尺坊", "type": "monk", "dungeon": "akiba", "town": "hamamatsu", "quest": "秋葉山の秋葉三尺坊", "text": "火をまとう大天狗。東海の大物が討たれると、火をまとって山から駆け下りる", "stats": {"spi": 219, "guard": 89, "might": 73, "art": 58, "vit": 165, "mob": 66, "wit": 61, "sight": 119}}
  ],
  "drafts": [
   {"id": "ryomen_sukuna", "name": "両面宿儺", "kind": "boss", "home": "hokuriku", "terrain": "mountain"},

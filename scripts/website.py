@@ -829,9 +829,9 @@ MONSTER_NOTE = (
 )
 FOE_KINDS = {"elite": "大物", "boss": "主"}  # 物の怪の表の、道では出会わない敵（生息地の札・絞り込みの値）
 FOE_NOTE = (
-  "大物・主は道では出会わず、口入れ屋の高札に出る、何人かで受ける依頼で戦う（大物は {elite} 人、主は {boss} 人）。"
-  "生息地は、大物は依頼の出る町、主は霊場（主の依頼は、霊場の近くの町に出る）。お金は、討ったときに 1 人ずつもらえる報酬（ふつうの物の怪を倒してもお金は入らない）。"
-  "はじめて討った相手なら、1 人ずつ、その型の要の能力 2 つが上がる（大物 +{elite_up}・主 +{boss_up}。同じ相手は何度討っても 1 回。手引きの戦法/禁呪）。"
+  "大物・主は道では出会わず、口入れ屋の高札に出る依頼を 1 人で受けて戦う（相手の生命は、挑むたびに満タン）。"
+  "生息地は、大物は依頼の出る町、主は霊場（主の依頼は、霊場の近くの町に出る）。お金は、討ったときにもらえる依頼の報酬（ふつうの物の怪を倒してもお金は入らない）。"
+  "はじめて討った相手なら、その型の要の能力 2 つが上がる（大物 +{elite_up}・主 +{boss_up}。同じ相手は何度討っても 1 回。手引きの戦法/禁呪）。"
 )
 
 
@@ -930,8 +930,6 @@ def build_monsters(world: dict) -> str:
     if foes:
       note += escape(
         FOE_NOTE.format(
-          elite=game.party_size(world, "elite"),
-          boss=game.party_size(world, "boss"),
           elite_up=world["season"]["tactics"]["first_kill"]["elite"],
           boss_up=world["season"]["tactics"]["first_kill"]["boss"],
         )
@@ -1130,9 +1128,10 @@ def build_guide(world: dict) -> str:
       "型",
       f"<p>能力の配分の例。もののふには型はなく、能力は合計 {cfg['hero']['total']} をランダムに配ったもの（1 つの能力は {cfg['hero']['stat_max']} まで。スキルの分は別）。"
       f"物の怪・大物・主は、{len(cfg['types'])} つの型のどれか（物の怪には、物の怪の型の名前で出す）。"
-      "表の「型」の名前は、調練で試すもののふの組（僧兵＋忍びなど。その型の配分のもののふ）の呼び名。"
-      "物の怪・大物・主の能力は、種類ごとに一律の合計"
-      f"（{totals_text(world)}）を、その敵の型の条件に合うまでランダムに配ったもの（同じ型でも敵ごとに違う）。"
+      "表の「型」の名前は、調練で試すもののふ（その型の配分のもののふ）の呼び名。"
+      f"物の怪・大物・主の能力の合計は、種類ごとに一律（{totals_text(world)}）。"
+      "物の怪は、その合計を、その敵の型の条件に合うまでランダムに配ったもの（同じ型でも敵ごとに違う）。"
+      "大物・主は、1 体ずつ決めた値（図鑑）。"
       f"型の条件: 型の要の能力（配分の上位 2 つ）が、どちらも能力の上位 {rule['top']} つに入る。"
       "合計が同じでも、配分によって手強い型・倒しやすい型が自然に出る。"
       "型どうしの相性と、敵の型ごと・組み合わせごとの手強さは"
@@ -1214,7 +1213,7 @@ def build_guide(world: dict) -> str:
           if (foe := game.tactic_foe(world, tid))
         ],
       )
-      + '<p class="note">効きは、持ち主の能力（元の大物・主の型の要の能力）で決まる。禁呪（結界・甘露）と旗の戦法（呪縛・鼓舞）は、大物・主との戦いでは組の全員にも効く（持ち主の能力で決まる効きのうち、組の中で一番大きいものだけ。重ならない。呪縛は大物・主を弱める）。'
+      + '<p class="note">効きは、持ち主の能力（元の大物・主の型の要の能力）で決まる。呪縛は、戦う相手を弱める。'
       f"物の怪の討伐数は {SLAIN_SINCE} から数えている。</p>",
     )
   )
@@ -1226,7 +1225,6 @@ def build_guide(world: dict) -> str:
       f"{B.BOON_PERIOD:g} 秒ごとに 1 度発動するスキル（回数の上限はない）。中身は、その地方・海域の道場の能力に沿っていて、"
       f"その能力の役割に向く。効きは、持ち主のその能力が {B.BOON_BASE:g} を超えるぶんに比例する（{B.BOON_BASE:g} 以下なら効かない。"
       "その能力が特徴のもののふほどよく効く）。「次の一撃」「次に受ける一撃」の効きは、発動のあとの 1 回だけに効き、重ねて貯めない。"
-      "疾風・気合は、大物・主との戦いでは組の全員に効く（組の中で一番大きい効きだけ）。"
       f"その地方・海域の物の怪を {bl['kills']} 体倒していれば、その加護の祠のある町に着いたときに受ける"
       "（祠は地方・海域ごとに 1 つ。祠のない地方・海域の加護は、まだ受けられない）。"
       f"お金は使わない。高札の張り出しの回ごとに 1 つまで。持てるのは {bl['size']} つまでで、枠は最初から空いている。"
@@ -1275,15 +1273,8 @@ def build_guide(world: dict) -> str:
     ),
     (
       "大物・主",
-      "何人かで同時に戦う。"
+      "1 人で挑む（相手の生命は、挑むたびに満タン）。"
       + (f"大物・主の生命は、能力から決まる生命の {coef['foe_hp']:g} 倍。" if coef["foe_hp"] != 1 else "")
-      + "大物・主は 1 人を狙って斬り、"
-      + (
-        "防御と体力の高いもののふほど狙われやすい"
-        if coef["taunt"] > 0
-        else "狙いは倒れていないもののふからランダムに選ぶ"
-      )
-      + f"（{coef['retarget']:g} 秒ごとと、狙いが倒れたときに引き直す）。"
       + (f"疲れ方は {coef['party_fade']:g} 倍。" if coef["party_fade"] != 1 else "")
       + f"{coef['party_time_limit']:g} 秒で倒せなければ逃げられる",
     ),
@@ -1341,19 +1332,19 @@ def build_guide(world: dict) -> str:
       f"{who}のいる町に、その{who}が貼られていなければ（受けられている間も含む）、張り出しのたびに {pc['post_chance']:.0%} の割合で貼る"
       f"（受付は張り出し {cfg['quest_open_days']} 回まで）"
       if kind == "elite"
-      else f"主のいる地方で大物が {pc['wake_after']} 体討たれる（組で討って 1 体と数える）と、主が目覚めて、主の町に貼る"
+      else f"主のいる地方で大物が {pc['wake_after']} 体討たれると、主が目覚めて、主の町に貼る"
       f"（受付は張り出し {pc['open_days']} 回まで）"
     )
     quest_rows.append(
       (
         who,
-        f"{posted}。{game.party_size(world, kind)} 人で挑む。"
-        f"糶の最初のくじで、受付中の{who}を {pc['bid_rate']:.0%} の割合で望み、人数がそろえば組になる"
-        "（そろわなかったときや、くじで組に入れなかったときは、ひとりで受ける依頼を選び直す）。"
+        f"{posted}。1 人で挑む。"
+        f"糶の最初のくじで、受付中の{who}を {pc['bid_rate']:.0%} の割合で望む。望んだ人が何人もいれば、くじで 1 人に決める"
+        "（くじに外れた人は、ほかの依頼を選び直す）。"
         f"{steps_text(pc['steps'])}{trail_text(world) if kind == 'boss' else ''}。行き帰りは、ほかの道と同じく 1 行動ごとに道の出来事が起きる"
         f"（{'霊場への山道' if kind == 'boss' else '町から出る道の 1 つ'}の物の怪）。"
-        "戦いは、そのときまで依頼を続けている組の人が、そのときの生命で挑む（行きで力尽きた人は組から抜ける）。"
-        f"報酬は、勝った 1 人ごとに {pc['reward']['gold']}文（勝った時点で受け取る。帰り道で力尽きても失わない）",
+        f"戦いは、そのときの生命で挑む（{who}の生命は、挑むたびに満タン）。負けたら依頼は失敗で、{who}は次の張り出しで受付中に戻る。"
+        f"報酬は {pc['reward']['gold']}文（勝った時点で受け取る。帰り道で力尽きても失わない）",
       )
     )
   cards.append(("依頼", table(("場面", "どうなるか"), quest_rows)))
@@ -1433,11 +1424,11 @@ def build_guide(world: dict) -> str:
   grow_steps = [
     "依頼の報酬で、お金（文）をためる",
     f"町の道場で、{sk['price']:,}文で特性を学ぶ（持てるのは {sk['size']} つまで。埋まったら、強くなるときだけ付け替える）",
-    f"大物の依頼に {game.party_size(world, 'elite')} 人で挑む。はじめて討つと、その型の要の能力 2 つが +{tac['first_kill']['elite']} 上がる",
+    f"大物の依頼に 1 人で挑む。はじめて討つと、その型の要の能力 2 つが +{tac['first_kill']['elite']} 上がる",
     f"大物と同じ型の物の怪を {tac['kills']['elite']} 体倒していれば、大物のいる町の指南所で、その大物の戦法を覚える（{tac['size']['elite']} つまで。"
     "埋まったら、強くなるときだけ入れ替える。その大物を討っていなくてもよい）",
-    f"主のいる地方で大物が {party['boss']['wake_after']} 体討たれる（組で討って 1 体と数える）と、主が目覚めて、主の依頼が貼られる",
-    f"主の依頼に {game.party_size(world, 'boss')} 人で挑む。主と同じ型の物の怪を {tac['kills']['boss']} 体倒していれば（主を討っていなくてもよい）、"
+    f"主のいる地方で大物が {party['boss']['wake_after']} 体討たれると、主が目覚めて、主の依頼が貼られる",
+    f"主の依頼に 1 人で挑む。主と同じ型の物の怪を {tac['kills']['boss']} 体倒していれば（主を討っていなくてもよい）、"
     f"主の依頼を貼る町の{game.GOMADO}で、主の{game.FORBIDDEN}を授かる（{tac['size']['boss']} つまで。はじめて主を討つと、その型の要の能力 2 つが +{tac['first_kill']['boss']} 上がる）",
     f"地方・海域の物の怪を {cfg['blessings']['kills']} 体倒していれば、その加護の祠のある町で、加護を受ける"
     f"（{cfg['blessings']['size']} つまで）",
@@ -1478,11 +1469,11 @@ def totals_text(world: dict) -> str:
 
 
 def standards_text(world: dict) -> str:
-  """敵の強さの目安の文（例: 物の怪は 1 人で全体の平均の残り生命 80%、大物は 2 人でいちばん勝てる組の勝つ割合 50%）。"""
+  """敵の強さの目安の文（例: 物の怪は 1 人で全体の平均の残り生命 80%、大物は 1 人でいちばん勝てる型の勝つ割合 50%）。"""
   words = {"hp": "残り生命", "win": "勝つ割合"}
   return "、".join(
     f"{escape(std['name'])}は {std['size']} 人で"
-    + (f"全体の平均の{words[std['measure']]}" if "best" not in std else f"いちばん勝てる組の{words[std['measure']]}")
+    + (f"全体の平均の{words[std['measure']]}" if "best" not in std else f"いちばん勝てる型の{words[std['measure']]}")
     + f" {training.goal(world, kind):.0%}"
     for kind, std in world["season"]["combat"]["standards"].items()
   )
@@ -1538,11 +1529,11 @@ def build_training(world: dict, report: dict | None) -> str:
 
     head = (
       f'<tr><th>{who}の型</th><th class="num">平均</th>'
-      '<th class="num">最低</th><th>組</th><th class="num">最高</th><th>組</th></tr>'
+      '<th class="num">最低</th><th>型</th><th class="num">最高</th><th>型</th></tr>'
     )
     mean, high = training.overall(table), training.best_mean(table)
 
-    def high_cell(v: float) -> str:  # 大物・主は、いちばん勝てる組の値が目安と比べる値
+    def high_cell(v: float) -> str:  # 大物・主は、いちばん勝てる型の値が目安と比べる値
       return cell(v, b=True) if by_best else f'<td class="num">{v:.0%}</td>'
 
     rows = (
@@ -1559,8 +1550,8 @@ def build_training(world: dict, report: dict | None) -> str:
       + (f'<td class="num"><b>{high:.0%}</b></td><td></td></tr>' if by_best else '<td colspan="2"></td></tr>')
     )
     aim = (
-      f"型ごとのいちばん勝てる組の{what}（最高）の、型どうしの平均を、目安 {target:.0%} と並べる（見本の値は参考。"
-      f"実際の{who}は 1 体ごとに、いちばん勝てる組で {target:.0%} ほどになる配り方を選んでいる）"
+      f"{who}の型ごとの、いちばん勝てるもののふの型の{what}（最高）の、型どうしの平均を、目安 {target:.0%} と並べる"
+      f"（見本の値は参考。実際の{who}は 1 体ずつ決めた能力で、強さを 1 体ずつそろえてはいない）"
       if by_best
       else f"全体の平均の目安は {target:.0%}"
     )
@@ -1569,17 +1560,15 @@ def build_training(world: dict, report: dict | None) -> str:
       f'<tr><th scope="row">{combo(c)}</th>' + "".join(cell(r["values"][c]) for r in table.values()) + "</tr>"
       for c in combos
     )
-    size = std["size"]
-    by = "型" if size == 1 else f"{size} 人の組"
     return (
-      f'<section class="card"><h3>{who}（{size} 人で挑む。能力の合計 {std["total"]:g}）</h3>'
+      f'<section class="card"><h3>{who}（1 人で挑む。能力の合計 {std["total"]:g}）</h3>'
       f'<div class="scroll"><table class="guide">{head}{rows}</table></div>'
-      f'<p class="note">型どおりのもののふで、{by}（型の重なりを許すすべての組み合わせ {len(combos)} 通り）が挑んだときの{what}。'
-      f"組み合わせごとに {std['per_combo']:,} 回。{who}の能力の合計はどの型も {std['total']:g} で、"
-      f"{aim}。型ごとの手強さと、組み合わせごとの差（得意・苦手）は、配分から自然に出たまま。"
+      f'<p class="note">型どおりのもののふ 1 人（{len(combos)} つの型）が挑んだときの{what}。'
+      f"型ごとに {std['per_combo']:,} 回。{who}の能力の合計はどの型も {std['total']:g} で、"
+      f"{aim}。型ごとの手強さと、型どうしの得意・苦手は、配分から自然に出たまま。"
       f"色: 目安より {band:.0%} 以上低い（手強い）・高い（やさしい）。</p>"
-      f"<details><summary>組み合わせごとの{what}</summary>"
-      f'<div class="scroll"><table class="guide"><tr><th>{by}＼{who}</th>'
+      f"<details><summary>もののふの型ごとの{what}</summary>"
+      f'<div class="scroll"><table class="guide"><tr><th>型＼{who}</th>'
       + "".join(f'<th class="num">{foe_name[ft]}</th>' for ft in table)
       + f"</tr>{detail}</table></div>"
       "</details></section>"
@@ -1588,8 +1577,8 @@ def build_training(world: dict, report: dict | None) -> str:
   standards = report.get("standards") if isinstance(report.get("standards"), dict) else {}
   intro = (
     f"<p>型の配分そのままのもののふ（スキルなし・生命が満タン）で戦わせた結果。型どうしは組み合わせごとに {report['trials']:,} 回。"
-    f"物の怪・大物・主の能力の合計は、種類ごとに一律（{totals_text(world)}）。どれも同じ作り方で確かめている"
-    f"（型どおりのもののふの、型の重なりを許すすべての組み合わせで挑み、物の怪は全体の平均、大物・主はいちばん勝てる組の値を目安と比べる。敵は同じ型でも能力が違うので、型ごとに、物の怪はその型の物の怪すべて、大物・主は同じ作り方の見本 {training.SAMPLES} 体と戦ってならす。{standards_text(world)}）。"
+    f"物の怪・大物・主の能力の合計は、種類ごとに一律（{totals_text(world)}）。どれも同じ測り方で確かめている"
+    f"（型どおりのもののふが 1 人で挑み、物の怪は全体の平均、大物・主はいちばん勝てる型の値を目安と比べる。敵は同じ型でも能力が違うので、型ごとに、物の怪はその型の物の怪すべて、大物・主は、物の怪と同じ作り方で合計と条件をそろえた見本 {training.SAMPLES} 体と戦ってならす。{standards_text(world)}）。"
     '型の説明は<a href="guide.html">手引き</a>。</p>'
   )
   return page(

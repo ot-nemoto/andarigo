@@ -122,8 +122,8 @@ KNOWN_KEYS = {
   "monsters.json": ("monsters", "drafts", "elites", "bosses"),
   "monster": ("id", "name", "type", "terrain", "area", "sea", "text"),
   "draft": ("id", "name", "kind", "home", "dungeon", "terrain"),
-  "elite": ("id", "name", "quest", "text", "type", "town"),
-  "boss": ("id", "name", "quest", "text", "type", "town", "dungeon"),
+  "elite": ("id", "name", "quest", "text", "type", "town", "stats"),
+  "boss": ("id", "name", "quest", "text", "type", "town", "dungeon", "stats"),
   "quests.json": ("templates", "reward", "deliveries", "hunts", "towns"),
   "template": ("id", "name", "type", "weight", "count"),
   "town_quest": ("id", "name", "type", "to", "monster", "count", "text"),
@@ -169,8 +169,8 @@ def load_raw(directory: Path | None = None) -> dict:
     "background": background,
     "monsters": _need(monsters, "monsters", "monsters.json"),
     "monster_drafts": monsters.get("drafts", []),  # 出番待ちの大物・主（#421。ゲームには出さない）
-    "elites": monsters.get("elites", []),  # 大物（町ごとに 1 体。2 人で挑む依頼になる）
-    "bosses": monsters.get("bosses", []),  # 主（霊場ごとに 1 体。地方の大物が討たれると目覚め、3 人で挑む依頼になる）
+    "elites": monsters.get("elites", []),  # 大物（町ごとに 1 体。1 人で挑む依頼になる。能力は固定。#726）
+    "bosses": monsters.get("bosses", []),  # 主（霊場ごとに 1 体。地方の大物が討たれると目覚め、1 人で挑む依頼になる）
     "quests": _need(quests, "templates", "quests.json"),
     "quest_reward": quests.get("reward"),
     "deliveries": quests.get("deliveries"),
@@ -1165,20 +1165,19 @@ def _check_combat(c: _Check):
         and isinstance(v["name"], str)
         and v["name"]
         and type(v["size"]) is int
-        and (v["size"] == 1 if kind == "monster" else 2 <= v["size"] <= 5)
+        and v["size"] == 1  # 大物・主も 1 人で挑む（#726）
         and v["measure"] in MEASURES
         and (kind != "monster" or (_num_ok(v["target"]) and v["target"] < 1))
         and (kind == "monster" or (v["measure"] == "win" and _num_ok(v["best"]) and v["best"] < 1))
       )
       if not ok:
-        size = "1" if kind == "monster" else "2〜5 の整数"
         aim = (
           "target（全体の平均の目安。0〜1）"
           if kind == "monster"
           else "best（いちばん勝てる組の勝つ割合の目安。0〜1。measure は win）"
         )
         err(
-          f"season.json: combat.standards.{kind} は {{name（呼び名）, size（挑む人数。{size}）, total（能力の合計。正の数）, "
+          f"season.json: combat.standards.{kind} は {{name（呼び名）, size（挑む人数。1）, total（能力の合計。正の数）, "
           f"measure（{' か '.join(MEASURES)}）, {aim}}} にしてください（stat_max（能力 1 つの上限。整数で、"
           f"× {len(battle.STATS)} が total に届く値）と、key_min・other_max（型の要の 2 つの下限と、それ以外の上限。"
           "2 つそろえて書く整数で、その条件で total を配りきれる値）は書いても書かなくてもよい）"
@@ -1263,6 +1262,7 @@ def _check_party_foes(c: _Check):
         err(f"{where}: text は文字列にしてください")
       if m.get("type") not in types:
         err(f"{where}: type は season.json の types の型にしてください")
+      _check_foe_stats(c, where, m, "elite" if key == "elites" else "boss")
       town = m.get("town")
       if places.get(town, {}).get("type") != "town":
         err(f"{where}: town（依頼を出す町）は町の ID にしてください")
@@ -1288,6 +1288,61 @@ def _check_party_foes(c: _Check):
             err(
               f"{where}: town と dungeon は、閉じていない霊場への山道（map.json の roads の kind が trail）でつないでください"
             )
+
+
+def _check_foe_stats(c: _Check, where: str, m: dict, kind: str) -> None:
+  """大物・主の能力（monsters.json の stats。1 体ずつ固定で書く。#726）: 8 つの能力がそろった正の整数で、合計が
+  combat.standards の total と同じで、stat_max 以下、型の条件（types_of・key_min・other_max）に合うこと。"""
+  err, stats = c.err, m.get("stats")
+  names = {k: f"{battle.STAT_NAMES[k]}（{k}）" for k in battle.STATS}
+  if not isinstance(stats, dict):
+    err(f"{where}: stats（能力）に {'・'.join(battle.STATS)} の 8 つを、正の整数で書いてください")
+    return
+  missing = [names[k] for k in battle.STATS if k not in stats]
+  extra = sorted((str(k) for k in stats if k not in battle.STATS), key=str)
+  bad = [names[k] for k in battle.STATS if k in stats and (type(stats[k]) is not int or stats[k] <= 0)]
+  if missing:
+    err(f"{where}: stats に {'・'.join(missing)} がありません")
+  if extra:
+    err(f"{where}: stats の {'・'.join(extra)} は能力ではありません")
+  if bad:
+    err(f"{where}: stats の {'・'.join(bad)} は正の整数にしてください")
+  if missing or extra or bad:
+    return
+  combat = c.season.get("combat")
+  std = (
+    combat.get("standards", {}).get(kind)
+    if isinstance(combat, dict) and isinstance(combat.get("standards"), dict)
+    else None
+  )
+  if not isinstance(std, dict):  # 基準の誤りは _check_combat が知らせる
+    return
+  total = sum(stats.values())
+  if _num(std.get("total")) and total != std["total"]:
+    err(f"{where}: stats の合計 {total} が、season.json の combat.standards.{kind}.total（{std['total']:g}）と違います")
+  cap = std.get("stat_max")
+  if type(cap) is int:
+    over = [names[k] for k in battle.STATS if stats[k] > cap]
+    if over:
+      err(f"{where}: stats の {'・'.join(over)} が stat_max（{cap}）を超えています")
+  tid = m.get("type")
+  try:
+    keys = key_stats(c.season, tid)
+    fits = tid in types_of(c.season, stats)
+  except (AttributeError, IndexError, KeyError, TypeError):  # 型・type_rule の誤りは、ほかの検査が知らせる
+    return
+  if not fits:
+    err(
+      f"{where}: stats が型 {tid} に当てはまりません（型の要の {'・'.join(names[k] for k in keys)} が、どちらも"
+      f"能力の上位 {c.season['type_rule']['top']} つに入るようにしてください）"
+    )
+  if type(std.get("key_min")) is int and type(std.get("other_max")) is int:
+    low = [names[k] for k in keys if stats[k] < std["key_min"]]
+    high = [names[k] for k in battle.STATS if k not in keys and stats[k] > std["other_max"]]
+    if low:
+      err(f"{where}: stats の型の要の {'・'.join(low)} が key_min（{std['key_min']}）より小さいです")
+    if high:
+      err(f"{where}: stats の {'・'.join(high)} が other_max（{std['other_max']}）を超えています")
 
 
 def _check_keys(c: _Check):
@@ -1605,19 +1660,20 @@ def deal_seed(kind: str, mid: str) -> str:
 
 
 def monster_stats(season: dict, monster: dict, kind: str = "monster") -> dict:
-  """敵の 8 つの能力: 敵の種類 kind（物の怪・大物・主）の一律の合計 total（combat.standards）を、敵の種類と ID で
+  """敵の 8 つの能力: 敵の種類 kind の一律の合計 total（combat.standards）を、敵の種類と ID で
   決まる乱数で配り、その敵の型の条件に合うまで配り直したもの（foe_stats）。同じ型でも、敵ごとに能力は違う。
-  大物・主の強さは合わせない（型の条件に合う配分を、ID で決まる乱数で選ぶだけ）。"""
+  ゲームで使うのは物の怪だけ（大物・主は monsters.json に 1 体ずつ固定で書く。#726）。"""
   total = season["combat"]["standards"][kind]["total"]
   return foe_stats(season, monster["type"], total, deal_seed(kind, monster["id"]), kind)
 
 
 def party_foe(season: dict, places: dict, m: dict, kind: str) -> dict:
-  """大物・主の、ゲームで使う形（能力・種類・地方。地方は、大物は町の、主は霊場の地方）。"""
+  """大物・主の、ゲームで使う形（能力・種類・地方。地方は、大物は町の、主は霊場の地方）。
+  能力は monsters.json に書いた固定の値（#726。乱数では作らない）。"""
   where = m.get("dungeon") or m["town"]
   return m | {
     "kind": kind,
-    "stats": monster_stats(season, m, kind),
+    "stats": dict(m["stats"]),
     "area": places[where].get("area"),
   }
 

@@ -1325,6 +1325,9 @@ class PartyTest(unittest.TestCase):
     for h in states:
       game.advance(world, states[h], DAY, None, guild, 1)
     self.assertEqual(states[winner]["quest"]["members"], [winner])
+    self.assertTrue(game.quest_text(world, states[winner]["quest"]).endswith("の近くでだいだらぼっちを討つ）"))
+    old = states[winner]["quest"] | {"members": ["h1", "h2"]}  # 前の形式の組（#726 より前）
+    self.assertTrue(game.quest_text(world, old).endswith("の近くでだいだらぼっちを 2 人で討つ）"))
     self.assertEqual(states[winner]["quest"]["allies"], [])
     self.assertEqual(board_of(guild, "elite")[0]["holder"], [winner])
     self.assertTrue(any("ひとりで、だいだらぼっちの待つ" in e for e in states[winner]["last"]["events"]))

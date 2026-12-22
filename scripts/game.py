@@ -1040,8 +1040,8 @@ def quest_detail(world: dict, quest: dict) -> str:
     foe = foe_of(world, quest)
     where = places[foe["dungeon"]]["name"] if quest["type"] == "boss" else f"{place}の近く"
     members = quest.get("members") or []
-    together = f"（{len(members)} 人で）" if len(members) > 1 else ""  # 前の形式の組（#726 より前）
-    return f"{where}で{foe['name']}を討つ{together}"
+    together = f" {len(members)} 人で" if len(members) > 1 else ""  # 前の形式の組（#726 より前）
+    return f"{where}で{foe['name']}を{together}討つ"
   if quest["type"] == "hunt":
     return (
       f"{places[quest['report']]['name']}と{place}の間の道で"

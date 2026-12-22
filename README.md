@@ -117,11 +117,11 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 
 | ファイル | 中身 |
 |---|---|
-| `world/season.json` | もののふの能力の合計（`hero`）、もとの能力で決まる二つ名の候補（`titles`）、戦いの係数と番付の回数、敵の強さの基準、大物・主の依頼の出し方と報酬（`combat`）、型（`types`。能力の配分と物の怪の強さ。物の怪の型の名前 `monster_name` も）と型の条件（`type_rule`。物の怪・大物・主の能力の作り方に使う）、特性（`skills`。持てる数 `size`）と道場で学べる特性の能力（`dojo`。地方ごとの能力と、役割の能力が出る重み）、戦法（`tactics`。大物・主ごとに 1 つ）、役割（`roles`）、町にいる長さ（`stay_periods`）、1 日の行動回数・旅籠・道の出来事など |
+| `world/season.json` | もののふの能力の合計（`hero`）、もとの能力で決まる二つ名の候補（`titles`）、戦いの係数と番付の回数、敵の強さの基準、大物・主の依頼の出し方と報酬（`combat`）、型（`types`。能力の配分と物の怪の強さ。物の怪の型の名前 `monster_name` も）と型の条件（`type_rule`。物の怪の能力の作り方と、大物・主の能力の確かめに使う）、特性（`skills`。持てる数 `size`）と道場で学べる特性の能力（`dojo`。地方ごとの能力と、役割の能力が出る重み）、戦法（`tactics`。大物・主ごとに 1 つ）、役割（`roles`）、町にいる長さ（`stay_periods`）、1 日の行動回数・旅籠・道の出来事など |
 | `world/map.json` | 場所（町・霊場）と道、開放した町（`open`）、最初の町の候補（`starts`）、地図の大きさとベースの地図（`layout`）、地方（`areas`）と海域（`seas`） |
 | `world/map-base.svg` | ベースの地図（地形の絵） |
 | `tools/worldgen/` | 地図づくりのスクリプト。`python tools/worldgen/make.py` で地形・陸路・航路・行動回数を作り直し、`world/map.json` と `world/map-base.svg` を書き出す |
-| `world/monsters.json` | 物の怪（名前・型 `type`・住む地形 `terrain`・地方 `area` か海域 `sea`）。生息地ごとに型を 1 体ずつ 8 体。能力は書かない（型で決まる）。大物（`elites`。町ごとに 1 体）と主（`bosses`。霊場の地方ごとに 1 体）。大物・主の能力も書かない（型の条件に合う配分を、ID で決まる乱数で選ぶ）。まだ使っていない大物・主の名前（`drafts`。ゲームには出ない） |
+| `world/monsters.json` | 物の怪（名前・型 `type`・住む地形 `terrain`・地方 `area` か海域 `sea`）。生息地ごとに型を 1 体ずつ 8 体。能力は書かない（型で決まる）。大物（`elites`。町ごとに 1 体）と主（`bosses`。霊場の地方ごとに 1 体）。大物・主の能力は、1 体ずつ `stats` に固定で書く（合計と型の条件に合わなければ、読み込みで止まる）。まだ使っていない大物・主の名前（`drafts`。ゲームには出ない） |
 | `world/quests.json` | 口入れ屋の依頼。報酬のお金（`reward`: 1 行動あたり `action`・討伐の 1 体あたり `kill`）、共通の依頼（`templates`）、討伐の言葉（`hunts`）、配達の荷と危なさ（`deliveries`）、町ごとの依頼（`towns`。今はない） |
 
 - 参照はすべて ID。編集したら `python -m unittest discover -s tests` で確かめる（`tests/test_world.py` がデータの誤りを調べる）

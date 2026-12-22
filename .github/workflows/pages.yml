@@ -1,8 +1,8 @@
-name: Publish site (GitHub Pages)
+name: Publish site
 
 # CI（リンター・フォーマット・テスト）と、サイトの公開をまとめたワークフロー。
 # - PR を作った・更新したとき（本文の編集も）: CI。同じリポジトリから master 宛ての PR（本番 PR）なら、Cloudflare Pages に
-#   プレビュー（pr-<番号>）も公開する（GitHub Pages には公開しない）
+#   プレビュー（pr-<番号>）も公開する
 # - master・develop に push されたとき（世界やプログラムを変えたとき）: CI が通ったら公開する
 # - 毎日の実行（adventure.yml）のあと: CI が通ったら公開する（高札の張り出しのバッチのあとは公開しない。#610・#612・#637）（毎日の公開は、テストが通れば公開する。リンター・フォーマットの失敗では止めない）。
 #   状態は R2 に保存してブランチにコミットしないので、push では動かない。そのため workflow_run で受ける
@@ -10,15 +10,13 @@ name: Publish site (GitHub Pages)
 #   （handoff。workflow_dispatch の after_game。リリース前の変更を本番の公開に入れない。#314）
 # - 手動: 選んだブランチで CI を走らせ、master・develop のときだけ公開する
 # 公開: 今の状態と世界（world/）から、絵図・番付・もののふ・町・物の怪・口入れ屋などのサイトを書き出して
-# Cloudflare Pages と GitHub Pages に公開する（scripts/website.py。冒険は進めない。書き出したファイルはコミットしない）。
-# GitHub Pages は master だけで、Variable PRODUCTION_SITE_URL があれば各ページを移転先への案内にする。
+# Cloudflare Pages に公開する（scripts/website.py。冒険は進めない。書き出したファイルはコミットしない）。
+# GitHub Pages への公開（移転先への案内）はやめた（#716）。
 # 今の状態は R2 の <ゲーム>/latest.tar.gz から読む（リポジトリの .state/ は使わない。#630）。
 # 表示する版は tools/version.py で決める（本番は最新のタグ、本番 PR のプレビューはマージしたときの版、開発は次に出す予定の版に -dev。#315）。
 # 本番 PR のプレビューは本番（master）の状態を使う。書き出したあとで R2 の状態が更新されていたら、古い生成物は公開しない
 # （本番 PR のプレビューは除く。理由は cloudflare-deploy の fresh に書いた）。
-# 公開の deploy-pages が一時的に失敗したら、30 秒待って 1 回だけやり直す。
 # CI と公開は、最初に決めた同じコミット（resolve の sha）で行う（途中で master が進んでも、確かめていないものは公開しない）。
-# リポジトリの Settings → Pages の Source を「GitHub Actions」にしておくこと。
 # リンターとフォーマッターは Ruff（設定は pyproject.toml。インデントはスペース 2）。
 
 on:
@@ -41,7 +39,7 @@ on:
         default: false
 
 # PR は同じ PR の古い実行を取り消す。それ以外は取り消さない（コミットごとに CI の結果を残す）。
-# 公開どうしの順番は、publish ジョブの concurrency で決める
+# 公開どうしの順番は、cloudflare-deploy ジョブの concurrency で決める
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('ci-{0}', github.ref) || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -306,114 +304,6 @@ jobs:
           esac
           echo "表示する版: $version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-
-  publish:
-    needs: [resolve, load-state, lint, test, version]
-    # master のときだけ公開する。テストは必ず通っていること。リンター・フォーマットは、毎日の実行のあと（workflow_run）は
-    # 失敗していても公開する（コードの書き方の問題で、毎日の状態の公開を止めないため）
-    if: >-
-      ${{ always() && needs.resolve.outputs.branch == 'master'
-          && needs.resolve.result == 'success' && needs.load-state.result == 'success' && needs.test.result == 'success'
-          && needs.version.result == 'success'
-          && (needs.lint.result == 'success' || github.event_name == 'workflow_run' || (inputs.after_game && github.triggering_actor == 'github-actions[bot]')) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # 公開は途中で止めると壊れることがあるので、実行中のものは止めない（待っている古い公開は、新しいものに置き換わる）
-    concurrency:
-      group: pages
-      cancel-in-progress: false
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy_retry.outputs.page_url || steps.deploy.outputs.page_url }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ needs.resolve.outputs.sha }}
-          persist-credentials: false
-
-      # R2 の状態で .state/ を置き換える（action は checkout したコードのもの。展開するだけで、トークンは渡さない）
-      - uses: ./.github/actions/restore-state
-        with:
-          artifact-id: ${{ needs.load-state.outputs.artifact }}
-
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-
-      - name: Identify training inputs
-        id: training
-        run: echo "key=$(python scripts/training.py)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache training results
-        uses: actions/cache@v5
-        with:
-          path: ${{ runner.temp }}/cryepis-training.json
-          key: ${{ steps.training.outputs.key }}
-
-      - name: Build site
-        env:
-          PRODUCTION_SITE_URL: ${{ vars.PRODUCTION_SITE_URL }}
-          VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          args=(--version "$VERSION")
-          if [ -n "$PRODUCTION_SITE_URL" ]; then
-            args+=(--redirect-to "$PRODUCTION_SITE_URL")
-          fi
-          python scripts/website.py _site --training-cache "$RUNNER_TEMP/cryepis-training.json" "${args[@]}"
-
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: _site
-
-      # 書き出しに使った状態が今も最新か確かめる。別の実行が先に新しい状態を保存していたら、
-      # この（古い状態の）書き出しは公開しない（R2 ではコミットが増えないので、コミットの比較では見分けられない）
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ needs.load-state.outputs.action-sha }}
-          sparse-checkout: .github/actions
-          path: r2-action
-          persist-credentials: false
-
-      - id: latest
-        uses: ./r2-action/.github/actions/r2-state
-        with:
-          mode: etag
-          branch: ${{ needs.load-state.outputs.game }}
-          api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
-
-      # 書き出したあとで R2 の状態が更新されていたら、古い生成物を公開しない（GitHub Pages の公開は master だけ）
-      - id: fresh
-        env:
-          BUILT: ${{ needs.load-state.outputs.etag }}
-          LATEST: ${{ steps.latest.outputs.etag }}
-        run: |
-          if [ "$BUILT" != "$LATEST" ]; then
-            echo "R2 の状態が書き出したあとで更新されたので、この生成物の公開を省きます。"
-            echo "ok=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ok=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      # deploy-pages は、アップロード直後のアーティファクトが API から見えず（Found 0 artifact(s)）、たまに失敗する。
-      # 一時的な問題なので、失敗したら少し待って 1 回だけやり直す（2 回とも失敗したときだけジョブを失敗にする）
-      # （待っても直らないとき、たとえばアップロードが登録されていないときは、Actions で Re-run failed jobs する）
-      - id: deploy
-        if: steps.fresh.outputs.ok == 'true'
-        uses: actions/deploy-pages@v5
-        continue-on-error: true
-
-      - name: Wait before retrying the deploy
-        if: ${{ steps.deploy.outcome == 'failure' }}
-        run: sleep 30
-
-      - id: deploy_retry
-        if: ${{ steps.deploy.outcome == 'failure' }}
-        uses: actions/deploy-pages@v5
 
   cloudflare-build:
     if: >-

@@ -411,14 +411,6 @@ class SiteTest(unittest.TestCase):
       self.assertNotIn("<b>&悪", html)
       self.assertIn("&lt;b&gt;&amp;悪", html)
 
-  def test_redirect_preserves_paths_query_and_fragment(self):
-    files = website.write_site(WORLD, [], DAY, {}, self.out)
-    website.redirect_pages(files, self.out, "https://example.pages.dev/")
-    self.assertFalse((self.out / "img").exists())  # 案内のページでは絵を使わない
-    guide = (self.out / "guide.html").read_text()
-    self.assertIn('href="https://example.pages.dev/guide.html"', guide)
-    self.assertIn('location.replace("https://example.pages.dev/guide.html" + location.search + location.hash)', guide)
-
 
 class PagesTest(unittest.TestCase):
   """新しい決まり（能力・スキル・型・総当たりの番付）のページ。"""
@@ -770,6 +762,13 @@ class PagesTest(unittest.TestCase):
     html = website.build_guide(WORLD)
     for t in WORLD["season"]["types"].values():  # もののふの型と、物の怪の型の対応
       self.assertIn(f"<td>{escape(t['name'])}</td><td>{escape(t['monster_name'])}</td>", html)
+      cells = "".join(
+        f'<td class="num">{t["stats"][k]}</td>' for k in website.B.STATS
+      )  # 配分は能力ごとの列と合計（#712）
+      self.assertIn(cells + f'<td class="num">{sum(t["stats"].values())}</td></tr>', html)
+    head = "".join(f'<th class="num">{website.B.STAT_NAMES[k]}</th>' for k in website.B.STATS)
+    self.assertIn(f'<th>戦い方</th>{head}<th class="num">合計</th></tr>', html)
+    self.assertNotIn("配分（合計", html)
     regions = {**WORLD["areas"], **WORLD["seas"]}
     for area, stat in WORLD["season"]["dojo"]["stats"].items():  # 道場で学べる能力は地方ごと（大島は大海。#669）
       self.assertIn(f"<td>{regions[area]['name']}</td><td>{website.B.STAT_NAMES[stat]}</td>", html)

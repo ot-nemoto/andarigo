@@ -28,7 +28,7 @@ ruff format .                          # フォーマッター（インデント
 
 - 設定は `pyproject.toml`（Ruff）と `.editorconfig`（エディタ。インデントはスペース 2）
 - 遅いテスト（`RegenerationTest`）は、地図の生成（`tools/worldgen/make.py`）を一時ディレクトリの中だけで通しで動かし、コミット済みの `world/map.json`・`world/map-base.svg` と完全に一致するかを確かめる（乱数の種が決まっているので、同じ地図になる）。`tools/worldgen/` を直したときや、`world/map.json` を手で直したときに動かす。ふだんのテストでは飛ばす
-- PR を作った・更新したとき（と master への push・毎日の実行のあと）に、サイト公開のワークフロー（`.github/workflows/pages.yml`）が CI としてリンター・フォーマット・テストを確かめる（PR では公開しない）
+- PR を作った・更新したとき（と master への push・毎日の実行のあと）に、サイト公開のワークフロー（`.github/workflows/pages.yml`）が CI としてリンター・フォーマット・テストを確かめる（PR では公開しない。同じリポジトリから master 宛ての PR だけは、プレビュー `pr-<番号>` を出す）
 
 ---
 
@@ -38,7 +38,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 ゴールはなく、成長と、毎日の総当たりの番付を眺める RPG です。レベル・武具・シーズンはありません。
 もののふは名簿（`world/roster.json`）に書いて投入し、あとは眺めるだけです（最大 30 人）。見る場所は次のとおりです。
 
-- **サイト「もののふ道中」**（Cloudflare Pages。本番 https://warriors-road.pages.dev/ 、開発 https://develop.warriors-road.pages.dev/ 。前の GitHub Pages は移転先への案内）: 最初のページは絵図（拡大・移動ができ、右上のボタンで道の上の行動回数と町・霊場の名前を出したり消したりできる。町や霊場の印にマウスを乗せると説明が出る）。ほかに
+- **サイト「もののふ道中」**（Cloudflare Pages。本番 https://warriors-road.pages.dev/ 、開発 https://develop.warriors-road.pages.dev/ ）: 最初のページは絵図（拡大・移動ができ、右上のボタンで道の上の行動回数と町・霊場の名前を出したり消したりできる。町や霊場の印にマウスを乗せると説明が出る）。ほかに
   番付（総当たりの番付と、その日と通算の勝敗・勝率、物の怪討伐数・依頼達成（討伐）・依頼達成（配達）・大物討伐・主討伐・学んだ特性の記録、物の怪の型ごと・地方と海域ごとの討伐数の番付（数え方は討伐の内訳と同じ。0 体の人と、だれも倒していない地方は出さない））、もののふの一覧、町の情報（地方ごとのタブ。島の町は海域のタブ。説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店。地方のあとに海域のタブ）、町ごとの口入れ屋の高札（地方ごとのタブ。島の町は海域のタブ。依頼の種類で絞り込める）、物の怪の一覧（地方と海域ごとのタブ。街道の地形の割合の円グラフと、生息地・型・能力。地形で絞り込める）、手引き（プレイヤー向けの決まり。能力・型・特性・戦法・戦いの決まり・依頼・旅）、調練（型どうしの勝率と、物の怪と戦ったあとの残り生命。`scripts/training.py`）、もののふごとの詳細。
   `scripts/website.py` が状態（R2 から取得した `.state/`）と `world/` から書き出し、`pages.yml` が実行のあとと、master への push のあとに公開する（書き出したファイルはコミットしない）
 
@@ -141,7 +141,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 | `.github/workflows/update-game-state.yml` | 毎日の実行の本体（R2 から状態を取得し、rpg.py で進め、R2 に保存する） |
 | `.github/actions/r2-state` | ゲームの状態を Cloudflare R2 から取得する・R2 に保存する |
 | `.github/actions/restore-state` | 取得した状態（アーティファクト）で `.state/` を置き換える（毎日の実行とサイトの書き出しで使う） |
-| `.github/workflows/pages.yml` | CI（Ruff のリンター・フォーマット、テスト）と、サイトの公開。master・develop への push と、毎日の実行（開発の張り出しのバッチのあとは除く）のあとに、CI が通ったら website.py でサイトを書き出して Cloudflare Pages に公開する（master は GitHub Pages の移転案内も）。同じリポジトリから master への PR は、プレビュー `pr-<番号>` を出す。流れは [docs/DATA_FLOW.md](docs/DATA_FLOW.md) |
+| `.github/workflows/pages.yml` | CI（Ruff のリンター・フォーマット、テスト）と、サイトの公開。master・develop への push と、毎日の実行（開発の張り出しのバッチのあとは除く）のあとに、CI が通ったら website.py でサイトを書き出して Cloudflare Pages に公開する。同じリポジトリから master への PR は、プレビュー `pr-<番号>` を出す。流れは [docs/DATA_FLOW.md](docs/DATA_FLOW.md) |
 
 ```sh
 python scripts/rpg.py --dry-run --actions 4       # 記録せずに今日の分を試す（行動回数を指定。名簿のもののふで）

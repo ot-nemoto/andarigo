@@ -340,6 +340,34 @@ class SiteTest(unittest.TestCase):
     self.assertIn('<a class="por por-s" href="img/portraits/male-01-matsu-352.webp" data-name=', only)
     self.assertNotIn('class="fg"', only)
 
+  def test_role_icons(self):
+    """役割のアイコン（#724）: 一覧は文字の代わりに出して役割名を読み上げ、もののふのページは役割名の前に飾りとして出す。"""
+    roles = WORLD["season"]["roles"]
+    self.assertEqual(set(website.ROLE_PATHS), set(roles))
+    entries, _, today = party(1, 1)
+    hero, state = entries[0]
+    for rid, info in roles.items():
+      with self.subTest(role=rid), mock.patch.object(game, "role", return_value=rid):
+        name, text = info["name"], escape(info["text"])
+        svg = (
+          '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">'
+          f'<path fill-rule="evenodd" d="{website.ROLE_PATHS[rid]}"/></svg></span>'
+        )
+        html = website.build_heroes(WORLD, entries, today)
+        self.assertIn(
+          f'</a> <span class="role role-{rid}" role="img" aria-label="{name}" title="{name}">{svg}</h3>', html
+        )
+        self.assertEqual(html.count('class="role '), 1)
+        page_ = website.build_hero(WORLD, hero, state)
+        self.assertIn(
+          f'<span class="hp-chip" title="{text}"><span class="role role-{rid}">{svg}{name}</span>',
+          page_,
+        )
+        self.assertEqual(page_.count('class="role '), 1)
+        # 色は、ライトとダークの 2 通りを決める
+        self.assertEqual(len(re.findall(rf"--{rid}:#[0-9a-f]{{6}}", website.CSS)), 2)
+        self.assertIn(f".role-{rid}{{color:var(--{rid})}}", website.CSS)
+
   def test_portrait_zoom(self):
     """立ち絵のあるページにだけ、立ち絵を大きく見るモーダルを置く（#376）。"""
     entries, _, today = party(1, 1)
@@ -595,8 +623,10 @@ class PagesTest(unittest.TestCase):
     hero, state = entries[0]
     t = game.role_info(WORLD, state)
     html = website.build_hero(WORLD, hero, state)
-    self.assertIn(f'<span class="hp-chip" title="{t["text"]}">{t["name"]}</span>', html)
-    self.assertIn(f'<span class="note">{t["name"]}</span>', website.build_heroes(WORLD, entries, today))
+    self.assertIn(
+      f'<span class="hp-chip" title="{t["text"]}">{website.role_icon(WORLD, state)}{t["name"]}</span>', html
+    )
+    self.assertIn(website.role_icon(WORLD, state, label=True), website.build_heroes(WORLD, entries, today))
     guide = website.build_guide(WORLD)
     for rid, x in WORLD["season"]["roles"].items():
       self.assertIn(f"<td>{x['name']}</td>", guide)

@@ -190,7 +190,7 @@ class SiteTest(unittest.TestCase):
     game.refresh_guild(WORLD, guild, DAY)
     boss = next(e for e in guild["towns"]["kofu"] if e.get("type") == "boss")
     boss.update(status="failed", holder=["h1", "h2", "h3"])
-    last = game.last_open_day(WORLD, boss)
+    last = game.tick_date(WORLD, game.last_open_tick(WORLD, boss))[0]
     self.assertIn("次の張り出しでまた受付", website.guild_status(WORLD, boss, last - timedelta(days=1)))
     self.assertIn("受付終了", website.guild_status(WORLD, boss, last))
     # 受付の最後が今日のあとの回なら、次の張り出しで受付中に戻る（日付ではなく、張り出しの回で比べる。#612）

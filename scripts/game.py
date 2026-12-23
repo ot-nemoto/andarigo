@@ -570,6 +570,12 @@ def save_state(state: dict, path: Path) -> None:
 # ---- 依頼 -----------------------------------------------------------------------------
 PARTY_TYPES = ("elite", "boss")  # 大物・主の依頼（1 人で挑む。#726 より前は何人かで組んで挑んだ）
 QUEST_TYPES = ("hunt", "deliver", "patrol", *PARTY_TYPES)
+DONE_RECORDS = {
+  "hunt": "hunts_done",
+  "deliver": "delivers_done",
+  "elite": "elites_won",
+  "boss": "bosses_won",
+}  # 達成の数
 
 
 def party_cfg(world: dict, kind: str) -> dict:
@@ -768,11 +774,6 @@ def last_open_tick(world: dict, entry: dict) -> int:
   if entry.get("type") == "boss":
     return entry_tick(world, entry, "woke") + party_cfg(world, "boss")["open_days"] - 1
   return entry_tick(world, entry, "posted") + world["season"]["quest_open_days"] - 1
-
-
-def last_open_day(world: dict, entry: dict) -> date:
-  """受付中の依頼を受けられる最後の日。"""
-  return tick_date(world, last_open_tick(world, entry))[0]
 
 
 def trail_actions(world: dict, a: str, b: str) -> int | None:
@@ -1567,55 +1568,40 @@ class Day:
     return True
 
   def report(self, quest: dict) -> None:
-    if quest["type"] in PARTY_TYPES:
-      self.report_party(quest)
-      return
-    self.reported = True
-    if not quest.get("credited"):  # 討伐は、目当ての数を倒した時点で達成にしてある（#732）
-      self.credit_quest(quest)
-    self.state["quest"] = None
-
-  def credit_quest(self, quest: dict) -> None:
-    """ふつうの依頼（討伐・配達）を達成にする: 高札を達成にし、お金を受け取り、記録を付ける。
-    討伐は目当ての数を倒した時点（帰り道で力尽きても取り上げない。#732）、配達は届け先の町に着いたとき。"""
-    quest["credited"] = True
-    self.settle(quest, "done")
-    gold = quest["reward"]["gold"]
-    self.add_gold(gold)
-    record = self.state["record"]
-    record["quests_done"] += 1
-    if quest["type"] in ("hunt", "deliver"):
-      record["hunts_done" if quest["type"] == "hunt" else "delivers_done"] += 1
-    self.log(f"依頼達成！{quest_text(self.world, quest)}（+{gold}文）")
-
-  def report_party(self, quest: dict) -> None:
-    """大物・主の依頼を終えて町に帰った。勝った時点で討った扱いにしてあれば（credit_party。#606）、依頼を片づけるだけ。
-    そうでなければ（#606 より前に戦い終えて帰り道にいた依頼）、ここで討った扱いにする。"""
+    """依頼を終えて町に帰った。討伐と大物・主は、倒した時点で達成にしてある（credit。#606・#732）ので、片づけるだけ。
+    まだなら（配達。#606・#732 より前に倒して帰り道にいた依頼も）、ここで達成にする。"""
     self.reported = True
     if not quest.get("credited"):
-      self.credit_party(quest)
+      self.credit(quest)
     self.state["quest"] = None
 
-  def credit_party(self, quest: dict) -> None:
-    """大物・主を討った（勝った時点。帰り道で力尽きても取り上げない。#606）: 1 人ごとに、お金を受け取る。
-    はじめて討った相手なら、その型の要の能力が上がる（#703。前は戦法/禁呪の枠が開いた）。大物を討つと、その地方の討たれた大物の数が 1 つ増える
-    （組の最初の 1 人が数える。主が目覚める数）。"""
+  def credit(self, quest: dict) -> None:
+    """依頼を達成にする: 高札を達成にし、お金を受け取り、記録を付ける。討伐と大物・主は倒した時点（帰り道で力尽きても
+    取り上げない。#606・#732）、配達は届け先の町に着いたとき。大物・主なら、討った記録も付ける（credit_foe）。"""
     quest["credited"] = True
-    foe = foe_of(self.world, quest)
-    if self.settle(quest, "done") and quest["type"] == "elite" and foe["area"]:
+    settled = self.settle(quest, "done")
+    gold, record = quest["reward"]["gold"], self.state["record"]
+    self.add_gold(gold)
+    record["quests_done"] += 1
+    if key := DONE_RECORDS.get(quest["type"]):
+      record[key] += 1
+    self.log(f"依頼達成！{quest_text(self.world, quest)}（+{gold}文）")
+    if quest["type"] in PARTY_TYPES:
+      self.credit_foe(quest, settled)
+
+  def credit_foe(self, quest: dict, settled: bool) -> None:
+    """大物・主を討った記録を付ける。はじめて討った相手なら、その型の要の能力が上がる（#703。前は戦法/禁呪の枠が開いた）。
+    大物を討つと、その地方の討たれた大物の数（主が目覚める数）が 1 つ増える（settled: 高札を達成に変えた人だけが数える。
+    前の形式の組なら、最初の 1 人）。"""
+    foe, slain = foe_of(self.world, quest), self.state["slain"]
+    if settled and quest["type"] == "elite" and foe["area"]:
       area = self.guild.setdefault("areas", {}).setdefault(foe["area"], {})
       area["elites"] = area.get("elites", 0) + 1
-    reward, record = quest["reward"], self.state["record"]
-    self.add_gold(reward["gold"])
-    record["quests_done"] += 1
-    record["elites_won" if quest["type"] == "elite" else "bosses_won"] += 1
-    first = foe["id"] not in self.state["slain"]
-    self.state["slain"][foe["id"]] = self.state["slain"].get(foe["id"], 0) + 1
-    self.log(f"依頼達成！{quest_text(self.world, quest)}（+{reward['gold']}文）")
-    if first:  # はじめて討った大物・主の型の要の能力が上がる（#703）
+    if foe["id"] not in slain:
       up = self.world["season"]["tactics"]["first_kill"][quest["type"]]
       keys = "・".join(B.STAT_NAMES[k] for k in W.key_stats(self.world["season"], foe["type"]))
       self.log(f"はじめて{foe['name']}を討ち、{keys}が +{up} 上がった")
+    slain[foe["id"]] = slain.get(foe["id"], 0) + 1
 
   def mark_stay(self, town: str) -> None:
     """町にいる長さ（張り出しの回）を数え始める（別の町に着いたときだけ。同じ町に戻っても数え直さない）。"""
@@ -1723,9 +1709,8 @@ class Day:
         self.log(f"{together}{foe['name']}を討ち取った！（{battle['time']:.0f}秒。生命 {hero['hp']}/{max_hp}）")
         quest["progress"] = quest["count"]
         if not quest.get("credited"):  # 段取りが壊れて戦いの段が 2 度来ても、二重に受け取らない
-          self.credit_party(
-            quest
-          )  # 勝った時点で討った扱い（帰り道で力尽きても、報酬・討伐の記録・上がった能力は残る。#606）
+          # 勝った時点で達成（帰り道で力尽きても、報酬・討伐の記録・上がった能力は残る。#606）
+          self.credit(quest)
       elif battle["hp"] <= 0:
         self.log(f"{with_text(allies)}{foe['name']}に挑んだが、敗れた")
         return False
@@ -1758,11 +1743,10 @@ class Day:
       and quest.get("progress", 0) >= quest.get("count", 1)
       and not quest.get("giveup")
     ):
-      party = quest["type"] in PARTY_TYPES
       if not quest.get("credited"):  # #606（討伐は #732）より前に倒して帰り道にいた依頼も、ここで達成にする
-        (self.credit_party if party else self.credit_quest)(quest)
-      name = foe_of(self.world, quest)["name"] if party else self.world["monsters"][quest["monster"]]["name"]
-      self.log(f"{name}を討ったあとの帰り道だった（報酬はそのまま）")
+        self.credit(quest)
+      foe = foe_of(self.world, quest) if quest["type"] in PARTY_TYPES else self.world["monsters"][quest["monster"]]
+      self.log(f"{foe['name']}を討ったあとの帰り道だった（報酬はそのまま）")
       return
     if quest and quest["type"] != "patrol":
       self.settle(quest, "failed")
@@ -1848,7 +1832,7 @@ class Day:
         quest["progress"] += self.state["record"]["kills"] - kills
       if quest["progress"] >= quest["count"]:
         self.log(f"討伐の目標を果たした（{quest['count']}体）")
-        self.credit_quest(quest)  # 倒した時点で達成（帰り道で力尽きても、報酬と記録は残る。#732）
+        self.credit(quest)  # 倒した時点で達成（帰り道で力尽きても、報酬と記録は残る。#732）
       else:  # 逃げられ続けた: 倒した数のまま、残りはあきらめて帰る（達成にはならない）
         self.log("物の怪に逃げられ続け、討伐をあきらめた")
         quest["giveup"] = True

@@ -559,8 +559,8 @@ class HeroesTest(unittest.TestCase):
     ids = [e["id"] for e in held]
     self.assertEqual(len(ids), len(set(ids)))
     holding = [load(f"h{i}")["quest"] for i in range(1, 7)]
-    for q in holding:  # もののふが持っている依頼（旅を除く）は、高札で受注中になっている
-      if q and q["type"] != "patrol":
+    for q in holding:  # もののふが持っている依頼（旅と、達成済みで帰り道のもの（#732）を除く）は、受注中
+      if q and q["type"] != "patrol" and not q.get("credited"):
         self.assertIn(q["id"], ids)
 
   def test_guild_from_the_level_days_still_builds_the_site(self):

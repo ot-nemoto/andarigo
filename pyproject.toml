@@ -7,6 +7,8 @@ line-length = 120
 indent-width = 2
 # scripts/ と tools/worldgen/ のモジュールは、sys.path に足して読み込む（import の並び順で、自分たちのモジュールとして扱う）
 src = [".", "scripts", "tools", "tools/worldgen"]
+# .claude/ は、別のリポジトリ（開発の土台）から配布している。書き方も配布元に合わせるので、対象から外す
+extend-exclude = [".claude"]
 
 [tool.ruff.lint]
 # E/W: 書き方（pycodestyle）、F: 使っていない変数・import など（Pyflakes）、I: import の並び順、

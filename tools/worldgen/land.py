@@ -8,9 +8,9 @@
 
 import math
 import random
-import struct
 import sys
-import zlib
+
+import pngfile
 
 W, H = 1600, 1000
 FLAT = True  # 地形の色分け・陰影をせず、陸は一色にする
@@ -204,24 +204,7 @@ def write_png(path, elev, kind):
       idx = palette.setdefault(c, len(palette))
       row += bytes([idx, idx])
     rows.append(bytes(row))
-  assert len(palette) <= 256, len(palette)
-  raw = b"".join(b"\x00" + r + b"\x00" + r for r in rows)
-
-  def chunk(t, data):
-    c = struct.pack(">I", len(data)) + t + data
-    return c + struct.pack(">I", zlib.crc32(t + data) & 0xFFFFFFFF)
-
-  plte = b"".join(bytes(c) for c in sorted(palette, key=palette.get))
-  png = (
-    b"\x89PNG\r\n\x1a\n"
-    + chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 3, 0, 0, 0))
-    + chunk(b"PLTE", plte)
-    + chunk(b"IDAT", zlib.compress(raw, 9))
-    + chunk(b"IEND", b"")
-  )
-  with open(path, "wb") as f:
-    f.write(png)
-  return len(png), len(palette)
+  return pngfile.write(path, W, H, rows, palette)
 
 
 def main():

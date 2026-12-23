@@ -22,7 +22,6 @@ X0, Y0 = data.get("origin", (0, 0))  # マス目の角 (i, j) は、地図の座
 GH, GW = len(kind), len(kind[0])
 COLOR = gt.COLOR
 WATER = ["abyss", "deep", "sea", "shallow"]
-MOUNTAINS = {"mount", "snowcap", "hill", "volcano", "lava"}
 EPS = 1.3  # 点を間引くときの許容（px）
 MIN_AREA = 10  # これより小さい範囲は描かない（px²）
 

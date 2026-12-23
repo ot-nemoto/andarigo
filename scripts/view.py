@@ -42,13 +42,9 @@ def record(key: str):
   return lambda s: s["record"][key]
 
 
-RANKINGS = (  # 記録の番付 (見出し, 並べる値, 単位)。総当たりの番付は別に出す
-  ("物の怪討伐数", record("kills"), "体"),
-  ("依頼達成（討伐）", record("hunts_done"), "件"),
-  ("依頼達成（配達）", record("delivers_done"), "件"),
-  ("大物討伐", record("elites_won"), "体"),
-  ("主討伐", record("bosses_won"), "体"),
-  ("学んだ特性", record("skills_learned"), "回"),
+RANKINGS = (  # 記録の番付 (見出し, ((カードの見出し, 並べる値, 単位), ...))。総当たりの番付は別に出す
+  ("依頼達成数", (("討伐", record("hunts_done"), "件"), ("配達", record("delivers_done"), "件"))),
+  ("大物・主の討伐数", (("大物", record("elites_won"), "体"), ("主", record("bosses_won"), "体"))),
 )
 
 
@@ -68,7 +64,7 @@ def stat_line(s: dict) -> str:
 
 
 def skills_text(world: dict, state: dict) -> str:
-  """特性を「/」でつなぐ（例:「武力 +5/見切 +10%（2/4）」。ひとつもなければ「なし」）。"""
+  """特性を「/」でつなぐ（例:「武力 +5/見切 +10（2/4）」。ひとつもなければ「なし」）。"""
   if not state["skills"]:
     return "なし"
   names = "/".join(game.skill_text(world, sk) for sk in state["skills"])
@@ -120,7 +116,8 @@ def location(world: dict, state: dict) -> str:
       goal = f"{world['places'][quest['place']]['name']}へ配達"
     else:
       goal = f"{world['places'][quest['place']]['name']}へ旅"
-    done = quest["report"] and quest["progress"] >= quest["count"]
+    # 倒した時点で達成になった討伐・大物・主（credited）は、帰るだけで報告はしない（#606・#732）
+    done = quest["report"] and quest["progress"] >= quest["count"] and not quest.get("credited")
     text += f" 🎯 {goal}" + ("（報告へ）" if done else "")
   return text
 

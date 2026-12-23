@@ -726,7 +726,7 @@ class TacticTest(unittest.TestCase):
     self.assertEqual(len(game.held_tactics(WORLD, shield, "elite")), 4)
 
   def test_first_kill_raises_the_key_stats(self):
-    """はじめて討った大物・主の型の要の能力 2 つが、大物 +3・主 +5 上がる。役割は、もとの能力のまま（#703）。"""
+    """はじめて討った大物・主の型の要の能力 2 つが、大物 +1・主 +3 上がる。役割は、もとの能力のまま（#703）。"""
     state = hero(stats={k: 50 for k in B.STATS} | {"might": 52})
     before = game.stats(WORLD, state)
     state["slain"] = {
@@ -734,11 +734,11 @@ class TacticTest(unittest.TestCase):
       "den_lord": 1,
       "wild_boar": 9,
     }  # だいだらぼっち（剛力: 武力・防御）・酒呑童子（古老: 防御・見切）
-    self.assertEqual(game.first_kill_gains(WORLD, state), {"might": 3, "guard": 8, "sight": 5})
-    self.assertEqual(game.first_kill_gain(WORLD, WORLD["bosses"]["den_lord"], "boss"), {"guard": 5, "sight": 5})
+    self.assertEqual(game.first_kill_gains(WORLD, state), {"might": 1, "guard": 4, "sight": 3})
+    self.assertEqual(game.first_kill_gain(WORLD, WORLD["bosses"]["den_lord"], "boss"), {"guard": 3, "sight": 3})
     after = game.stats(WORLD, state)
     self.assertEqual(
-      {k: after[k] - before[k] for k in B.STATS if after[k] != before[k]}, {"might": 3, "guard": 8, "sight": 5}
+      {k: after[k] - before[k] for k in B.STATS if after[k] != before[k]}, {"might": 1, "guard": 4, "sight": 3}
     )
     self.assertEqual(game.role(WORLD, state), "spear")  # 防御 58 > 武力 55 でも、役割は もとの能力（武力 52）で決まる
 
@@ -1490,7 +1490,7 @@ class PartyTest(unittest.TestCase):
     self.assertEqual(s["slain"], {"rock_golem": 1})
     self.assertIsNone(s["quest"])
     self.assertTrue(any("ひとりでだいだらぼっちを討ち取った" in e for e in s["last"]["events"]))
-    self.assertTrue(any("はじめてだいだらぼっちを討ち、武力・防御が +3 上がった" in e for e in s["last"]["events"]))
+    self.assertTrue(any("はじめてだいだらぼっちを討ち、武力・防御が +1 上がった" in e for e in s["last"]["events"]))
     reward = world["season"]["combat"]["party"]["elite"]["reward"]
     self.assertTrue(any(f"+{reward['gold']}文" in e for e in s["last"]["events"]))
     self.assertEqual(s["hero"]["hp"], 1)
@@ -1509,7 +1509,7 @@ class PartyTest(unittest.TestCase):
       self.assertIsNone(s["quest"])
       self.assertTrue(any("討ち取った" in e for e in s["last"]["events"]))
       self.assertTrue(
-        any("はじめてだいだらぼっちを討ち、武力・防御が +3 上がった" in e for e in s["last"]["events"])
+        any("はじめてだいだらぼっちを討ち、武力・防御が +1 上がった" in e for e in s["last"]["events"])
       )  # #703
       self.assertGreater(s["hero"]["gold"], 0)  # お金（#588）
       self.assertTrue(any(f"+{reward['gold']}文" in e for e in s["last"]["events"]))
@@ -1534,7 +1534,7 @@ class PartyTest(unittest.TestCase):
         day.state["quest"] = dict(old)
         day.report(dict(old))
     self.assertEqual(sum("はじめて" in e for e in day.events), 1)
-    self.assertEqual(game.first_kill_gains(WORLD, day.state), {"might": 3, "guard": 3})
+    self.assertEqual(game.first_kill_gains(WORLD, day.state), {"might": 1, "guard": 1})
     self.assertEqual(day.state["skills"], [])  # 特性は授からない
 
   def test_boss_takes_three_auction_periods(self):
@@ -1577,7 +1577,7 @@ class PartyTest(unittest.TestCase):
       self.assertEqual((s["record"]["bosses_won"], s["slain"]), (1, {"den_lord": 1}))
       boss = WORLD["season"]["combat"]["party"]["boss"]["reward"]["gold"]
       self.assertTrue(any(f"+{boss}文" in e for e in s["last"]["events"]))
-      self.assertTrue(any("はじめて酒呑童子を討ち、防御・見切が +5 上がった" in e for e in s["last"]["events"]))  # #703
+      self.assertTrue(any("はじめて酒呑童子を討ち、防御・見切が +3 上がった" in e for e in s["last"]["events"]))  # #703
     self.assertEqual(guild["areas"]["bando"]["elites"], 0)  # 主を討っても、大物の数は増えない
 
   def test_boss_quest_with_the_old_steps_finishes(self):
@@ -1806,7 +1806,7 @@ class PartyTest(unittest.TestCase):
       rec = s["record"]
       self.assertEqual((rec["elites_won"], rec["quests_done"], rec["quests_failed"], rec["deaths"]), (1, 1, 0, 1))
       self.assertEqual(s["slain"], {"rock_golem": 1})
-      self.assertEqual(game.first_kill_gains(world, s), {"might": 3, "guard": 3})
+      self.assertEqual(game.first_kill_gains(world, s), {"might": 1, "guard": 1})
       self.assertGreaterEqual(s["hero"]["gold"], reward)
       self.assertIsNone(s["quest"])
       self.assertTrue(any("討ったあとの帰り道だった" in e for e in s["last"]["events"]))

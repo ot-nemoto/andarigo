@@ -140,7 +140,7 @@ def first_kill_gain(world: dict, foe: dict, kind: str) -> dict[str, int]:
 
 def first_kill_gains(world: dict, state: dict) -> dict[str, int]:
   """はじめて討った大物・主で上がった能力（{能力: 上がった量}。#703）。討った大物・主ごとに、その型の要の能力 2 つが
-  tactics.first_kill（大物 3・主 5）ずつ上がる。同じ相手は何度討っても 1 回。状態には書かず、slain から数える。"""
+  tactics.first_kill（大物 1・主 3）ずつ上がる。同じ相手は何度討っても 1 回。状態には書かず、slain から数える。"""
   out: dict = {}
   for kind, foes in (("elite", world["elites"]), ("boss", world["bosses"])):
     for fid, foe in foes.items():

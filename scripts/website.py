@@ -3,7 +3,7 @@
 
 ページ:
   index.html          諸国絵図（拡大・移動ができる。町や霊場にマウスを乗せると説明が出る）
-  ranking.html        総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順。その日と通算の勝敗・勝率も並べる）、依頼達成数・大物と主の討伐数・型ごとと地方ごとの討伐数の番付
+  ranking.html        総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順。役割と、その日と通算の勝敗・勝率も並べる）、依頼達成数・大物と主の討伐数・型ごとと地方ごとの討伐数の番付
   heroes.html         旅をしているもののふの一覧（居場所・能力・スキル・番付・今日の出来事）
   towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店。指南所・護摩堂・祠のない町は「なし」、開放していない町には道場を出さない）
   monsters.html       物の怪（地方・海域ごとのタブ。街道の地形の割合・生息地・型・能力。地形で絞り込める）
@@ -214,7 +214,7 @@ h2.hp-name{font-size:30px;line-height:1.2;margin:0 0 8px;border:0;padding:0;font
 .hp-chip{display:inline-flex;align-items:center;padding:2px 10px;border-radius:999px;font-size:13px;
   background:var(--card);border:1px solid var(--line);overflow-wrap:anywhere;min-width:0}
 .hp-head .hp-chip{white-space:nowrap}
-.hp-chip .role{flex:none;margin-right:4px}
+.hp-chip .role,td .role{flex:none;margin-right:4px}
 .hp-chip.lv{background:var(--accent);border-color:var(--accent);color:var(--card);font-weight:bold}
 .hp-loc{font-size:15px;margin:2px 0 10px}
 .hp-meter{display:grid;grid-template-columns:4.5em minmax(0,1fr) auto;gap:8px;align-items:center;font-size:13px;
@@ -504,9 +504,10 @@ def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date) ->
     rows.append(
       f'<tr><td class="num">{d["rank"] if d else "—"}</td>'
       f'<td><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a></td>'
+      f'<td class="nw">{role_name(world, game.role(world, s))}</td>'
       f'<td class="num">{record}</td><td class="num">{rate}</td>'
       f'<td class="num">{total}</td><td class="num">{total_rate}</td>'
-      f'<td class="num">{s.get("best_rank") or "—"}</td><td>{skill_badges(world, s)}</td></tr>'
+      f'<td class="num">{s.get("best_rank") or "—"}</td></tr>'
     )
   body.append(
     f'<p class="note">1 日 1 回、もののふ全員がほかの全員と {bouts} 回ずつ一騎打ちをする（生命は満タンから。'
@@ -514,10 +515,10 @@ def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date) ->
     "勝敗・勝率はその日の分と、毎日の分を足した通算（通算は 2026-12-19 から数えている）。</p>"
     + (
       '<div class="card"><div class="scroll"><table class="wide-table"><colgroup><col style="width:3.5em"><col style="width:12em">'
-      '<col style="width:8em"><col style="width:4.5em"><col style="width:10em"><col style="width:4.5em">'
-      '<col style="width:4.5em"><col></colgroup>'
-      '<tr><th class="num">順位</th><th>もののふ</th><th class="num">勝敗</th><th class="num">勝率</th>'
-      '<th class="num">通算の勝敗</th><th class="num">通算の勝率</th><th class="num">最高</th><th>スキル</th></tr>'
+      '<col style="width:5em"><col style="width:8em"><col style="width:4.5em"><col style="width:10em"><col style="width:4.5em">'
+      '<col style="width:4.5em"></colgroup>'
+      '<tr><th class="num">順位</th><th>もののふ</th><th>役割</th><th class="num">勝敗</th><th class="num">勝率</th>'
+      '<th class="num">通算の勝敗</th><th class="num">通算の勝率</th><th class="num">最高</th></tr>'
       + "".join(rows)
       + "</table></div></div>"
       if rows
@@ -537,7 +538,7 @@ def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date) ->
 
 
 def ranking_cards(entries: list[tuple[dict, dict]], rankings, hide_zero: bool = False) -> str:
-  """記録の番付のカード（カードごとに上位 RANKING_TOP 人。カードの見出しが空なら出さない）。hide_zero なら 0 の人は出さず、1 人もいなければカードも出さない（#598）。"""
+  """記録の番付のカード（カードごとに上位 RANKING_TOP 人）。hide_zero なら 0 の人は出さず、1 人もいなければカードも出さない（#598）。"""
   cards = []
   for title, key, unit in rankings:
     rows = [(r, h, s) for r, h, s in view.ranked(entries, key) if not hide_zero or key(s) > 0][: view.RANKING_TOP]
@@ -549,8 +550,7 @@ def ranking_cards(entries: list[tuple[dict, dict]], rankings, hide_zero: bool = 
       for r, h, s in rows
     )
     cards.append(
-      '<div class="card">'
-      + (f"<h3>{escape(title)}</h3>" if title else "")
+      f'<div class="card"><h3>{escape(title)}</h3>'
       + (f"<table>{lines}</table>" if lines else '<div class="note">まだいない</div>')
       + "</div>"
     )
@@ -566,16 +566,20 @@ ROLE_PATHS = {
 }
 
 
-def role_icon(world: dict, state: dict, label: bool = False) -> str:
+def role_icon(world: dict, rid: str, label: bool = False) -> str:
   """役割のアイコン（20×20。#724）。label なら役割名をツールチップと読み上げに出し、なければ飾りとして読み上げない。"""
-  rid = game.role(world, state)
-  name = escape(game.role_info(world, state)["name"])
+  name = escape(world["season"]["roles"][rid]["name"])
   attrs = f' role="img" aria-label="{name}" title="{name}"' if label else ""
   return (
     f'<span class="role role-{rid}"{attrs}>'
     '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">'
     f'<path fill-rule="evenodd" d="{ROLE_PATHS[rid]}"/></svg></span>'
   )
+
+
+def role_name(world: dict, rid: str) -> str:
+  """役割のアイコンと名前（番付・手引きの表。#744）。"""
+  return f"{role_icon(world, rid)}{escape(world['season']['roles'][rid]['name'])}"
 
 
 def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> str:
@@ -592,7 +596,7 @@ def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> 
     heroes.append(
       (f'<div class="card hcard">{por}<div class="txt">' if por else '<div class="card">')
       + f'<h3><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a> '
-      + role_icon(world, s, label=True)
+      + role_icon(world, game.role(world, s), label=True)
       + "</h3>"
       f"<div>{escape(view.location(world, s))}</div>"
       f"<div>生命 {hero['hp']}/{st['max_hp']}　{hero['gold']}文　💊{hero['potions']}　{escape(view.duel_text(s))}</div>"
@@ -1406,7 +1410,7 @@ def guide_roles(world: dict) -> str:
   cfg = world["season"]
   role_rows = [
     (
-      escape(r["name"]),
+      role_name(world, rid),
       "・".join(B.STAT_NAMES[k] for k in r["stats"]),
       escape(r["text"]),
       escape(W.SWAP_MEASURES.get(rid, "")),
@@ -1696,7 +1700,7 @@ def hero_head(world: dict, hero: dict, state: dict) -> str:
     + (f'<div class="hp-sub">{escape(hero["title"])}</div>' if hero.get("title") else "")
     + f'<h2 class="hp-name">{escape(hero["name"])}</h2>'
     + '<div class="hp-chips">'
-    + f'<span class="hp-chip" title="{escape(tp["text"])}">{role_icon(world, state)}{escape(tp["name"])}</span>'
+    + f'<span class="hp-chip" title="{escape(tp["text"])}">{role_name(world, game.role(world, state))}</span>'
     + f'<span class="hp-chip">{state["day"]}日目</span>'
     + f'<span class="hp-chip">{escape(duel)}</span>'
     + (f'<span class="hp-chip">最高 {state["best_rank"]} 位</span>' if state.get("best_rank") else "")

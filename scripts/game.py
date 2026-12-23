@@ -100,10 +100,12 @@ def wanted_tactics(world: dict, state: dict) -> list[str]:
 
 
 def wanted_blessings(world: dict, state: dict) -> list[str]:
-  """これから受けたい加護（#749）: 枠が空いていれば、持っていないものどれでも。埋まっていれば、自分の役割に合うものだけ。"""
+  """これから受けたい加護（#749）: 枠が空いていれば、持っていないものどれでも。埋まっていれば、自分の役割に合い、効くものだけ
+  （効かないものは、着いても入れ替えない。blessing_rank）。"""
   free = len(state["blessings"]) < blessing_size(world)
-  rid = role(world, state)
-  return [b for b in blessings(world) if b not in state["blessings"] and (free or blessing_role(world, b) == rid)]
+  rid, st = role(world, state), stats(world, state)
+  rest = [b for b in blessings(world) if b not in state["blessings"]]
+  return [b for b in rest if free or (blessing_role(world, b) == rid and works(world, st, b))]
 
 
 def needed_types(world: dict, state: dict) -> set[str]:
@@ -1148,7 +1150,7 @@ def pick_quest(world: dict, state: dict, board: list, rng: random.Random, taken=
   if not entries:
     return None
   types, monsters = needed_types(world, state), world["monsters"]
-  if hunts := [e for e in entries if e["type"] == "hunt" and monsters[e["monster"]]["type"] in types]:
+  if hunts := [e for e in entries if e["type"] == "hunt" and monsters.get(e["monster"], {}).get("type") in types]:
     most = max(e["count"] for e in hunts)
     return rng.choice([e for e in hunts if e["count"] == most])
   pay = {e["id"]: e["reward"]["gold"] / e["cost"] for e in entries}
@@ -1700,12 +1702,13 @@ class Day:
     places = self.world["places"]
     if stay_over(self.world, self.state, self.today, self.period):  # 居ついたので、依頼を受けずに旅に出る
       ready = ready_towns(self.world, self.state)
-      if self.reported and not ready:  # この糶の回に依頼から帰ってきたばかり: 残りの行動をして、旅は次の糶の回
+      away = bool(ready) and town not in ready  # 新しいスキルを覚えに、ほかの町へ
+      if self.reported and not away:  # この糶の回に依頼から帰ってきたばかり: 残りの行動をして、旅は次の糶の回
         self.state["taken"].append(f"{self.today.isoformat()}-back")
         return
       quest = patrol(self.world, self.state, self.rng)
       self.state["taken"].append(f"{self.today.isoformat()}-patrol")
-      if ready and town not in ready:
+      if away:
         goal = min(ready, key=lambda t: self.world["dist"][town][t])
         why = f"{places[goal]['name']}で新しいスキルを覚えるため"
       else:

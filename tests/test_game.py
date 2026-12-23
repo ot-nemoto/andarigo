@@ -1257,6 +1257,7 @@ class QuestTest(unittest.TestCase):
     state["hero"]["hp"] = int(game.stats(WORLD, state)["max_hp"] * 0.6)  # 生命が減っていれば、数の多い討伐を避ける
     self.assertEqual(pick([*rich, few, many, other]), "few")
     self.assertEqual(pick([many, other]), "many")  # ほかに依頼がなければ受ける
+    self.assertEqual(pick([{**few, "id": "gone", "monster": "gone"}]), "gone")  # world から消えた物の怪でも落ちない
 
   def test_wanted_tactics_and_ready_towns(self):
     """覚えたいのは、役割の系統 → 空いている枠のほかの系統。討伐数がそろえば、長さを待たずに覚えられる町へ向かう（#749）。"""
@@ -1285,6 +1286,12 @@ class QuestTest(unittest.TestCase):
     self.assertEqual(game.ready_towns(WORLD, state), ["odawara"])  # 坂東の加護
     state["blessings"] = ["tokai", "pacific"]  # 枠が埋まっていれば、役割に合う加護だけ（坂東は槍）
     self.assertEqual(game.ready_towns(WORLD, state), [])
+    state["stats"] = {k: 50 for k in B.STATS} | {"atk": 60}  # 槍なら目指す。能力が足りず効かなければ、目指さない
+    stat = WORLD["season"]["dojo"]["stats"]["bando"]
+    state["tactics"] = list(game.tactics(WORLD))
+    self.assertEqual(game.wanted_blessings(WORLD, state), ["bando"] if stat == "atk" else [])
+    state["stats"][stat] = 59
+    self.assertEqual(game.ready_towns(WORLD, state), ["odawara"])
 
   def test_guild_fills_every_town(self):
     guild = game.new_guild()

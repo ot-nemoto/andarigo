@@ -453,8 +453,14 @@ class PagesTest(unittest.TestCase):
     self.assertEqual(ranks, sorted(ranks))
     positions = [html.index(f'href="heroes/{hid}.html"') for hid in order]
     self.assertEqual(positions, sorted(positions))  # 番付の順に並ぶ
-    for title, *_ in view.RANKINGS:
-      self.assertIn(f"<h3>{title}</h3>", html)
+    # 記録の見出しは、どれも同じ大きさ（#742）
+    heads = ["総当たりの番付", "依頼達成数", "大物の討伐数", "主の討伐数", "型ごとの討伐数", "地方ごとの討伐数"]
+    self.assertEqual(re.findall(r"<h2>([^<]+)</h2>", html), heads)
+    quests, elites = (html.split(f"<h2>{t}</h2>")[1].split("<h2>")[0] for t in heads[1:3])
+    self.assertEqual(re.findall(r"<h3>([^<]+)</h3>", quests), ["討伐", "配達"])
+    self.assertNotIn("<h3>", elites)  # 1 枚だけのカードには、見出しを重ねない
+    for gone in ("これまでの記録", "物の怪討伐数", "学んだ特性"):
+      self.assertNotIn(gone, html)
     # 番付は 1 日 1 回（その日の行動のバッチの途中で決める。#628）
     self.assertIn(f"1 日 1 回、もののふ全員がほかの全員と {WORLD['season']['combat']['duel_bouts']} 回ずつ", html)
     self.assertNotIn("<th>型</th>", html)
@@ -474,6 +480,8 @@ class PagesTest(unittest.TestCase):
     breakdown = {s["id"]: view.slain_breakdown(WORLD, s) for _, s in entries}
     seen = [p for p in places if any(dict(bp).get(p) for _, bp in breakdown.values())]
     self.assertEqual([t for t, *_ in by_place], [places[p]["name"] for p in seen])  # 倒したところだけ
+    for title in ("型ごとの討伐数", "地方ごとの討伐数"):  # 見出しのすぐ下にカードを並べる（説明は出さない。#742）
+      self.assertIn(f'<h2>{title}</h2><div class="grid"><div class="card">', html)
     section = html.split("<h2>型ごとの討伐数</h2>")[1]
     for (title, key, _), k in zip(by_type + by_place, [*types, *seen], strict=True):
       for _, s in entries:  # 討伐の内訳と同じ数

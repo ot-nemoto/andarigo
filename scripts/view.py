@@ -42,13 +42,10 @@ def record(key: str):
   return lambda s: s["record"][key]
 
 
-RANKINGS = (  # 記録の番付 (見出し, 並べる値, 単位)。総当たりの番付は別に出す
-  ("物の怪討伐数", record("kills"), "体"),
-  ("依頼達成（討伐）", record("hunts_done"), "件"),
-  ("依頼達成（配達）", record("delivers_done"), "件"),
-  ("大物討伐", record("elites_won"), "体"),
-  ("主討伐", record("bosses_won"), "体"),
-  ("学んだ特性", record("skills_learned"), "回"),
+RANKINGS = (  # 記録の番付 (見出し, ((カードの見出し。1 枚だけなら空, 並べる値, 単位), ...))。総当たりの番付は別に出す
+  ("依頼達成数", (("討伐", record("hunts_done"), "件"), ("配達", record("delivers_done"), "件"))),
+  ("大物の討伐数", (("", record("elites_won"), "体"),)),
+  ("主の討伐数", (("", record("bosses_won"), "体"),)),
 )
 
 

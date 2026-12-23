@@ -453,12 +453,13 @@ class PagesTest(unittest.TestCase):
     self.assertEqual(ranks, sorted(ranks))
     positions = [html.index(f'href="heroes/{hid}.html"') for hid in order]
     self.assertEqual(positions, sorted(positions))  # 番付の順に並ぶ
-    # 記録の見出しは、どれも同じ大きさ（#742）
+    # 見出しの段は手引きと同じ: ページの名前 → 項目 → 表（項目はどれも同じ大きさ。#742・#763）
+    self.assertEqual(re.findall(r"<h2>([^<]+)</h2>", html), ["番付"])
     heads = ["総当たりの番付", "依頼達成数", "大物・主の討伐数", "型ごとの討伐数", "地方ごとの討伐数"]
-    self.assertEqual(re.findall(r"<h2>([^<]+)</h2>", html), heads)
-    quests, foes = (html.split(f"<h2>{t}</h2>")[1].split("<h2>")[0] for t in heads[1:3])
-    self.assertEqual(re.findall(r"<h3>([^<]+)</h3>", quests), ["討伐", "配達", "護衛"])
-    self.assertEqual(re.findall(r"<h3>([^<]+)</h3>", foes), ["大物", "主"])
+    self.assertEqual(re.findall(r"<h3>([^<]+)</h3>", html), heads)
+    quests, foes = (html.split(f"<h3>{t}</h3>")[1].split("<h3>")[0] for t in heads[1:3])
+    self.assertEqual(re.findall(r'<h4 class="sub">([^<]+)</h4>', quests), ["討伐", "配達", "護衛"])
+    self.assertEqual(re.findall(r'<h4 class="sub">([^<]+)</h4>', foes), ["大物", "主"])
     # もののふの右に役割を出し、スキルは出さない（#744）
     self.assertIn("<th>もののふ</th><th>役割</th>", html)
     self.assertNotIn("スキル", html)
@@ -467,8 +468,11 @@ class PagesTest(unittest.TestCase):
       self.assertIn(f'{escape(store.full_name(h))}</a></td><td class="nw">{role}</td>', html)
     for gone in ("これまでの記録", "物の怪討伐数", "学んだ特性"):
       self.assertNotIn(gone, html)
-    # 番付は 1 日 1 回（その日の行動のバッチの途中で決める。#628）
-    self.assertIn(f"1 日 1 回、もののふ全員がほかの全員と {WORLD['season']['combat']['duel_bouts']} 回ずつ", html)
+    self.assertNotIn("もののふ全員がほかの全員と", html)  # 決まりの説明は出さない（#763）
+    # 目次から、出ている見出しのすべてに飛べる（#763）
+    links = re.findall(r'<a class="pill" href="#([^"]+)">([^<]+)</a>', html)
+    self.assertEqual(links, re.findall(r'<div class="card" id="([^"]+)"><h3>([^<]+)</h3>', html))
+    self.assertEqual([h for _, h in links], heads)
     self.assertNotIn("<th>型</th>", html)
     for t in WORLD["season"]["types"].values():  # もののふには型を出さない
       self.assertNotIn(t["name"], html)
@@ -487,23 +491,23 @@ class PagesTest(unittest.TestCase):
     seen = [p for p in places if any(dict(bp).get(p) for _, bp in breakdown.values())]
     self.assertEqual([t for t, *_ in by_place], [places[p]["name"] for p in seen])  # 倒したところだけ
     for title in ("型ごとの討伐数", "地方ごとの討伐数"):  # 見出しのすぐ下にカードを並べる（説明は出さない。#742）
-      self.assertIn(f'<h2>{title}</h2><div class="grid"><div class="card">', html)
-    section = html.split("<h2>型ごとの討伐数</h2>")[1]
+      self.assertIn(f'<h3>{title}</h3><div class="grid"><div><h4 class="sub">', html)
+    section = html.split("<h3>型ごとの討伐数</h3>")[1]
     for (title, key, _), k in zip(by_type + by_place, [*types, *seen], strict=True):
       for _, s in entries:  # 討伐の内訳と同じ数
         bt, bp = breakdown[s["id"]]
         self.assertEqual(key(s), (dict(bt) | dict(bp)).get(k, 0))
-      self.assertEqual(f"<h3>{title}</h3>" in section, any(key(s) for _, s in entries))
+      self.assertEqual(f'<h4 class="sub">{title}</h4>' in section, any(key(s) for _, s in entries))
     boar = types[WORLD["monsters"]["wild_boar"]["type"]]["monster_name"]
-    card = section.split(f"<h3>{boar}</h3>")[1].split("</div>")[0]
+    card = section.split(f'<h4 class="sub">{boar}</h4>')[1].split("</div>")[0]
     self.assertIn('href="heroes/h1.html"', card)
     self.assertIn('href="heroes/h2.html"', card)
     self.assertNotIn('href="heroes/h3.html"', card)  # 0 体は出さない
     self.assertLess(card.index("heroes/h1.html"), card.index("heroes/h2.html"))
     empty = [({"id": "h1", "name": "も1"}, game.new_state(WORLD, "h1", "も1"))]
     quiet = website.build_ranking(WORLD, empty, DAY)
-    self.assertIn("<h2>型ごとの討伐数</h2>", quiet)
-    self.assertNotIn("<h2>地方ごとの討伐数</h2>", quiet)
+    self.assertIn("<h3>型ごとの討伐数</h3>", quiet)
+    self.assertNotIn("地方ごとの討伐数", quiet)  # 見出しがなければ、目次にも出さない（#763）
 
   def test_ranking_shows_the_total_record(self):
     """番付の表に、その日と通算の勝敗・勝率を出す。団体戦は出さない（#597）。"""
@@ -513,7 +517,6 @@ class PagesTest(unittest.TestCase):
     game.duel_ranking(WORLD, states, DAY + timedelta(days=1))
     html = website.build_ranking(WORLD, entries, DAY + timedelta(days=1))
     self.assertIn('<th class="num">通算の勝敗</th><th class="num">通算の勝率</th>', html)
-    self.assertIn("通算は 2026-12-19 から数えている", html)
     for s in states:
       r, d = s["record"], s["duel"]
       self.assertIn(f"{d['wins']} 勝 {d['losses']} 敗", html)

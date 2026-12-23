@@ -98,7 +98,7 @@ a{color:var(--accent)}
 td.hard{background:#fbe3e0}
 td.easy{background:#e2f1e4}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:10px 0}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:12px}
 .grid .card{margin:0}
 .por{display:block;position:relative;flex:none;background:center/cover;border:1px solid var(--line);border-radius:6px;overflow:hidden;
   box-shadow:0 1px 2px rgba(0,0,0,.15)}
@@ -167,7 +167,9 @@ td.icon .tag,.items-table td .tag{margin-left:0}
 .pill{display:inline-block;margin:2px 6px 2px 0;padding:1px 10px;border:1.5px solid #f0a868;border-radius:999px;
   background:var(--card);color:var(--ink);text-decoration:none;font-size:13px;white-space:nowrap}
 .pill:hover{border-color:#e8833a}
-.guide-nav{margin:4px 0 12px}
+.page-nav{display:flex;margin:4px 0 12px;padding:6px 0;overflow-x:auto;scrollbar-width:none;background:var(--bg)}
+.page-nav .pill{flex:none}
+.sticky-header .page-nav{position:sticky;top:var(--site-header-height);z-index:5}
 svg.tri{display:block;max-width:100%;height:auto;color:var(--ink);margin:6px 0}
 .sk{position:relative;display:inline-flex;align-items:stretch;border:1.5px solid #e8833a;border-radius:999px;overflow:hidden;
 font-size:13px;line-height:1.6;white-space:nowrap;vertical-align:middle;background:var(--card)}
@@ -355,10 +357,12 @@ b.onclick=()=>{const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('
 SITE_HEADER_JS = """
 (()=>{
 const header=document.querySelector('body > header'),root=document.documentElement;
+const pageNav=document.querySelector('.page-nav');  // ページの中の目次（#763）。上の帯のすぐ下に留まる
 let offset=0;
 const sync=()=>{
   const height=Math.ceil(header.getBoundingClientRect().height),sticky=height*2<=root.clientHeight;
-  const nextOffset=sticky?height+8:0;
+  const nextOffset=sticky?height+8+(pageNav?pageNav.offsetHeight:0):0;
+  root.style.setProperty('--site-header-height',height+'px');
   root.style.setProperty('--site-header-offset',nextOffset+'px');
   root.classList.toggle('sticky-header',sticky);
   if(nextOffset>offset&&location.hash){
@@ -505,6 +509,12 @@ def build_map(world: dict, today: date) -> str:
   return page("絵図", "".join(body), "index.html", script=MAP_JS if svg else "")
 
 
+def page_nav(items: list[tuple[str, str]]) -> str:
+  """ページの中の目次（手引き・番付）。items は [(飛び先の id, 見出し)]。
+  スクロールしても、上の帯のすぐ下に留まる。入りきらなければ、折り返さずに横に動かす（#763）。"""
+  return '<p class="page-nav">' + "".join(f'<a class="pill" href="#{i}">{escape(h)}</a>' for i, h in items) + "</p>"
+
+
 # ---- 番付 ---------------------------------------------------------------------------
 def win_loss(wins: int, losses: int) -> tuple[str, str]:
   """勝敗と勝率（例「12 勝 8 敗」「60%」。1 度も戦っていなければ「—」）。"""
@@ -512,9 +522,8 @@ def win_loss(wins: int, losses: int) -> tuple[str, str]:
 
 
 def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date) -> str:
-  """総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順）と、記録の番付。"""
-  body = [f"<h2>総当たりの番付</h2>{updated(today)}"]
-  bouts = world["season"]["combat"]["duel_bouts"]
+  """総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順）と、記録の番付。
+  上に、見出しごとの目次を出す。見出しの段は手引きと同じ（ページの名前 → 項目のカード。#763）。"""
   rows = []
   for h, s in view.duel_table(entries):
     d = s.get("duel")
@@ -528,36 +537,35 @@ def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date) ->
       f'<td class="num">{total}</td><td class="num">{total_rate}</td>'
       f'<td class="num">{s.get("best_rank") or "—"}</td></tr>'
     )
-  body.append(
-    f'<p class="note">1 日 1 回、もののふ全員がほかの全員と {bouts} 回ずつ一騎打ちをする（生命は満タンから。'
-    "冒険の生命には響かない）。勝ち数の多い順で、同じ勝ち数は同じ順位。"
-    "勝敗・勝率はその日の分と、毎日の分を足した通算（通算は 2026-12-19 から数えている）。</p>"
-    + (
-      '<div class="card"><div class="scroll"><table class="wide-table"><colgroup><col style="width:3.5em"><col style="width:12em">'
-      '<col style="width:5em"><col style="width:8em"><col style="width:4.5em"><col style="width:10em"><col style="width:4.5em">'
-      '<col style="width:4.5em"></colgroup>'
-      '<tr><th class="num">順位</th><th>もののふ</th><th>役割</th><th class="num">勝敗</th><th class="num">勝率</th>'
-      '<th class="num">通算の勝敗</th><th class="num">通算の勝率</th><th class="num">最高</th></tr>'
-      + "".join(rows)
-      + "</table></div></div>"
-      if rows
-      else '<p class="note">まだもののふがいません。</p>'
-    )
+  table = (
+    '<div class="scroll"><table class="wide-table"><colgroup><col style="width:3.5em"><col style="width:12em">'
+    '<col style="width:5em"><col style="width:8em"><col style="width:4.5em"><col style="width:10em"><col style="width:4.5em">'
+    '<col style="width:4.5em"></colgroup>'
+    '<tr><th class="num">順位</th><th>もののふ</th><th>役割</th><th class="num">勝敗</th><th class="num">勝率</th>'
+    '<th class="num">通算の勝敗</th><th class="num">通算の勝率</th><th class="num">最高</th></tr>'
+    + "".join(rows)
+    + "</table></div>"
+    if rows
+    else '<p class="note">まだもののふがいません。</p>'
   )
+  sections = [("総当たりの番付", table)]
   for title, rankings in view.RANKINGS:
-    body.append(f'<h2>{title}</h2><div class="grid">{ranking_cards(entries, rankings)}</div>')
+    sections.append((title, f'<div class="grid">{ranking_cards(entries, rankings)}</div>'))
   by_type, by_place = view.slain_rankings(world, entries)
   cards = ranking_cards(entries, by_type, hide_zero=True)
-  body.append(
-    "<h2>型ごとの討伐数</h2>" + (f'<div class="grid">{cards}</div>' if cards else '<p class="note">まだいない</p>')
-  )
+  sections.append(("型ごとの討伐数", f'<div class="grid">{cards}</div>' if cards else '<p class="note">まだいない</p>'))
   if cards := ranking_cards(entries, by_place, hide_zero=True):
-    body.append(f'<h2>地方ごとの討伐数</h2><div class="grid">{cards}</div>')
-  return page("番付", "".join(body), "ranking.html")
+    sections.append(("地方ごとの討伐数", f'<div class="grid">{cards}</div>'))
+  body = (
+    f"<h2>番付</h2>{updated(today)}"
+    + page_nav([(f"r{i}", h) for i, (h, _) in enumerate(sections)])
+    + "".join(f'<div class="card" id="r{i}"><h3>{escape(h)}</h3>{inner}</div>' for i, (h, inner) in enumerate(sections))
+  )
+  return page("番付", body, "ranking.html")
 
 
 def ranking_cards(entries: list[tuple[dict, dict]], rankings, hide_zero: bool = False) -> str:
-  """記録の番付のカード（カードごとに上位 RANKING_TOP 人）。hide_zero なら 0 の人は出さず、1 人もいなければカードも出さない（#598）。"""
+  """記録の番付の表（表ごとに上位 RANKING_TOP 人）。hide_zero なら 0 の人は出さず、1 人もいなければ表も出さない（#598）。"""
   cards = []
   for title, key, unit in rankings:
     rows = [(r, h, s) for r, h, s in view.ranked(entries, key) if not hide_zero or key(s) > 0][: view.RANKING_TOP]
@@ -569,7 +577,7 @@ def ranking_cards(entries: list[tuple[dict, dict]], rankings, hide_zero: bool = 
       for r, h, s in rows
     )
     cards.append(
-      f'<div class="card"><h3>{escape(title)}</h3>'
+      f'<div><h4 class="sub">{escape(title)}</h4>'
       + (f"<table>{lines}</table>" if lines else '<div class="note">まだいない</div>')
       + "</div>"
     )
@@ -1624,11 +1632,7 @@ GUIDE_CARDS = (  # 手引きの項目（出す順）と、中身を作る関数
 def build_guide(world: dict) -> str:
   """手引き: 能力・型・スキル・戦いの決まり・旅の決まりの説明（値は world/ から）。"""
   cards = [(title, make(world)) for title, make in GUIDE_CARDS]
-  nav = (
-    '<p class="guide-nav">'
-    + "".join(f'<a class="pill" href="#g{i}">{escape(h)}</a>' for i, (h, _) in enumerate(cards))
-    + "</p>"
-  )
+  nav = page_nav([(f"g{i}", h) for i, (h, _) in enumerate(cards)])
   body = (
     "<h2>手引き</h2>"
     + nav

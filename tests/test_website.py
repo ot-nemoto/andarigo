@@ -861,6 +861,14 @@ class PagesTest(unittest.TestCase):
     )  # game.Day.visit_town の順
     self.assertIn(f"大物が {party['boss']['wake_after']} 体討たれると、主が目覚めて", flow)
     self.assertIn("大物の依頼に 1 人で挑む", flow)
+    # 実際の動きに合わせた説明（#734）
+    self.assertIn(f"反撃する（自分の一撃の {cfg['combat']['coef']['counter']:.0%}）", html)
+    self.assertIn("相手の攻撃をかわしたときの反撃にも効く", html)
+    self.assertEqual(html.count("大物・主をはじめて討ったときだけ"), 2)  # 能力と、流れの育ち方
+    self.assertIn("効きは、持ち主の能力で決まる（どの能力かは、表の「効き」のとおり）", html)
+    self.assertIn("物の怪は逃げる（倒した数に入らない）", html)
+    self.assertIn("機動が高いほど、先に斬りやすい", html)
+    self.assertEqual(html.count("望まなかったときだけ、もう一方を望むかを決める"), 2)  # 大物と主
     # 倒した時点で達成になる（#606・#732）
     self.assertIn("目当ての数を倒した時点で達成になり、報酬を受け取る（帰り道で力尽きても失わない）", html)
     self.assertIn("主の依頼に 1 人で挑む", flow)

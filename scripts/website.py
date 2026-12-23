@@ -68,12 +68,12 @@ CSS = """
 --minus:#c0262d;color-scheme:light;
 --t-plain:#a9c25d;--t-forest:#2f6b3a;--t-jungle:#3f8f4f;--t-desert:#d9b36c;--t-wetland:#4f9a8c;--t-snow:#8fc3e0;
 --t-mountain:#8a7462;--t-volcano:#c4553a;--t-sea:#3f74b5;
---plus:#15803d}
+--plus:#15803d;--spear:#af3828;--shield:#285677;--banner:#297055}
 @media (prefers-color-scheme:dark){:root{--bg:#1f1a14;--card:#2a231b;--ink:#efe4cf;--sub:#bfae92;--line:#4a3d2c;
 --accent:#e0b878;--hero:#f87171;--minus:#f87171;color-scheme:dark;
 --t-plain:#b8d16a;--t-forest:#4f9a5c;--t-jungle:#5fb06e;--t-desert:#e3c483;--t-wetland:#62b5a6;--t-snow:#a8d4ee;
 --t-mountain:#a68d79;--t-volcano:#e07258;--t-sea:#6a9ad6;
---plus:#6ee08a}}
+--plus:#6ee08a;--spear:#ff9075;--shield:#91c9ef;--banner:#86d7ae}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 'Hiragino Sans','Hiragino Kaku Gothic ProN',
 'Noto Sans JP','Yu Gothic',Meiryo,sans-serif}
@@ -106,6 +106,11 @@ td.easy{background:#e2f1e4}
 .por-l{width:176px;height:264px}
 .hcard{display:flex;gap:12px;align-items:flex-start}
 .hcard>.txt{min-width:0;flex:1}
+.role{display:inline-block;width:20px;height:20px;vertical-align:-4px}
+.role svg{display:block}
+.role-spear{color:var(--spear)}
+.role-shield{color:var(--shield)}
+.role-banner{color:var(--banner)}
 #pz{padding:0;border:0;background:none;overflow:visible;max-width:none;max-height:none}
 #pz:not([open]){display:none}
 #pz::backdrop{background:rgba(0,0,0,.7)}
@@ -209,6 +214,7 @@ h2.hp-name{font-size:30px;line-height:1.2;margin:0 0 8px;border:0;padding:0;font
 .hp-chip{display:inline-flex;align-items:center;padding:2px 10px;border-radius:999px;font-size:13px;
   background:var(--card);border:1px solid var(--line);overflow-wrap:anywhere;min-width:0}
 .hp-head .hp-chip{white-space:nowrap}
+.hp-chip .role{flex:none;margin-right:4px}
 .hp-chip.lv{background:var(--accent);border-color:var(--accent);color:var(--card);font-weight:bold}
 .hp-loc{font-size:15px;margin:2px 0 10px}
 .hp-meter{display:grid;grid-template-columns:4.5em minmax(0,1fr) auto;gap:8px;align-items:center;font-size:13px;
@@ -545,6 +551,26 @@ def ranking_cards(entries: list[tuple[dict, dict]], rankings, hide_zero: bool = 
 
 
 # ---- もののふ ---------------------------------------------------------------------------------
+# 役割のアイコンの形（24×24 の座標。色は CSS の --spear・--shield・--banner。#724）
+ROLE_PATHS = {
+  "spear": "M1 21 10 12 12 14 3 23Z M7 11 13 5 23 1 19 11 13 17 13 13 11 11Z M12 10 20 4 14 12Z",
+  "shield": "M12 1 22 5V11Q22 18 12 23Q2 18 2 11V5Z M12 4 5 7V11Q5 16 12 20Q19 16 19 11V7Z M12 6 17 8V11Q17 15 12 18Z",
+  "banner": "M3 1H5.5V23H3Z M7 4Q10 2 15 4Q19 6 22 3V16Q19 19 14 17Q10 15 7 17Z M14 7 10.5 10.5 14 14 17.5 10.5Z",
+}
+
+
+def role_icon(world: dict, state: dict, label: bool = False) -> str:
+  """役割のアイコン（20×20。#724）。label なら役割名をツールチップと読み上げに出し、なければ飾りとして読み上げない。"""
+  rid = game.role(world, state)
+  name = escape(game.role_info(world, state)["name"])
+  attrs = f' role="img" aria-label="{name}" title="{name}"' if label else ""
+  return (
+    f'<span class="role role-{rid}"{attrs}>'
+    '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">'
+    f'<path fill-rule="evenodd" d="{ROLE_PATHS[rid]}"/></svg></span>'
+  )
+
+
 def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> str:
   """旅をしているもののふの一覧（居場所・能力・スキル・番付・今日の出来事。名前から詳細のページへ）。"""
   body = [f"<h2>もののふたち</h2>{updated(today)}"]
@@ -559,7 +585,7 @@ def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> 
     heroes.append(
       (f'<div class="card hcard">{por}<div class="txt">' if por else '<div class="card">')
       + f'<h3><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a> '
-      + f'<span class="note">{escape(game.role_info(world, s)["name"])}</span>'
+      + role_icon(world, s, label=True)
       + "</h3>"
       f"<div>{escape(view.location(world, s))}</div>"
       f"<div>生命 {hero['hp']}/{st['max_hp']}　{hero['gold']}文　💊{hero['potions']}　{escape(view.duel_text(s))}</div>"
@@ -1663,7 +1689,7 @@ def hero_head(world: dict, hero: dict, state: dict) -> str:
     + (f'<div class="hp-sub">{escape(hero["title"])}</div>' if hero.get("title") else "")
     + f'<h2 class="hp-name">{escape(hero["name"])}</h2>'
     + '<div class="hp-chips">'
-    + f'<span class="hp-chip" title="{escape(tp["text"])}">{escape(tp["name"])}</span>'
+    + f'<span class="hp-chip" title="{escape(tp["text"])}">{role_icon(world, state)}{escape(tp["name"])}</span>'
     + f'<span class="hp-chip">{state["day"]}日目</span>'
     + f'<span class="hp-chip">{escape(duel)}</span>'
     + (f'<span class="hp-chip">最高 {state["best_rank"]} 位</span>' if state.get("best_rank") else "")

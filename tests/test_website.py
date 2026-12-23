@@ -1,5 +1,6 @@
 import ast
 import copy
+import json
 import re
 import sys
 import tempfile
@@ -638,6 +639,53 @@ class PagesTest(unittest.TestCase):
       )
     self.assertIn(f"役割: {t['name']}", view.build_text(WORLD, state))
     self.assertNotIn("気質", guide + html + view.build_text(WORLD, state))
+
+  def test_hero_page_shows_first_kill_marks(self):
+    """初討伐の証（#725）: 討った主・大物の家紋を 1 種類に 1 つ、主を先に、登録の順で出す。討っていないもの・drafts・
+    いまの世界にいないものは出さない。"""
+    entries, _, _ = party(1, 1)
+    hero, state = entries[0]
+
+    def marks(slain):
+      state["slain"] = slain
+      html = website.build_hero(WORLD, hero, state)
+      self.assertNotIn("討った大物・主", html)
+      return (
+        re.findall(r'<h4 class="hp-sub">((?:主|大物) \d+ 種)</h4>', html),
+        re.findall(r'<img src="\.\./img/kamon/active/([a-z_/]+)\.svg" width="24" height="24" alt="">', html),
+        re.findall(r'class="hp-mark" aria-label="([^"]+)"', html),
+        html,
+      )
+
+    draft = json.loads((ROOT / "world" / "monsters.json").read_text(encoding="utf-8"))["drafts"][0]["id"]
+    monster = next(iter(WORLD["monsters"]))
+    for slain in ({}, {draft: 1, "gone_foe": 2, monster: 3}):  # 出すものがなければ、欄ごと出さない
+      heads, imgs, labels, html = marks(slain)
+      self.assertEqual((heads, imgs, labels), ([], [], []))
+      self.assertNotIn("初討伐の証", html)
+    first = marks({"den_lord": 1})
+    self.assertEqual(first[:3], (["主 1 種"], ["boss/den_lord"], ["酒呑童子　防御 +5　見切 +5　討伐1回"]))
+    again = marks({"den_lord": 2})  # 何度討っても紋は 1 つで、能力は増えない
+    self.assertEqual(again[:3], (["主 1 種"], ["boss/den_lord"], ["酒呑童子　防御 +5　見切 +5　討伐2回"]))
+    self.assertIn('<span class="tip" aria-hidden="true">酒呑童子　防御 +5　見切 +5　討伐2回</span>', again[3])
+    only = marks({"rock_golem": 1})
+    self.assertEqual(only[:3], (["大物 1 種"], ["elite/rock_golem"], ["だいだらぼっち　武力 +3　防御 +3　討伐1回"]))
+    ids = [*WORLD["bosses"], *WORLD["elites"]]
+    both = marks({fid: 1 for fid in reversed(ids)} | {draft: 1})  # 討った順ではなく、登録の順
+    self.assertEqual(both[0], [f"主 {len(WORLD['bosses'])} 種", f"大物 {len(WORLD['elites'])} 種"])
+    self.assertEqual([x.split("/")[1] for x in both[1]], ids)
+
+  def test_kamon_are_copied_without_drafts(self):
+    """家紋（#725）は、登場している大物・主の分だけをサイトに出す（drafts は名前がわかってしまうので出さない）。"""
+    entries, guild, today = party(1, 1)
+    with tempfile.TemporaryDirectory() as d:
+      out = Path(d) / "site"
+      website.write_site(WORLD, entries, today, guild, out)
+      found = {p.relative_to(out / "img" / "kamon").as_posix() for p in (out / "img" / "kamon").rglob("*.svg")}
+    self.assertEqual(
+      found,
+      {f"active/{k}/{fid}.svg" for k, g in (("boss", "bosses"), ("elite", "elites")) for fid in WORLD[g]},
+    )
 
   def test_hero_page_shows_slain_breakdown(self):
     entries, _, _ = party(2, 2)

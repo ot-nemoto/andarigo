@@ -687,7 +687,12 @@ def tab_panel(tid: str, heading: str, inner: str) -> str:
   )
 
 
-QUEST_KINDS = [("hunt", "討伐"), ("deliver", "配達"), ("party", "大物・主")]  # 高札の絞り込み（#558 で ★ をやめた）
+QUEST_KINDS = [
+  ("hunt", "討伐"),
+  ("deliver", "配達"),
+  ("escort", "護衛"),
+  ("party", "大物・主"),
+]  # 高札の絞り込み（#558 で ★ をやめた）
 
 
 def chip_filter(label: str, chips: list[tuple[str, str]], empty: str) -> str:
@@ -1376,6 +1381,12 @@ def guide_rules(world: dict) -> str:
   return guide_table(("決まり", "説明"), rules)
 
 
+def urgent_text(world: dict) -> str:
+  """緊急依頼で討つ数（例: 1〜2）。"""
+  low, high = world["season"]["urgent"]["count"]
+  return f"{low}〜{high}" if low < high else f"{low}"
+
+
 def guide_quests(world: dict) -> str:
   """手引きの「依頼」。"""
   cfg = world["season"]
@@ -1399,9 +1410,23 @@ def guide_quests(world: dict) -> str:
     ),
     ("配達", f"届け先の町へ荷を運ぶ。危ない荷を運んでいる間は、道の物の怪が強い（能力 {escape(dangers)}）"),
     (
+      "護衛",
+      "人を、ほかの町まで送る。道のりは配達と同じで、隣町より先のこともある。荷はないが、物の怪に出会いやすい（割合は「旅」の表）",
+    ),
+    (
+      "途中の町",
+      f"配達・護衛の途中で寄った町では、丸薬を買い足し、生命が最大生命の {cfg['prep']['inn_below']:.0%} を下回っていたら休んでから進む",
+    ),
+    (
+      "緊急依頼",
+      f"旅や散策の途中で、急に頼まれる討伐。その場で物の怪 {urgent_text(world)} 体と続けて戦い、その 1 行動で終わる（行き帰りはない）。"
+      f"報酬は、同じ数の討伐の依頼の {cfg['urgent']['reward_rate']:.0%}。"
+      f"生命が最大生命の {cfg['prep']['hunt_below']:.0%} を下回っていれば見送る。達成・失敗は、討伐の依頼と同じく数える",
+    ),
+    (
       "報酬",
       f"お金（文）。討伐は {qr['action']:g} × 行動回数 ＋ {qr['kill']:g} × 倒す数、"
-      f"配達は {qr['action']:g} × 行動回数（距離）× 危なさの倍率",
+      f"配達は {qr['action']:g} × 行動回数（距離）× 危なさの倍率、護衛は {qr['escort']:g} × 行動回数（距離）",
     ),
     ("依頼の失敗", "報酬はもらえない。高札の依頼は次の張り出しで、受付中に戻る（主は受付の期限までなら）"),
     (
@@ -1464,7 +1489,7 @@ def guide_policy(world: dict) -> str:
   return (
     "<p>もののふは、強くなることを目指して動く。町で依頼を選ぶときは、上から順に見て、最初に当てはまるものを望む。</p>"
     + guide_table(("順", "選び方"), aims)
-    + f"<p>生命が最大生命の {prep['hunt_below']:.0%} を下回っていれば、{prep['hunt_count']} 体より多い討伐は避ける（ほかに依頼がなければ受ける）。"
+    + f"<p>生命が最大生命の {prep['hunt_below']:.0%} を下回っていれば、{prep['hunt_count']} 体より多い討伐と、護衛は避ける（ほかに依頼がなければ受ける）。"
     f"型の討伐の数（戦法 {tac['kills']['elite']} 体・{game.FORBIDDEN} {tac['kills']['boss']} 体）や、"
     f"地方・海域の討伐の数（加護 {cfg['blessings']['kills']} 体）がそろったら、依頼を受けずに、覚えられる町へ向かう。</p>"
   )
@@ -1494,26 +1519,22 @@ def guide_travel(world: dict) -> str:
   """手引きの「旅」。"""
   cfg = world["season"]
 
-  def shares(table_: dict, names: dict) -> str:
-    total = sum(table_.values())
-    return "・".join(f"{names[k]} {w / total:.0%}" for k, w in table_.items() if w)
+  names = {"battle": "物の怪", "nothing": "なし", "urgent": "緊急依頼"}
+  doing = {"hunt": "討伐・大物・主", "travel": "旅・散策", "deliver": "配達", "escort": "護衛"}
 
-  event_names = {
-    "battle": "戦い",
-    "strong_battle": f"強い物の怪（能力 {cfg['strong_power']:g} 倍）",
-    "nothing": "何もない",
-  }
+  def share(table_: dict, key: str) -> str:
+    return f"{table_.get(key, 0) / sum(table_.values()):.0%}" if table_.get(key) else "—"
+
+  events = guide_table(
+    ("道中", *names.values()),
+    [(what, *(share(cfg["road_events"][k], e) for e in names)) for k, what in doing.items()],
+  )
   travel_rows = [
     ("1 日", f"{cfg['actions_per_day']} 回行動する（{FIRST_ACTION_HOUR} 時から {game.SLOT_HOURS} 時間ごとに 1 回）"),
     (
-      "道を進む",
-      escape(shares(cfg["road_events"], event_names)) + "。宝箱やお金は落ちていない",
-    ),
-    (
       "散策",
       "町で依頼を受けず、旅にも出ないとき（糶に出ていなかった・"
-      "長くいた町を離れるのを次の張り出しの回にする）は、町の周りを散策する: "
-      + escape(shares(cfg["stroll_events"], event_names)),
+      "長くいた町を離れるのを次の張り出しの回にする）は、町の周りを散策する（出来事の割合は、旅と同じ）",
     ),
     (
       "お金",
@@ -1527,7 +1548,7 @@ def guide_travel(world: dict) -> str:
     ),
     (
       "旅籠",
-      f"依頼を持っていないとき、生命が最大生命の {cfg['prep']['inn_below']:.0%} を下回っていたら、"
+      f"依頼を持っていないときと、配達・護衛の途中の町で、生命が最大生命の {cfg['prep']['inn_below']:.0%} を下回っていたら、"
       f"休む。{cfg['inn']['price']}文で旅籠に泊まれば、1 行動で生命が全回復する。"
       f"お金が足りなければ野宿で、1 行動で最大生命の {cfg['rest_heal_rate']:.0%} 回復",
     ),
@@ -1537,7 +1558,12 @@ def guide_travel(world: dict) -> str:
       f"{cfg['fall_rest']} 回ぶん休んでから、また行動する",
     ),
   ]
-  return guide_table(("場面", "どうなるか"), travel_rows)
+  return (
+    "<p>道を 1 行動進むごとに、道中でしていること（受けている依頼）に合わせて、次の割合で出来事が起きる。</p>"
+    + events
+    + "<p>「物の怪」は、その道に出る 1 体との戦い。「緊急依頼」は、その場で終わる小さな討伐（「依頼」の「緊急依頼」）。宝箱やお金は落ちていない。</p>"
+    + guide_table(("場面", "どうなるか"), travel_rows)
+  )
 
 
 def guide_flow(world: dict) -> str:
@@ -1551,7 +1577,8 @@ def guide_flow(world: dict) -> str:
     f"依頼を持っていなくて、生命が最大生命の {prep['inn_below']:.0%} を下回っていたら、旅籠か野宿で休む",
     "依頼を持っていなければ、行動の前の糶で決まった依頼を受ける（行動回数は使わない）。"
     "受けられる依頼がなければ、となりの町へ旅に出るか、町の周りを散策する",
-    "依頼を進める（討伐・大物・主・配達）。終わったら、町へ戻る",
+    f"配達・護衛の途中の町にいて、生命が最大生命の {prep['inn_below']:.0%} を下回っていたら、休む",
+    "依頼を進める（討伐・大物・主・配達・護衛）。終わったら、町へ戻る",
   ]
   grow_steps = [
     "依頼の報酬で、お金（文）をためる",

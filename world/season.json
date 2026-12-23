@@ -83,7 +83,6 @@
   },
   "shrines": {"bando": "odawara", "tokai": "ujiyamada", "pacific": "oshima"}
  },
- "strong_power": 1.3,
  "prep": {"inn_below": 0.5, "potion_below": 0.3, "hunt_below": 0.7, "hunt_count": 3},
  "potion": {"price": 10, "heal_rate": 0.5, "keep": 3},
  "rest_heal_rate": 0.25,
@@ -92,8 +91,13 @@
  "fall_rest": 2,
  "quest_open_days": 3,
  "deliver_range": 13,
- "road_events": {"battle": 40, "nothing": 60},
- "stroll_events": {"battle": 40, "strong_battle": 5, "nothing": 55},
+ "road_events": {
+  "hunt": {"battle": 50, "nothing": 50},
+  "travel": {"battle": 40, "nothing": 40, "urgent": 20},
+  "deliver": {"battle": 70, "nothing": 30},
+  "escort": {"battle": 85, "nothing": 15}
+ },
+ "urgent": {"count": [1, 2], "reward_rate": 0.5},
  "inn": {"price": 20},
  "roles": {
   "spear": {"name": "槍", "text": "攻めの役。一撃と手数で相手を削る", "stats": ["might", "art", "wit"]},

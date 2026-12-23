@@ -457,7 +457,7 @@ class PagesTest(unittest.TestCase):
     heads = ["総当たりの番付", "依頼達成数", "大物・主の討伐数", "型ごとの討伐数", "地方ごとの討伐数"]
     self.assertEqual(re.findall(r"<h2>([^<]+)</h2>", html), heads)
     quests, foes = (html.split(f"<h2>{t}</h2>")[1].split("<h2>")[0] for t in heads[1:3])
-    self.assertEqual(re.findall(r"<h3>([^<]+)</h3>", quests), ["討伐", "配達"])
+    self.assertEqual(re.findall(r"<h3>([^<]+)</h3>", quests), ["討伐", "配達", "護衛"])
     self.assertEqual(re.findall(r"<h3>([^<]+)</h3>", foes), ["大物", "主"])
     # もののふの右に役割を出し、スキルは出さない（#744）
     self.assertIn("<th>もののふ</th><th>役割</th>", html)
@@ -883,6 +883,15 @@ class PagesTest(unittest.TestCase):
     self.assertEqual([x for _, x, *_ in tips], ["30", "75", "72", "80", "88", "96", "12.5", "37.5", "62.5", "87.5"])
     self.assertEqual(odds.count("<line "), 8)
     self.assertNotIn("<table", odds)
+    for what, *cells in (  # 道の出来事の割合: していることごと（#761）
+      ("討伐・大物・主", "50%", "50%", "—"),
+      ("旅・散策", "40%", "40%", "20%"),
+      ("配達", "70%", "30%", "—"),
+      ("護衛", "85%", "15%", "—"),
+    ):
+      self.assertIn(f"<td>{what}</td>" + "".join(f"<td>{c}</td>" for c in cells), html)
+    for text in ("護衛は 32 × 行動回数", "その場で物の怪 1〜2 体と続けて戦い", "同じ数の討伐の依頼の 50%"):
+      self.assertIn(text, html)
     for t in WORLD["season"]["tactics"]["list"].values():  # 戦法の表（#574）
       self.assertIn(f"<i>{escape(t['name'])}</i>", html)
       self.assertIn(escape(t["text"]), html)

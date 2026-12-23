@@ -1055,6 +1055,75 @@ class TravelTest(unittest.TestCase):
       d.road_event(TOWN, WORLD["neighbors"][TOWN][0])
     self.assertEqual(battle.call_args.args[1], WORLD["deliveries"]["dangers"][2]["power"])
 
+  def test_road_events_follow_what_the_hero_is_doing(self):
+    """道の出来事の表は、していることで変わる: 討伐・大物・主 / 配達 / 護衛 / 旅・散策（#761）。"""
+    tables = WORLD["season"]["road_events"]
+    for kind, name in (
+      *((k, "hunt") for k in ("hunt", *game.PARTY_TYPES)),
+      *((k, k) for k in ("deliver", "escort")),
+      ("patrol", "travel"),
+    ):
+      state = hero()
+      state["quest"] = {"type": kind}
+      self.assertEqual(day_of(state).road_table(), tables[name], kind)
+    self.assertEqual(day_of(hero()).road_table(), tables["travel"])  # 散策（依頼なし）
+
+  def urgent(self, count: int, hp: float = 1.0, results=(True,)):
+    """緊急依頼を 1 つ起こす。results は戦いの結果（True 倒した・None 逃げられた・False 力尽きた）。(Day, 続けられるか)。"""
+    state = hero()
+    state["hero"]["hp"] = int(game.stats(WORLD, state)["max_hp"] * hp)
+    d, results = day_of(state), iter(results)
+
+    def fight(self, monster, power=1.0):
+      result = next(results)
+      self.state["record"]["kills"] += result is True
+      return result is not False
+
+    mid = next(iter(WORLD["monsters"]))
+    with (
+      mock.patch.object(d.rng, "choices", side_effect=[["urgent"], [mid]]),
+      mock.patch.object(d.rng, "randint", return_value=count),
+      mock.patch.object(game.Day, "battle", fight),
+    ):
+      return d, d.road_event(TOWN, WORLD["neighbors"][TOWN][0])
+
+  def test_urgent_quest_pays_half_of_a_hunt(self):
+    """緊急依頼（#761）: その場で決まった数を倒し、同じ数の討伐の半分のお金をもらう。討伐の達成に数える。"""
+    base = WORLD["quest_reward"]
+    for count in (1, 2):
+      d, ok = self.urgent(count, results=[True] * count)
+      record = d.state["record"]
+      self.assertTrue(ok)
+      self.assertEqual(d.gold, W.half_up((base["action"] * 3 + base["kill"] * count) / 2))
+      self.assertEqual([record[k] for k in ("kills", "quests_done", "hunts_done", "quests_failed")], [count, 1, 1, 0])
+      self.assertIsNone(d.state["quest"])
+
+  def test_urgent_quest_fails_or_is_declined(self):
+    d, ok = self.urgent(2, results=[True, False])  # 途中で力尽きた: お金はもらえない
+    self.assertFalse(ok)
+    self.assertEqual((d.gold, d.state["record"]["quests_failed"], d.state["record"]["quests_done"]), (0, 1, 0))
+    d, ok = self.urgent(1, results=[None] * 3)  # 逃げられ続けた: 3 倍までであきらめる
+    self.assertTrue(ok)
+    self.assertEqual((d.gold, d.state["record"]["quests_failed"]), (0, 1))
+    d, ok = self.urgent(1, hp=WORLD["season"]["prep"]["hunt_below"] - 0.05, results=[])  # 傷が深い: 見送る
+    self.assertTrue(ok)
+    self.assertEqual((d.gold, d.state["record"]["quests_failed"], d.state["record"]["quests_done"]), (0, 0, 0))
+    self.assertIn("見送った", d.events[-1])
+
+  def test_carriers_rest_in_towns_on_the_way(self):
+    """配達・護衛の途中の町では、生命が半分を下回っていたら休んでから進む。旅では休まない（#761）。"""
+    goal = next(t for t in WORLD["towns"] if t != TOWN and t not in WORLD["neighbors"][TOWN])
+    for kind, rests in (("deliver", True), ("escort", True), ("patrol", False)):
+      for hp, low in ((0.4, True), (0.6, False)):
+        state = hero()
+        state["hero"].update(hp=int(game.stats(WORLD, state)["max_hp"] * hp), gold=100)
+        state["quest"] = {"type": kind, "place": goal, "report": goal, "progress": 0, "count": 1}
+        with mock.patch.object(game.Day, "road_event", return_value=True):
+          day_of(state).act()
+        self.assertEqual(state["road"] is None, rests and low, (kind, hp))
+        self.assertEqual(state["hero"]["gold"], 100 - WORLD["season"]["inn"]["price"] * (rests and low))
+        self.assertEqual(state["quest"]["type"], kind)  # 依頼は続く
+
   def test_hunt_gives_up_when_monsters_keep_fleeing(self):
     state = hero()
     guild = game.new_guild()
@@ -1202,6 +1271,37 @@ class QuestTest(unittest.TestCase):
       seen.add(q["danger"])
     self.assertEqual(seen, set(range(len(dangers))))
 
+  def test_escort_goes_as_far_as_deliveries(self):
+    """護衛（#761）: 届け先は配達と同じ範囲（隣町より先もある）。報酬 = escort × 距離。届けると護衛の達成に数える。"""
+    t = next(x for x in WORLD["quests"] if x["type"] == "escort")
+    places = set()
+    for i in range(60):
+      q = game.make_quest(WORLD, t, TOWN, random.Random(i))
+      self.assertTrue(game.quest_ok(WORLD, q))
+      self.assertEqual(q["cost"], WORLD["dist"][TOWN][q["place"]])
+      self.assertLessEqual(q["cost"], WORLD["season"]["deliver_range"])
+      self.assertEqual(q["reward"]["gold"], WORLD["quest_reward"]["escort"] * q["cost"])
+      self.assertIn(q["who"], game.quest_text(WORLD, q))
+      places.add(q["place"])
+    self.assertEqual(places, set(game.far_towns(WORLD, TOWN)))
+    self.assertTrue(places - set(WORLD["neighbors"][TOWN]))
+    state = hero()
+    state["quest"] = q
+    day_of(state).visit_town(q["place"])
+    self.assertIsNone(state["quest"])
+    self.assertEqual((state["record"]["escorts_done"], state["record"]["quests_done"]), (1, 1))
+
+  def test_worn_heroes_avoid_escorts(self):
+    """生命が prep.hunt_below を下回っていれば、護衛も避ける（ほかに依頼がなければ受ける。#761）。"""
+    escort = {"id": "e", "status": "open", "type": "escort", "reward": {"gold": 320}, "cost": 10}
+    deliver = {"id": "d", "status": "open", "type": "deliver", "reward": {"gold": 64}, "cost": 4}
+    state = hero()
+    pick = lambda board: game.pick_quest(WORLD, state, board, random.Random(0))["id"]  # noqa: E731
+    self.assertEqual(pick([escort, deliver]), "e")
+    state["hero"]["hp"] = int(game.stats(WORLD, state)["max_hp"] * 0.6)
+    self.assertEqual(pick([escort, deliver]), "d")
+    self.assertEqual(pick([escort]), "e")
+
   def test_report_pays_gold(self):
     t = next(x for x in WORLD["quests"] if x["type"] == "deliver")
     state = hero()
@@ -1339,7 +1439,7 @@ def party_world(road: bool = False, **change) -> dict:
     world["season"]["combat"]["party"][kind].update(bid_win=0)
   world["season"]["combat"]["party"]["elite"].update(post_chance=1, **change)
   if not road:
-    world["season"]["road_events"] = {"nothing": 1}
+    world["season"]["road_events"] = dict.fromkeys(W.ROAD_EVENTS, {"nothing": 1})
   return world
 
 
@@ -1682,7 +1782,7 @@ class PartyTest(unittest.TestCase):
   def test_party_meets_road_events_on_the_way(self):
     """大物の行き帰りの 1 行動ごとに、道の出来事が起きる。通るのは、町から出る道の 1 つ（#606）。"""
     world = party_world(road=True)
-    world["season"]["road_events"] = {"battle": 1}
+    world["season"]["road_events"] = dict.fromkeys(W.ROAD_EVENTS, {"battle": 1})
     states = {"h1": hero("h1", place=PARTY_TOWN, home_town=PARTY_TOWN)}
     for s in states.values():
       s["day"] = 1
@@ -1766,7 +1866,7 @@ class PartyTest(unittest.TestCase):
   def test_party_without_a_road_skips_road_events(self):
     """通れる道がなければ、行き帰りに道の出来事は起きず、依頼は止まらずに進む（#606）。"""
     world = party_world(road=True)
-    world["season"]["road_events"] = {"battle": 1}
+    world["season"]["road_events"] = dict.fromkeys(W.ROAD_EVENTS, {"battle": 1})
     for o in world["neighbors"][PARTY_TOWN]:
       world["road_info"][(PARTY_TOWN, o)] = {**world["road_info"][(PARTY_TOWN, o)], "monsters": []}
     states = {"h1": hero("h1", place=PARTY_TOWN, home_town=PARTY_TOWN)}

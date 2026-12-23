@@ -54,7 +54,7 @@ class DataTest(unittest.TestCase):
         for v in value.values():
           walk(v)
 
-    for key in ("hunts", "deliveries", "town_quests"):
+    for key in ("hunts", "deliveries", "escorts", "town_quests"):
       walk(RAW[key])
     self.assertGreater(len(texts), 40)
     for text in texts:
@@ -372,7 +372,8 @@ class ValidateTest(unittest.TestCase):
       (lambda r: r["season"]["potion"], "season.json の potion"),
       (lambda r: r["season"]["type_rule"], "season.json の type_rule"),
       (lambda r: r["season"]["road_events"], "season.json の road_events"),
-      (lambda r: r["season"]["stroll_events"], "season.json の stroll_events"),
+      (lambda r: r["season"]["urgent"], "season.json の urgent"),
+      (lambda r: r["escorts"], "quests.json の escorts"),
       (lambda r: r["season"]["skills"], "season.json の skills"),
       (lambda r: r["season"]["dojo"], "season.json の dojo"),
       (lambda r: r["season"]["combat"], "season.json の combat"),
@@ -419,6 +420,9 @@ class ValidateTest(unittest.TestCase):
       (lambda r: r["season"]["hero"], "potions"),
       (lambda r: r["season"]["inn"], "full"),
       (lambda r: r["season"]["road_events"], "treasure"),
+      (lambda r: r["season"]["road_events"]["travel"], "treasure"),
+      (lambda r: r["season"], "stroll_events"),
+      (lambda r: r["season"], "strong_power"),
       (lambda r: r["season"]["type_rule"], "balanced"),
       (lambda r: r["season"]["types"]["ninja"], "monster_total"),
       (lambda r: r["season"]["types"]["ninja"], "ranged"),
@@ -442,7 +446,7 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: r["season"]["potion"].update(keep=11), ["potion: keep"])
     self.assertError(lambda r: r["season"]["potion"].pop("heal_rate"), ["potion: heal_rate"])
     self.assertError(lambda r: r["season"]["prep"].pop("potion_below"), ["prep: potion_below"])
-    self.assertError(lambda r: r["season"]["road_events"].update(gather=5), ["road_events"])
+    self.assertError(lambda r: r["season"]["road_events"]["hunt"].update(urgent=5), ["road_events の hunt"])
 
   def test_boss_trail_steps_are_checked(self):
     """主の行き帰りは "trail"（霊場への山道の道のり）にできる。大物はできない。主の町と霊場は山道でつなぐ（#686）。"""
@@ -563,15 +567,12 @@ class ValidateTest(unittest.TestCase):
 
     self.assertError(typo, ["deliver_range"])
 
-    def bad_events(r):
-      r["season"]["road_events"] = {"battle": -1}
-
-    self.assertError(bad_events, ["road_events"])
-
-    def no_battle(r):
-      r["season"]["road_events"] = {"battle": 0, "nothing": 10}
-
-    self.assertError(no_battle, ["road_events", "battle"])
+    self.assertError(lambda r: r["season"]["road_events"].update(escort={"battle": -1}), ["road_events の escort"])
+    self.assertError(lambda r: r["season"]["road_events"].pop("travel"), ["road_events の travel"])
+    self.assertError(lambda r: r["season"].pop("road_events"), ["road_events の hunt"])
+    self.assertError(lambda r: r["season"]["urgent"].update(count=[2, 1]), ["urgent の count"])
+    self.assertError(lambda r: r["season"]["urgent"].update(reward_rate=1.5), ["urgent の reward_rate"])
+    self.assertError(lambda r: r["season"].pop("urgent"), ["urgent の reward_rate"])
 
     def bad_scenery(r):
       r["season"]["terrain_scenery"] = ["草原"]
@@ -619,6 +620,13 @@ class ValidateTest(unittest.TestCase):
       r["map"]["roads"][0]["path"] = [[1, 2]]
 
     self.assertError(bad_path, ["path"])
+
+  def test_bad_escorts(self):
+    self.assertError(lambda r: r["escorts"].update(who=[]), ["escorts の who"])
+    self.assertError(lambda r: r["escorts"].update(texts=["{who}を送る"]), ["escorts の texts"])
+    self.assertError(lambda r: r["escorts"].update(texts=["{who}を{to}へ{x}"]), ["escorts の texts"])
+    self.assertError(lambda r: r.pop("escorts"), ["escorts の who"])
+    self.assertError(lambda r: r["quest_reward"].pop("escort"), ["reward"])
 
   def test_bad_deliveries(self):
     def no_any(r):

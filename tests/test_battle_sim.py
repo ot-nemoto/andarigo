@@ -145,22 +145,26 @@ class BalanceTest(unittest.TestCase):
 
   def test_enemies_meet_their_standard(self):
     """物の怪・大物・主の能力の合計は種類ごとに一律。物の怪は、全部の型・全部の組み合わせの平均が目安（target）に近い。
-    大物・主の強さは合わせない（1 体ごとの能力は、型の条件に合う配分を ID で決まる乱数で選ぶだけ）。
+    大物は、いちばん勝てる型の勝つ割合の平均が目安（best）の 2/3〜1.5 倍に入る（合計 700 なら、650 や 800 へのずれで外れる幅。#738）。
+    主は、勝つ割合が小さく揺れが大きいので、強さは確かめない。
     型ごとの手強さは揃えない（配分から自然に出る）。"""
     for kind in W.ENEMY_KINDS:
-      n = {"monster": 60, "elite": 30, "boss": 12}[kind]
+      n = {"monster": 60, "elite": 200, "boss": 12}[kind]
       table = training.enemy_table(WORLD, kind, n)
       if kind == "monster":
         self.assertAlmostEqual(training.score(WORLD, kind, table), training.goal(WORLD, kind), delta=0.05)
-      elif kind == "elite":  # 見本の値は参考。大きくずれていないことだけ確かめる（主は #586 で強さを合わせていない）
-        self.assertTrue(0.3 <= training.score(WORLD, kind, table) <= 0.7, kind)
+      elif kind == "elite":
+        ratio = training.score(WORLD, kind, table) / training.goal(WORLD, kind)
+        self.assertGreater(ratio, 2 / 3)
+        self.assertLess(ratio, 1.5)
       self.assertEqual({row["total"] for row in table.values()}, {training.standard(WORLD, kind)["total"]})
 
   def test_types_differ_in_strength(self):
-    """合計が同じでも、大物の型によって手強さが違う（古老（名将）は手強く、呪詛（軍師）はやさしい）。"""
-    commander = training.measure(WORLD, "elite", "commander", None, 20)
-    strategist = training.measure(WORLD, "elite", "strategist", None, 20)
-    self.assertLess(sum(commander.values()) + 0.1 * len(commander), sum(strategist.values()))
+    """合計が同じでも、大物の型によって手強さが違う（古老（名将）は手強く、呪詛（軍師）はやさしい）。
+    勝つ割合は合計で大きく変わるので、差ではなく比で確かめる（呪詛に勝つ割合は、古老の 2 倍より大きい。#738）。"""
+    commander = training.measure(WORLD, "elite", "commander", None, 200)
+    strategist = training.measure(WORLD, "elite", "strategist", None, 200)
+    self.assertGreater(sum(strategist.values()), 2 * sum(commander.values()))
 
   def test_calibrate_finds_one_total_for_every_type(self):
     result = training.calibrate(WORLD, "monster", 10, steps=8)

@@ -242,7 +242,7 @@ class SiteTest(unittest.TestCase):
 
   def test_first_page_is_the_map(self):
     """ホームはなくして、最初のページ（index.html）は絵図（#261）。"""
-    html = website.build_map(WORLD, DAY)
+    html = website.build_map(WORLD)
     self.assertIn("<title>絵図 | もののふ道中</title>", html)
     self.assertIn(
       '<h1><a href="index.html">もののふ道中 <span class="site-title-en" lang="en">Warriors on the Road</span></a></h1>',
@@ -255,7 +255,7 @@ class SiteTest(unittest.TestCase):
 
   def test_map_starts_at_the_view_and_can_show_the_whole_map(self):
     """最初は今の範囲を見せ、「全体」で北海道・沖縄までの地図の全体、「戻す」で最初の範囲（#695）。"""
-    html = website.build_map(WORLD, DAY)
+    html = website.build_map(WORLD)
     self.assertIn('<button id="zhome" class="wide" title="最初の範囲に戻す">戻す</button>', html)
     self.assertIn('<button id="zall" class="wide" title="北海道・沖縄まで、地図の全体を見せる">全体</button>', html)
     self.assertIn("data-full=", html)
@@ -263,7 +263,7 @@ class SiteTest(unittest.TestCase):
 
   def test_map_can_hide_costs_and_names(self):
     """絵図の右上のボタンで、行動回数の札と町・霊場の名前を出し分ける（初めは両方出す。#338）。"""
-    html = website.build_map(WORLD, DAY)
+    html = website.build_map(WORLD)
     self.assertIn('<button id="tcost" class="wide" aria-pressed="true"', html)
     self.assertIn('<button id="tname" class="wide" aria-pressed="true"', html)
     self.assertIn("#map.no-cost .road-cost,#map.no-name .place-name{display:none}", html)
@@ -275,7 +275,7 @@ class SiteTest(unittest.TestCase):
   def test_only_map_buttons_use_the_wide_class(self):
     """クラス wide の規則は、絵図のボタン（.zoom button.wide。文字に合った幅にする）だけ。全ページで CSS を共有するので、
     ほかの規則があると、絵図のボタンも広がる（#497）。"""
-    css = "".join(re.findall(r"<style[^>]*>(.*?)</style>", website.build_map(WORLD, DAY), re.S))
+    css = "".join(re.findall(r"<style[^>]*>(.*?)</style>", website.build_map(WORLD), re.S))
     selectors = [r.split("{")[0] for r in re.findall(r"[^{}]+\{[^{}]*\}", css)]
     wide = [x.strip() for sel in selectors for x in sel.split(",") if re.search(r"\.wide(?![\w-])", x)]
     self.assertTrue(wide)
@@ -454,7 +454,7 @@ class PagesTest(unittest.TestCase):
     positions = [html.index(f'href="heroes/{hid}.html"') for hid in order]
     self.assertEqual(positions, sorted(positions))  # 番付の順に並ぶ
     # 見出しの段は手引きと同じ: ページの名前 → 項目 → 表（項目はどれも同じ大きさ。#742・#763）
-    self.assertEqual(re.findall(r"<h2>([^<]+)</h2>", html), ["番付"])
+    self.assertEqual(re.findall(r"<h2>(.+?)</h2>", html), ['番付<span class="when">（2026-12-03 5 時）</span>'])
     heads = ["総当たりの番付", "依頼達成数", "大物・主の討伐数", "型ごとの討伐数", "地方ごとの討伐数"]
     self.assertEqual(re.findall(r"<h3>([^<]+)</h3>", html), heads)
     quests, foes = (html.split(f"<h3>{t}</h3>")[1].split("<h3>")[0] for t in heads[1:3])
@@ -1059,11 +1059,40 @@ class PagesTest(unittest.TestCase):
     self.assertIn("公開時に生成", website.build_training(WORLD, None))
 
 
-class UpdatedTest(unittest.TestCase):
-  def test_the_note_names_the_game_day_without_a_fixed_hour(self):
-    note = website.updated(date(2026, 12, 19))
-    self.assertIn("2026-12-19 のゲームの日の状態", note)
-    self.assertNotIn("毎朝", note)  # 2 時間ごとに進める（#622）
+class HeadingDateTest(unittest.TestCase):
+  """見出しに添える日付と時（#765）。"""
+
+  def test_heroes_and_ranking_show_the_last_action(self):
+    entries = [({"id": f"h{i}", "name": f"も{i}"}, game.new_state(WORLD, f"h{i}", f"も{i}")) for i in (1, 2, 3)]
+    pages = {
+      "番付": lambda: website.build_ranking(WORLD, entries, DAY),
+      "もののふたち": lambda: website.build_heroes(WORLD, entries, DAY),
+    }
+    next_day = DAY + timedelta(days=1)
+    # まだ進めていなければ日付だけ。1 回目は 7 時、10 回目（1 時）からは次の暦の日
+    for slots, text in ((0, f"{DAY}"), (1, f"{DAY} 7 時"), (9, f"{DAY} 23 時"), (10, f"{next_day} 1 時")):
+      if slots:
+        entries[0][1].update(last_date=DAY.isoformat(), slots=slots)
+        entries[1][1].update(last_date=DAY.isoformat(), slots=max(slots - 1, 0))  # 遅れているもののふ
+        entries[2][1].update(last_date=(DAY - timedelta(days=1)).isoformat(), slots=12)  # 前の日のまま
+      for title, make in pages.items():
+        html = make()
+        self.assertIn(f'<h2>{title}<span class="when">（{text}）</span></h2>', html)
+        self.assertNotIn("ゲームの日の状態", html)
+    self.assertNotIn("ゲームの日の状態", website.build_map(WORLD))
+
+  def test_guild_shows_the_posting_time(self):
+    next_day = DAY + timedelta(days=1)
+    for day, period, text in (
+      (DAY, 0, f"{DAY} 6 時"),
+      (DAY, 1, f"{DAY} 12 時"),
+      (DAY, 3, f"{next_day} 0 時"),
+      (next_day, 0, f"{next_day} 6 時"),  # 朝の張り出しのあと、まだだれも行動していない
+    ):
+      guild = game.new_guild()
+      game.refresh_guild(WORLD, guild, day, period=period)
+      html = website.build_guild(WORLD, [], DAY, guild)
+      self.assertIn(f'<h2>町の口入れ屋の高札<span class="when">（{text}）</span></h2>', html)
 
 
 class ImportsTest(unittest.TestCase):

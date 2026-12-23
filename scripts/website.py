@@ -92,6 +92,7 @@ nav a{color:var(--sub);text-decoration:none;padding:2px 0;border-bottom:2px soli
 nav a.on{color:var(--ink);border-color:var(--accent);font-weight:bold}
 main{padding-block:16px 40px}
 h2{font-size:18px;margin:28px 0 8px;border-left:4px solid var(--accent);padding-left:8px}
+h2 .when{display:inline-block}
 h3{font-size:16px;margin:0}
 a{color:var(--accent)}
 .note{color:var(--sub);font-size:13px}
@@ -480,16 +481,23 @@ def with_zoom(body: str) -> tuple[str, str]:
   return (body + PORTRAIT_ZOOM, PORTRAIT_ZOOM_JS) if 'class="por ' in body else (body, "")
 
 
-def updated(today: date) -> str:
-  return f'<p class="note">{today.isoformat()} のゲームの日の状態（ゲームを進めるたびに更新）</p>'
+def dated(title: str, day: date, hour: int | None = None) -> str:
+  """ページの見出しに、いつの状態かを添える（例: 番付（2026-12-24 13 時）。#765）。"""
+  return f'<h2>{title}<span class="when">（{day.isoformat()}{"" if hour is None else f" {hour} 時"}）</span></h2>'
+
+
+def acted(title: str, entries: list[tuple[dict, dict]], today: date) -> str:
+  """もののふの状態を出すページの見出し。時は、その日にいちばん進んだもののふの、最後の行動の時（行動がなければ日付だけ）。"""
+  done = max((s["slots"] for _, s in entries if s.get("last_date") == today.isoformat()), default=0)
+  return dated(title, *game.action_time(today, done)) if done else dated(title, today)
 
 
 # ---- 絵図（最初のページ） ------------------------------------------------------------------
-def build_map(world: dict, today: date) -> str:
+def build_map(world: dict) -> str:
   svg = mapsvg.render(
     world, [], legend=False
   )  # 凡例は枠の下に置く（移動・拡大しても動かない）。見出しは出さない（#698）
-  body = [f"<h2>諸国絵図</h2>{updated(today)}"]
+  body = ["<h2>諸国絵図</h2>"]
   if svg:
     svg = svg[svg.index("<svg") :]
     body.append(
@@ -557,7 +565,7 @@ def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date) ->
   if cards := ranking_cards(entries, by_place, hide_zero=True):
     sections.append(("地方ごとの討伐数", f'<div class="grid">{cards}</div>'))
   body = (
-    f"<h2>番付</h2>{updated(today)}"
+    acted("番付", entries, today)
     + page_nav([(f"r{i}", h) for i, (h, _) in enumerate(sections)])
     + "".join(f'<div class="card" id="r{i}"><h3>{escape(h)}</h3>{inner}</div>' for i, (h, inner) in enumerate(sections))
   )
@@ -611,7 +619,7 @@ def role_name(world: dict, rid: str) -> str:
 
 def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> str:
   """旅をしているもののふの一覧（居場所・能力・スキル・番付・今日の出来事。名前から詳細のページへ）。"""
-  body = [f"<h2>もののふたち</h2>{updated(today)}"]
+  body = [acted("もののふたち", entries, today)]
   heroes = []
   for h, s in entries:
     hero, st = s["hero"], game.stats(world, s)
@@ -768,9 +776,10 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
     # まだ誰も進めていない・その日の高札になっていない: その日の朝の高札を見せる（保存はしない）
     guild = copy.deepcopy(guild)
     game.refresh_guild(world, guild, today)
-  # 今の高札が、その日の何回目の張り出しか（いちばん進んだ町の回）
-  marks = [v for v in guild.get("refreshed", {}).values() if v.startswith(f"{today.isoformat()}#")]
-  period = max((int(v.split("#")[1]) for v in marks), default=0)
+  # 今の高札が、いつの・何回目の張り出しか（いちばん進んだ町の回）。朝の張り出しのあと、まだだれも行動していなければ、
+  # もののふの最後の日（today）より先の日になる（#765）
+  mark, _, nth = max(guild["refreshed"].values()).partition("#")
+  day, period = date.fromisoformat(mark), int(nth or 0)
   places = world["places"]
 
   def card(town: str) -> str:
@@ -790,7 +799,7 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
         + "".join(f'<div class="note">{n}</div>' for n in notes)
         + "</td>"
         f'<td class="num">{e["reward"]["gold"]}文</td>'
-        f"<td>{guild_status(world, e, today, period)}</td></tr>"
+        f"<td>{guild_status(world, e, day, period)}</td></tr>"
       )
     return (
       f'<div class="card board" id="{escape(town)}"><h3>{escape(p.get("emoji", ""))} {name_html(p["name"], p.get("en"))}'
@@ -802,7 +811,7 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
 
   groups = area_groups(world, world["towns"])
   body = [
-    f"<h2>町の口入れ屋の高札（{today.isoformat()}）</h2>",
+    dated("町の口入れ屋の高札", *game.posting_time(world, game.tick(world, day, period))),
     tab_bar([(aid, a["name"]) for aid, a, _ in groups]),
     chip_filter("種類", [(v, escape(name)) for v, name in QUEST_KINDS], "条件に合う依頼はありません。"),
   ]
@@ -2120,7 +2129,7 @@ def write_site(
   ):  # もののふの絵（立ち絵と背景。#374）と家紋（#725。まだ登場しない大物・主の drafts は出さない）
     shutil.copytree(store.IMG_DIR, out / "img", ignore=shutil.ignore_patterns("*.md", "drafts"))
   files = {
-    "index.html": build_map(world, today),
+    "index.html": build_map(world),
     "map.html": MOVED_MAP,  # 前の地図のページ（ブックマーク・外からのリンク）は、絵図（index.html）へ移す
     "ranking.html": build_ranking(world, entries, today),
     "heroes.html": build_heroes(world, entries, today),

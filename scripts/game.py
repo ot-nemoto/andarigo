@@ -763,11 +763,20 @@ DAY_START_HOUR = 6  # ゲームの 1 日が始まる時刻（JST。1 回目の�
 SLOT_HOURS = 2  # 行動の間の時間（1 回目は DAY_START_HOUR の 1 時間後。#611）
 
 
+def clock(d: date, hour: int) -> tuple[date, int]:
+  """ゲームの日 d の hour 時（24 以上なら次の日）を、暦の (日付, 時) にする。"""
+  return d + timedelta(days=hour // 24), hour % 24
+
+
+def action_time(d: date, n: int) -> tuple[date, int]:
+  """ゲームの日 d の n 回目（1 から）の行動の、暦の (日付, 時)（JST。1 回目は 7 時、10〜12 回目は次の暦の日。#765）。"""
+  return clock(d, DAY_START_HOUR + 1 + (n - 1) * SLOT_HOURS)
+
+
 def posting_time(world: dict, t: int) -> tuple[date, int]:
   """通し番号 t の張り出しの、暦の (日付, 時)（JST。0 時の張り出しは、次の暦の日）。"""
   d, period = tick_date(world, t)
-  hour = DAY_START_HOUR + period * SLOT_HOURS * auction_period(world)
-  return d + timedelta(days=hour // 24), hour % 24
+  return clock(d, DAY_START_HOUR + period * SLOT_HOURS * auction_period(world))
 
 
 def postings_per_day(world: dict) -> int:

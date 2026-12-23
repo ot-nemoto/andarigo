@@ -1,0 +1,207 @@
+"""「初討伐の証」の家紋の SVG を作る（#725。足し方は docs/KAMON.md）。
+
+使い方:
+- python tools/kamon.py assets/img/kamon          SVG を書き出す（使わなくなったファイルは消さずに、stale と知らせる）
+- python tools/kamon.py assets/img/kamon --check  書き出さずに、図案とファイルが合っているかだけを確かめる
+"""
+
+import argparse
+import json
+import re
+from html import escape
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# 敵の ID → (モチーフ, 内側の SVG（64×64 の座標）)。外枠・配色・title は render が付ける
+MARKS = {
+  "den_lord": (
+    "双角と盃",
+    '<g transform="translate(32 32) scale(0.84) translate(-32 -32)"><path d="M14 28Q14 16 27 11Q19 21 27 28ZM37 28Q45 21 37 11Q50 16 50 28ZM12 31H52Q49 41 35 43V46L42 49V52H22V49L29 46V43Q15 41 12 31Z"/><path d="M32 17L37 23 32 28 27 23Z"/></g>',
+  ),
+  "akiba_sanjakubo": (
+    "天狗火",
+    '<g transform="translate(32 32) scale(0.91) translate(-32 -32)"><path fill-rule="evenodd" d="M32 10Q42 18 40 29L46 22Q57 49 32 53Q8 49 18 25L23 33Q22 24 32 10ZM32 28Q28 36 25 39Q22 46 32 50Q43 46 39 39Z"/></g>',
+  ),
+  "sea_monk": (
+    "波間の影",
+    '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><path fill-rule="evenodd" d="M17 34V29A15 15 0 0 1 47 29V34Q40 37 32 31Q24 37 17 34ZM22 24L29 26V29L22 27ZM42 24L35 26V29L42 27Z"/><path d="M10 34Q20 42 32 35Q44 42 54 34L52 40Q44 46 32 40Q20 46 12 40ZM16 44Q23 48 32 44Q41 48 48 44Q45 53 32 49Q19 53 16 44"/></g>',
+  ),
+  "great_eagle": (
+    "羽団扇",
+    '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><path fill-rule="evenodd" d="M28 42Q12 40 11 29L22 33Q13 26 18 18L28 30Z"/><g transform="translate(64 0) scale(-1 1)"><path fill-rule="evenodd" d="M28 42Q12 40 11 29L22 33Q13 26 18 18L28 30Z"/></g><path fill-rule="evenodd" d="M32 9Q42 17 32 30Q22 17 32 9M29 33H35V54H29Z"/></g>',
+  ),
+  "rock_golem": (
+    "巨人の足跡",
+    '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><g transform="rotate(20 32 32)"><path fill-rule="evenodd" d="M22 27Q30 21 40 27Q46 32 39 42Q38 55 28 53Q21 52 24 41Q16 33 22 27"/><circle cx="21" cy="19" r="5"/><circle cx="32" cy="16" r="4"/><circle cx="41" cy="18" r="3.5"/><circle cx="48" cy="24" r="3"/></g></g>',
+  ),
+  "yeti": (
+    "六花",
+    '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><path transform="rotate(0 32 32)" d="M30 32V23L23 16 26 13 30 17V9H34V17L38 13 41 16 34 23V32Z"/><path transform="rotate(60 32 32)" d="M30 32V23L23 16 26 13 30 17V9H34V17L38 13 41 16 34 23V32Z"/><path transform="rotate(120 32 32)" d="M30 32V23L23 16 26 13 30 17V9H34V17L38 13 41 16 34 23V32Z"/><path transform="rotate(180 32 32)" d="M30 32V23L23 16 26 13 30 17V9H34V17L38 13 41 16 34 23V32Z"/><path transform="rotate(240 32 32)" d="M30 32V23L23 16 26 13 30 17V9H34V17L38 13 41 16 34 23V32Z"/><path transform="rotate(300 32 32)" d="M30 32V23L23 16 26 13 30 17V9H34V17L38 13 41 16 34 23V32Z"/></g>',
+  ),
+  "nue": (
+    "雷雲",
+    '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><path fill-rule="evenodd" d="M17 34A8 8 0 0 1 20 18Q29 4 40 18A9 9 0 0 1 48 34H37L43 23H28L22 34ZM31 27H37L31 38H42L23 54L28 42H21Z"/></g>',
+  ),
+  "tenryu_serpent": (
+    "川を下る蛇",
+    '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><path fill="none" stroke="currentColor" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" d="M37 18C15 8 13 34 32 32S50 55 19 47"/><path fill-rule="evenodd" d="M32 11L49 17 51 26 34 24Z M42 17L46 20 41 21Z"/></g>',
+  ),
+  "giant_centipede": (
+    "百足の節",
+    '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><path fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" d="M29 19L22 13M28 25L16 21M28 33H14M28 41L16 45M29 47L23 52"/><g transform="translate(64 0) scale(-1 1)"><path fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" d="M29 19L22 13M28 25L16 21M28 33H14M28 41L16 45M29 47L23 52"/></g><circle cx="32" cy="20" r="6"/><circle cx="32" cy="34" r="6"/><circle cx="32" cy="47" r="5"/></g>',
+  ),
+  "ushi_oni": (
+    "牛の角と鼻輪",
+    '<g transform="translate(32 32) scale(0.96) translate(-32 -32)"><path fill-rule="evenodd" d="M13 16Q9 35 26 33L30 22Q17 26 13 16"/><g transform="translate(64 0) scale(-1 1)"><path fill-rule="evenodd" d="M13 16Q9 35 26 33L30 22Q17 26 13 16"/></g><path fill-rule="evenodd" d="M19 25H45L38 44H26ZM22 29L30 32 29 36 24 34ZM42 29L34 32 35 36 40 34Z"/><path fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" d="M27 43A6 6 0 1 0 37 43"/></g>',
+  ),
+  "isonade": (
+    "波切りの尾びれ",
+    '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><path fill-rule="evenodd" d="M32 28Q23 15 11 19Q13 32 24 34L28 42H32Z"/><g transform="translate(64 0) scale(-1 1)"><path fill-rule="evenodd" d="M32 28Q23 15 11 19Q13 32 24 34L28 42H32Z"/></g><path fill-rule="evenodd" d="M13 40Q24 47 32 44Q40 47 51 40Q44 53 32 50Q20 53 13 40"/></g>',
+  ),
+  "ryomen_sukuna": (
+    "背中合わせの二面",
+    '<g transform="translate(32 32) scale(0.84) translate(-32 -32)"><path fill-rule="evenodd" d="M30 11Q15 14 15 26L9 35H16L19 43H25V50L30 53ZM16 24L26 22V29Z"/><g transform="translate(64 0) scale(-1 1)"><path fill-rule="evenodd" d="M30 11Q15 14 15 26L9 35H16L19 43H25V50L30 53ZM16 24L26 22V29Z"/></g></g>',
+  ),
+  "kuzuryu": (
+    "九つの竜鱗",
+    '<g transform="translate(32 32) scale(0.91) translate(-32 -32)"><g transform="rotate(0 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(40 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(80 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(120 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(160 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(200 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(240 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(280 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(320 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><path fill-rule="evenodd" d="M32 23L41 32 32 41 23 32Z"/></g>',
+  ),
+  "akuro_o": (
+    "王冠と横一文字",
+    '<g transform="translate(32 32) scale(0.84) translate(-32 -32)"><path fill-rule="evenodd" d="M11 21L24 27 32 12 40 27 53 21 46 40H18ZM32 26L37 32 32 37 27 32ZM20 44H44L41 50H23Z"/></g>',
+  ),
+  "ura": (
+    "鬼ノ城",
+    '<g transform="translate(32 32) scale(0.91) translate(-32 -32)"><path fill-rule="evenodd" d="M14 24L32 11 50 24H42L52 34H12L22 24Z M20 38H44V49H36V41H28V49H20Z"/></g>',
+  ),
+  "inugami_gyobu": (
+    "隠れ蓑と木の葉",
+    '<g transform="translate(32 32) scale(0.91) translate(-32 -32)"><path fill-rule="evenodd" d="M32 10Q13 11 14 31Q33 32 32 10M36 17Q47 13 51 28Q38 31 36 17M31 28L13 43 23 47 29 39 28 51H36L35 39 41 47 51 43Z"/></g>',
+  ),
+  "suzuka_oni": (
+    "峠の双刀",
+    '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><path fill-rule="evenodd" d="M15 15Q13 27 37 44L41 40Z M32 45L45 32 48 35 35 48ZM41 46L46 41 52 47 47 52Z"/><g transform="translate(64 0) scale(-1 1)"><path fill-rule="evenodd" d="M15 15Q13 27 37 44L41 40Z M32 45L45 32 48 35 35 48ZM41 46L46 41 52 47 47 52Z"/></g></g>',
+  ),
+  "inosasao": (
+    "笹と猪牙",
+    '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><path fill-rule="evenodd" d="M12 23Q10 48 30 50V41Q19 39 12 23M30 36Q28 18 17 17Q18 31 30 36"/><g transform="translate(64 0) scale(-1 1)"><path fill-rule="evenodd" d="M12 23Q10 48 30 50V41Q19 39 12 23M30 36Q28 18 17 17Q18 31 30 36"/></g><path fill-rule="evenodd" d="M32 9Q40 18 32 29Q24 18 32 9"/></g>',
+  ),
+  "ibaraki_doji": (
+    "鬼の片腕",
+    '<g transform="translate(32 32) scale(0.96) translate(-32 -32)"><g transform="rotate(-23 32 32)"><path fill-rule="evenodd" d="M19 33V18L25 24V12L31 20 35 10 38 21 46 16 43 32 51 26Q52 35 39 41V51H23V40ZM24 29L32 36 40 29Z"/></g></g>',
+  ),
+  "kuma_doji": (
+    "熊の掌",
+    '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><path fill-rule="evenodd" d="M18 42Q32 15 46 42Q49 53 32 49Q15 53 18 42"/><circle cx="15" cy="29" r="4.5"/><circle cx="25" cy="18" r="5"/><g transform="translate(64 0) scale(-1 1)"><circle cx="15" cy="29" r="4.5"/><circle cx="25" cy="18" r="5"/></g></g>',
+  ),
+  "rashomon_oni": (
+    "羅生門",
+    '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><path fill-rule="evenodd" d="M11 17Q32 22 53 17L49 26H15ZM13 30H51V35H45V49H39V35H25V49H19V35H13Z"/></g>',
+  ),
+  "katsuragi_tsuchigumo": (
+    "八脚の蜘蛛",
+    '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><path fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" d="M27 30L20 22V15M25 33L16 30 13 24M25 36L15 39 14 43M28 40L22 45V50"/><g transform="translate(64 0) scale(-1 1)"><path fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" d="M27 30L20 22V15M25 33L16 30 13 24M25 36L15 39 14 43M28 40L22 45V50"/></g><circle cx="32" cy="22" r="6"/><path fill-rule="evenodd" d="M32 28Q49 36 32 54Q15 36 32 28M32 34L36 39 32 44 28 39Z"/></g>',
+  ),
+  "hyakki_yako": (
+    "夜行の三つ火",
+    '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><g transform="translate(7 -1) scale(.77)"><path fill-rule="evenodd" d="M32 11Q31 17 38 24A9 9 0 1 1 22 25Z"/></g><g transform="translate(-3 21) scale(.77)"><path fill-rule="evenodd" d="M32 11Q31 17 38 24A9 9 0 1 1 22 25Z"/></g><g transform="translate(17 21) scale(.77)"><path fill-rule="evenodd" d="M32 11Q31 17 38 24A9 9 0 1 1 22 25Z"/></g></g>',
+  ),
+  "kurohime_orochi": (
+    "月に蛇の目",
+    '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><path fill-rule="evenodd" d="M39 11A22 22 0 1 0 53 37A18 18 0 0 1 39 11Z M24 30Q39 14 54 30Q39 46 24 30ZM39 23L36 30 39 37 42 30Z"/></g>',
+  ),
+  "hachiro_taro": (
+    "湖上の竜角",
+    '<g transform="translate(32 32) scale(0.96) translate(-32 -32)"><path fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" d="M29 34L23 24 24 13M23 25L14 22"/><g transform="translate(64 0) scale(-1 1)"><path fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" d="M29 34L23 24 24 13M23 25L14 22"/></g><path fill-rule="evenodd" d="M11 34Q22 41 32 36Q42 41 53 34L50 41Q41 46 32 41Q23 46 14 41ZM18 46Q26 49 32 46Q38 49 46 46Q32 59 18 46"/></g>',
+  ),
+  "adachigahara_onibaba": (
+    "鬼婆の包丁",
+    '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><g transform="rotate(42 32 32)"><path fill-rule="evenodd" d="M24 11H40V37H33V52H26V37Q19 31 24 11M29 15V29L33 15Z"/></g></g>',
+  ),
+  "orochi_child": (
+    "八岐の蛇",
+    '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><g transform="rotate(0 32 32)"><path fill-rule="evenodd" d="M29 27V18L25 15 32 9 35 12V27Z"/></g><g transform="rotate(45 32 32)"><path fill-rule="evenodd" d="M29 27V18L25 15 32 9 35 12V27Z"/></g><g transform="rotate(90 32 32)"><path fill-rule="evenodd" d="M29 27V18L25 15 32 9 35 12V27Z"/></g><g transform="rotate(135 32 32)"><path fill-rule="evenodd" d="M29 27V18L25 15 32 9 35 12V27Z"/></g><g transform="rotate(180 32 32)"><path fill-rule="evenodd" d="M29 27V18L25 15 32 9 35 12V27Z"/></g><g transform="rotate(225 32 32)"><path fill-rule="evenodd" d="M29 27V18L25 15 32 9 35 12V27Z"/></g><g transform="rotate(270 32 32)"><path fill-rule="evenodd" d="M29 27V18L25 15 32 9 35 12V27Z"/></g><g transform="rotate(315 32 32)"><path fill-rule="evenodd" d="M29 27V18L25 15 32 9 35 12V27Z"/></g><circle cx="32" cy="32" r="8"/></g>',
+  ),
+  "kihachi": (
+    "八の字の鬼角",
+    '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><path fill-rule="evenodd" d="M16 17L28 24Q29 42 13 46Q21 37 21 28Z"/><g transform="translate(64 0) scale(-1 1)"><path fill-rule="evenodd" d="M16 17L28 24Q29 42 13 46Q21 37 21 28Z"/></g><circle cx="32" cy="16" r="5"/></g>',
+  ),
+  "kusenbo": (
+    "河童の皿と嘴",
+    '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><path fill-rule="evenodd" d="M14 20Q32 14 50 20L44 26H20ZM17 29L29 32 25 37 18 35ZM47 29L35 32 39 37 46 35ZM32 37L47 43 32 51 17 43Z"/></g>',
+  ),
+  "aso_orochi": (
+    "噴煙と火口",
+    '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><path fill-rule="evenodd" d="M11 41L24 26H40L53 41H41L32 33 23 41ZM16 45H48L42 51H22Z"/><path fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" d="M32 20V11M23 20L19 16M41 20L45 16"/></g>',
+  ),
+  "sake_no_osuke": (
+    "跳ね鮭",
+    '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><g transform="rotate(-38 32 32)"><path fill-rule="evenodd" d="M9 32Q22 14 41 29L53 21V43L41 35Q22 50 9 32M17 32A2.5 2.5 0 1 0 22 32A2.5 2.5 0 1 0 17 32M28 25V39L33 32Z"/></g></g>',
+  ),
+  "shibaemon_tanuki": (
+    "狸の隈取り",
+    '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><circle cx="18" cy="19" r="6"/><path fill-rule="evenodd" d="M12 36Q17 22 30 32Q28 46 12 36M22 31L18 35 24 36Z"/><g transform="translate(64 0) scale(-1 1)"><circle cx="18" cy="19" r="6"/><path fill-rule="evenodd" d="M12 36Q17 22 30 32Q28 46 12 36M22 31L18 35 24 36Z"/></g><path fill-rule="evenodd" d="M24 43Q32 39 40 43L32 50Z"/></g>',
+  ),
+}
+
+
+def render(foe: dict, kind: str) -> str:
+  """1 体分の SVG（主 boss は朱の二重丸、大物 elite は藍の一重丸。色は、見る人のライト・ダークで切り替わる）。"""
+  boss = kind == "boss"
+  light, dark = ("#a43721", "#ff9778") if boss else ("#265a68", "#85cbda")
+  rings = [(30, 3.5), (24.8, 2.8)] if boss else [(30, 3.5)]
+  frame = "".join(
+    f'<circle cx="32" cy="32" r="{r}" fill="none" stroke="currentColor" stroke-width="{w}"/>' for r, w in rings
+  )
+  svg = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" fill="currentColor">'
+    f"<style>svg{{color:{light}}}@media(prefers-color-scheme:dark){{svg{{color:{dark}}}}}</style>"
+    f"<title>{escape(foe['name'])}</title>{frame}{MARKS[foe['id']][1]}</svg>"
+  )
+  ET.fromstring(svg)  # 図案の書き間違い（閉じ忘れなど）は、ここで止める
+  return svg
+
+
+def generate(db: dict) -> dict[str, str]:
+  """monsters.json の中身から、{書き出す先の相対パス: SVG}。図案の漏れと、使われない図案があれば止める。"""
+  files, ids = {}, set()
+  for group, kind in (("bosses", "boss"), ("elites", "elite"), ("drafts", None)):
+    for foe in db[group]:
+      fid, category = foe["id"], kind or foe["kind"]
+      if not re.fullmatch(r"[a-z0-9_]+", fid) or fid in ids or category not in ("boss", "elite"):
+        raise SystemExit(f"monsters.json の {group} の {fid!r}: ID か kind が正しくないか、ID が重なっています")
+      ids.add(fid)
+      if fid in MARKS:
+        files[f"{'active' if kind else 'drafts'}/{category}/{fid}.svg"] = render(foe, category)
+  if ids != MARKS.keys():
+    raise SystemExit(f"missing: {sorted(ids - MARKS.keys())}, unused: {sorted(MARKS.keys() - ids)}")
+  return files
+
+
+def check(files: dict[str, str], root: Path) -> None:
+  """root の SVG が files と同じか確かめる。足りない・中身が違う・余っている（stale）ファイルがあれば止める。"""
+  existing = {f.relative_to(root).as_posix() for f in root.rglob("*.svg")}
+  changed = [n for n, svg in files.items() if n not in existing or (root / n).read_bytes() != svg.encode()]
+  if changed or existing - files.keys():
+    raise SystemExit(f"missing/changed: {changed}, stale: {sorted(existing - files.keys())}")
+
+
+def main() -> None:
+  parser = argparse.ArgumentParser(description="「初討伐の証」の家紋の SVG を作る")
+  parser.add_argument("output", type=Path, help="書き出す先（assets/img/kamon）")
+  parser.add_argument("--check", action="store_true", help="書き出さずに、合っているかだけを確かめる")
+  args = parser.parse_args()
+  files = generate(json.loads((ROOT / "world" / "monsters.json").read_text(encoding="utf-8")))
+  if not args.check:
+    for name, svg in files.items():
+      path = args.output / name
+      path.parent.mkdir(parents=True, exist_ok=True)
+      path.write_bytes(svg.encode())
+  check(files, args.output)
+  print(f"{len(files)} SVGs OK")
+
+
+if __name__ == "__main__":
+  main()

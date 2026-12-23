@@ -329,6 +329,11 @@ def tactic_rank(world: dict, state: dict, held: list, seed: str) -> tuple[tuple,
   return (fit, value), {"役割の系統": f"{fit}", **shown}
 
 
+def odds_text(before: dict, after: dict) -> str:
+  """日誌に書く、入れ替える前と後の物差しの数（例:「（役割の系統 1 → 2・気力＋機動 120 → 130）」）。"""
+  return "（" + "・".join(f"{k} {v} → {after[k]}" for k, v in before.items()) + "）"
+
+
 def swap_measure(world: dict, state: dict, skills: list, seed: str) -> tuple[float, dict]:
   """特性を入れ替えるときの物差し（役割ごと。#682）。(大きいほど良い値, 日誌に書く数 {名前: 値})。
   - 槍: 調練の型を倒す速さ。時間切れでなく倒して勝った数 ÷ 戦った秒の合計（1 分あたりの数にして書く）
@@ -1414,7 +1419,7 @@ class Day:
       if best is None or rank > best[0]:
         best = (rank, i, tried[key][1])
     (after, _), i, then = best
-    odds = "（" + "・".join(f"{k} {v} → {then[k]}" for k, v in shown.items()) + "）"
+    odds = odds_text(shown, then)
     gain = skill_gain(self.state, skill)
     weaker = [j for j, now in enumerate(skills) if now["stat"] == skill["stat"] and skill_gain(self.state, now) < gain]
     if after > before:
@@ -1429,6 +1434,23 @@ class Day:
     else:
       now = "・".join(f"{k} {v}" for k, v in shown.items())
       self.log(f"{head}が、どれと替えても強くならないので、付けなかった（{now}）")
+
+  def swap_in(self, new: str, held: list, slots: list[int], rank, declined: dict, seed: str) -> tuple[str | None, str]:
+    """枠が埋まっているときに、新しい戦法/禁呪・加護 new を、今持っている held（書き換える）の slots 番目のどれか 1 つと
+    入れ替える。入れ替えた自分を物差し rank（tactic_rank・blessing_rank）で比べ、今より上がるときだけ、いちばん高くなる 1 つと
+    （同じなら先のものと）替える。断ったものと外したものは、そのときの印（blessing_mark）を declined に付ける
+    （印が変わるまでは試さない）。(外したもの。入れ替えなければ None, 日誌に書く数) を返す。"""
+    before, shown = rank(self.world, self.state, held, seed)
+    tried = [(rank(self.world, self.state, [*held[:i], new, *held[i + 1 :]], seed), i) for i in slots]
+    (after, then), i = max(tried, key=lambda t: (t[0][0], -t[1]))
+    odds = odds_text(shown, then)
+    if after <= before:
+      declined[new] = self.blessing_mark()
+      return None, odds
+    out, held[i] = held[i], new
+    declined.pop(new, None)
+    declined[out] = self.blessing_mark()
+    return out, odds
 
   def learn_tactic(self, town: str) -> None:
     """町の指南所で戦法を覚え、護摩堂で禁呪を授かる（糶 1 回ぶんごとに 1 回。お金は使わない。#574・#578）。町で覚えられるのは、その町の大物の戦法と、
@@ -1463,24 +1485,11 @@ class Day:
         self.log(f"{where}で、{what}を{verb}（{t['text']}。{len(same) + 1}/{size}）")
         return
       seed = f"tactic-{state['id']}-{self.today.isoformat()}"
-      before, shown = tactic_rank(self.world, state, state["tactics"], seed)
-      best = max(  # 物差しが同じなら先のもの（日誌に書く数 then どうしは比べない）
-        (
-          (tactic_rank(self.world, state, [tid if x == out else x for x in state["tactics"]], seed), -i)
-          for i, out in enumerate(same)
-        ),
-        key=lambda r: (r[0][0], r[1]),
-      )
-      (after, then), i = best[0], -best[1]
-      odds = "（" + "・".join(f"{k} {v} → {then[k]}" for k, v in shown.items()) + "）"
-      if after > before:
-        out = same[i]
-        state["tactics"][state["tactics"].index(out)] = tid
-        state["tactic_declined"].pop(tid, None)
-        state["tactic_declined"][out] = self.blessing_mark()
+      slots = [i for i, x in enumerate(state["tactics"]) if x in same]
+      out, odds = self.swap_in(tid, state["tactics"], slots, tactic_rank, state["tactic_declined"], seed)
+      if out:
         self.log(f"{where}で、{what}を{verb}。〔{tactics(self.world)[out]['name']}〕と入れ替えた{odds}")
       else:
-        state["tactic_declined"][tid] = mark
         can, nope = ("授かれた", "授からなかった") if label == FORBIDDEN else ("覚えられた", "覚えなかった")
         self.log(f"{where}で{what}を{can}が、どれと替えても強くならないので、{nope}{odds}")
       return
@@ -1518,20 +1527,10 @@ class Day:
         self.log(f"{head}（{len(held)}/{size}）")
         return
       seed = f"bless-{state['id']}-{self.today.isoformat()}"
-      before, shown = blessing_rank(self.world, state, held, seed)
-      best = max(
-        (blessing_rank(self.world, state, [*held[:i], bid, *held[i + 1 :]], seed), -i) for i in range(len(held))
-      )
-      (after, then), i = best[0], -best[1]
-      odds = "（" + "・".join(f"{k} {v} → {then[k]}" for k, v in shown.items()) + "）"
-      if after > before:
-        out = held[i]
-        held[i] = bid
-        state["blessing_declined"].pop(bid, None)
-        state["blessing_declined"][out] = self.blessing_mark()
+      out, odds = self.swap_in(bid, held, list(range(len(held))), blessing_rank, state["blessing_declined"], seed)
+      if out:
         self.log(f"{head}。{blessing_name(self.world, out)}と入れ替えた{odds}")
       else:
-        state["blessing_declined"][bid] = mark
         name = blessing_name(self.world, bid)
         self.log(f"{self.town_name(town)}で{name}を受けられたが、どれと替えても強くならないので、受けなかった{odds}")
       return

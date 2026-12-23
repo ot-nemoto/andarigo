@@ -244,6 +244,16 @@ h2.hp-name{font-size:30px;line-height:1.2;margin:0 0 8px;border:0;padding:0;font
 .hp-tile{text-align:center}
 .hp-tile .k{font-size:12px;color:var(--sub)}
 .hp-tile .v{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.3}
+.hp-marks{margin-top:14px}
+.hp-marks ul{list-style:none;display:flex;flex-wrap:wrap;gap:6px;position:relative;margin:4px 0 0;padding:0}
+.hp-marks li{display:flex}
+.hp-mark{display:block;width:24px;height:24px;padding:0;border:0;border-radius:50%;background:none;cursor:pointer}
+.hp-mark:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hp-mark img{display:block}
+.hp-marks .tip{position:absolute;top:100%;left:0;z-index:1;margin-top:4px;padding:2px 8px;font-size:12px;line-height:1.5;
+  background:var(--card);border:1px solid var(--line);border-radius:6px;display:none}
+.hp-mark:hover+.tip,.hp-mark:focus+.tip{display:block}
+.hp-marks:has(.hp-mark:hover) .hp-mark:not(:hover)+.tip{display:none}
 .hp-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px 24px}
 .hp-meter.stat{grid-template-columns:4em minmax(0,1fr) 4.5em;margin:0}
 .hp-meter.stat .bar{display:flex}
@@ -1855,6 +1865,27 @@ def hero_skills(world: dict, state: dict) -> str:
   )
 
 
+def hero_marks(world: dict, state: dict) -> str:
+  """初討伐の証（#725）: はじめて討った大物・主の家紋（1 種類に 1 つ。主が先）。名前・上がった能力・討伐の回数は、
+  乗せるか、選ぶと出る。いまの世界にいないものは出さない。なければ空。絵は tools/kamon.py で作る（docs/KAMON.md）。"""
+  groups = []
+  for kind, foes, label in (("boss", world["bosses"], "主"), ("elite", world["elites"], "大物")):
+    marks = []
+    for fid, foe in foes.items():
+      if not (n := state["slain"].get(fid)):
+        continue
+      gains = "　".join(f"{B.STAT_NAMES[k]} +{v}" for k, v in game.first_kill_gain(world, foe, kind).items())
+      text = escape(f"{foe['name']}　{gains}　討伐{n}回")
+      marks.append(
+        f'<li><button type="button" class="hp-mark" aria-label="{text}">'
+        f'<img src="../img/kamon/active/{kind}/{fid}.svg" width="24" height="24" alt=""></button>'
+        f'<span class="tip" aria-hidden="true">{text}</span></li>'
+      )
+    if marks:
+      groups.append(f'<h4 class="hp-sub">{label} {len(marks)} 種</h4><ul>{"".join(marks)}</ul>')
+  return f'<div class="hp-marks"><h3>初討伐の証</h3>{"".join(groups)}</div>' if groups else ""
+
+
 def hero_results(world: dict, state: dict) -> str:
   rec = state["record"]
   tiles = (
@@ -1865,14 +1896,13 @@ def hero_results(world: dict, state: dict) -> str:
     ("主討伐", rec["bosses_won"]),
     ("力尽きた", rec["deaths"]),
   )
-  slain = view.slain_text(world, state)
   d = state.get("duel")
   duel = f"最後の番付: {d['wins']} 勝 {d['losses']} 敗（{d['date']}）" if d else "まだ番付に出ていない"
   return (
     '<section class="hp-sec"><h3>これまでの成績</h3><div class="hp-tiles">'
     + "".join(f'<div class="hp-tile"><div class="v">{v}</div><div class="k">{k}</div></div>' for k, v in tiles)
     + f'</div><p class="note">学んだ特性 {rec["skills_learned"]} 回。{escape(duel)}</p>'
-    + (f'<p class="note">討った大物・主: {escape(slain)}</p>' if slain else "")
+    + hero_marks(world, state)
     + "</section>"
   )
 
@@ -1984,8 +2014,10 @@ def write_site(
   if out.exists():
     shutil.rmtree(out)
   (out / "heroes").mkdir(parents=True)
-  if store.IMG_DIR.is_dir():  # もののふの絵（立ち絵と背景。#374）
-    shutil.copytree(store.IMG_DIR, out / "img", ignore=shutil.ignore_patterns("*.md"))
+  if (
+    store.IMG_DIR.is_dir()
+  ):  # もののふの絵（立ち絵と背景。#374）と家紋（#725。まだ登場しない大物・主の drafts は出さない）
+    shutil.copytree(store.IMG_DIR, out / "img", ignore=shutil.ignore_patterns("*.md", "drafts"))
   files = {
     "index.html": build_map(world, today),
     "map.html": MOVED_MAP,  # 前の地図のページ（ブックマーク・外からのリンク）は、絵図（index.html）へ移す

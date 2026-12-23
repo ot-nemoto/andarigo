@@ -735,6 +735,7 @@ class TacticTest(unittest.TestCase):
       "wild_boar": 9,
     }  # だいだらぼっち（剛力: 武力・防御）・酒呑童子（古老: 防御・見切）
     self.assertEqual(game.first_kill_gains(WORLD, state), {"might": 3, "guard": 8, "sight": 5})
+    self.assertEqual(game.first_kill_gain(WORLD, WORLD["bosses"]["den_lord"], "boss"), {"guard": 5, "sight": 5})
     after = game.stats(WORLD, state)
     self.assertEqual(
       {k: after[k] - before[k] for k in B.STATS if after[k] != before[k]}, {"might": 3, "guard": 8, "sight": 5}

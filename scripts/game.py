@@ -133,16 +133,20 @@ def held_tactics(world: dict, state: dict, kind: str) -> list[str]:
   return [t for t in state["tactics"] if tactic_kind(world, t) == kind]
 
 
+def first_kill_gain(world: dict, foe: dict, kind: str) -> dict[str, int]:
+  """大物（elite）・主（boss）の foe をはじめて討つと上がる能力（{能力: 上がる量}。型の要の能力 2 つ。#703）。"""
+  return dict.fromkeys(W.key_stats(world["season"], foe["type"]), world["season"]["tactics"]["first_kill"][kind])
+
+
 def first_kill_gains(world: dict, state: dict) -> dict[str, int]:
   """はじめて討った大物・主で上がった能力（{能力: 上がった量}。#703）。討った大物・主ごとに、その型の要の能力 2 つが
   tactics.first_kill（大物 3・主 5）ずつ上がる。同じ相手は何度討っても 1 回。状態には書かず、slain から数える。"""
-  gain = world["season"]["tactics"]["first_kill"]
   out: dict = {}
   for kind, foes in (("elite", world["elites"]), ("boss", world["bosses"])):
     for fid, foe in foes.items():
       if fid in state["slain"]:
-        for k in W.key_stats(world["season"], foe["type"]):
-          out[k] = out.get(k, 0) + gain[kind]
+        for k, v in first_kill_gain(world, foe, kind).items():
+          out[k] = out.get(k, 0) + v
   return out
 
 

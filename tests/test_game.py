@@ -1531,7 +1531,7 @@ class PartyTest(unittest.TestCase):
     ):
       for _ in range(2):
         day.state["quest"] = dict(old)
-        day.report_party(dict(old))
+        day.report(dict(old))
     self.assertEqual(sum("はじめて" in e for e in day.events), 1)
     self.assertEqual(game.first_kill_gains(WORLD, day.state), {"might": 3, "guard": 3})
     self.assertEqual(day.state["skills"], [])  # 特性は授からない

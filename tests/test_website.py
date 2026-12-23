@@ -866,20 +866,21 @@ class PagesTest(unittest.TestCase):
     head = "".join(f'<th class="num">{website.B.STAT_NAMES[k]}</th>' for k in website.B.STATS)
     self.assertIn(f'<th>戦い方</th>{head}<th class="num">合計</th></tr>', html)
     self.assertNotIn("配分（合計", html)
-    regions = {**WORLD["areas"], **WORLD["seas"]}
-    for area, stat in WORLD["season"]["dojo"]["stats"].items():  # 道場で学べる能力は地方ごと（大島は大海。#669）
-      self.assertIn(f"<td>{regions[area]['name']}</td><td>{website.B.STAT_NAMES[stat]}</td>", html)
-    self.assertIn("<td>大海</td><td>見切</td>", html)
+    self.assertNotIn("道場で学べる地方の能力", html)  # 町の情報で見られるので、並べない（#757）
     for name in website.B.STAT_NAMES.values():
       self.assertIn(f"<td>{name}</td>", html)
-    odds = html.split('<div class="odds"')[1].split("</table>")[0]  # 特性の値の確率: 割合の帯と表（#748）
+    odds = html.split('<div class="odds"')[1].split("<h3>")[0]  # 特性の値の確率: 割合の帯と吹き出し（#748・#757）
     names = ["+1〜+5", "+6〜+10", "+11〜+15", "+16〜+20", "+21〜+25", "+26〜+30"]
     shares = ["60", "30", "8", "1.6", "0.3", "0.1"]
-    bar = re.findall(r'<i class="c(\d)" style="flex-grow:([\d.]+)" title="([^:]+): [\d.]+%">([^<]*)</i>', odds)
-    labels = ["60%", "30%", "8%", "", "", ""]  # 細い段の数は、表だけで見せる
-    self.assertEqual(bar, [(str(i), p, n, t) for i, (p, n, t) in enumerate(zip(shares, names, labels, strict=True), 1)])
-    for i, (name, p) in enumerate(zip(names, shares, strict=True), 1):
-      self.assertIn(f'<td><i class="key c{i}"></i>{name}</td><td>{p}%</td>', odds)
+    bar = re.findall(r'<i class="c(\d)" style="flex-grow:([\d.]+)"></i>', odds)
+    self.assertEqual(bar, [(str(i), p) for i, p in enumerate(shares, 1)])
+    tips = re.findall(r'<div class="tip t(\d)" style="left:([\d.]+)%"><span>([^<]+)</span><b>([\d.]+)%</b></div>', odds)
+    want = [(str(i), n, p) for i, (n, p) in enumerate(zip(names, shares, strict=True), 1)]
+    # 広い段は帯の真上。狭い段は下に並べる（広い画面用と狭い画面用の 2 組）
+    self.assertEqual([(i, n, p) for i, _, n, p in tips], want[:2] + want[2:] * 2)
+    self.assertEqual([x for _, x, *_ in tips], ["30", "75", "72", "80", "88", "96", "12.5", "37.5", "62.5", "87.5"])
+    self.assertEqual(odds.count("<line "), 8)
+    self.assertNotIn("<table", odds)
     for t in WORLD["season"]["tactics"]["list"].values():  # 戦法の表（#574）
       self.assertIn(f"<i>{escape(t['name'])}</i>", html)
       self.assertIn(escape(t["text"]), html)

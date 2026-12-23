@@ -180,10 +180,22 @@ font-size:13px;line-height:1.6;white-space:nowrap;vertical-align:middle;backgrou
 .sk.forbidden b{background:#b02a3c}
 .sk.bless{border-color:#2f7f6f}
 .sk.bless b{background:#2f7f6f}
-.odds{display:flex;gap:2px;height:32px;margin:12px 0 8px}
-.odds i{flex:0 1 0;min-width:2px;display:flex;align-items:center;justify-content:center;overflow:hidden;
-font-style:normal;font-size:13px;font-weight:700;color:#0b0b0b}
-.key{display:inline-block;width:12px;height:12px;margin-right:8px;border-radius:2px;vertical-align:-1px}
+.odds{margin:12px 0 4px}
+.odds .bar{display:flex;gap:2px;height:28px}
+.odds .bar i{flex:0 1 0;min-width:2px}
+.odds .tips{position:relative;height:36px}
+.odds .tips.up{margin-bottom:8px}
+.odds .tip{position:absolute;top:0;transform:translateX(-50%);padding:1px 6px;border:1.5px solid;border-radius:6px;background:var(--card);
+text-align:center;font-size:10px;line-height:1.4;white-space:nowrap}
+.odds .tip b,.odds .tip span{display:block;color:var(--ink)}
+.odds .tip b{font-size:12px;line-height:1.3}
+.odds .up .tip::after{content:"";position:absolute;left:50%;bottom:-5px;width:7px;height:7px;margin-left:-4px;background:inherit;
+border:solid;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.odds svg{display:block;width:100%;height:24px;overflow:visible}
+.odds line{stroke:currentColor;stroke-width:1.5}
+.odds .fan-s{display:none}
+.t1{color:var(--c1)}.t2{color:var(--c2)}.t3{color:var(--c3)}.t4{color:var(--c4)}.t5{color:var(--c5)}.t6{color:var(--c6)}
+@media (max-width:820px){.odds .fan-l{display:none}.odds .fan-s{display:block}.odds .tip{padding:1px 4px}}
 .c1{background:var(--c1)}.c2{background:var(--c2)}.c3{background:var(--c3)}.c4{background:var(--c4)}.c5{background:var(--c5)}.c6{background:var(--c6)}
 .dojo{display:inline-flex;flex-wrap:wrap;gap:4px 6px;align-items:center;vertical-align:middle;margin-right:6px}
 .nowrap{white-space:nowrap}
@@ -1185,21 +1197,49 @@ def guide_types(world: dict) -> str:
   )
 
 
-ODDS_LABEL_MIN = 5  # 割合の帯の中に数を書く、いちばん小さい割合（%）。これより細い段は、表だけで見せる
+ODDS_ABOVE_MIN = 20  # 吹き出しを帯の真上に出す、いちばん小さい割合（%）。これより狭い段は、下に並べて線でつなぐ
+ODDS_STEP = 8  # 下に並べる吹き出しの間隔（帯の幅に対する %。広い画面。狭い画面では、帯の幅いっぱいに並べる）
 
 
 def skill_odds(world: dict) -> str:
-  """特性の値の出る確率: 割合の帯（段ごとに色を分け、幅が確率）と、同じ色の印を付けた表（#748）。"""
+  """特性の値の出る確率: 割合の帯（段ごとに色を分け、幅が確率）に、値の幅と確率の吹き出しを付けて見せる（#748・#757）。"""
   rows = world["season"]["skills"]["values"]
   total = sum(w for *_, w in rows)
-  odds = [(f"+{low}〜+{high}" if low < high else f"+{low}", round(w / total * 100, 2)) for low, high, w in rows]
-  label = "、".join(f"{name} が {p:g}%" for name, p in odds)
-  bar = "".join(
-    f'<i class="c{i}" style="flex-grow:{p:g}" title="{name}: {p:g}%">{f"{p:g}%" if p >= ODDS_LABEL_MIN else ""}</i>'
-    for i, (name, p) in enumerate(odds, 1)
-  )
-  return f'<div class="odds" role="img" aria-label="特性の値の出る確率: {label}">{bar}</div>' + guide_table(
-    ("値", "確率"), [(f'<i class="key c{i}"></i>{name}', f"{p:g}%") for i, (name, p) in enumerate(odds, 1)]
+  above, below, bars, names, left = [], [], [], [], 0.0
+  for i, (low, high, w) in enumerate(rows, 1):
+    share = w / total * 100
+    name, p = f"+{low}〜+{high}" if low < high else f"+{low}", f"{round(share, 2):g}%"
+    (above if share >= ODDS_ABOVE_MIN else below).append((i, name, p, left + share / 2))
+    bars.append(f'<i class="c{i}" style="flex-grow:{round(share, 2):g}"></i>')
+    names.append(f"{name} が {p}")
+    left += share
+
+  def tips(cls: str, items: list) -> str:
+    return (
+      f'<div class="tips {cls}">'
+      + "".join(
+        f'<div class="tip t{i}" style="left:{x:g}%"><span>{name}</span><b>{p}</b></div>' for i, name, p, x in items
+      )
+      + "</div>"
+    )
+
+  def fan(cls: str, xs: list[float]) -> str:  # 狭い段: 帯から線を引いて、下に並べた吹き出しにつなぐ
+    lines = "".join(
+      f'<line class="t{i}" x1="{at:g}%" y1="0" x2="{x:g}%" y2="100%"/>'
+      for (i, *_, at), x in zip(below, xs, strict=True)
+    )
+    put = [(i, name, p, x) for (i, name, p, _), x in zip(below, xs, strict=True)]
+    return f'<div class="{cls}"><svg>{lines}</svg>{tips("down", put)}</div>'
+
+  n = len(below)
+  even = [(k + 0.5) / n * 100 for k in range(n)]
+  right = [100 - ODDS_STEP * (n - k - 0.5) for k in range(n)] if n * ODDS_STEP <= 100 else even
+  return (
+    f'<div class="odds" role="img" aria-label="特性の値の出る確率: {"、".join(names)}">'
+    + (tips("up", above) if above else "")
+    + f'<div class="bar">{"".join(bars)}</div>'
+    + (fan("fan-l", right) + fan("fan-s", even) if below else "")
+    + "</div>"
   )
 
 
@@ -1209,23 +1249,14 @@ def guide_skills(world: dict) -> str:
   sk = cfg["skills"]
   return (
     f"<p>特性は、能力を底上げするスキル。町の道場で、{sk['price']:,}文で 1 つ学ぶ（張り出しの回ごと（3 行動ごと）に 1 回。払っても旅籠 1 泊分のお金が残るときだけ。行動回数は使わない）。"
-    f"学べる特性の能力は、町の地方の能力（町の情報）か、自分の役割の能力から 1 つで、1 : {cfg['dojo']['role_weight']} の割合で役割の能力になる（地方の能力が役割の能力でもあれば、その能力が出やすい）。値は運しだいで、下の確率で出る（同じ色の中の値は、どれも同じ確率）。"
+    f"学べる特性の能力は、町の地方の能力（町の情報）か、自分の役割の能力から 1 つで、1 : {cfg['dojo']['role_weight']} の割合で役割の能力になる（地方の能力が役割の能力でもあれば、その能力が出やすい）。値は運しだいで、下の確率で出る（同じ吹き出しの中の値は、どれも同じ確率）。"
     f"特性は {sk['size']} つまで持てる（同じ能力が重なってもよい）。{sk['size']} つに満たなければ、そのまま付ける。"
     "埋まっていれば、今の自分と、今の特性 1 つずつと入れ替えた自分を役割の物差しで比べ、"
     "いちばん高くなる 1 つと入れ替える（同じなら、上がる量の少ない特性と。どれと替えても強くならなければ、同じ能力で上がる量の少ない特性と入れ替え、それもなければ付けず、捨てる）。"
     f'槍と盾は、<a href="training.html">調練</a>の {len(cfg["types"])} つの型と {game.SWAP_TRIALS} 回ずつ戦わせて測る。'
     "槍は倒す速さ（時間切れでなく倒して勝った数 ÷ 戦った時間）、盾は狙われやすさ（防御＋体力）× 倒れずにいられる長さ（戦った時間 ÷ 減った生命の割合）。"
     "旗は戦わせず、特性を付けた気力＋機動で比べる。"
-    "武具そのものはない。</p>"
-    + skill_odds(world)
-    + guide_table(
-      ("地方", "道場で学べる地方の能力"),
-      [
-        (escape(a["name"]), escape(B.STAT_NAMES[stat]))
-        for aid, a in [*world["areas"].items(), *world["seas"].items()]  # 海域の町（大島）の道場も（#669）
-        if (stat := world["season"]["dojo"]["stats"].get(aid))
-      ],
-    )
+    "武具そのものはない。</p>" + skill_odds(world)
   )
 
 

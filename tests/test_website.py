@@ -593,10 +593,10 @@ class PagesTest(unittest.TestCase):
     self.assertIn(">結界</i>", forbidden)
     self.assertEqual(forbidden.count(empty), 1)
     self.assertNotIn("あと少し", html)  # 覚えるまでの討伐数は出さない（#705）
-    # はじめて討った牛鬼・酒呑童子（どちらも古老）で、防御・見切が 3＋5 上がる（#703）
+    # はじめて討った牛鬼・酒呑童子（どちらも古老）で、防御・見切が 1＋3 上がる（#703）
     guard = html.split("<span>防御</span>")[1].split("</b>")[0]
     self.assertNotIn("guard", [sk["stat"] for sk in state["skills"]])
-    self.assertIn(f'<b>{state["stats"]["guard"] + 8}<small class="up">+8</small>', guard)
+    self.assertIn(f'<b>{state["stats"]["guard"] + 4}<small class="up">+4</small>', guard)
     self.assertNotIn("それより前の分は入らない", html)  # 討伐の内訳の説明は出さない（#705）
     # 丸薬は、持てる数の分だけ 💊 を並べ、持っていない分は薄くする。数は出さない（#705）
     keep = WORLD["season"]["potion"]["keep"]
@@ -680,12 +680,12 @@ class PagesTest(unittest.TestCase):
       self.assertEqual((heads, imgs, labels), ([], [], []))
       self.assertNotIn("初討伐の証", html)
     first = marks({"den_lord": 1})
-    self.assertEqual(first[:3], (["主 1 種"], ["boss/den_lord"], ["酒呑童子　防御 +5　見切 +5　討伐1回"]))
+    self.assertEqual(first[:3], (["主 1 種"], ["boss/den_lord"], ["酒呑童子　防御 +3　見切 +3　討伐1回"]))
     again = marks({"den_lord": 2})  # 何度討っても紋は 1 つで、能力は増えない
-    self.assertEqual(again[:3], (["主 1 種"], ["boss/den_lord"], ["酒呑童子　防御 +5　見切 +5　討伐2回"]))
-    self.assertIn('<span class="tip" aria-hidden="true">酒呑童子　防御 +5　見切 +5　討伐2回</span>', again[3])
+    self.assertEqual(again[:3], (["主 1 種"], ["boss/den_lord"], ["酒呑童子　防御 +3　見切 +3　討伐2回"]))
+    self.assertIn('<span class="tip" aria-hidden="true">酒呑童子　防御 +3　見切 +3　討伐2回</span>', again[3])
     only = marks({"rock_golem": 1})
-    self.assertEqual(only[:3], (["大物 1 種"], ["elite/rock_golem"], ["だいだらぼっち　武力 +3　防御 +3　討伐1回"]))
+    self.assertEqual(only[:3], (["大物 1 種"], ["elite/rock_golem"], ["だいだらぼっち　武力 +1　防御 +1　討伐1回"]))
     ids = [*WORLD["bosses"], *WORLD["elites"]]
     both = marks({fid: 1 for fid in reversed(ids)} | {draft: 1})  # 討った順ではなく、登録の順
     self.assertEqual(both[0], [f"主 {len(WORLD['bosses'])} 種", f"大物 {len(WORLD['elites'])} 種"])

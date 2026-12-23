@@ -86,6 +86,8 @@ HERO_KEYS = {
 PREP_KEYS = {
   "inn_below": (float, 0, 1),  # 旅籠に泊まる生命の割合
   "potion_below": (float, 0, 1),  # 戦いのあと、丸薬を使う生命の割合（#620）
+  "hunt_below": (float, 0, 1),  # 数の多い討伐を避ける生命の割合（#749）
+  "hunt_count": (int, 1, BIG),  # そのときに受ける討伐の、いちばん多い数（#749）
 }
 POTION_KEYS = {  # 丸薬（#620。戦いの外で使う）
   "price": (int, 0, BIG),  # 1 つの値段（文）
@@ -1213,17 +1215,18 @@ def _check_party(c: _Check, party) -> None:
     err("season.json: combat.party には elite（大物）と boss（主）の依頼の決まりを書いてください")
     return
   need = {
-    "elite": {"post_chance", "bid_rate", "steps", "reward"},
-    "boss": {"wake_after", "open_days", "bid_rate", "steps", "reward"},
+    "elite": {"post_chance", "bid_win", "steps", "reward"},
+    "boss": {"wake_after", "open_days", "bid_win", "steps", "reward"},
   }
   for kind, v in party.items():
     where = f"season.json: combat.party.{kind}"
     if not isinstance(v, dict) or set(v) != need[kind]:
       err(f"{where} には {'・'.join(sorted(need[kind]))} を書いてください")
       continue
-    for key in ("post_chance", "bid_rate"):
-      if key in v and not (_num(v[key]) and 0 < v[key] <= 1):
-        err(f"{where}.{key} は 0 より大きく 1 以下の数にしてください")
+    if "post_chance" in v and not (_num(v["post_chance"]) and 0 < v["post_chance"] <= 1):
+      err(f"{where}.post_chance は 0 より大きく 1 以下の数にしてください")
+    if not (_num(v["bid_win"]) and 0 <= v["bid_win"] <= 1):
+      err(f"{where}.bid_win（望むのに要る、試しに戦って勝つ割合。#749）は 0〜1 の数にしてください")
     for key in ("wake_after", "open_days"):
       if key in v and (type(v[key]) is not int or v[key] < 1):
         err(f"{where}.{key} は 1 以上の整数にしてください")

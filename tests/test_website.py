@@ -961,6 +961,13 @@ class PagesTest(unittest.TestCase):
     )  # game.Day.visit_town の順
     self.assertIn(f"大物が {party['boss']['wake_after']} 体討たれると、主が目覚めて", flow)
     self.assertIn("大物の依頼に 1 人で挑む", flow)
+    # 行動指針（#749）
+    policy = html.split("<h3>行動指針</h3>")[1].split("<h3>")[0]
+    self.assertEqual(re.findall(r"<tr><td>(挑む|集める|育てる)</td>", policy), ["挑む", "集める", "育てる"])
+    self.assertIn(f"大物なら {party['elite']['bid_win']:.0%}、主なら {party['boss']['bid_win']:.0%} 以上", policy)
+    for tid in WORLD["season"]["tactics"]["list"]:  # どの戦法/禁呪も、役割の行に、覚える町を添えて出る
+      town = WORLD["places"][game.tactic_foe(WORLD, tid)["town"]]["name"]
+      self.assertIn(f"{website.tactic_badge(WORLD, tid)}（{town}）", policy)
     # 実際の動きに合わせた説明（#734）
     self.assertIn(f"反撃する（自分の一撃の {cfg['combat']['coef']['counter']:.0%}）", html)
     self.assertIn("相手の攻撃をかわしたときの反撃にも効く", html)
@@ -968,7 +975,7 @@ class PagesTest(unittest.TestCase):
     self.assertIn("効きは、持ち主の能力で決まる（どの能力かは、表の「効き」のとおり）", html)
     self.assertIn("物の怪は逃げる（倒した数に入らない）", html)
     self.assertIn("機動が高いほど、先に斬りやすい", html)
-    self.assertEqual(html.count("望まなかったときだけ、もう一方を望むかを決める"), 2)  # 大物と主
+    self.assertEqual(html.count("どちらにも勝てそうなら、勝つ割合の高いほうを望む"), 2)  # 大物と主
     # 倒した時点で達成になる（#606・#732）
     self.assertIn("目当ての数を倒した時点で達成になり、報酬を受け取る（帰り道で力尽きても失わない）", html)
     self.assertIn("主の依頼に 1 人で挑む", flow)
@@ -988,9 +995,7 @@ class PagesTest(unittest.TestCase):
       self.assertIn(f"そのときの生命で挑む（{name}の生命は、挑むたびに満タン）", row)
       self.assertIn("勝った時点で受け取る。帰り道で力尽きても失わない", row)
       self.assertIn("1 人で挑む", row)
-      self.assertIn(
-        f"受付中の{name}を {pc['bid_rate']:.0%} の割合で望む。望んだ人が何人もいれば、くじで 1 人に決める", row
-      )
+      self.assertIn(f"勝つ割合が {pc['bid_win']:.0%} 以上なら望む。望んだ人が何人もいれば、くじで 1 人に決める", row)
       self.assertIn(f"報酬は {pc['reward']['gold']}文", row)
     self.assertIn("行き 1・戦い 1・帰り 1 行動", website.steps_text([["go", 1], ["fight", 1], ["back", 1]]))  # 表示の形
     trail = website.steps_text([["go", "trail"], ["fight", 1], ["back", "trail"]])  # 主の行き帰りは山道の道のり（#686）

@@ -859,7 +859,9 @@ class BattleDataTest(unittest.TestCase):
   def test_party_rules_are_checked(self):
     party = lambda r: r["season"]["combat"]["party"]  # noqa: E731
     self.assertError(lambda r: r["season"]["combat"].pop("party"), ["combat.party"])
-    self.assertError(lambda r: party(r)["elite"].pop("bid_rate"), ["combat.party.elite"])
+    self.assertError(lambda r: party(r)["elite"].pop("bid_win"), ["combat.party.elite"])
+    self.assertError(lambda r: party(r)["boss"].update(bid_win=1.1), ["combat.party.boss", "bid_win"])
+    self.assertError(lambda r: r["season"]["prep"].update(hunt_count=0), ["prep", "hunt_count"])
     self.assertError(lambda r: party(r)["elite"].update(post_chance=0), ["combat.party.elite.post_chance"])
     self.assertError(lambda r: party(r)["boss"].update(wake_after=0), ["combat.party.boss.wake_after"])
     self.assertError(lambda r: party(r)["boss"].update(steps=[["go", 1], ["back", 1]]), ["combat.party.boss.steps"])

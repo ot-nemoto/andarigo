@@ -776,9 +776,10 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
     # まだ誰も進めていない・その日の高札になっていない: その日の朝の高札を見せる（保存はしない）
     guild = copy.deepcopy(guild)
     game.refresh_guild(world, guild, today)
-  # 今の高札が、その日の何回目の張り出しか（いちばん進んだ町の回）
-  marks = [v for v in guild.get("refreshed", {}).values() if v.startswith(f"{today.isoformat()}#")]
-  period = max((int(v.split("#")[1]) for v in marks), default=0)
+  # 今の高札が、いつの・何回目の張り出しか（いちばん進んだ町の回）。朝の張り出しのあと、まだだれも行動していなければ、
+  # もののふの最後の日（today）より先の日になる（#765）
+  mark, _, nth = max(guild["refreshed"].values()).partition("#")
+  day, period = date.fromisoformat(mark), int(nth or 0)
   places = world["places"]
 
   def card(town: str) -> str:
@@ -798,7 +799,7 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
         + "".join(f'<div class="note">{n}</div>' for n in notes)
         + "</td>"
         f'<td class="num">{e["reward"]["gold"]}文</td>'
-        f"<td>{guild_status(world, e, today, period)}</td></tr>"
+        f"<td>{guild_status(world, e, day, period)}</td></tr>"
       )
     return (
       f'<div class="card board" id="{escape(town)}"><h3>{escape(p.get("emoji", ""))} {name_html(p["name"], p.get("en"))}'
@@ -810,7 +811,7 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
 
   groups = area_groups(world, world["towns"])
   body = [
-    dated("町の口入れ屋の高札", *game.posting_time(world, game.tick(world, today, period))),
+    dated("町の口入れ屋の高札", *game.posting_time(world, game.tick(world, day, period))),
     tab_bar([(aid, a["name"]) for aid, a, _ in groups]),
     chip_filter("種類", [(v, escape(name)) for v, name in QUEST_KINDS], "条件に合う依頼はありません。"),
   ]

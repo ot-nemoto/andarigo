@@ -1082,9 +1082,15 @@ class HeadingDateTest(unittest.TestCase):
     self.assertNotIn("ゲームの日の状態", website.build_map(WORLD))
 
   def test_guild_shows_the_posting_time(self):
-    for period, text in ((0, f"{DAY} 6 時"), (1, f"{DAY} 12 時"), (3, f"{DAY + timedelta(days=1)} 0 時")):
+    next_day = DAY + timedelta(days=1)
+    for day, period, text in (
+      (DAY, 0, f"{DAY} 6 時"),
+      (DAY, 1, f"{DAY} 12 時"),
+      (DAY, 3, f"{next_day} 0 時"),
+      (next_day, 0, f"{next_day} 6 時"),  # 朝の張り出しのあと、まだだれも行動していない
+    ):
       guild = game.new_guild()
-      game.refresh_guild(WORLD, guild, DAY, period=period)
+      game.refresh_guild(WORLD, guild, day, period=period)
       html = website.build_guild(WORLD, [], DAY, guild)
       self.assertIn(f'<h2>町の口入れ屋の高札<span class="when">（{text}）</span></h2>', html)
 

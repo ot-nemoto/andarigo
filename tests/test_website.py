@@ -568,7 +568,7 @@ class PagesTest(unittest.TestCase):
       f'<i style="width:{might * 100 / 300:.1f}%"></i><i class="up" style="width:{15 * 100 / 300:.1f}%">', stats
     )
     state["stats"]["might"] = 200  # 目盛りは 300 で固定。スキルで 300 を超えたら、棒は満杯で止め、数値はそのまま
-    state["skills"].append({"stat": "might", "kind": "rate", "value": 50})
+    state["skills"].append({"stat": "might", "kind": "flat", "value": 100})
     stats = website.hero_stats(WORLD, state)
     total = website.W.half_up(game.stats(WORLD, state)["might"])
     self.assertGreater(total, 300)
@@ -720,9 +720,9 @@ class PagesTest(unittest.TestCase):
 
   def test_heroes_page(self):
     entries, _, today = party(2, 1)
-    entries[0][1]["skills"] = [{"stat": "wit", "kind": "rate", "value": 20}]
+    entries[0][1]["skills"] = [{"stat": "wit", "kind": "flat", "value": 20}]
     html = website.build_heroes(WORLD, entries, today)
-    self.assertIn('<span><span class="sk"><b>軍略</b><s> </s><i>+20%</i></span></span>', html)  # バッジ
+    self.assertIn('<span><span class="sk"><b>軍略</b><s> </s><i>+20</i></span></span>', html)  # バッジ
     self.assertIn(escape(view.stat_line(game.stats(WORLD, entries[0][1]))), html)
 
   def test_monsters_page_lists_every_type_per_habitat(self):
@@ -781,8 +781,8 @@ class PagesTest(unittest.TestCase):
     edo = re.search(r"<th>道場</th><td>(.*?)</td>", card).group(1)
     badges = re.findall(r'<span class="sk"><b>(\w+)</b><s> </s><i>([^<]+)</i></span>', edo)
     sk, dojo = WORLD["season"]["skills"], WORLD["season"]["dojo"]["stats"]
-    values = [f"+{v}" for v, _ in sk["flat"]] + [f"+{v}%" for v, _ in sk["rate"]]
-    self.assertEqual(badges, [(website.B.STAT_NAMES[dojo[WORLD["places"]["edo"]["area"]]], v) for v in values])
+    text = f"+{sk['values'][0][0]}〜+{sk['values'][-1][1]}"  # 出る値の幅（#748）
+    self.assertEqual(badges, [(website.B.STAT_NAMES[dojo[WORLD["places"]["edo"]["area"]]], text)])
     kofu_card = html.split('id="kofu"')[1].split('<div class="card')[0]
     kofu = re.search(r"<th>指南所</th><td>(.*?)</td>", kofu_card).group(1)
     gomado = re.search(r"<th>護摩堂</th><td>(.*?)</td>", kofu_card).group(1)
@@ -872,8 +872,14 @@ class PagesTest(unittest.TestCase):
     self.assertIn("<td>大海</td><td>見切</td>", html)
     for name in website.B.STAT_NAMES.values():
       self.assertIn(f"<td>{name}</td>", html)
-    rate = WORLD["season"]["skills"]["rate"]
-    self.assertIn(f"+{rate[0][0]}% {rate[0][1] / sum(w for _, w in rate):.0%}", html)  # スキルの値の出る割合
+    odds = html.split('<div class="odds"')[1].split("</table>")[0]  # 特性の値の確率: 割合の帯と表（#748）
+    names = ["+1〜+5", "+6〜+10", "+11〜+15", "+16〜+20", "+21〜+25", "+26〜+30"]
+    shares = ["60", "30", "8", "1.6", "0.3", "0.1"]
+    bar = re.findall(r'<i class="c(\d)" style="flex-grow:([\d.]+)" title="([^:]+): [\d.]+%">([^<]*)</i>', odds)
+    labels = ["60%", "30%", "8%", "", "", ""]  # 細い段の数は、表だけで見せる
+    self.assertEqual(bar, [(str(i), p, n, t) for i, (p, n, t) in enumerate(zip(shares, names, labels, strict=True), 1)])
+    for i, (name, p) in enumerate(zip(names, shares, strict=True), 1):
+      self.assertIn(f'<td><i class="key c{i}"></i>{name}</td><td>{p}%</td>', odds)
     for t in WORLD["season"]["tactics"]["list"].values():  # 戦法の表（#574）
       self.assertIn(f"<i>{escape(t['name'])}</i>", html)
       self.assertIn(escape(t["text"]), html)

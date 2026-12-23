@@ -57,8 +57,8 @@ MEASURES = {"hp": "もののふの残り生命（負けは 0）", "win": "勝つ
 QUEST_TYPES = ("hunt", "deliver")
 ROAD_EVENTS = ("battle", "nothing")  # 宝箱は #590 でなくした
 STROLL_EVENTS = ("battle", "strong_battle", "nothing")
-SKILL_KINDS = ("flat", "rate")  # スキルの種類（能力 +n・能力 +n%）
 SKILL_SIZE_MAX = 8  # 持てる特性の数（skills.size）の上限
+SKILL_VALUES_MAX = 6  # 特性の値の段（skills.values）の数の上限（手引きのグラフの色の数。#748）
 BACKGROUND_TYPES = {
   ".svg": "image/svg+xml",
   ".png": "image/png",
@@ -109,8 +109,7 @@ KNOWN_KEYS = {
   "type_rule": ("top",),
   "road_events": ROAD_EVENTS,
   "stroll_events": STROLL_EVENTS,
-  "skills": ("price", "size", "kinds", *SKILL_KINDS),
-  "skills.kinds": SKILL_KINDS,
+  "skills": ("price", "size", "values"),
   "dojo": ("stats", "role_weight"),
   "combat": ("coef", "standards", "standard_fights", "party", "duel_bouts"),
   "type": ("name", "monster_name", "text", "stats"),
@@ -484,7 +483,7 @@ def _check_types(c: _Check):
 
 
 def _check_skills(c: _Check):
-  """season.json の skills（道場で学ぶ特性。値段・持てる数・種類の重み・値の重み）。"""
+  """season.json の skills（道場で学ぶ特性。値段・持てる数・値の段）。"""
   err, sk = c.err, c.season.get("skills")
   if not isinstance(sk, dict):
     err("season.json: skills（道場で学ぶスキル）がありません")
@@ -493,11 +492,25 @@ def _check_skills(c: _Check):
     err("season.json: skills の price（学ぶ代金）は 0 以上の整数にしてください")
   if type(sk.get("size")) is not int or not 1 <= sk["size"] <= SKILL_SIZE_MAX:
     err(f"season.json: skills の size（持てる特性の数）は 1〜{SKILL_SIZE_MAX} の整数にしてください")
-  if not _weights_dict_ok(sk.get("kinds"), SKILL_KINDS):
-    err(f"season.json: skills の kinds は {'/'.join(SKILL_KINDS)} の重み（0 以上、合計が正）にしてください")
-  for table, where in [(sk.get(k), k) for k in SKILL_KINDS]:
-    if not _weights_ok(table) or not all(type(v) is int and v > 0 for v, _ in table):
-      err(f"season.json: skills の {where} は [値（正の整数）, 正の重み] の一覧にしてください")
+  if not _skill_values_ok(sk.get("values")):
+    err(
+      f"season.json: skills の values は [値の下, 値の上（どちらも正の整数）, 正の重み] の一覧"
+      f"（{SKILL_VALUES_MAX} 段まで。値の小さい順で、段は重ならない）にしてください"
+    )
+
+
+def _skill_values_ok(rows) -> bool:
+  """特性の値の段（[[下, 上, 重み], ...]。#748）の形が正しいか。段は値の小さい順で、重ならない。"""
+  if not isinstance(rows, list) or not 1 <= len(rows) <= SKILL_VALUES_MAX:
+    return False
+  last = 0
+  for row in rows:
+    if not isinstance(row, list) or len(row) != 3 or not all(type(v) is int for v in row[:2]) or not _num_ok(row[2]):
+      return False
+    if not last < row[0] <= row[1]:
+      return False
+    last = row[1]
+  return True
 
 
 def _check_tactics(c: _Check) -> None:
@@ -1362,8 +1375,6 @@ def _check_keys(c: _Check):
   known("season.json", season, "season")
   for key in ("hero", "prep", "inn", "potion", "type_rule", "road_events", "stroll_events", "skills", "dojo", "combat"):
     known(f"season.json の {key}", season.get(key), key)
-  if isinstance(season.get("skills"), dict):
-    known("season.json の skills の kinds", season["skills"].get("kinds"), "skills.kinds")
   for tid, t in (season.get("types") if isinstance(season.get("types"), dict) else {}).items():
     known(f"season.json の types の {tid}", t, "type")
   known("map.json", mp, "map.json")

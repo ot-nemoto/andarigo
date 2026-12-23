@@ -374,7 +374,6 @@ class ValidateTest(unittest.TestCase):
       (lambda r: r["season"]["road_events"], "season.json の road_events"),
       (lambda r: r["season"]["stroll_events"], "season.json の stroll_events"),
       (lambda r: r["season"]["skills"], "season.json の skills"),
-      (lambda r: r["season"]["skills"]["kinds"], "season.json の skills の kinds"),
       (lambda r: r["season"]["dojo"], "season.json の dojo"),
       (lambda r: r["season"]["combat"], "season.json の combat"),
       (lambda r: r["season"]["types"]["ninja"], "season.json の types の ninja"),
@@ -766,9 +765,18 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: r["season"]["skills"].update(size=0), ["skills", "size"])
     self.assertError(lambda r: r["season"]["skills"].update(size=4.0), ["skills", "size"])
     self.assertError(lambda r: r["season"]["skills"].pop("size"), ["skills", "size"])
-    self.assertError(lambda r: r["season"]["skills"]["kinds"].update(flat=-1), ["skills", "kinds"])
-    self.assertError(lambda r: r["season"]["skills"].update(rate=[[0, 1]]), ["skills", "rate"])
-    self.assertError(lambda r: r["season"]["skills"].update(flat=[[5.5, 1]]), ["skills", "flat"])
+    for bad in (
+      None,
+      [],
+      [[1, 5]],
+      [[0, 5, 1]],  # 値は正の整数
+      [[1, 5.5, 1]],
+      [[5, 1, 1]],  # 上が下より小さい
+      [[1, 5, 0]],  # 重みは正
+      [[1, 5, 1], [5, 9, 1]],  # 段が重なる
+      [[i, i, 1] for i in range(1, 8)],  # 段は 6 つまで（手引きのグラフの色の数）
+    ):
+      self.assertError(lambda r, bad=bad: r["season"]["skills"].update(values=bad), ["skills", "values"])
     self.assertError(lambda r: r["season"].pop("skills"), ["skills"])
 
   def test_combat_is_checked(self):

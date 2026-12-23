@@ -28,9 +28,7 @@ def full_state():
   その日の出来事がいくつもある（ゲームは回さずに作る。#618）。"""
   state = game.new_state(WORLD, "h9", "い" * 8)
   size = game.skill_size(WORLD)
-  state["skills"] = [
-    {"stat": stat, "kind": ("flat", "rate")[i % 2], "value": 20} for i, stat in enumerate(battle.STATS[:size])
-  ]
+  state["skills"] = [{"stat": stat, "kind": "flat", "value": 20} for stat in battle.STATS[:size]]
   table = game.tactics(WORLD)
   forbidden = next(t for t in table if game.tactic_label(WORLD, t) == game.FORBIDDEN)
   usual = next(t for t in table if game.tactic_label(WORLD, t) != game.FORBIDDEN)

@@ -467,8 +467,11 @@ class PagesTest(unittest.TestCase):
       self.assertIn(f'{escape(store.full_name(h))}</a></td><td class="nw">{role}</td>', html)
     for gone in ("これまでの記録", "物の怪討伐数", "学んだ特性"):
       self.assertNotIn(gone, html)
-    # 番付は 1 日 1 回（その日の行動のバッチの途中で決める。#628）
-    self.assertIn(f"1 日 1 回、もののふ全員がほかの全員と {WORLD['season']['combat']['duel_bouts']} 回ずつ", html)
+    self.assertNotIn("もののふ全員がほかの全員と", html)  # 決まりの説明は出さない（#763）
+    # 目次から、出ている見出しのすべてに飛べる（#763）
+    links = re.findall(r'<a class="pill" href="#([^"]+)">([^<]+)</a>', html)
+    self.assertEqual(links, re.findall(r'<section id="([^"]+)"><h2>([^<]+)</h2>', html))
+    self.assertEqual([h for _, h in links], heads)
     self.assertNotIn("<th>型</th>", html)
     for t in WORLD["season"]["types"].values():  # もののふには型を出さない
       self.assertNotIn(t["name"], html)
@@ -503,7 +506,7 @@ class PagesTest(unittest.TestCase):
     empty = [({"id": "h1", "name": "も1"}, game.new_state(WORLD, "h1", "も1"))]
     quiet = website.build_ranking(WORLD, empty, DAY)
     self.assertIn("<h2>型ごとの討伐数</h2>", quiet)
-    self.assertNotIn("<h2>地方ごとの討伐数</h2>", quiet)
+    self.assertNotIn("地方ごとの討伐数", quiet)  # 見出しがなければ、目次にも出さない（#763）
 
   def test_ranking_shows_the_total_record(self):
     """番付の表に、その日と通算の勝敗・勝率を出す。団体戦は出さない（#597）。"""
@@ -513,7 +516,6 @@ class PagesTest(unittest.TestCase):
     game.duel_ranking(WORLD, states, DAY + timedelta(days=1))
     html = website.build_ranking(WORLD, entries, DAY + timedelta(days=1))
     self.assertIn('<th class="num">通算の勝敗</th><th class="num">通算の勝率</th>', html)
-    self.assertIn("通算は 2026-12-19 から数えている", html)
     for s in states:
       r, d = s["record"], s["duel"]
       self.assertIn(f"{d['wins']} 勝 {d['losses']} 敗", html)

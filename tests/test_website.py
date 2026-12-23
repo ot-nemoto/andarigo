@@ -649,6 +649,8 @@ class PagesTest(unittest.TestCase):
       self.assertIn(f"<td>{website.role_icon(WORLD, rid)}{x['name']}</td>", guide)
       self.assertIn(f"<td>{website.escape(website.W.SWAP_MEASURES[rid])}</td>", guide)  # 特性の入れ替えの物差し（#682）
     self.assertIn(f"1 : {WORLD['season']['dojo']['role_weight']} の割合で役割の能力", guide)
+    roles = guide.split("<h3>役割</h3>")[1].split("<h3>")[0]
+    self.assertNotIn('class="sk', roles)  # 系統の戦法/禁呪は並べない（増えるたびに長くなるため。#759）
     for tid, tac in WORLD["season"]["tactics"]["list"].items():  # 戦法/禁呪の表に系統（#683）
       self.assertIn(
         f"{website.tactic_badge(WORLD, tid)}</td><td>{WORLD['season']['roles'][tac['line']]['name']}</td>", guide
@@ -1023,12 +1025,14 @@ class PagesTest(unittest.TestCase):
       "物の怪（1 人で挑む。",
       "大物（1 人で挑む。",
       "主（1 人で挑む。",
-      f"物の怪は 1 人で全体の平均の残り生命 {monster:.0%}",
-      f"大物は 1 人でいちばん勝てる型の勝つ割合 {elite:.0%}",
-      f"大物の型ごとの、いちばん勝てるもののふの型の勝つ割合（最高）の、型どうしの平均を、目安 {elite:.0%} と並べる",
-      f"全体の平均の目安は {monster:.0%}",
+      f"物の怪は 1 人で全体の平均の残り生命 {monster:.1%}",
+      f"大物は 1 人でいちばん勝てる型の勝つ割合 {elite:.1%}",
+      f"大物の型ごとの、いちばん勝てるもののふの型の勝つ割合（最高）の、型どうしの平均を、目安 {elite:.1%} と並べる",
+      f"全体の平均の目安は {monster:.1%}",
     ):
       self.assertIn(text, html)
+    self.assertIn('<td class="num">50.0%</td>', html)  # 割合は小数点 1 位まで（#759）
+    self.assertNotRegex(html.split("<h2>調練</h2>")[1], r"(?<![\d.])\d+%")
     self.assertIn(f"大物（1 人で挑む。能力の合計 {WORLD['season']['combat']['standards']['elite']['total']}）", html)
     # 型どうし n 行 + 敵 3 種の、型ごとのまとめ n 行と全体 1 行、もののふの型ごとの行（どれも 1 人で n 行。#726）
     self.assertEqual(html.count('<th scope="row">'), n + 3 * (n + 1) + 3 * n)

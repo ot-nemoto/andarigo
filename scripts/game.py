@@ -239,35 +239,34 @@ def skill_ok(skill) -> bool:
   return (
     isinstance(skill, dict)
     and skill.get("stat") in B.STATS
-    and skill.get("kind") in W.SKILL_KINDS
+    and skill.get("kind") == "flat"
     and type(skill.get("value")) is int
     and skill["value"] > 0
   )
 
 
-def skill_gain(state: dict, skill: dict | None) -> float:
-  """スキル 1 つで上がる能力の量（+n はそのまま、+n% はもとの能力 × n%）。スキルどうしを比べるのに使う。"""
-  if not skill:
-    return 0.0
-  if skill["kind"] == "flat":
-    return float(skill["value"])
-  return state["stats"][skill["stat"]] * skill["value"] / 100
+def flat_skill(state: dict, skill):
+  """前の形式の特性「+n%」（kind が rate。#748 でなくした）を、実際に上がっていた量の「+n」に直す（四捨五入。1 に満たなければ 1）。
+  ほかはそのまま返す。"""
+  if not (isinstance(skill, dict) and skill.get("kind") == "rate" and skill_ok({**skill, "kind": "flat"})):
+    return skill
+  gain = W.half_up(state["stats"][skill["stat"]] * skill["value"] / 100)
+  return {**skill, "kind": "flat", "value": max(1, gain)}
 
 
 def skill_text(world: dict, skill: dict) -> str:
-  """スキルの表示（例:「武力 +10」「見切 +15%」）。"""
-  unit = "%" if skill["kind"] == "rate" else ""
-  return f"{B.STAT_NAMES[skill['stat']]} +{skill['value']}{unit}"
+  """スキルの表示（例:「武力 +10」）。"""
+  return f"{B.STAT_NAMES[skill['stat']]} +{skill['value']}"
 
 
 def stats(world: dict, state: dict) -> dict:
-  """戦うときの能力: もとの能力 ＋ はじめて討った大物・主で上がった分（#703）＋ スキル（小数のまま）と、最大生命。
+  """戦うときの能力: もとの能力 ＋ はじめて討った大物・主で上がった分（#703）＋ スキルと、最大生命。
   状態には書かず、その場で作る。役割・二つ名は、もとの能力だけで決まる。"""
   out = {k: float(v) for k, v in state["stats"].items()}
   for k, v in first_kill_gains(world, state).items():
     out[k] += v
   for skill in state["skills"]:
-    out[skill["stat"]] += skill_gain(state, skill)
+    out[skill["stat"]] += skill["value"]
   out["max_hp"] = B.max_hp(out, coef(world))
   return out
 
@@ -494,8 +493,8 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
   state["turn"] = {k: v for k, v in turn.items() if k in TURN_FLAGS and v is True} if isinstance(turn, dict) else {}
   rest = state.get("rest")
   state["rest"] = rest if type(rest) is int and rest >= 0 else 0
-  skills = state.get("skills")
-  state["skills"] = [sk for sk in (skills if isinstance(skills, list) else []) if skill_ok(sk)][: skill_size(world)]
+  skills = [flat_skill(state, sk) for sk in state["skills"]] if isinstance(state.get("skills"), list) else []
+  state["skills"] = [sk for sk in skills if skill_ok(sk)][: skill_size(world)]
   held = state.get("tactics") if isinstance(state.get("tactics"), list) else []
   held = [RENAMED_TACTICS.get(x, x) for x in held if isinstance(x, str)]  # 看破 → 呪縛・調息 → 鼓舞（#683）
   state["tactics"] = [t for t in dict.fromkeys(held) if t in tactics(world)]
@@ -1379,15 +1378,14 @@ class Day:
   def draw_skill(self, town: str) -> dict:
     """town の道場で学ぶ特性。能力は、町の地方の能力（season.json の dojo.stats）と、自分の役割の能力から 1 つ
     （役割の能力のどれも同じ割合）のどちらかで、1 : dojo.role_weight の割合で役割の能力（#682）。
-    地方の能力が役割の能力でもあれば、その能力が出やすい（盾が北陸の道場なら防御が半分）。種類と値はランダム。"""
+    地方の能力が役割の能力でもあれば、その能力が出やすい（盾が北陸の道場なら防御が半分）。値は、段（skills.values）を重みで選び、
+    段の中から均等に選ぶ（#748）。"""
     sk, rng = self.cfg["skills"], self.rng
     own = role_info(self.world, self.state)["stats"]
     w = self.cfg["dojo"]["role_weight"]
     stat = rng.choice(own) if rng.random() < w / (1 + w) else dojo_stat(self.world, town)
-    kinds = list(sk["kinds"])
-    kind = rng.choices(kinds, [sk["kinds"][k] for k in kinds])[0]
-    values, weights = zip(*sk[kind], strict=True)
-    return {"stat": stat, "kind": kind, "value": rng.choices(values, weights)[0]}
+    low, high, _ = rng.choices(sk["values"], [w for *_, w in sk["values"]])[0]
+    return {"stat": stat, "kind": "flat", "value": rng.randint(low, high)}
 
   def learn_skill(self, town: str) -> None:
     """町の道場でスキルを学ぶ（糶 1 回ぶんごとに 1 回。行動回数は使わない）。代金（skills.price）はお金で払い、
@@ -1420,19 +1418,18 @@ class Day:
       key = (now["stat"], now["kind"], now["value"])
       if key not in tried:
         tried[key] = swap_measure(self.world, self.state, [*skills[:i], skill, *skills[i + 1 :]], seed)
-      rank = (tried[key][0], -skill_gain(self.state, now))
+      rank = (tried[key][0], -now["value"])
       if best is None or rank > best[0]:
         best = (rank, i, tried[key][1])
     (after, _), i, then = best
     odds = odds_text(shown, then)
-    gain = skill_gain(self.state, skill)
-    weaker = [j for j, now in enumerate(skills) if now["stat"] == skill["stat"] and skill_gain(self.state, now) < gain]
+    weaker = [j for j, now in enumerate(skills) if now["stat"] == skill["stat"] and now["value"] < skill["value"]]
     if after > before:
       now_text = skill_text(self.world, skills[i])
       skills[i] = skill
       self.log(f"{head}。〔{now_text}〕と付け替えた{odds}")
     elif weaker:  # 戦わせて差が出なくても、同じ能力で上がる量が少ない特性より強い
-      j = min(weaker, key=lambda j: skill_gain(self.state, skills[j]))
+      j = min(weaker, key=lambda j: skills[j]["value"])
       now_text = skill_text(self.world, skills[j])
       skills[j] = skill
       self.log(f"{head}。同じ能力で上がる量の少ない〔{now_text}〕と付け替えた")

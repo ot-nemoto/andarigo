@@ -64,7 +64,7 @@ def stat_line(s: dict) -> str:
 
 
 def skills_text(world: dict, state: dict) -> str:
-  """特性を「/」でつなぐ（例:「武力 +5/見切 +10%（2/4）」。ひとつもなければ「なし」）。"""
+  """特性を「/」でつなぐ（例:「武力 +5/見切 +10（2/4）」。ひとつもなければ「なし」）。"""
   if not state["skills"]:
     return "なし"
   names = "/".join(game.skill_text(world, sk) for sk in state["skills"])

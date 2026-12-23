@@ -82,7 +82,7 @@
   "id": "h1",
   "name": "アリス",
   "stats": {"spi": 64, "guard": 16, "might": 14, "art": 28, "vit": 28, "mob": 93, "wit": 30, "sight": 127},
-  "skills": [{"stat": "wit", "kind": "flat", "value": 5}, {"stat": "sight", "kind": "rate", "value": 20}],
+  "skills": [{"stat": "wit", "kind": "flat", "value": 5}, {"stat": "sight", "kind": "flat", "value": 12}],
   "tactics": ["wall"],
   "day": 130,
   "last_date": "2027-04-09",
@@ -113,7 +113,7 @@
 |---|---|
 | `id` / `name` | もののふの ID と名前（名前は名簿 `world/roster.json` のもの。読むたびに名簿に合わせる） |
 | `stats` | もとの 8 つの能力（気力 `spi`・防御 `guard`・武力 `might`・武芸 `art`・体力 `vit`・機動 `mob`・軍略 `wit`・見切 `sight`）。整数で、合計は `world/season.json` の `hero.total`（400）。もののふの ID で決まり（`game.random_stats`）、変わらない |
-| `skills` | 特性の一覧（`season.json` の `skills.size`（4）まで。同じ特性が重なってもよい）。特性は `{"stat": 能力, "kind": "flat"（+n）か "rate"（もとの能力の +n%）, "value": n}` |
+| `skills` | 特性の一覧（`season.json` の `skills.size`（4）まで。同じ特性が重なってもよい）。特性は `{"stat": 能力, "kind": "flat", "value": n}`（能力 +n）。前の形式の `"kind": "rate"`（もとの能力の +n%。#748 でなくした）は、読み込むときに `flat` に直す |
 | `tactics` | 覚えた戦法の ID（覚えた順。`season.json` の `tactics.list`）。読み込むときに、作り直した戦法を読み替え（看破 `insight` → 呪縛 `hex`、調息 `focus` → 鼓舞 `rally`。#683。`game.RENAMED_TACTICS`）、今の world/ にない戦法と重なりを外す。戦法/禁呪の枠の数（戦法 4・禁呪 2。#703）は `season.json` の `tactics.size` で、状態には書かない。#703 より前に枠の数を超えて覚えていた分も外さない |
 | `tactic_declined` | 枠が埋まっていて、入れ替えても強くならず覚えなかった戦法/禁呪と、入れ替えて外した戦法/禁呪（`{戦法: そのときの特性・戦法/禁呪・加護の印}`。#703）。形は `blessing_declined` と同じ。なければ `{}` |
 | `blessings` | 持っている加護（地方・海域の ID。`season.json` の `blessings.list`。`blessings.size`（2）まで。#660）。読み込むときに、今の world/ にない加護と重なりと、枠を超えた分を外す。#660 より前の状態にはなく、空にする |

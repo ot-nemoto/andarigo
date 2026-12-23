@@ -68,12 +68,14 @@ CSS = """
 --minus:#c0262d;color-scheme:light;
 --t-plain:#a9c25d;--t-forest:#2f6b3a;--t-jungle:#3f8f4f;--t-desert:#d9b36c;--t-wetland:#4f9a8c;--t-snow:#8fc3e0;
 --t-mountain:#8a7462;--t-volcano:#c4553a;--t-sea:#3f74b5;
---plus:#15803d;--spear:#af3828;--shield:#285677;--banner:#297055}
+--plus:#15803d;--spear:#af3828;--shield:#285677;--banner:#297055;
+--c1:#257de0;--c2:#f47230;--c3:#00b894;--c4:#f2a600;--c5:#ee7fac;--c6:#008a17}
 @media (prefers-color-scheme:dark){:root{--bg:#1f1a14;--card:#2a231b;--ink:#efe4cf;--sub:#bfae92;--line:#4a3d2c;
 --accent:#e0b878;--hero:#f87171;--minus:#f87171;color-scheme:dark;
 --t-plain:#b8d16a;--t-forest:#4f9a5c;--t-jungle:#5fb06e;--t-desert:#e3c483;--t-wetland:#62b5a6;--t-snow:#a8d4ee;
 --t-mountain:#a68d79;--t-volcano:#e07258;--t-sea:#6a9ad6;
---plus:#6ee08a;--spear:#ff9075;--shield:#91c9ef;--banner:#86d7ae}}
+--plus:#6ee08a;--spear:#ff9075;--shield:#91c9ef;--banner:#86d7ae;
+--c1:#338ced;--c2:#e76624;--c3:#00a888;--c4:#d28e05;--c5:#e24d8b;--c6:#0aac23}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 'Hiragino Sans','Hiragino Kaku Gothic ProN',
 'Noto Sans JP','Yu Gothic',Meiryo,sans-serif}
@@ -178,6 +180,11 @@ font-size:13px;line-height:1.6;white-space:nowrap;vertical-align:middle;backgrou
 .sk.forbidden b{background:#b02a3c}
 .sk.bless{border-color:#2f7f6f}
 .sk.bless b{background:#2f7f6f}
+.odds{display:flex;gap:2px;height:32px;margin:12px 0 8px}
+.odds i{flex:0 1 0;min-width:2px;display:flex;align-items:center;justify-content:center;overflow:hidden;
+font-style:normal;font-size:13px;font-weight:700;color:#0b0b0b}
+.key{display:inline-block;width:12px;height:12px;margin-right:8px;border-radius:2px;vertical-align:-1px}
+.c1{background:var(--c1)}.c2{background:var(--c2)}.c3{background:var(--c3)}.c4{background:var(--c4)}.c5{background:var(--c5)}.c6{background:var(--c6)}
 .dojo{display:inline-flex;flex-wrap:wrap;gap:4px 6px;align-items:center;vertical-align:middle;margin-right:6px}
 .nowrap{white-space:nowrap}
 .sks{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
@@ -790,14 +797,10 @@ def build_towns(world: dict) -> str:
   towns = [t for t, p in places.items() if p["type"] == "town"]
 
   def dojo(town: str) -> str:
-    """道場の行: 地方の能力の特性のバッジ（種類と値は表のどれか）。役割の能力も出る（#682）。"""
-    stat = game.dojo_stat(world, town)
-    badges = "".join(
-      skill_badge(world, {"stat": stat, "kind": kind, "value": v})
-      for kind in ("flat", "rate")
-      for v, _ in cfg["skills"][kind]
-    )
-    return f'<span class="dojo">{badges}</span><span class="note nowrap">{cfg["skills"]["price"]:,}文/回</span>'
+    """道場の行: 地方の能力の特性のバッジ（値は、出る値の幅。#748）。役割の能力も出る（#682）。"""
+    values = cfg["skills"]["values"]
+    badge = stat_badge(game.dojo_stat(world, town), f"+{values[0][0]}〜+{values[-1][1]}")
+    return f'<span class="dojo">{badge}</span><span class="note nowrap">{cfg["skills"]["price"]:,}文/回</span>'
 
   def town_tactics(town: str, forbidden: bool) -> list[str]:
     """町で覚える戦法（指南所。#671）か、授かる禁呪（護摩堂。#665）のバッジと条件。"""
@@ -1182,21 +1185,31 @@ def guide_types(world: dict) -> str:
   )
 
 
+ODDS_LABEL_MIN = 5  # 割合の帯の中に数を書く、いちばん小さい割合（%）。これより細い段は、表だけで見せる
+
+
+def skill_odds(world: dict) -> str:
+  """特性の値の出る確率: 割合の帯（段ごとに色を分け、幅が確率）と、同じ色の印を付けた表（#748）。"""
+  rows = world["season"]["skills"]["values"]
+  total = sum(w for *_, w in rows)
+  odds = [(f"+{low}〜+{high}" if low < high else f"+{low}", round(w / total * 100, 2)) for low, high, w in rows]
+  label = "、".join(f"{name} が {p:g}%" for name, p in odds)
+  bar = "".join(
+    f'<i class="c{i}" style="flex-grow:{p:g}" title="{name}: {p:g}%">{f"{p:g}%" if p >= ODDS_LABEL_MIN else ""}</i>'
+    for i, (name, p) in enumerate(odds, 1)
+  )
+  return f'<div class="odds" role="img" aria-label="特性の値の出る確率: {label}">{bar}</div>' + guide_table(
+    ("値", "確率"), [(f'<i class="key c{i}"></i>{name}', f"{p:g}%") for i, (name, p) in enumerate(odds, 1)]
+  )
+
+
 def guide_skills(world: dict) -> str:
   """手引きの「特性」。"""
   cfg = world["season"]
   sk = cfg["skills"]
-
-  def odds(key: str, unit: str) -> str:
-    pairs = sk[key]
-    total = sum(w for _, w in pairs)
-    return "・".join(f"+{v}{unit} {w / total:.0%}" for v, w in pairs)
-
-  kinds = sk["kinds"]
-  k_total = sum(kinds.values())
   return (
     f"<p>特性は、能力を底上げするスキル。町の道場で、{sk['price']:,}文で 1 つ学ぶ（張り出しの回ごと（3 行動ごと）に 1 回。払っても旅籠 1 泊分のお金が残るときだけ。行動回数は使わない）。"
-    f"学べる特性の能力は、町の地方の能力（町の情報）か、自分の役割の能力から 1 つで、1 : {cfg['dojo']['role_weight']} の割合で役割の能力になる（地方の能力が役割の能力でもあれば、その能力が出やすい）。種類と値は運しだい。"
+    f"学べる特性の能力は、町の地方の能力（町の情報）か、自分の役割の能力から 1 つで、1 : {cfg['dojo']['role_weight']} の割合で役割の能力になる（地方の能力が役割の能力でもあれば、その能力が出やすい）。値は運しだいで、下の確率で出る（同じ色の中の値は、どれも同じ確率）。"
     f"特性は {sk['size']} つまで持てる（同じ能力が重なってもよい）。{sk['size']} つに満たなければ、そのまま付ける。"
     "埋まっていれば、今の自分と、今の特性 1 つずつと入れ替えた自分を役割の物差しで比べ、"
     "いちばん高くなる 1 つと入れ替える（同じなら、上がる量の少ない特性と。どれと替えても強くならなければ、同じ能力で上がる量の少ない特性と入れ替え、それもなければ付けず、捨てる）。"
@@ -1204,14 +1217,7 @@ def guide_skills(world: dict) -> str:
     "槍は倒す速さ（時間切れでなく倒して勝った数 ÷ 戦った時間）、盾は狙われやすさ（防御＋体力）× 倒れずにいられる長さ（戦った時間 ÷ 減った生命の割合）。"
     "旗は戦わせず、特性を付けた気力＋機動で比べる。"
     "武具そのものはない。</p>"
-    + guide_table(
-      ("種類", "出る割合", "値"),
-      [
-        ("能力 +n", f"{kinds['flat'] / k_total:.0%}", escape(odds("flat", ""))),
-        ("能力 +n%", f"{kinds['rate'] / k_total:.0%}", escape(odds("rate", "%"))),
-      ],
-    )
-    + '<p class="note">+n% は、もとの能力に対する割合。</p>'
+    + skill_odds(world)
     + guide_table(
       ("地方", "道場で学べる地方の能力"),
       [
@@ -1821,8 +1827,12 @@ def blessing_badge(world: dict, state: dict, bid: str) -> str:
 
 def skill_badge(world: dict, skill: dict) -> str:
   """特性のバッジ（例: 「武力 | +5」）。読み上げやコピーでは「武力 +5」になるよう、区切りに空白を入れる。"""
-  unit = "%" if skill["kind"] == "rate" else ""
-  return f'<span class="sk"><b>{escape(B.STAT_NAMES[skill["stat"]])}</b><s> </s><i>+{skill["value"]}{unit}</i></span>'
+  return stat_badge(skill["stat"], f"+{skill['value']}")
+
+
+def stat_badge(stat: str, text: str) -> str:
+  """能力の名前と値のバッジ。"""
+  return f'<span class="sk"><b>{escape(B.STAT_NAMES[stat])}</b><s> </s><i>{escape(text)}</i></span>'
 
 
 def skill_badges(world: dict, state: dict) -> str:

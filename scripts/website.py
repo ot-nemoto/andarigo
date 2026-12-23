@@ -1415,7 +1415,7 @@ def guide_quests(world: dict) -> str:
 def guide_policy(world: dict) -> str:
   """手引きの「行動指針」（#749）。"""
   cfg = world["season"]
-  prep, tac, places = cfg["prep"], cfg["tactics"], world["places"]
+  prep, tac = cfg["prep"], cfg["tactics"]
   win = {kind: game.party_cfg(world, kind)["bid_win"] for kind in game.PARTY_TYPES}
   aims = [
     (
@@ -1426,26 +1426,9 @@ def guide_policy(world: dict) -> str:
     (
       "集める",
       "覚えたい戦法/禁呪に討伐の数が足りない型の討伐を受ける（数の多いものから）。"
-      "先に自分の役割の系統のもの、みな覚えたら、空いている枠の数だけほかの系統のもの",
+      "先に自分の役割の系統のもの（「役割」の表）、みな覚えたら、空いている枠の数だけほかの系統のもの",
     ),
     ("育てる", "どちらもなければ、1 行動あたりのお金がいちばんよい依頼を受ける。お金は、道場で特性を学ぶのに使う"),
-  ]
-  rows = [
-    (
-      role_name(world, rid),
-      "・".join(
-        f"{tactic_badge(world, tid)}（{escape(places[game.tactic_foe(world, tid)['town']]['name'])}）"
-        for tid in game.tactics(world)
-        if game.tactic_line(world, tid) == rid
-      ),
-      "・".join(
-        f"{escape(game.blessing_name(world, b))}（{escape(places[town]['name'])}）"
-        for b in game.blessings(world)
-        if game.blessing_role(world, b) == rid and (town := game.blessing_shrine(world, b))
-      )
-      or "—",
-    )
-    for rid in cfg["roles"]
   ]
   return (
     "<p>もののふは、強くなることを目指して動く。町で依頼を選ぶときは、上から順に見て、最初に当てはまるものを望む。</p>"
@@ -1453,7 +1436,6 @@ def guide_policy(world: dict) -> str:
     + f"<p>生命が最大生命の {prep['hunt_below']:.0%} を下回っていれば、{prep['hunt_count']} 体より多い討伐は避ける（ほかに依頼がなければ受ける）。"
     f"型の討伐の数（戦法 {tac['kills']['elite']} 体・{game.FORBIDDEN} {tac['kills']['boss']} 体）や、"
     f"地方・海域の討伐の数（加護 {cfg['blessings']['kills']} 体）がそろったら、依頼を受けずに、覚えられる町へ向かう。</p>"
-    + guide_table(("役割", "先に集める戦法/禁呪（覚える町）", "合う加護（受ける町）"), rows)
   )
 
 

@@ -965,9 +965,7 @@ class PagesTest(unittest.TestCase):
     policy = html.split("<h3>行動指針</h3>")[1].split("<h3>")[0]
     self.assertEqual(re.findall(r"<tr><td>(挑む|集める|育てる)</td>", policy), ["挑む", "集める", "育てる"])
     self.assertIn(f"大物なら {party['elite']['bid_win']:.0%}、主なら {party['boss']['bid_win']:.0%} 以上", policy)
-    for tid in WORLD["season"]["tactics"]["list"]:  # どの戦法/禁呪も、役割の行に、覚える町を添えて出る
-      town = WORLD["places"][game.tactic_foe(WORLD, tid)["town"]]["name"]
-      self.assertIn(f"{website.tactic_badge(WORLD, tid)}（{town}）", policy)
+    self.assertEqual(policy.count("<table"), 1)  # 役割ごとの戦法/禁呪・町は並べない（増えるたびに長くなるため。#755）
     # 実際の動きに合わせた説明（#734）
     self.assertIn(f"反撃する（自分の一撃の {cfg['combat']['coef']['counter']:.0%}）", html)
     self.assertIn("相手の攻撃をかわしたときの反撃にも効く", html)

@@ -98,7 +98,7 @@
             "steps": [["hunt", 1], ["back", 1]], "away": 1, "cost": 3, "deadline": null, "reward": {"gold": 72}},
   "taken": ["2027-04-09-1-edo-1"],
   "stay": {"town": "edo", "since": "2027-04-05", "since_tick": 2960304},
-  "record": {"kills": 152, "quests_done": 48, "quests_failed": 6, "hunts_done": 28, "delivers_done": 20,
+  "record": {"kills": 152, "quests_done": 48, "quests_failed": 6, "hunts_done": 28, "delivers_done": 14, "escorts_done": 6,
              "deaths": 7, "skills_learned": 10, "elites_won": 3, "bosses_won": 1, "duel_wins": 520, "duel_losses": 380},
   "slain": {"wild_boar": 30, "wild_dog": 12, "rock_golem": 2, "nue": 1, "den_lord": 1},
   "duel": {"date": "2027-04-08", "rank": 3, "wins": 20, "losses": 9, "of": 30},
@@ -127,10 +127,10 @@
 | `place` | 今いる町の ID（道の途中なら出発した町） |
 | `home_town` | 最後に寄った町（力尽きたらここで、生命 1 で目を覚ます） |
 | `road` | 道を進んでいる途中なら `{"to": 行き先の町, "left": 残りの行動回数}`、町にいれば `null` |
-| `quest` | 受けている依頼（なければ `null`）。`type` は `hunt`（討伐）/ `deliver`（配達）/ `patrol`（となりの町への旅。報酬なし）/ `elite`（大物）/ `boss`（主）。`place` が目的地、`report` が報告する町（旅は `null`）、`progress` / `count` が進み具合、`cost` が必要な行動回数、`reward` が報酬 `{"gold": 値}`（お金。`town` は依頼を出した町）。討伐は `steps`（残りの段取り）と `away`（町から何行動離れているか。絵図に描く位置）、`giveup`（逃げられ続けてあきらめた。`progress` は `count` になるが、町に戻ると失敗になる）、`credited`（目当ての数を倒して達成にした。報酬と記録は受け取り済みで、帰り道で力尽きても失敗にしない。#732 より前に倒して帰り道にいた討伐にはなく、町に戻ったときか力尽きたときに達成にする）、配達は `danger`（危なさ。道の物の怪の能力の倍率）と `cargo`（荷）。大物・主は `foe`（相手）、`members`（受けた人の ID の一覧。#726 から 1 人で、前の形式の 2〜3 人の組も読み込んで最後まで進める）、`allies`（ほかのメンバーの名前。1 人なら空）、`battle`（「戦い」の行動の前に決まった戦いの結果 `{"win", "time", "timeout", "hp": このもののふの戦いのあとの生命, "allies": 一緒に戦った人の名前}`。決まるまではない。#606 より前に受けた依頼は、組ができた糶で決まった結果を持ち、`allies` はない）、`credited`（勝って討った扱いにした。報酬などは受け取り済みで、帰り道で力尽きても失敗にしない。#606）、`steps`（`go`・`fight`・`back` の残りの段取り）と `away`。報酬はお金（`reward` が `{"gold": 値}`。#574 より前に受けた依頼の `skill`・`art` は使わない）。はじめて討った相手なら、その型の要の能力が上がる（#703。`slain` から数えるので、状態には書かない） |
+| `quest` | 受けている依頼（なければ `null`）。`type` は `hunt`（討伐）/ `deliver`（配達）/ `escort`（護衛。送る人は `who`。#761）/ `patrol`（となりの町への旅。報酬なし）/ `elite`（大物）/ `boss`（主）。`place` が目的地、`report` が報告する町（旅は `null`）、`progress` / `count` が進み具合、`cost` が必要な行動回数、`reward` が報酬 `{"gold": 値}`（お金。`town` は依頼を出した町）。討伐は `steps`（残りの段取り）と `away`（町から何行動離れているか。絵図に描く位置）、`giveup`（逃げられ続けてあきらめた。`progress` は `count` になるが、町に戻ると失敗になる）、`credited`（目当ての数を倒して達成にした。報酬と記録は受け取り済みで、帰り道で力尽きても失敗にしない。#732 より前に倒して帰り道にいた討伐にはなく、町に戻ったときか力尽きたときに達成にする）、配達は `danger`（危なさ。道の物の怪の能力の倍率）と `cargo`（荷）。大物・主は `foe`（相手）、`members`（受けた人の ID の一覧。#726 から 1 人で、前の形式の 2〜3 人の組も読み込んで最後まで進める）、`allies`（ほかのメンバーの名前。1 人なら空）、`battle`（「戦い」の行動の前に決まった戦いの結果 `{"win", "time", "timeout", "hp": このもののふの戦いのあとの生命, "allies": 一緒に戦った人の名前}`。決まるまではない。#606 より前に受けた依頼は、組ができた糶で決まった結果を持ち、`allies` はない）、`credited`（勝って討った扱いにした。報酬などは受け取り済みで、帰り道で力尽きても失敗にしない。#606）、`steps`（`go`・`fight`・`back` の残りの段取り）と `away`。報酬はお金（`reward` が `{"gold": 値}`。#574 より前に受けた依頼の `skill`・`art` は使わない）。はじめて討った相手なら、その型の要の能力が上がる（#703。`slain` から数えるので、状態には書かない） |
 | `taken` | この行動で受けた依頼の ID（同じ依頼を 2 度受けないために使う。行動ごとに消す） |
 | `stay` | 今の町に着いた日 `{"town": 町, "since": 日付, "since_tick": 着いた張り出しの回}`。着いた回から、`season.json` の `stay_periods` 回（全員同じ）の張り出しがたったら旅に出る（`since_tick` のない状態は `since` の日の 0 回目とする） |
-| `record` | これまでの成績（倒した物の怪・依頼の達成と失敗・討伐と配達ごとの達成・力尽きた回数・道場で学んだ特性の回数 `skills_learned`・大物と主を討った数 `elites_won`・`bosses_won`・総当たりの番付で勝った・負けた回数の通算 `duel_wins`・`duel_losses`（2026-12-19 から数える）） |
+| `record` | これまでの成績（倒した物の怪・依頼の達成と失敗・討伐・配達・護衛ごとの達成・力尽きた回数・道場で学んだ特性の回数 `skills_learned`・大物と主を討った数 `elites_won`・`bosses_won`・総当たりの番付で勝った・負けた回数の通算 `duel_wins`・`duel_losses`（2026-12-19 から数える）） |
 | `slain` | 倒した物の怪と、討った大物・主（`monsters.json` の `monsters`・`elites`・`bosses` の ID → 回数）。物の怪は勝った回数（強い物の怪も同じ ID。逃げられたら数えない）で、2026-12-16 より前の討伐は数えていないので、合計は `record.kills` より少ないことがある。物の怪と大物・主の ID は重ならない（world のチェック） |
 | `duel` | 最後の総当たりの番付 `{"date", "rank", "wins", "losses", "of"（その日の人数）}`（まだなければ `null`） |
 | `best_rank` | これまでの最高の番付の順位（まだなければ `null`） |

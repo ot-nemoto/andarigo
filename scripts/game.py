@@ -31,6 +31,7 @@ RECORD_KEYS = (
   "quests_failed",
   "hunts_done",
   "delivers_done",
+  "escorts_done",
   "deaths",
   "skills_learned",
   "elites_won",  # 討った大物（前の形式の組で討っても、1 人 1 体と数える）
@@ -472,7 +473,7 @@ def hero_titles(world: dict, rows: list[dict]) -> dict[str, str]:
 
 # ---- 状態 -----------------------------------------------------------------------------
 def new_record() -> dict:
-  """これまでの数（倒した物の怪・依頼の達成と失敗・討伐と配達ごとの達成・力尽きた回数・学んだスキル）。"""
+  """これまでの数（倒した物の怪・依頼の達成と失敗・討伐・配達・護衛ごとの達成・力尽きた回数・学んだスキル）。"""
   return dict.fromkeys(RECORD_KEYS, 0)
 
 
@@ -623,10 +624,12 @@ def save_state(state: dict, path: Path) -> None:
 
 # ---- 依頼 -----------------------------------------------------------------------------
 PARTY_TYPES = ("elite", "boss")  # 大物・主の依頼（1 人で挑む。#726 より前は何人かで組んで挑んだ）
-QUEST_TYPES = ("hunt", "deliver", "patrol", *PARTY_TYPES)
+CARRY_TYPES = ("deliver", "escort")  # 別の町へ運ぶ・送る依頼（配達・護衛）
+QUEST_TYPES = ("hunt", *CARRY_TYPES, "patrol", *PARTY_TYPES)
 DONE_RECORDS = {
   "hunt": "hunts_done",
   "deliver": "delivers_done",
+  "escort": "escorts_done",
   "elite": "elites_won",
   "boss": "bosses_won",
 }  # 達成の数
@@ -983,7 +986,8 @@ def danger_rate(world: dict, quest: dict) -> float:
 
 def finish_quest(world: dict, quest: dict, town: str) -> dict:
   """必要な行動力と、報酬（お金。#588）をつける（期限はない。#558）。
-  討伐は action × 行動力（3）+ kill × 倒す数、配達は action × 行動力（距離）× 危なさの倍率。"""
+  討伐は action × 行動力（3）+ kill × 倒す数、配達は action × 行動力（距離）× 危なさの倍率、
+  護衛は escort × 行動力（距離。#761）。"""
   base = world["quest_reward"]
   if quest["type"] == "hunt":
     quest["steps"] = hunt_steps()
@@ -992,7 +996,7 @@ def finish_quest(world: dict, quest: dict, town: str) -> dict:
     gold = base["action"] * cost + base["kill"] * quest["count"]
   else:
     cost = world["dist"][town][quest["place"]]
-    gold = base["action"] * cost * danger_rate(world, quest)
+    gold = base["escort"] * cost if quest["type"] == "escort" else base["action"] * cost * danger_rate(world, quest)
   quest.update(town=town, progress=0, deadline=None, cost=cost, reward={"gold": W.half_up(gold)})
   quest.pop("rank", None)
   return quest
@@ -1008,7 +1012,7 @@ def make_town_quest(world: dict, q: dict, town: str) -> dict:
   if q["type"] == "hunt":
     quest = {"type": "hunt", "place": q["to"], "report": town, "monster": q["monster"], "count": q["count"]}
   else:
-    quest = {"type": "deliver", "place": q["to"], "report": q["to"], "monster": None, "count": 1}
+    quest = {"type": q["type"], "place": q["to"], "report": q["to"], "monster": None, "count": 1}
   quest.update(template=q["id"], name=q["name"], text=q.get("text", ""))
   return finish_quest(world, quest, town)
 
@@ -1043,11 +1047,16 @@ def common_hunt(world: dict, t: dict, town: str, rng: random.Random) -> dict | N
   }
 
 
+def far_towns(world: dict, town: str) -> list[str]:
+  """配達・護衛の届け先になる町（season.json の deliver_range 以内。隣町より先もある）。"""
+  top, dist = world["season"]["deliver_range"], world["dist"][town]
+  return [p for p in world["towns"] if p != town and dist.get(p, top + 1) <= top]
+
+
 def common_deliver(world: dict, town: str, rng: random.Random) -> dict | None:
   """共通の配達（届け先は season.json の deliver_range 以内の町）。届け先と危なさを均等に選ぶ。
   荷物は、町の荷物とどの町でも使う荷物（_any）のうち、危なさに合うものから選ぶ。"""
-  cfg, dist, dv = world["season"], world["dist"][town], world["deliveries"]
-  towns = [p for p in world["towns"] if p != town and dist.get(p, cfg["deliver_range"] + 1) <= cfg["deliver_range"]]
+  dv, towns = world["deliveries"], far_towns(world, town)
   if not towns:
     return None
   to = rng.choice(towns)
@@ -1059,9 +1068,23 @@ def common_deliver(world: dict, town: str, rng: random.Random) -> dict | None:
   return quest
 
 
+def common_escort(world: dict, town: str, rng: random.Random) -> dict | None:
+  """共通の護衛（#761）。届け先は配達と同じ範囲から、送る人と頼み方の文は quests.json の escorts から、均等に選ぶ。"""
+  if not (towns := far_towns(world, town)):
+    return None
+  to, who = rng.choice(towns), rng.choice(world["escorts"]["who"])
+  text = rng.choice(world["escorts"]["texts"]).format(who=who, to=world["places"][to]["name"])
+  quest = {"type": "escort", "place": to, "report": to, "monster": None, "count": 1}
+  quest.update(who=who, name=f"{who}の護衛", text=text)
+  return quest
+
+
 def make_quest(world: dict, t: dict, town: str, rng: random.Random) -> dict | None:
-  """共通の依頼（討伐か配達）。"""
-  quest = common_hunt(world, t, town, rng) if t["type"] == "hunt" else common_deliver(world, town, rng)
+  """共通の依頼（討伐・配達・護衛）。"""
+  if t["type"] == "hunt":
+    quest = common_hunt(world, t, town, rng)
+  else:
+    quest = (common_escort if t["type"] == "escort" else common_deliver)(world, town, rng)
   if not quest:
     return None
   quest["template"] = t["id"]
@@ -1109,6 +1132,8 @@ def quest_detail(world: dict, quest: dict) -> str:
     )
   if quest["type"] == "deliver":
     return f"{place}へ{quest.get('cargo', '荷物')}を届ける"
+  if quest["type"] == "escort":
+    return f"{place}へ{quest.get('who', '旅人')}を送る"
   return f"{place}へ旅をする"
 
 
@@ -1137,16 +1162,21 @@ def win_odds(world: dict, state: dict, foe: dict, rng: random.Random, need: floa
   return wins / BID_TRIALS
 
 
+def worn(world: dict, state: dict) -> bool:
+  """生命が最大生命の prep.hunt_below を下回っているか（数の多い討伐・護衛・緊急依頼を避ける。#749・#761）。"""
+  return state["hero"]["hp"] < stats(world, state)["max_hp"] * world["season"]["prep"]["hunt_below"]
+
+
 def pick_quest(world: dict, state: dict, board: list, rng: random.Random, taken=()) -> dict | None:
   """高札（board）から、もののふが選ぶ、ひとりで受ける依頼（なければ None）。受付中で、この行動でまだ受けていない依頼から、
   行動指針（#749）のとおりに選ぶ。同じ良さの依頼が並べば、その中から均等に選ぶ。大物・主は pick_bid で選ぶ。
-  1. 生命が prep.hunt_below を下回っていれば、prep.hunt_count 体より多い討伐を除く（ほかに依頼がなければ除かない）
+  1. 生命が prep.hunt_below を下回っていれば、prep.hunt_count 体より多い討伐と護衛（#761）を除く（ほかに依頼がなければ除かない）
   2. 覚えたい戦法/禁呪に討伐数の足りない型（needed_types）の討伐があれば、数の多いもの
   3. なければ、1 行動あたりのお金のよいもの"""
   entries = [e for e in board if e["status"] == "open" and e["id"] not in taken and e.get("type") not in PARTY_TYPES]
-  prep = world["season"]["prep"]
-  if state["hero"]["hp"] < stats(world, state)["max_hp"] * prep["hunt_below"]:
-    entries = [e for e in entries if e["type"] != "hunt" or e["count"] <= prep["hunt_count"]] or entries
+  if worn(world, state):
+    most = world["season"]["prep"]["hunt_count"]
+    entries = [e for e in entries if e["type"] != "escort" and (e["type"] != "hunt" or e["count"] <= most)] or entries
   if not entries:
     return None
   types, monsters = needed_types(world, state), world["monsters"]
@@ -1416,7 +1446,7 @@ class Day:
 
   # 戦い ----------------------------------------------------------------------------
   def battle(self, monster: dict, power: float = 1.0) -> bool:
-    """物の怪と一騎打ちをする（生命は今の生命から）。power は物の怪の能力の倍率（危ない配達・散策の強い物の怪）。
+    """物の怪と一騎打ちをする（生命は今の生命から）。power は物の怪の能力の倍率（危ない配達）。
     力尽きたら False。時間切れで決着がつかなければ、物の怪は逃げる（倒した数に入らない）。"""
     s = self.stats
     me = fighter(self.world, self.state, self.hero["hp"])
@@ -1623,7 +1653,7 @@ class Day:
     state["home_town"] = town
     self.mark_stay(town)
     quest = state["quest"]
-    if quest and quest["type"] in ("deliver", "patrol") and quest["place"] == town:
+    if quest and quest["type"] in (*CARRY_TYPES, "patrol") and quest["place"] == town:
       quest["progress"] = quest["count"]
     if quest and quest["report"] == town and quest["progress"] >= quest["count"]:
       self.report(quest)
@@ -1649,7 +1679,7 @@ class Day:
 
   def report(self, quest: dict) -> None:
     """依頼を終えて町に帰った。討伐と大物・主は、倒した時点で達成にしてある（credit。#606・#732）ので、片づけるだけ。
-    まだなら（配達。#606・#732 より前に倒して帰り道にいた依頼も）、ここで達成にする。"""
+    まだなら（配達・護衛。#606・#732 より前に倒して帰り道にいた依頼も）、ここで達成にする。"""
     self.reported = True
     if not quest.get("credited"):
       self.credit(quest)
@@ -1657,7 +1687,7 @@ class Day:
 
   def credit(self, quest: dict) -> None:
     """依頼を達成にする: 高札を達成にし、お金を受け取り、記録を付ける。討伐と大物・主は倒した時点（帰り道で力尽きても
-    取り上げない。#606・#732）、配達は届け先の町に着いたとき。大物・主なら、討った記録も付ける（credit_foe）。"""
+    取り上げない。#606・#732）、配達・護衛は届け先の町に着いたとき。大物・主なら、討った記録も付ける（credit_foe）。"""
     quest["credited"] = True
     settled = self.settle(quest, "done")
     gold, record = quest["reward"]["gold"], self.state["record"]
@@ -1848,19 +1878,58 @@ class Day:
       return 1.0
     return danger_rate(self.world, quest)
 
-  def road_event(self, a: str, b: str, stroll: bool = False) -> bool:
-    """道を 1 行動進んだときの出来事。力尽きたら False。stroll（散策）なら散策の表。
-    強い物の怪（strong_battle）は、能力が strong_power 倍の物の怪。"""
-    info = road_info(self.world, a, b)
-    table = self.cfg["stroll_events" if stroll else "road_events"]
+  def road_table(self) -> dict:
+    """道の出来事の割合（season.json の road_events。#761）: 討伐・大物・主（hunt）、配達、護衛、それ以外の移動と散策（travel）。"""
+    kind = (self.state["quest"] or {}).get("type")
+    name = "hunt" if kind in ("hunt", *PARTY_TYPES) else kind if kind in CARRY_TYPES else "travel"
+    return self.cfg["road_events"][name]
+
+  def road_event(self, a: str, b: str) -> bool:
+    """道を 1 行動進んだ（町の周りを散策した）ときの出来事。力尽きたら False。"""
+    info, table = road_info(self.world, a, b), self.road_table()
     kind = self.rng.choices(list(table), list(table.values()))[0]
-    if kind in ("battle", "strong_battle") and info["monsters"]:
+    if kind != "nothing" and info["monsters"]:
       mids, weights = zip(*info["monsters"], strict=True)
       monster = self.world["monsters"][self.rng.choices(mids, weights)[0]]
-      power = self.danger_power() * (self.cfg["strong_power"] if kind == "strong_battle" else 1)
-      return self.battle(monster, power)
+      return self.urgent(monster) if kind == "urgent" else self.battle(monster, self.danger_power())
     texts = [t for k in info["terrain"] for t in self.cfg.get("terrain_scenery", {}).get(k, [])]
     self.log(self.rng.choice(texts or self.cfg["scenery"]))
+    return True
+
+  def beat(self, monster: dict, count: int) -> int | None:
+    """同じ物の怪 count 体と、1 体ずつ続けて戦う。倒した数を返す（逃げられた物の怪は数えない）。力尽きたら None。
+    逃げられ続けても止まるように、戦うのは count の 3 倍まで。"""
+    record = self.state["record"]
+    start = record["kills"]
+    for _ in range(count * 3):
+      if record["kills"] - start >= count:
+        break
+      if not self.battle(monster):
+        return None
+    return record["kills"] - start
+
+  def urgent(self, monster: dict) -> bool:
+    """緊急依頼（#761）: 移動中に頼まれた討伐を、その場で果たす（移動なし。行動はこの 1 回だけ）。力尽きたら False。
+    討つ数は season.json の urgent の count から均等に選び、報酬は同じ数の討伐の依頼の reward_rate 倍。
+    生命が prep.hunt_below を下回っていれば見送る。達成・失敗は、討伐の依頼と同じく記録に数える。"""
+    cfg, base, record = self.cfg["urgent"], self.world["quest_reward"], self.state["record"]
+    count = self.rng.randint(*cfg["count"])
+    name = f"{monster['name']} {count} 体の討伐"
+    if worn(self.world, self.state):
+      self.log(f"緊急依頼を見送った（傷が深い）: {name}")
+      return True
+    self.log(f"緊急依頼を受けた: {name}")
+    beaten = self.beat(monster, count)
+    if beaten is None or beaten < count:
+      record["quests_failed"] += 1
+      self.log(f"緊急依頼失敗（{'力尽きた' if beaten is None else '物の怪に逃げられた'}）: {name}")
+      return beaten is not None
+    cost = sum(n for _, n in hunt_steps())
+    gold = W.half_up((base["action"] * cost + base["kill"] * count) * cfg["reward_rate"])
+    self.add_gold(gold)
+    record["quests_done"] += 1
+    record["hunts_done"] += 1
+    self.log(f"緊急依頼達成！{name}（+{gold}文）")
     return True
 
   def fall(self) -> None:
@@ -1910,13 +1979,10 @@ class Day:
       left = quest["count"] - quest["progress"]
       if left > 1:
         self.log(f"{monster['name']}が{left}体現れた")
-      for _ in range(left * 3):  # 逃げられ続けても止まるように、戦うのは残りの 3 倍まで
-        if quest["progress"] >= quest["count"]:
-          break
-        kills = self.state["record"]["kills"]
-        if not self.battle(monster):
-          return False
-        quest["progress"] += self.state["record"]["kills"] - kills
+      beaten = self.beat(monster, left)
+      if beaten is None:
+        return False
+      quest["progress"] += beaten
       if quest["progress"] >= quest["count"]:
         self.log(f"討伐の目標を果たした（{quest['count']}体）")
         self.credit(quest)  # 倒した時点で達成（帰り道で力尽きても、報酬と記録は残る。#732）
@@ -1945,7 +2011,7 @@ class Day:
     if not self.strolled:
       self.strolled = True
       self.log(f"{self.world['places'][town]['name']}の周りを散策した")
-    return self.road_event(town, self.rng.choice(self.world["neighbors"][town]), stroll=True)
+    return self.road_event(town, self.rng.choice(self.world["neighbors"][town]))
 
   def wants_inn(self) -> bool:
     """生命が最大生命の prep.inn_below を下回っているか（休む。旅籠代がなければ野宿。糶に出るかも同じ式。#653）。"""
@@ -1993,6 +2059,8 @@ class Day:
       if place == quest["place"]:  # もう目的の町にいる（地図が変わって町に戻されたときなど）
         self.visit_town(place)
         continue
+      if quest["type"] in CARRY_TYPES and self.wants_inn():  # 配達・護衛の途中の町では、休んでから進む（#761）
+        return self.rest_at_inn(place)
       return self.move_toward(quest["place"])
     return True
 

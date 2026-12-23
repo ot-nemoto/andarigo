@@ -54,9 +54,15 @@ SWAP_MEASURES = {
   "banner": "気力＋機動",
 }
 MEASURES = {"hp": "もののふの残り生命（負けは 0）", "win": "勝つ割合"}  # 強さを測る値（combat.standards の measure）
-QUEST_TYPES = ("hunt", "deliver")
-ROAD_EVENTS = ("battle", "nothing")  # 宝箱は #590 でなくした
-STROLL_EVENTS = ("battle", "strong_battle", "nothing")
+QUEST_TYPES = ("hunt", "deliver", "escort")
+# 道を 1 行動進んだときの出来事の表（season.json の road_events。#761）: していること → 書ける出来事
+# hunt: 討伐・大物・主の行き帰り / travel: 旅と散策 / deliver: 配達 / escort: 護衛。urgent は緊急依頼（移動中だけ）
+ROAD_EVENTS = {
+  "hunt": ("battle", "nothing"),
+  "travel": ("battle", "nothing", "urgent"),
+  "deliver": ("battle", "nothing"),
+  "escort": ("battle", "nothing"),
+}
 SKILL_SIZE_MAX = 8  # 持てる特性の数（skills.size）の上限
 SKILL_VALUES_MAX = 6  # 特性の値の段（skills.values）の数の上限（手引きのグラフの色の数。#748）
 BACKGROUND_TYPES = {
@@ -76,7 +82,6 @@ SEASON_KEYS = {
   "rest_heal_rate": (float, 0, 1),
   "quest_open_days": (int, 1, 30),
   "deliver_range": (int, 1, BIG),
-  "strong_power": (float, 0.01, 100),
   "stay_periods": (int, 1, BIG),  # 同じ町にいる張り出しの回の数（過ぎたら旅に出る。全員同じ。#680）
 }
 HERO_KEYS = {
@@ -86,7 +91,7 @@ HERO_KEYS = {
 PREP_KEYS = {
   "inn_below": (float, 0, 1),  # 旅籠に泊まる生命の割合
   "potion_below": (float, 0, 1),  # 戦いのあと、丸薬を使う生命の割合（#620）
-  "hunt_below": (float, 0, 1),  # 数の多い討伐を避ける生命の割合（#749）
+  "hunt_below": (float, 0, 1),  # 数の多い討伐（#749）と、護衛・緊急依頼（#761）を避ける生命の割合
   "hunt_count": (int, 1, BIG),  # そのときに受ける討伐の、いちばん多い数（#749）
 }
 POTION_KEYS = {  # 丸薬（#620。戦いの外で使う）
@@ -95,13 +100,13 @@ POTION_KEYS = {  # 丸薬（#620。戦いの外で使う）
   "keep": (int, 0, 10),  # 持てる数（町でこの数になるまで買う）
 }
 INN_KEYS = {"price": (int, 0, BIG)}  # 旅籠の代金（泊まると生命が全回復）
-QUEST_REWARD_KEYS = ("action", "kill")  # 依頼のお金（#558・#588）
+QUEST_REWARD_KEYS = ("action", "kill", "escort")  # 依頼のお金（#558・#588・#761）
 # 書けるキー（#629）: オブジェクトの種類 → キー。ここにないキーは、消した項目（宝箱・食料・★ など）や書き間違いとして
 # _check_keys が弾く（黙って無視しない）。項目を足したら、ここにも足す
 KNOWN_KEYS = {
   "season": (
     *SEASON_KEYS,
-    *("hero", "prep", "inn", "potion", "type_rule", "titles", "scenery", "road_events", "stroll_events"),
+    *("hero", "prep", "inn", "potion", "type_rule", "titles", "scenery", "road_events", "urgent"),
     *("terrain_scenery", "types", "skills", "tactics", "blessings", "roles", "dojo", "combat"),
   ),
   "hero": tuple(HERO_KEYS),
@@ -109,8 +114,8 @@ KNOWN_KEYS = {
   "inn": tuple(INN_KEYS),
   "potion": tuple(POTION_KEYS),
   "type_rule": ("top",),
-  "road_events": ROAD_EVENTS,
-  "stroll_events": STROLL_EVENTS,
+  "road_events": tuple(ROAD_EVENTS),
+  "urgent": ("count", "reward_rate"),
   "skills": ("price", "size", "values"),
   "dojo": ("stats", "role_weight"),
   "combat": ("coef", "standards", "standard_fights", "party", "duel_bouts"),
@@ -125,12 +130,13 @@ KNOWN_KEYS = {
   "draft": ("id", "name", "kind", "home", "dungeon", "terrain"),
   "elite": ("id", "name", "quest", "text", "type", "town", "stats"),
   "boss": ("id", "name", "quest", "text", "type", "town", "dungeon", "stats"),
-  "quests.json": ("templates", "reward", "deliveries", "hunts", "towns"),
+  "quests.json": ("templates", "reward", "deliveries", "escorts", "hunts", "towns"),
   "template": ("id", "name", "type", "weight", "count"),
   "town_quest": ("id", "name", "type", "to", "monster", "count", "text"),
   "reward": QUEST_REWARD_KEYS,
   "deliveries": ("dangers", "cargo"),
   "danger": ("power", "texts"),
+  "escorts": ("who", "texts"),
   "hunts": ("places", "texts"),
 }
 
@@ -175,6 +181,7 @@ def load_raw(directory: Path | None = None) -> dict:
     "quests": _need(quests, "templates", "quests.json"),
     "quest_reward": quests.get("reward"),
     "deliveries": quests.get("deliveries"),
+    "escorts": quests.get("escorts"),
     "hunts": quests.get("hunts"),
     "town_quests": quests.get("towns", {}),
     "file_keys": {"monsters.json": list(monsters), "quests.json": list(quests)},  # 知らないキーを弾くため（#629）
@@ -365,11 +372,15 @@ def _check_season(c: _Check):
   texts = season.get("scenery")
   if not isinstance(texts, list) or not texts or not all(isinstance(t, str) and t for t in texts):
     err("season.json: scenery は文字列の一覧（1 つ以上）にしてください")
-  for key, kinds in (("road_events", ROAD_EVENTS), ("stroll_events", STROLL_EVENTS)):
-    if not _weights_dict_ok(season.get(key), kinds):
-      err(f"season.json: {key} は {'/'.join(kinds)} の重み（0 以上、合計が正）にしてください")
-  if isinstance(season.get("road_events"), dict) and not _num_ok(season["road_events"].get("battle", 0)):
-    err("season.json: road_events の battle は正の数にしてください（0 だと討伐の依頼が終わりません）")
+  events = season.get("road_events")
+  for key, kinds in ROAD_EVENTS.items():
+    if not _weights_dict_ok(events.get(key) if isinstance(events, dict) else None, kinds):
+      err(f"season.json: road_events の {key} は {'/'.join(kinds)} の重み（0 以上、合計が正）にしてください")
+  urgent = season.get("urgent")
+  if not isinstance(urgent, dict) or not _range_ok(urgent.get("count")):
+    err("season.json: urgent の count（緊急依頼で討つ数）は [最小, 最大]（1 以上）にしてください")
+  if not isinstance(urgent, dict) or not _num(urgent.get("reward_rate")) or not 0 <= urgent["reward_rate"] <= 1:
+    err("season.json: urgent の reward_rate（同じ数の討伐の報酬に対する割合）は 0〜1 の数にしてください")
   scenery = season.get("terrain_scenery", {})
   if not isinstance(scenery, dict):
     err("season.json: terrain_scenery は {地形: 文字列の一覧} にしてください")
@@ -1010,13 +1021,16 @@ def _check_monsters(c: _Check, area_ids: set | None):
 
 
 def _check_quest_reward(c: _Check):
-  """quests.json の reward（依頼のお金。討伐 = action × 3 行動 + kill × 倒す数、配達 = action × 距離 × 危なさの倍率）。"""
+  """quests.json の reward（依頼のお金。討伐 = action × 3 行動 + kill × 倒す数、配達 = action × 距離 × 危なさの倍率、護衛 = escort × 距離）。"""
   err, raw = c.err, c.raw
   base = raw.get("quest_reward")
   if not isinstance(base, dict) or not all(_num(base.get(k)) for k in QUEST_REWARD_KEYS):
-    err("quests.json: reward は {action（1 行動あたりのお金）, kill（討伐の 1 体あたりのお金）} にしてください")
-  elif base["action"] < 0 or base["kill"] < 0:
-    err("quests.json: reward の action・kill は 0 以上にしてください")
+    err(
+      "quests.json: reward は {action（1 行動あたりのお金）, kill（討伐の 1 体あたりのお金）, "
+      "escort（護衛の 1 行動あたりのお金）} にしてください"
+    )
+  elif any(base[k] < 0 for k in QUEST_REWARD_KEYS):
+    err(f"quests.json: reward の {'・'.join(QUEST_REWARD_KEYS)} は 0 以上にしてください")
 
 
 def _check_quest_templates(c: _Check):
@@ -1040,6 +1054,23 @@ def _check_deliveries(c: _Check):
   # 配達（quests.json の deliveries）: 危なさごとの物の怪の強さの倍率・説明の文、町ごとの荷物
   if any(q.get("type") == "deliver" for q in raw["quests"]):
     deliveries_ok(raw.get("deliveries"), places, err)
+
+
+def _check_escorts(c: _Check):
+  """quests.json の escorts（護衛で送る人と、頼み方の文。#761）。"""
+  raw = c.raw
+  if not any(q.get("type") == "escort" for q in raw["quests"]):
+    return
+  es = raw.get("escorts") if isinstance(raw.get("escorts"), dict) else {}
+  who, texts = es.get("who"), es.get("texts")
+  if not isinstance(who, list) or not who or not all(isinstance(x, str) and x for x in who):
+    c.err("quests.json: escorts の who（護衛で送る人）は文字列の一覧（1 つ以上）にしてください")
+  if (
+    not isinstance(texts, list)
+    or not texts
+    or not all(isinstance(t, str) and "{who}" in t and "{to}" in t and format_ok(t, who="x", to="x") for t in texts)
+  ):
+    c.err("quests.json: escorts の texts は {who} と {to} を入れた文の一覧にしてください（ほかの {…} は使えない）")
 
 
 def _check_hunt_texts(c: _Check):
@@ -1075,7 +1106,7 @@ def _check_hunt_texts(c: _Check):
 def _check_town_quests(c: _Check):
   """quests.json の towns（町の依頼）。"""
   err, places, monsters, opened, raw = c.err, c.places, c.monsters, c.opened, c.raw
-  # 町の依頼: 討伐は町から出る道（陸路・航路）と、その道に出る物の怪。配達は別の町へ
+  # 町の依頼: 討伐は町から出る道（陸路・航路）と、その道に出る物の怪。配達・護衛は別の町へ
   road_foes = {}
   for r in c.roads:
     if r.get("kind", "land") != "trail" and road_open(r, opened, places):
@@ -1108,7 +1139,7 @@ def _check_town_quests(c: _Check):
           err(f"{where}: monster の {q.get('monster')!r} は、その道に出る物の怪にしてください")
         if not isinstance(q.get("count"), int) or q["count"] < 1:
           err(f"{where}: count は 1 以上の整数にしてください")
-      elif q.get("type") == "deliver":
+      elif q.get("type") in ("deliver", "escort"):
         if to == tid or to not in opened:
           err(f"{where}: to は開放した別の町の ID にしてください")
       else:
@@ -1376,8 +1407,13 @@ def _check_keys(c: _Check):
     return f"{file} の {group} の {rid}" if isinstance(rid, str) and rid else f"{file} の {group}[{i}]"
 
   known("season.json", season, "season")
-  for key in ("hero", "prep", "inn", "potion", "type_rule", "road_events", "stroll_events", "skills", "dojo", "combat"):
+  for key in ("hero", "prep", "inn", "potion", "type_rule", "road_events", "urgent", "skills", "dojo", "combat"):
     known(f"season.json の {key}", season.get(key), key)
+  events = season.get("road_events")
+  for name, table in (events if isinstance(events, dict) else {}).items():
+    if name in ROAD_EVENTS and isinstance(table, dict):
+      for key in sorted(set(table) - set(ROAD_EVENTS[name]), key=str):
+        err(f"season.json の road_events の {name}: {key} は書けません")
   for tid, t in (season.get("types") if isinstance(season.get("types"), dict) else {}).items():
     known(f"season.json の types の {tid}", t, "type")
   known("map.json", mp, "map.json")
@@ -1408,6 +1444,7 @@ def _check_keys(c: _Check):
   known("quests.json の deliveries", dv, "deliveries")
   for i, dg in enumerate(_rows(dv.get("dangers") if isinstance(dv, dict) else None)):
     known(f"quests.json の deliveries の dangers[{i}]", dg, "danger")
+  known("quests.json の escorts", raw.get("escorts"), "escorts")
   known("quests.json の hunts", raw.get("hunts"), "hunts")
 
 
@@ -1438,6 +1475,7 @@ def validate(raw: dict) -> list[str]:
   _run(c, _check_quest_reward)
   _run(c, _check_quest_templates)
   _run(c, _check_deliveries)
+  _run(c, _check_escorts)
   _run(c, _check_hunt_texts)
   _run(c, _check_town_quests)
   _run(c, _check_combat)
@@ -1766,6 +1804,7 @@ def build(raw: dict) -> dict:
     "quests": raw["quests"],
     "quest_reward": raw["quest_reward"],
     "deliveries": raw.get("deliveries"),
+    "escorts": raw.get("escorts"),
     "hunts": raw.get("hunts"),
     "town_quests": raw.get("town_quests", {}),
   }

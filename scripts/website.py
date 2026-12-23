@@ -1457,7 +1457,7 @@ def guide_policy(world: dict) -> str:
     (
       "集める",
       "覚えたい戦法/禁呪に討伐の数が足りない型の討伐を受ける（数の多いものから）。"
-      "先に自分の役割の系統のもの（「役割」の表）、みな覚えたら、空いている枠の数だけほかの系統のもの",
+      "先に自分の役割の系統のもの（「戦法/禁呪」の表の「系統」）、みな覚えたら、空いている枠の数だけほかの系統のもの",
     ),
     ("育てる", "どちらもなければ、1 行動あたりのお金がいちばんよい依頼を受ける。お金は、道場で特性を学ぶのに使う"),
   ]
@@ -1479,7 +1479,6 @@ def guide_roles(world: dict) -> str:
       "・".join(B.STAT_NAMES[k] for k in r["stats"]),
       escape(r["text"]),
       escape(W.SWAP_MEASURES.get(rid, "")),
-      "・".join(tactic_badge(world, tid) for tid in game.tactics(world) if game.tactic_line(world, tid) == rid),
     )
     for rid, r in cfg["roles"].items()
   ]
@@ -1487,7 +1486,7 @@ def guide_roles(world: dict) -> str:
     "<p>もとの能力のうち、いちばん高い能力が入っている役割になる（同じ値なら能力の並びで先のもの。変わらない）。"
     "道場では役割の能力を学びやすく、特性が埋まったときの入れ替えは役割の物差しで決める（特性）。"
     "戦法/禁呪は系統の戦法を先に覚え、まだ覚えていない系統の戦法/禁呪を覚えられる町を目指して旅をする（戦法/禁呪）</p>"
-    + guide_table(("役割", "能力", "役目", "特性の入れ替えの物差し", "系統の戦法/禁呪"), role_rows)
+    + guide_table(("役割", "能力", "役目", "特性の入れ替えの物差し"), role_rows)
   )
 
 
@@ -1618,12 +1617,12 @@ def totals_text(world: dict) -> str:
 
 
 def standards_text(world: dict) -> str:
-  """敵の強さの目安の文（例: 物の怪は 1 人で全体の平均の残り生命 80%、大物は 1 人でいちばん勝てる型の勝つ割合 50%）。"""
+  """敵の強さの目安の文（例: 物の怪は 1 人で全体の平均の残り生命 80.0%、大物は 1 人でいちばん勝てる型の勝つ割合 7.1%）。"""
   words = {"hp": "残り生命", "win": "勝つ割合"}
   return "、".join(
     f"{escape(std['name'])}は {std['size']} 人で"
     + (f"全体の平均の{words[std['measure']]}" if "best" not in std else f"いちばん勝てる型の{words[std['measure']]}")
-    + f" {training.goal(world, kind):.0%}"
+    + f" {training.goal(world, kind):.1%}"
     for kind, std in world["season"]["combat"]["standards"].items()
   )
 
@@ -1649,8 +1648,8 @@ def build_training(world: dict, report: dict | None) -> str:
       avg = sum(vals[c] for c in cols) / len(cols)
       rows.append(
         f'<tr><th scope="row">{name[r]}</th>'
-        + "".join(f'<td class="num">{vals[c]:.0%}</td>' for c in cols)
-        + f'<td class="num"><b>{avg:.0%}</b></td></tr>'
+        + "".join(f'<td class="num">{vals[c]:.1%}</td>' for c in cols)
+        + f'<td class="num"><b>{avg:.1%}</b></td></tr>'
       )
     return (
       '<section class="card"><h3>型どうしの勝率</h3><div class="scroll"><table class="guide">'
@@ -1673,7 +1672,7 @@ def build_training(world: dict, report: dict | None) -> str:
 
     def cell(v: float, b: bool = False) -> str:
       cls = " hard" if v < target - band else " easy" if v > target + band else ""
-      text = f"<b>{v:.0%}</b>" if b else f"{v:.0%}"
+      text = f"<b>{v:.1%}</b>" if b else f"{v:.1%}"
       return f'<td class="num{cls}">{text}</td>'
 
     head = (
@@ -1683,26 +1682,26 @@ def build_training(world: dict, report: dict | None) -> str:
     mean, high = training.overall(table), training.best_mean(table)
 
     def high_cell(v: float) -> str:  # 大物・主は、いちばん勝てる型の値が目安と比べる値
-      return cell(v, b=True) if by_best else f'<td class="num">{v:.0%}</td>'
+      return cell(v, b=True) if by_best else f'<td class="num">{v:.1%}</td>'
 
     rows = (
       "".join(
         f'<tr><th scope="row">{foe_name[ft]}</th>'
-        + (f'<td class="num">{r["mean"]:.0%}</td>' if by_best else cell(r["mean"], b=True))
-        + f'<td class="num">{r["low"]:.0%}</td><td>{combo(r["low_combo"])}</td>'
+        + (f'<td class="num">{r["mean"]:.1%}</td>' if by_best else cell(r["mean"], b=True))
+        + f'<td class="num">{r["low"]:.1%}</td><td>{combo(r["low_combo"])}</td>'
         + high_cell(r["high"])
         + f"<td>{combo(r['high_combo'])}</td></tr>"
         for ft, r in table.items()
       )
-      + f'<tr><th scope="row">全体</th><td class="num">{"" if by_best else "<b>"}{mean:.0%}{"" if by_best else "</b>"}</td>'
+      + f'<tr><th scope="row">全体</th><td class="num">{"" if by_best else "<b>"}{mean:.1%}{"" if by_best else "</b>"}</td>'
       + '<td colspan="2"></td>'
-      + (f'<td class="num"><b>{high:.0%}</b></td><td></td></tr>' if by_best else '<td colspan="2"></td></tr>')
+      + (f'<td class="num"><b>{high:.1%}</b></td><td></td></tr>' if by_best else '<td colspan="2"></td></tr>')
     )
     aim = (
-      f"{who}の型ごとの、いちばん勝てるもののふの型の{what}（最高）の、型どうしの平均を、目安 {target:.0%} と並べる"
+      f"{who}の型ごとの、いちばん勝てるもののふの型の{what}（最高）の、型どうしの平均を、目安 {target:.1%} と並べる"
       f"（見本の値は参考。実際の{who}は 1 体ずつ決めた能力で、強さを 1 体ずつそろえてはいない）"
       if by_best
-      else f"全体の平均の目安は {target:.0%}"
+      else f"全体の平均の目安は {target:.1%}"
     )
     combos = list(next(iter(table.values()))["values"])
     detail = "".join(
@@ -1715,7 +1714,7 @@ def build_training(world: dict, report: dict | None) -> str:
       f'<p class="note">型どおりのもののふ 1 人（{len(combos)} つの型）が挑んだときの{what}。'
       f"型ごとに {std['per_combo']:,} 回。{who}の能力の合計はどの型も {std['total']:g} で、"
       f"{aim}。型ごとの手強さと、型どうしの得意・苦手は、配分から自然に出たまま。"
-      f"色: 目安より {band:.0%} 以上低い（手強い）・高い（やさしい）。</p>"
+      f"色: 目安より {band:.1%} 以上低い（手強い）・高い（やさしい）。</p>"
       f"<details><summary>もののふの型ごとの{what}</summary>"
       f'<div class="scroll"><table class="guide"><tr><th>型＼{who}</th>'
       + "".join(f'<th class="num">{foe_name[ft]}</th>' for ft in table)

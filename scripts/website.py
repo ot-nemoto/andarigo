@@ -1375,14 +1375,15 @@ def guide_quests(world: dict) -> str:
     ("依頼の失敗", "報酬はもらえない。高札の依頼は次の張り出しで、受付中に戻る（主は受付の期限までなら）"),
     (
       "長くいた町",
-      f"町に着いてから、高札が {cfg['stay_periods']} 回張り出されたら、依頼を受けず、となりの町へ旅に出る"
+      f"すぐ覚えられる戦法/禁呪・加護がほかの町にあれば、待たずに旅に出る。なければ、町に着いてから、高札が {cfg['stay_periods']} 回張り出されたら、依頼を受けず、となりの町へ旅に出る"
       "（その張り出しの回に依頼から帰ってきたばかりなら、旅に出るのは次の回）",
     ),
-    ("依頼の選び方", "受付中の依頼（大物・主を除く）から、どれも同じ割合で選ぶ"),
+    ("依頼の選び方", "行動指針のとおり（勝てそうな大物・主 → 集めたい型の討伐 → 1 行動あたりのお金のよい依頼）"),
     (
       "旅の行き先",
-      "となりの町のどれか。自分の役割の系統の戦法/禁呪でまだ覚えていないものがあれば、それを覚えられる町"
-      f"（{game.SHINANJO}・{game.GOMADO}）にいちばん近づくとなりの町へ向かう（その町にいれば、となりの町のどれか）",
+      "すぐ覚えられる戦法/禁呪・加護があれば、その町にいちばん近づくとなりの町へ向かう。なければ、自分の役割の系統の戦法/禁呪で"
+      f"まだ覚えていないものを覚えられる町（{game.SHINANJO}・{game.GOMADO}）を、同じように目指す"
+      "（それもなければ、また、その町にいれば、となりの町のどれか）",
     ),
   ]
   for kind in ("elite", "boss"):
@@ -1399,9 +1400,9 @@ def guide_quests(world: dict) -> str:
       (
         who,
         f"{posted}。1 人で挑む。"
-        f"糶の最初のくじで、受付中の{who}を {pc['bid_rate']:.0%} の割合で望む。望んだ人が何人もいれば、くじで 1 人に決める"
+        f"糶の最初のくじで、受付中の{who}と試しに {game.BID_TRIALS} 回戦わせ（今の生命と能力で。生命は減らない）、勝つ割合が {pc['bid_win']:.0%} 以上なら望む。望んだ人が何人もいれば、くじで 1 人に決める"
         "（くじに外れた人は、ほかの依頼を選び直す）。"
-        "同じ町に大物と主が両方貼られていれば、高札に先に並んだほうから望むかを決め、望まなかったときだけ、もう一方を望むかを決める。"
+        "同じ町に大物と主が両方貼られていて、どちらにも勝てそうなら、勝つ割合の高いほうを望む。"
         f"{steps_text(pc['steps'])}{trail_text(world) if kind == 'boss' else ''}。行き帰りは、ほかの道と同じく 1 行動ごとに道の出来事が起きる"
         f"（{'霊場への山道' if kind == 'boss' else '町から出る道の 1 つ'}の物の怪）。"
         f"戦いは、そのときの生命で挑む（{who}の生命は、挑むたびに満タン）。負けたら依頼は失敗で、{who}は次の張り出しで受付中に戻る。"
@@ -1409,6 +1410,51 @@ def guide_quests(world: dict) -> str:
       )
     )
   return guide_table(("場面", "どうなるか"), quest_rows)
+
+
+def guide_policy(world: dict) -> str:
+  """手引きの「行動指針」（#749）。"""
+  cfg = world["season"]
+  prep, tac, places = cfg["prep"], cfg["tactics"], world["places"]
+  win = {kind: game.party_cfg(world, kind)["bid_win"] for kind in game.PARTY_TYPES}
+  aims = [
+    (
+      "挑む",
+      f"受付中の大物・主と、今の生命と能力で試しに戦わせ、勝つ割合が大物なら {win['elite']:.0%}、主なら {win['boss']:.0%} 以上のときだけ受ける。"
+      "勝てそうにない相手には挑まない",
+    ),
+    (
+      "集める",
+      "覚えたい戦法/禁呪に討伐の数が足りない型の討伐を受ける（数の多いものから）。"
+      "先に自分の役割の系統のもの、みな覚えたら、空いている枠の数だけほかの系統のもの",
+    ),
+    ("育てる", "どちらもなければ、1 行動あたりのお金がいちばんよい依頼を受ける。お金は、道場で特性を学ぶのに使う"),
+  ]
+  rows = [
+    (
+      role_name(world, rid),
+      "・".join(
+        f"{tactic_badge(world, tid)}（{escape(places[game.tactic_foe(world, tid)['town']]['name'])}）"
+        for tid in game.tactics(world)
+        if game.tactic_line(world, tid) == rid
+      ),
+      "・".join(
+        f"{escape(game.blessing_name(world, b))}（{escape(places[town]['name'])}）"
+        for b in game.blessings(world)
+        if game.blessing_role(world, b) == rid and (town := game.blessing_shrine(world, b))
+      )
+      or "—",
+    )
+    for rid in cfg["roles"]
+  ]
+  return (
+    "<p>もののふは、強くなることを目指して動く。町で依頼を選ぶときは、上から順に見て、最初に当てはまるものを望む。</p>"
+    + guide_table(("順", "選び方"), aims)
+    + f"<p>生命が最大生命の {prep['hunt_below']:.0%} を下回っていれば、{prep['hunt_count']} 体より多い討伐は避ける（ほかに依頼がなければ受ける）。"
+    f"型の討伐の数（戦法 {tac['kills']['elite']} 体・{game.FORBIDDEN} {tac['kills']['boss']} 体）や、"
+    f"地方・海域の討伐の数（加護 {cfg['blessings']['kills']} 体）がそろったら、依頼を受けずに、覚えられる町へ向かう。</p>"
+    + guide_table(("役割", "先に集める戦法/禁呪（覚える町）", "合う加護（受ける町）"), rows)
+  )
 
 
 def guide_roles(world: dict) -> str:
@@ -1498,11 +1544,11 @@ def guide_flow(world: dict) -> str:
   grow_steps = [
     "依頼の報酬で、お金（文）をためる",
     f"町の道場で、{sk['price']:,}文で特性を学ぶ（持てるのは {sk['size']} つまで。埋まったら、強くなるときだけ付け替える）",
-    f"大物の依頼に 1 人で挑む。はじめて討つと、その型の要の能力 2 つが +{tac['first_kill']['elite']} 上がる",
+    f"勝てそうなら、大物の依頼に 1 人で挑む。はじめて討つと、その型の要の能力 2 つが +{tac['first_kill']['elite']} 上がる",
     f"大物と同じ型の物の怪を {tac['kills']['elite']} 体倒していれば、大物のいる町の指南所で、その大物の戦法を覚える（{tac['size']['elite']} つまで。"
     "埋まったら、強くなるときだけ入れ替える。その大物を討っていなくてもよい）",
     f"主のいる地方で大物が {party['boss']['wake_after']} 体討たれると、主が目覚めて、主の依頼が貼られる",
-    f"主の依頼に 1 人で挑む。主と同じ型の物の怪を {tac['kills']['boss']} 体倒していれば（主を討っていなくてもよい）、"
+    f"勝てそうなら、主の依頼に 1 人で挑む。主と同じ型の物の怪を {tac['kills']['boss']} 体倒していれば（主を討っていなくてもよい）、"
     f"主の依頼を貼る町の{game.GOMADO}で、主の{game.FORBIDDEN}を授かる（{tac['size']['boss']} つまで。はじめて主を討つと、その型の要の能力 2 つが +{tac['first_kill']['boss']} 上がる）",
     f"地方・海域の物の怪を {cfg['blessings']['kills']} 体倒していれば、その加護の祠のある町で、加護を受ける"
     f"（{cfg['blessings']['size']} つまで）",
@@ -1523,6 +1569,7 @@ def guide_flow(world: dict) -> str:
 
 GUIDE_CARDS = (  # 手引きの項目（出す順）と、中身を作る関数
   ("流れ", guide_flow),
+  ("行動指針", guide_policy),
   ("能力", guide_stats),
   ("型", guide_types),
   ("特性", guide_skills),

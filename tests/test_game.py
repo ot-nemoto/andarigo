@@ -1063,6 +1063,98 @@ class TravelTest(unittest.TestCase):
     self.assertEqual(state["record"]["quests_failed"], 1)
 
 
+class HuntCreditTest(unittest.TestCase):
+  """討伐は、目当ての数を倒した時点で達成になる（#732）。"""
+
+  def start(self, steps: list, **extra) -> tuple:
+    """討伐を 1 つ受けた人の (Day, 高札の依頼, 受けている依頼)。"""
+    guild = game.new_guild()
+    game.refresh_guild(WORLD, guild, DAY)
+    entry = guild["towns"][TOWN][0]
+    template = next(x for x in WORLD["quests"] if x["type"] == "hunt")
+    entry.update(game.make_quest(WORLD, template, TOWN, random.Random(0)), status="held", holder="h1")
+    quest = {k: copy.deepcopy(v) for k, v in entry.items() if k not in game.GUILD_FIELDS}
+    quest.update(steps=steps, **extra)
+    day = day_of(hero("h1", place=TOWN, home_town=TOWN), guild=guild)
+    day.state["quest"] = quest
+    return day, entry, quest
+
+  def hunt(self, day, quest: dict, timeout: bool = False) -> None:
+    result = {"winner": 0, "time": 9.0, "timeout": timeout}
+    with mock.patch.object(B, "fight", return_value=result):
+      self.assertTrue(day.hunt_step(quest))
+
+  def outcome(self, day) -> tuple:
+    rec = day.state["record"]
+    return rec["quests_done"], rec["hunts_done"], rec["quests_failed"], day.state["hero"]["gold"]
+
+  def test_credited_when_the_last_one_falls_and_only_once(self):
+    day, entry, quest = self.start([["hunt", 1], ["back", 1]])
+    gold = quest["reward"]["gold"]
+    self.hunt(day, quest)
+    self.assertEqual(self.outcome(day), (1, 1, 0, gold))  # まだ町の外
+    self.assertEqual(entry["status"], "done")
+    self.assertIs(day.state["quest"], quest)
+    self.assertTrue(game.quest_ok(WORLD, quest))  # 途中で保存しても、読み込みで捨てられない
+    with (
+      mock.patch.object(game.Day, "road_event", return_value=True),
+      mock.patch.object(game.Day, "buy_potions"),
+      mock.patch.object(game.Day, "learn_skill"),
+    ):
+      day.hunt_step(quest)
+    self.assertIsNone(day.state["quest"])
+    self.assertTrue(day.reported)
+    self.assertEqual(self.outcome(day), (1, 1, 0, gold))  # 町に戻っても、二重に受け取らない
+    self.assertEqual(sum("依頼達成！" in e for e in day.events), 1)
+
+  def test_kept_when_falling_on_the_way_back(self):
+    day, entry, quest = self.start([["hunt", 1], ["back", 1]])
+    self.hunt(day, quest)
+    day.fall()
+    self.assertEqual(self.outcome(day), (1, 1, 0, quest["reward"]["gold"]))
+    self.assertEqual((day.state["record"]["deaths"], day.state["quest"], entry["status"]), (1, None, "done"))
+    self.assertTrue(any("討ったあとの帰り道だった" in e for e in day.events))
+
+  def test_fails_when_falling_before_the_last_one(self):
+    for progress in (0, 1):
+      day, entry, _ = self.start([["hunt", 1], ["back", 1]], progress=progress, count=2)
+      day.fall()
+      self.assertEqual(self.outcome(day), (0, 0, 1, 0))
+      self.assertEqual(entry["status"], "failed")
+
+  def test_giving_up_is_never_credited(self):
+    for fall in (True, False):
+      with self.subTest(fall=fall):
+        day, entry, quest = self.start([["hunt", 1], ["back", 1]])
+        self.hunt(day, quest, timeout=True)
+        self.assertEqual(self.outcome(day), (0, 0, 0, 0))
+        if fall:
+          day.fall()
+        else:
+          with mock.patch.object(game.Day, "road_event", return_value=True):
+            day.hunt_step(quest)
+        self.assertEqual(self.outcome(day), (0, 0, 1, 0))
+        self.assertEqual(entry["status"], "failed")
+
+  def test_old_hunt_on_the_way_back_is_credited(self):
+    """#732 より前に倒し終えて帰り道にいた討伐（credited なし）は、町に戻ったときも、力尽きたときも達成になる。"""
+    for fall in (True, False):
+      with self.subTest(fall=fall):
+        day, entry, quest = self.start([["back", 1]], count=2, progress=2)
+        self.assertNotIn("credited", quest)
+        if fall:
+          day.fall()
+        else:
+          with (
+            mock.patch.object(game.Day, "road_event", return_value=True),
+            mock.patch.object(game.Day, "buy_potions"),
+            mock.patch.object(game.Day, "learn_skill"),
+          ):
+            day.hunt_step(quest)
+        self.assertEqual(self.outcome(day), (1, 1, 0, quest["reward"]["gold"]))
+        self.assertEqual((day.state["quest"], entry["status"]), (None, "done"))
+
+
 class QuestTest(unittest.TestCase):
   def test_hunt_reward_is_gold(self):
     """討伐の報酬 = action × 行動力（3）+ kill × 倒す数（お金。★ はない。#558・#588）。"""

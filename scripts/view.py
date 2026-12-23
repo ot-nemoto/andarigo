@@ -120,7 +120,8 @@ def location(world: dict, state: dict) -> str:
       goal = f"{world['places'][quest['place']]['name']}へ配達"
     else:
       goal = f"{world['places'][quest['place']]['name']}へ旅"
-    done = quest["report"] and quest["progress"] >= quest["count"]
+    # 倒した時点で達成になった討伐・大物・主（credited）は、帰るだけで報告はしない（#606・#732）
+    done = quest["report"] and quest["progress"] >= quest["count"] and not quest.get("credited")
     text += f" 🎯 {goal}" + ("（報告へ）" if done else "")
   return text
 

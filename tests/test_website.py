@@ -834,7 +834,11 @@ class PagesTest(unittest.TestCase):
     self.assertIn(f"{cfg['actions_per_day']} 回行動する（{first} 時から {game.SLOT_HOURS} 時間ごとに 1 回）", html)
     self.assertIn(f"{coef['dt']:g} 秒ごとに両者が同時に動く。{coef['time_limit']:g} 秒たっても", html)
     self.assertIn(f"高札の張り出しの回（{period} 行動）ごとに 1 つまで", html)  # 戦法（tactic_learned は turn の目印）
-    self.assertIn(f"受けていた依頼は失敗になる。{cfg['fall_rest']} 回ぶん休んでから、また行動する", html)
+    self.assertIn(
+      "受けていた依頼は失敗になる（討伐と大物・主は、倒したあとの帰り道なら、達成のまま）。"
+      f"{cfg['fall_rest']} 回ぶん休んでから、また行動する",
+      html,
+    )
     self.assertIn("高札の依頼は次の張り出しで、受付中に戻る（主は受付の期限までなら）", html)
     self.assertIn(f"町に着いてから、高札が {cfg['stay_periods']} 回張り出されたら", html)
     for word in ("翌朝", "日数", "その日はもう行動しない", "1 日 1 つ", "依頼が終わって行動が残ったら"):
@@ -857,6 +861,8 @@ class PagesTest(unittest.TestCase):
     )  # game.Day.visit_town の順
     self.assertIn(f"大物が {party['boss']['wake_after']} 体討たれると、主が目覚めて", flow)
     self.assertIn("大物の依頼に 1 人で挑む", flow)
+    # 倒した時点で達成になる（#606・#732）
+    self.assertIn("目当ての数を倒した時点で達成になり、報酬を受け取る（帰り道で力尽きても失わない）", html)
     self.assertIn("主の依頼に 1 人で挑む", flow)
     self.assertIn(f"{cfg['skills']['price']:,}文で特性を学ぶ（持てるのは {cfg['skills']['size']} つまで", flow)
     kills = cfg["tactics"]["kills"]

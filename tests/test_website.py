@@ -454,11 +454,17 @@ class PagesTest(unittest.TestCase):
     positions = [html.index(f'href="heroes/{hid}.html"') for hid in order]
     self.assertEqual(positions, sorted(positions))  # 番付の順に並ぶ
     # 記録の見出しは、どれも同じ大きさ（#742）
-    heads = ["総当たりの番付", "依頼達成数", "大物の討伐数", "主の討伐数", "型ごとの討伐数", "地方ごとの討伐数"]
+    heads = ["総当たりの番付", "依頼達成数", "大物・主の討伐数", "型ごとの討伐数", "地方ごとの討伐数"]
     self.assertEqual(re.findall(r"<h2>([^<]+)</h2>", html), heads)
-    quests, elites = (html.split(f"<h2>{t}</h2>")[1].split("<h2>")[0] for t in heads[1:3])
+    quests, foes = (html.split(f"<h2>{t}</h2>")[1].split("<h2>")[0] for t in heads[1:3])
     self.assertEqual(re.findall(r"<h3>([^<]+)</h3>", quests), ["討伐", "配達"])
-    self.assertNotIn("<h3>", elites)  # 1 枚だけのカードには、見出しを重ねない
+    self.assertEqual(re.findall(r"<h3>([^<]+)</h3>", foes), ["大物", "主"])
+    # もののふの右に役割を出し、スキルは出さない（#744）
+    self.assertIn("<th>もののふ</th><th>役割</th>", html)
+    self.assertNotIn("スキル", html)
+    for h, s in entries:
+      role = website.role_name(WORLD, game.role(WORLD, s))
+      self.assertIn(f'{escape(store.full_name(h))}</a></td><td class="nw">{role}</td>', html)
     for gone in ("これまでの記録", "物の怪討伐数", "学んだ特性"):
       self.assertNotIn(gone, html)
     # 番付は 1 日 1 回（その日の行動のバッチの途中で決める。#628）
@@ -633,12 +639,14 @@ class PagesTest(unittest.TestCase):
     t = game.role_info(WORLD, state)
     html = website.build_hero(WORLD, hero, state)
     self.assertIn(
-      f'<span class="hp-chip" title="{t["text"]}">{website.role_icon(WORLD, state)}{t["name"]}</span>', html
+      f'<span class="hp-chip" title="{t["text"]}">{website.role_name(WORLD, game.role(WORLD, state))}</span>', html
     )
-    self.assertIn(website.role_icon(WORLD, state, label=True), website.build_heroes(WORLD, entries, today))
+    self.assertIn(
+      website.role_icon(WORLD, game.role(WORLD, state), label=True), website.build_heroes(WORLD, entries, today)
+    )
     guide = website.build_guide(WORLD)
     for rid, x in WORLD["season"]["roles"].items():
-      self.assertIn(f"<td>{x['name']}</td>", guide)
+      self.assertIn(f"<td>{website.role_icon(WORLD, rid)}{x['name']}</td>", guide)
       self.assertIn(f"<td>{website.escape(website.W.SWAP_MEASURES[rid])}</td>", guide)  # 特性の入れ替えの物差し（#682）
     self.assertIn(f"1 : {WORLD['season']['dojo']['role_weight']} の割合で役割の能力", guide)
     for tid, tac in WORLD["season"]["tactics"]["list"].items():  # 戦法/禁呪の表に系統（#683）

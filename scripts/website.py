@@ -1071,42 +1071,45 @@ def trail_text(world: dict) -> str:
 FIRST_ACTION_HOUR = game.DAY_START_HOUR + 1  # 1 回目の行動の時刻（1 日の始まりの 1 時間後。rpg.due_slots）
 
 
-def build_guide(world: dict) -> str:
-  """手引き: 能力・型・スキル・戦いの決まり・旅の決まりの説明（値は world/ から）。"""
+def guide_table(head: tuple[str, ...], rows: list[tuple[str, ...]], num: int = 0) -> str:
+  """手引きの表。rows は HTML（エスケープ済み）。num なら、最後の num 列を数の列（右寄せ）にする（#712）。"""
+  start = len(head) - num
+
+  def cell(tag: str, i: int, c: str) -> str:
+    return f'<{tag} class="num">{c}</{tag}>' if i >= start else f"<{tag}>{c}</{tag}>"
+
+  return (
+    '<div class="scroll"><table class="guide"><tr>'
+    + "".join(cell("th", i, h) for i, h in enumerate(head))
+    + "</tr>"
+    + "".join("<tr>" + "".join(cell("td", i, c) for i, c in enumerate(r)) + "</tr>" for r in rows)
+    + "</table></div>"
+  )
+
+
+def guide_stats(world: dict) -> str:
+  """手引きの「能力」。"""
   cfg = world["season"]
   coef = cfg["combat"]["coef"]
-  types = cfg["types"]
-
-  def table(head: tuple[str, ...], rows: list[tuple[str, ...]], num: int = 0) -> str:
-    """手引きの表。rows は HTML（エスケープ済み）。num なら、最後の num 列を数の列（右寄せ）にする（#712）。"""
-    start = len(head) - num
-
-    def cell(tag: str, i: int, c: str) -> str:
-      return f'<{tag} class="num">{c}</{tag}>' if i >= start else f"<{tag}>{c}</{tag}>"
-
-    return (
-      '<div class="scroll"><table class="guide"><tr>'
-      + "".join(cell("th", i, h) for i, h in enumerate(head))
-      + "</tr>"
-      + "".join("<tr>" + "".join(cell("td", i, c) for i, c in enumerate(r)) + "</tr>" for r in rows)
-      + "</table></div>"
-    )
-
   values = coef | {
     "crit_pct": coef["crit"] * 100,
     "mel_guard_pct": coef["mel_guard"] * 100,
     "might_pct": 1 - coef["art_share"],
     "art_pct": coef["art_share"],
   }
-  cards = []
-  cards.append(
-    (
-      "能力",
-      f"<p>もののふの能力は 8 つ。旅立つときに、合計 {cfg['hero']['total']} をランダムに配る（もののふごとに決まり、変わらない）。"
-      "強くなるのは、町の道場で特性を、指南所で戦法を、護摩堂で禁呪を、祠で加護を身につけたときと、大物・主をはじめて討ったときだけ。</p>"
-      + table(("能力", "効き目"), [(escape(B.STAT_NAMES[k]), escape(STAT_TEXTS[k].format(**values))) for k in B.STATS]),
+  return (
+    f"<p>もののふの能力は 8 つ。旅立つときに、合計 {cfg['hero']['total']} をランダムに配る（もののふごとに決まり、変わらない）。"
+    "強くなるのは、町の道場で特性を、指南所で戦法を、護摩堂で禁呪を、祠で加護を身につけたときと、大物・主をはじめて討ったときだけ。</p>"
+    + guide_table(
+      ("能力", "効き目"), [(escape(B.STAT_NAMES[k]), escape(STAT_TEXTS[k].format(**values))) for k in B.STATS]
     )
   )
+
+
+def guide_types(world: dict) -> str:
+  """手引きの「型」。"""
+  cfg = world["season"]
+  types = cfg["types"]
   rule = cfg["type_rule"]
 
   def key_text(tid: str) -> str:  # 型の条件の列（要の能力）
@@ -1123,26 +1126,28 @@ def build_guide(world: dict) -> str:
     )
     for tid, t in types.items()
   ]
-  cards.append(
-    (
-      "型",
-      f"<p>能力の配分の例。もののふには型はなく、能力は合計 {cfg['hero']['total']} をランダムに配ったもの（1 つの能力は {cfg['hero']['stat_max']} まで。スキルの分は別）。"
-      f"物の怪・大物・主は、{len(cfg['types'])} つの型のどれか（物の怪には、物の怪の型の名前で出す）。"
-      "表の「型」の名前は、調練で試すもののふ（その型の配分のもののふ）の呼び名。"
-      f"物の怪・大物・主の能力の合計は、種類ごとに一律（{totals_text(world)}）。"
-      "物の怪は、その合計を、その敵の型の条件に合うまでランダムに配ったもの（同じ型でも敵ごとに違う）。"
-      "大物・主は、1 体ずつ決めた値（図鑑）。"
-      f"型の条件: 型の要の能力（配分の上位 2 つ）が、どちらも能力の上位 {rule['top']} つに入る。"
-      "合計が同じでも、配分によって手強い型・倒しやすい型が自然に出る。"
-      "型どうしの相性と、敵の型ごと・組み合わせごとの手強さは"
-      '<a href="training.html">調練</a>。</p>'
-      + table(
-        ("型", "物の怪の型", "要の能力", "戦い方", *(B.STAT_NAMES[k] for k in B.STATS), "合計"),
-        type_rows,
-        num=len(B.STATS) + 1,
-      ),
+  return (
+    f"<p>能力の配分の例。もののふには型はなく、能力は合計 {cfg['hero']['total']} をランダムに配ったもの（1 つの能力は {cfg['hero']['stat_max']} まで。スキルの分は別）。"
+    f"物の怪・大物・主は、{len(cfg['types'])} つの型のどれか（物の怪には、物の怪の型の名前で出す）。"
+    "表の「型」の名前は、調練で試すもののふ（その型の配分のもののふ）の呼び名。"
+    f"物の怪・大物・主の能力の合計は、種類ごとに一律（{totals_text(world)}）。"
+    "物の怪は、その合計を、その敵の型の条件に合うまでランダムに配ったもの（同じ型でも敵ごとに違う）。"
+    "大物・主は、1 体ずつ決めた値（図鑑）。"
+    f"型の条件: 型の要の能力（配分の上位 2 つ）が、どちらも能力の上位 {rule['top']} つに入る。"
+    "合計が同じでも、配分によって手強い型・倒しやすい型が自然に出る。"
+    "型どうしの相性と、敵の型ごと・組み合わせごとの手強さは"
+    '<a href="training.html">調練</a>。</p>'
+    + guide_table(
+      ("型", "物の怪の型", "要の能力", "戦い方", *(B.STAT_NAMES[k] for k in B.STATS), "合計"),
+      type_rows,
+      num=len(B.STATS) + 1,
     )
   )
+
+
+def guide_skills(world: dict) -> str:
+  """手引きの「特性」。"""
+  cfg = world["season"]
   sk = cfg["skills"]
 
   def odds(key: str, unit: str) -> str:
@@ -1152,110 +1157,116 @@ def build_guide(world: dict) -> str:
 
   kinds = sk["kinds"]
   k_total = sum(kinds.values())
-  cards.append(
-    (
-      "特性",
-      f"<p>特性は、能力を底上げするスキル。町の道場で、{sk['price']:,}文で 1 つ学ぶ（張り出しの回ごと（3 行動ごと）に 1 回。払っても旅籠 1 泊分のお金が残るときだけ。行動回数は使わない）。"
-      f"学べる特性の能力は、町の地方の能力（町の情報）か、自分の役割の能力から 1 つで、1 : {cfg['dojo']['role_weight']} の割合で役割の能力になる（地方の能力が役割の能力でもあれば、その能力が出やすい）。種類と値は運しだい。"
-      f"特性は {sk['size']} つまで持てる（同じ能力が重なってもよい）。{sk['size']} つに満たなければ、そのまま付ける。"
-      "埋まっていれば、今の自分と、今の特性 1 つずつと入れ替えた自分を役割の物差しで比べ、"
-      "いちばん高くなる 1 つと入れ替える（同じなら、上がる量の少ない特性と。どれと替えても強くならなければ、同じ能力で上がる量の少ない特性と入れ替え、それもなければ付けず、捨てる）。"
-      f'槍と盾は、<a href="training.html">調練</a>の {len(cfg["types"])} つの型と {game.SWAP_TRIALS} 回ずつ戦わせて測る。'
-      "槍は倒す速さ（時間切れでなく倒して勝った数 ÷ 戦った時間）、盾は狙われやすさ（防御＋体力）× 倒れずにいられる長さ（戦った時間 ÷ 減った生命の割合）。"
-      "旗は戦わせず、特性を付けた気力＋機動で比べる。"
-      "武具そのものはない。</p>"
-      + table(
-        ("種類", "出る割合", "値"),
-        [
-          ("能力 +n", f"{kinds['flat'] / k_total:.0%}", escape(odds("flat", ""))),
-          ("能力 +n%", f"{kinds['rate'] / k_total:.0%}", escape(odds("rate", "%"))),
-        ],
-      )
-      + '<p class="note">+n% は、もとの能力に対する割合。</p>'
-      + table(
-        ("地方", "道場で学べる地方の能力"),
-        [
-          (escape(a["name"]), escape(B.STAT_NAMES[stat]))
-          for aid, a in [*world["areas"].items(), *world["seas"].items()]  # 海域の町（大島）の道場も（#669）
-          if (stat := world["season"]["dojo"]["stats"].get(aid))
-        ],
-      ),
+  return (
+    f"<p>特性は、能力を底上げするスキル。町の道場で、{sk['price']:,}文で 1 つ学ぶ（張り出しの回ごと（3 行動ごと）に 1 回。払っても旅籠 1 泊分のお金が残るときだけ。行動回数は使わない）。"
+    f"学べる特性の能力は、町の地方の能力（町の情報）か、自分の役割の能力から 1 つで、1 : {cfg['dojo']['role_weight']} の割合で役割の能力になる（地方の能力が役割の能力でもあれば、その能力が出やすい）。種類と値は運しだい。"
+    f"特性は {sk['size']} つまで持てる（同じ能力が重なってもよい）。{sk['size']} つに満たなければ、そのまま付ける。"
+    "埋まっていれば、今の自分と、今の特性 1 つずつと入れ替えた自分を役割の物差しで比べ、"
+    "いちばん高くなる 1 つと入れ替える（同じなら、上がる量の少ない特性と。どれと替えても強くならなければ、同じ能力で上がる量の少ない特性と入れ替え、それもなければ付けず、捨てる）。"
+    f'槍と盾は、<a href="training.html">調練</a>の {len(cfg["types"])} つの型と {game.SWAP_TRIALS} 回ずつ戦わせて測る。'
+    "槍は倒す速さ（時間切れでなく倒して勝った数 ÷ 戦った時間）、盾は狙われやすさ（防御＋体力）× 倒れずにいられる長さ（戦った時間 ÷ 減った生命の割合）。"
+    "旗は戦わせず、特性を付けた気力＋機動で比べる。"
+    "武具そのものはない。</p>"
+    + guide_table(
+      ("種類", "出る割合", "値"),
+      [
+        ("能力 +n", f"{kinds['flat'] / k_total:.0%}", escape(odds("flat", ""))),
+        ("能力 +n%", f"{kinds['rate'] / k_total:.0%}", escape(odds("rate", "%"))),
+      ],
+    )
+    + '<p class="note">+n% は、もとの能力に対する割合。</p>'
+    + guide_table(
+      ("地方", "道場で学べる地方の能力"),
+      [
+        (escape(a["name"]), escape(B.STAT_NAMES[stat]))
+        for aid, a in [*world["areas"].items(), *world["seas"].items()]  # 海域の町（大島）の道場も（#669）
+        if (stat := world["season"]["dojo"]["stats"].get(aid))
+      ],
     )
   )
+
+
+def guide_tactics(world: dict) -> str:
+  """手引きの「戦法/禁呪」。"""
+  cfg = world["season"]
   tac = cfg["tactics"]
-  cards.append(
-    (
-      "戦法/禁呪",
-      "<p>戦法は、能力を上げず、戦い方を変えるスキル。大物・主ごとに 1 つ決まっていて、その大物のいる町の指南所で覚える。"
-      f"主の戦法は{game.FORBIDDEN}と呼ばれ、大物の戦法より強い。{game.FORBIDDEN}は、その主の依頼を貼る町の{game.GOMADO}で授かる。"
-      f"枠は戦法 {tac['size']['elite']}・{game.FORBIDDEN} {tac['size']['boss']} で、はじめから空いている。"
-      f"その大物・主と同じ型の物の怪（どの地方・海域でもよい。大物・主は数えない）を、大物の戦法なら {tac['kills']['elite']} 体、"
-      f"主の禁呪なら {tac['kills']['boss']} 体倒していれば、"
-      f"その町の{game.SHINANJO}（{game.FORBIDDEN}なら{game.GOMADO}）で覚えられる（その大物・主を討っていなくてもよい）。"
-      f"お金は使わない。高札の張り出しの回（{game.auction_period(world)} 行動）ごとに 1 つまで。"
-      "枠が埋まっていれば、1 つずつ入れ替えた自分を比べ（役割の系統の数、同じなら役割の物差し）、強くなるときだけ入れ替える。"
-      f"大物・主をはじめて討つと、その型の要の能力 2 つが、大物なら +{tac['first_kill']['elite']}、"
-      f"主なら +{tac['first_kill']['boss']} 上がる（同じ相手は何度討っても 1 回。役割・二つ名は変わらない）。"
-      "戦法/禁呪には槍・盾・旗の系統があり、2 つ覚えられるときは自分の役割の系統のものを先に覚える（合わないものも覚える）。</p>"
-      + table(
-        ("戦法/禁呪", "系統", "町", "大物・主", "型", "要る数", "効き"),
-        [
-          (
-            tactic_badge(world, tid),
-            escape(cfg["roles"][t["line"]]["name"]),
-            f'<span class="nowrap">{escape(world["places"][foe["town"]]["name"])}</span>',
-            f'<span class="nowrap">{escape(foe["name"])}</span>',
-            f'<span class="nowrap">{escape(cfg["types"][foe["type"]]["monster_name"])}</span>',
-            f"{game.tactic_need(world, tid)} 体",
-            escape(t["text"]),
-          )
-          for tid, t in tac["list"].items()
-          if (foe := game.tactic_foe(world, tid))
-        ],
-      )
-      + '<p class="note">効きは、持ち主の能力で決まる（どの能力かは、表の「効き」のとおり）。呪縛は、戦う相手を弱める。'
-      f"物の怪の討伐数は {SLAIN_SINCE} から数えている。</p>",
-    )
-  )
-  bl = cfg["blessings"]
-  cards.append(
-    (
-      "加護",
-      "<p>加護は、地方・海域ごとに 1 つ決まっていて、能力は上げず、戦いの初めから数えて "
-      f"{B.BOON_PERIOD:g} 秒ごとに 1 度発動するスキル（回数の上限はない）。中身は、その地方・海域の道場の能力に沿っていて、"
-      f"その能力の役割に向く。効きは、持ち主のその能力が {B.BOON_BASE:g} を超えるぶんに比例する（{B.BOON_BASE:g} 以下なら効かない。"
-      "その能力が特徴のもののふほどよく効く）。「次の一撃」「次に受ける一撃」の効きは、発動のあとの 1 回だけに効き、重ねて貯めない。"
-      f"その地方・海域の物の怪を {bl['kills']} 体倒していれば、その加護の祠のある町に着いたときに受ける"
-      "（祠は地方・海域ごとに 1 つ。祠のない地方・海域の加護は、まだ受けられない）。"
-      f"お金は使わない。高札の張り出しの回ごとに 1 つまで。持てるのは {bl['size']} つまでで、枠は最初から空いている。"
-      "埋まっていれば、今の自分と、加護を 1 つずつ入れ替えた自分を比べ、役割に向き、効く加護の数がいちばん多くなる 1 つと入れ替える"
-      "（同じなら、特性の入れ替えと同じ役割の物差しで比べる）。"
-      "どれと替えても強くならなければ受けない（特性・戦法/禁呪・加護が変わるまでは、もう一度は試さない。入れ替えて外した加護も同じ）。</p>"
-      + table(
-        ("加護", "地方・海域", "道場の能力", "向く役割", "効き", "祠のある町"),
-        [
-          (
-            blessing_badge(world, {}, b),
-            f'<span class="nowrap">{escape(game.region_name(world, b))}</span>',
-            escape(B.STAT_NAMES[cfg["dojo"]["stats"][b]]),
-            escape(cfg["roles"][game.blessing_role(world, b)]["name"]),
-            escape(x["text"]),
-            escape(world["places"][town]["name"] if (town := game.blessing_shrine(world, b)) else "—"),
-          )
-          for b, x in bl["list"].items()
-        ],
-      )
-      + (
-        f'<p class="note">{escape("・".join(undecided))}の加護は、その地方・海域を開くときに決める。</p>'
-        if (
-          undecided := [
-            r["name"] for rid, r in [*world["areas"].items(), *world["seas"].items()] if rid not in bl["list"]
-          ]
+  return (
+    "<p>戦法は、能力を上げず、戦い方を変えるスキル。大物・主ごとに 1 つ決まっていて、その大物のいる町の指南所で覚える。"
+    f"主の戦法は{game.FORBIDDEN}と呼ばれ、大物の戦法より強い。{game.FORBIDDEN}は、その主の依頼を貼る町の{game.GOMADO}で授かる。"
+    f"枠は戦法 {tac['size']['elite']}・{game.FORBIDDEN} {tac['size']['boss']} で、はじめから空いている。"
+    f"その大物・主と同じ型の物の怪（どの地方・海域でもよい。大物・主は数えない）を、大物の戦法なら {tac['kills']['elite']} 体、"
+    f"主の禁呪なら {tac['kills']['boss']} 体倒していれば、"
+    f"その町の{game.SHINANJO}（{game.FORBIDDEN}なら{game.GOMADO}）で覚えられる（その大物・主を討っていなくてもよい）。"
+    f"お金は使わない。高札の張り出しの回（{game.auction_period(world)} 行動）ごとに 1 つまで。"
+    "枠が埋まっていれば、1 つずつ入れ替えた自分を比べ（役割の系統の数、同じなら役割の物差し）、強くなるときだけ入れ替える。"
+    f"大物・主をはじめて討つと、その型の要の能力 2 つが、大物なら +{tac['first_kill']['elite']}、"
+    f"主なら +{tac['first_kill']['boss']} 上がる（同じ相手は何度討っても 1 回。役割・二つ名は変わらない）。"
+    "戦法/禁呪には槍・盾・旗の系統があり、2 つ覚えられるときは自分の役割の系統のものを先に覚える（合わないものも覚える）。</p>"
+    + guide_table(
+      ("戦法/禁呪", "系統", "町", "大物・主", "型", "要る数", "効き"),
+      [
+        (
+          tactic_badge(world, tid),
+          escape(cfg["roles"][t["line"]]["name"]),
+          f'<span class="nowrap">{escape(world["places"][foe["town"]]["name"])}</span>',
+          f'<span class="nowrap">{escape(foe["name"])}</span>',
+          f'<span class="nowrap">{escape(cfg["types"][foe["type"]]["monster_name"])}</span>',
+          f"{game.tactic_need(world, tid)} 体",
+          escape(t["text"]),
         )
-        else ""
-      ),
+        for tid, t in tac["list"].items()
+        if (foe := game.tactic_foe(world, tid))
+      ],
+    )
+    + '<p class="note">効きは、持ち主の能力で決まる（どの能力かは、表の「効き」のとおり）。呪縛は、戦う相手を弱める。'
+    f"物の怪の討伐数は {SLAIN_SINCE} から数えている。</p>"
+  )
+
+
+def guide_blessings(world: dict) -> str:
+  """手引きの「加護」。"""
+  cfg = world["season"]
+  bl = cfg["blessings"]
+  return (
+    "<p>加護は、地方・海域ごとに 1 つ決まっていて、能力は上げず、戦いの初めから数えて "
+    f"{B.BOON_PERIOD:g} 秒ごとに 1 度発動するスキル（回数の上限はない）。中身は、その地方・海域の道場の能力に沿っていて、"
+    f"その能力の役割に向く。効きは、持ち主のその能力が {B.BOON_BASE:g} を超えるぶんに比例する（{B.BOON_BASE:g} 以下なら効かない。"
+    "その能力が特徴のもののふほどよく効く）。「次の一撃」「次に受ける一撃」の効きは、発動のあとの 1 回だけに効き、重ねて貯めない。"
+    f"その地方・海域の物の怪を {bl['kills']} 体倒していれば、その加護の祠のある町に着いたときに受ける"
+    "（祠は地方・海域ごとに 1 つ。祠のない地方・海域の加護は、まだ受けられない）。"
+    f"お金は使わない。高札の張り出しの回ごとに 1 つまで。持てるのは {bl['size']} つまでで、枠は最初から空いている。"
+    "埋まっていれば、今の自分と、加護を 1 つずつ入れ替えた自分を比べ、役割に向き、効く加護の数がいちばん多くなる 1 つと入れ替える"
+    "（同じなら、特性の入れ替えと同じ役割の物差しで比べる）。"
+    "どれと替えても強くならなければ受けない（特性・戦法/禁呪・加護が変わるまでは、もう一度は試さない。入れ替えて外した加護も同じ）。</p>"
+    + guide_table(
+      ("加護", "地方・海域", "道場の能力", "向く役割", "効き", "祠のある町"),
+      [
+        (
+          blessing_badge(world, {}, b),
+          f'<span class="nowrap">{escape(game.region_name(world, b))}</span>',
+          escape(B.STAT_NAMES[cfg["dojo"]["stats"][b]]),
+          escape(cfg["roles"][game.blessing_role(world, b)]["name"]),
+          escape(x["text"]),
+          escape(world["places"][town]["name"] if (town := game.blessing_shrine(world, b)) else "—"),
+        )
+        for b, x in bl["list"].items()
+      ],
+    )
+    + (
+      f'<p class="note">{escape("・".join(undecided))}の加護は、その地方・海域を開くときに決める。</p>'
+      if (
+        undecided := [
+          r["name"] for rid, r in [*world["areas"].items(), *world["seas"].items()] if rid not in bl["list"]
+        ]
+      )
+      else ""
     )
   )
+
+
+def guide_rules(world: dict) -> str:
+  """手引きの「戦いの決まり」。"""
+  coef = world["season"]["combat"]["coef"]
   rules = [
     (
       "一騎打ち",
@@ -1288,7 +1299,12 @@ def build_guide(world: dict) -> str:
       "総当たりの番付では、生命が満タンから戦う（冒険の生命には響かない）。時間切れなら、残り生命の割合が多いほうの勝ち",
     ),
   ]
-  cards.append(("戦いの決まり", table(("決まり", "説明"), rules)))
+  return guide_table(("決まり", "説明"), rules)
+
+
+def guide_quests(world: dict) -> str:
+  """手引きの「依頼」。"""
+  cfg = world["season"]
   dv = world.get("deliveries") or {}
   dangers = "・".join(f"{d['power']:g} 倍" for d in dv.get("dangers", []))
   qr = world["quest_reward"]
@@ -1349,7 +1365,12 @@ def build_guide(world: dict) -> str:
         f"報酬は {pc['reward']['gold']}文（勝った時点で受け取る。帰り道で力尽きても失わない）",
       )
     )
-  cards.append(("依頼", table(("場面", "どうなるか"), quest_rows)))
+  return guide_table(("場面", "どうなるか"), quest_rows)
+
+
+def guide_roles(world: dict) -> str:
+  """手引きの「役割」。"""
+  cfg = world["season"]
   role_rows = [
     (
       escape(r["name"]),
@@ -1360,15 +1381,17 @@ def build_guide(world: dict) -> str:
     )
     for rid, r in cfg["roles"].items()
   ]
-  cards.append(
-    (
-      "役割",
-      "<p>もとの能力のうち、いちばん高い能力が入っている役割になる（同じ値なら能力の並びで先のもの。変わらない）。"
-      "道場では役割の能力を学びやすく、特性が埋まったときの入れ替えは役割の物差しで決める（特性）。"
-      "戦法/禁呪は系統の戦法を先に覚え、まだ覚えていない系統の戦法/禁呪を覚えられる町を目指して旅をする（戦法/禁呪）</p>"
-      + table(("役割", "能力", "役目", "特性の入れ替えの物差し", "系統の戦法/禁呪"), role_rows),
-    )
+  return (
+    "<p>もとの能力のうち、いちばん高い能力が入っている役割になる（同じ値なら能力の並びで先のもの。変わらない）。"
+    "道場では役割の能力を学びやすく、特性が埋まったときの入れ替えは役割の物差しで決める（特性）。"
+    "戦法/禁呪は系統の戦法を先に覚え、まだ覚えていない系統の戦法/禁呪を覚えられる町を目指して旅をする（戦法/禁呪）</p>"
+    + guide_table(("役割", "能力", "役目", "特性の入れ替えの物差し", "系統の戦法/禁呪"), role_rows)
   )
+
+
+def guide_travel(world: dict) -> str:
+  """手引きの「旅」。"""
+  cfg = world["season"]
 
   def shares(table_: dict, names: dict) -> str:
     total = sum(table_.values())
@@ -1413,7 +1436,13 @@ def build_guide(world: dict) -> str:
       f"{cfg['fall_rest']} 回ぶん休んでから、また行動する",
     ),
   ]
-  cards.append(("旅", table(("場面", "どうなるか"), travel_rows)))
+  return guide_table(("場面", "どうなるか"), travel_rows)
+
+
+def guide_flow(world: dict) -> str:
+  """手引きの「流れ」。"""
+  cfg = world["season"]
+  sk, tac = cfg["skills"], cfg["tactics"]
   prep, party = cfg["prep"], cfg["combat"]["party"]
   act_steps = [
     f"力尽きたあとなら、休む（{cfg['fall_rest']} 回ぶん）",
@@ -1435,22 +1464,37 @@ def build_guide(world: dict) -> str:
     f"地方・海域の物の怪を {cfg['blessings']['kills']} 体倒していれば、その加護の祠のある町で、加護を受ける"
     f"（{cfg['blessings']['size']} つまで）",
   ]
-  cards.insert(
-    0,
-    (
-      "流れ",
-      "<p>1 回の行動では、上から順に見て、最初に当てはまることをする（依頼を受けるなど、行動回数を使わないことは、したあと続けて次を見る）。"
-      f"張り出しの時刻（{hours_text(posting_hours(world))}）なら、行動の前に高札を貼り替える。行動のたびに、その前の糶で依頼の受け手を決める。</p>"
-      + "<ol>"
-      + "".join(f"<li>{escape(t)}</li>" for t in act_steps)
-      + "</ol>"
-      + "<p>町に着いたら、依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 指南所で戦法を覚える・護摩堂で禁呪を授かる → 祠で加護を受ける、の順にする（どれも行動回数は使わない）。</p>"
-      + "<p>育ち方（能力は旅立ちのときに決まり、強くなるのは、スキルを身につけたときと、大物・主をはじめて討ったときだけ）:</p>"
-      + "<ol>"
-      + "".join(f"<li>{escape(t)}</li>" for t in grow_steps)
-      + "</ol>",
-    ),
+  return (
+    "<p>1 回の行動では、上から順に見て、最初に当てはまることをする（依頼を受けるなど、行動回数を使わないことは、したあと続けて次を見る）。"
+    f"張り出しの時刻（{hours_text(posting_hours(world))}）なら、行動の前に高札を貼り替える。行動のたびに、その前の糶で依頼の受け手を決める。</p>"
+    + "<ol>"
+    + "".join(f"<li>{escape(t)}</li>" for t in act_steps)
+    + "</ol>"
+    + "<p>町に着いたら、依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 指南所で戦法を覚える・護摩堂で禁呪を授かる → 祠で加護を受ける、の順にする（どれも行動回数は使わない）。</p>"
+    + "<p>育ち方（能力は旅立ちのときに決まり、強くなるのは、スキルを身につけたときと、大物・主をはじめて討ったときだけ）:</p>"
+    + "<ol>"
+    + "".join(f"<li>{escape(t)}</li>" for t in grow_steps)
+    + "</ol>"
   )
+
+
+GUIDE_CARDS = (  # 手引きの項目（出す順）と、中身を作る関数
+  ("流れ", guide_flow),
+  ("能力", guide_stats),
+  ("型", guide_types),
+  ("特性", guide_skills),
+  ("戦法/禁呪", guide_tactics),
+  ("加護", guide_blessings),
+  ("戦いの決まり", guide_rules),
+  ("依頼", guide_quests),
+  ("役割", guide_roles),
+  ("旅", guide_travel),
+)
+
+
+def build_guide(world: dict) -> str:
+  """手引き: 能力・型・スキル・戦いの決まり・旅の決まりの説明（値は world/ から）。"""
+  cards = [(title, make(world)) for title, make in GUIDE_CARDS]
   nav = (
     '<p class="guide-nav">'
     + "".join(f'<a class="pill" href="#g{i}">{escape(h)}</a>' for i, (h, _) in enumerate(cards))

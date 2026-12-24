@@ -334,7 +334,7 @@ def fighter(world: dict, state: dict, hp: float | None = None, team: dict | None
 
 
 def team_fighters(world: dict, states: list[dict], current: bool = False) -> list[dict]:
-  """組（状態の一覧）の fighter。禁呪（結界・甘露）と旗の効き（呪縛・鼓舞。#681）は組の全員に効く（持ち主の能力で決まる。#584）。
+  """組（状態の一覧）の fighter。禁呪（結界・甘露）と旗の効き（battle.aura）は組の全員に効く（持ち主の能力で決まる。#584）。
   current なら今の生命から（大物・主の依頼。#606）、そうでなければ最大生命から（調練など）。"""
   team = B.aura([(stats(world, s), tactic_effects(world, s)) for s in states])
   team |= B.boon_aura([(stats(world, s), boons(world, s)) for s in states])  # 旗の加護（疾風・気合。#684）も組の全員に

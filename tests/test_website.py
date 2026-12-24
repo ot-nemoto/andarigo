@@ -785,7 +785,7 @@ class PagesTest(unittest.TestCase):
     self.assertIn("<th>護摩堂</th><td>なし</td>", card)  # 江戸には主の依頼がない
     self.assertIn("<th>指南所</th><td><span", card)  # 江戸の指南所は海坊主の戦法
     oshima = html.split('id="oshima"')[1].split('<div class="card')[0]
-    self.assertIn("<th>指南所</th><td><span", oshima)  # 大島の指南所は磯撫の仁王立ち（#693）
+    self.assertIn("<th>指南所</th><td><span", oshima)  # 大島の指南所は磯撫の仁王（#693）
     self.assertIn("<th>祠</th><td>なし</td>", card)
     rows = ("道場", "指南所", "護摩堂", "祠", "旅籠", "店")
     for town in WORLD["towns"]:

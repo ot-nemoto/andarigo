@@ -71,7 +71,7 @@ class DisplayTest(unittest.TestCase):
     self.assertIn(f"〔{game.FORBIDDEN}〕", full[3])
     self.assertIn("加護: 坂東・大海（2/2）", full[3])
     self.assertIn(
-      "坂東の加護〔剛撃〕、大海の加護〔受け流し〕", view.build_text(WORLD, states[1])
+      "坂東の加護〔剛撃〕、大海の加護〔流水〕", view.build_text(WORLD, states[1])
     )  # 詳細には名も出す（#684）
 
   def test_location_shows_each_quest_and_its_step(self):

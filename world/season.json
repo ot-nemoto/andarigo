@@ -58,17 +58,17 @@
   "list": {
    "undying": {"name": "不屈", "foe": "sea_monk", "effect": "undying", "value": 0.008, "text": "戦いに 1 度、倒れる一撃を (体力＋機動)÷2 × 0.8% の割合で耐え、最大 HP の 30%（受ける前のほうが少なければそのまま）で踏みとどまる"},
    "rally": {"name": "鼓舞", "foe": "great_eagle", "effect": "rally", "value": 0.003, "text": "一撃が (気力＋機動)÷2 × 0.3% 重い（50% まで）"},
-   "parry": {"name": "受太刀", "foe": "rock_golem", "effect": "parry", "value": 0.004, "text": "相手の一撃をガードしたら、自分の一撃の 防御 × 0.4% で斬り返す"},
+   "parry": {"name": "返刃", "foe": "rock_golem", "effect": "parry", "value": 0.004, "text": "相手の一撃をガードしたら、自分の一撃の 防御 × 0.4% で斬り返す"},
    "afterimage": {"name": "残影", "foe": "yeti", "effect": "afterimage", "value": 0.006, "text": "相手の一撃をかわしたときの反撃が 見切 × 0.6% 重い"},
    "hex": {"name": "呪縛", "foe": "nue", "effect": "hex", "value": 0.0015, "text": "戦いの間、相手の武力・武芸が (気力＋機動)÷2 × 0.15% 下がる（50% まで）"},
    "charge": {"name": "猛進", "foe": "tenryu_serpent", "effect": "charge", "value": 0.008, "text": "一撃が ((体力＋機動)÷2 − 40) × 0.8% 重い"},
    "combo": {"name": "連撃", "foe": "giant_centipede", "effect": "combo", "value": 0.003, "text": "一撃が当たったら、武芸 × 0.3% の割合でもう一撃（80% まで）"},
    "wall": {"name": "鉄壁", "foe": "ushi_oni", "effect": "wall", "value": 0.005, "text": "受ける一撃のダメージが ((防御＋見切)÷2 − 40) × 0.5% 減る（60% まで。反撃で受ける分は変わらない）"},
-   "cover": {"name": "仁王立ち", "foe": "isonade", "effect": "cover", "value": 0.006, "text": "生命が減るほど、受ける一撃のダメージが減る（減った生命の割合に (防御＋体力)÷2 × 0.6% を掛けた分。80% まで。反撃で受ける分は変わらない）"},
+   "cover": {"name": "仁王", "foe": "isonade", "effect": "cover", "value": 0.006, "text": "生命が減るほど、受ける一撃のダメージが減る（減った生命の割合に (防御＋体力)÷2 × 0.6% を掛けた分。80% まで。反撃で受ける分は変わらない）"},
    "guile": {"name": "虚実", "foe": "kainan_hoshi", "effect": "guile", "value": 0.003, "text": "自分の一撃のかわされやすさが (武芸＋軍略)÷2 × 0.3% 減る（80% まで）"},
    "bind": {"name": "影縫", "foe": "yahirowani", "effect": "bind", "value": 0.006, "text": "戦いの間、相手の一撃の間隔が (気力＋機動)÷2 × 0.6% のびる（60% まで）"},
    "aegis": {"name": "護法", "foe": "shichinin_bozu", "effect": "aegis", "value": 0.001, "text": "戦いの初めに守りが付き、最大 HP の (気力＋機動)÷2 × 0.1% まで、受けるダメージを引き受ける（30% まで。その戦いの間だけ）"},
-   "barrier": {"name": "結界", "foe": "den_lord", "effect": "barrier", "value": 0.006, "text": "受ける一撃のダメージ（受太刀の斬り返しも）が (防御＋見切)÷2 × 0.6% 減る（50% まで。反撃で受ける分は変わらない）"},
+   "barrier": {"name": "結界", "foe": "den_lord", "effect": "barrier", "value": 0.006, "text": "受ける一撃のダメージ（返刃の斬り返しも）が (防御＋見切)÷2 × 0.6% 減る（50% まで。反撃で受ける分は変わらない）"},
    "nectar": {"name": "甘露", "foe": "akiba_sanjakubo", "effect": "nectar", "value": 0.006, "text": "疲れ方が (気力＋体力)÷2 × 0.6% ゆるく（80% まで）、1 秒ごとに最大 HP の (気力＋体力)÷2 × 0.008% が戻る"}
   }
  },
@@ -83,7 +83,7 @@
    "kinai": {"name": "連閃", "effect": "flurry", "value": 0.014, "text": "5 秒ごとに、次の一撃のあと、すぐにもう一撃（割合は「武芸が 50 を超えるぶん × 1.4%」）"},
    "saigoku": {"name": "奇策", "effect": "feint", "value": 0.004, "text": "5 秒ごとに、次の一撃が、かわされず、ガードされず、読み打ちになる（割合は「軍略が 50 を超えるぶん × 0.4%」）"},
    "kyushu": {"name": "気合", "effect": "spirit", "value": 0.025, "text": "5 秒ごとに、疲れが戻る（「気力が 50 を超えるぶん × 0.025 秒」）"},
-   "pacific": {"name": "受け流し", "effect": "flow", "value": 0.007, "text": "5 秒ごとに、次に受ける一撃（かわしたものは数えない）を受け流し（反撃はしない）、相手の次の一撃までの待ちを 1 秒のばす（割合は「見切が 50 を超えるぶん × 0.7%」）"}
+   "pacific": {"name": "流水", "effect": "flow", "value": 0.007, "text": "5 秒ごとに、次に受ける一撃（かわしたものは数えない）を受け流し（反撃はしない）、相手の次の一撃までの待ちを 1 秒のばす（割合は「見切が 50 を超えるぶん × 0.7%」）"}
   },
   "shrines": {"bando": "odawara", "tokai": "ujiyamada", "pacific": "oshima"}
  },

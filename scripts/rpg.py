@@ -229,6 +229,9 @@ def advance_heroes(
   return errors
 
 
+GOALS_PER_RUN = 10  # 1 回の実行で目標の戦法を決める人数（1 人に数秒かかるので分ける。残りは次の実行で決める。#776）
+
+
 def advance_all(
   world: dict, today: date, actions: int | None, dry_run: bool, batch: str = "all", hours: int = 23
 ) -> int:
@@ -281,9 +284,12 @@ def advance_all(
   names = copy.deepcopy(members)
   store.record_names(names, roster, {hero["id"] for hero, _ in states})
   rename = store.renamer(names, roster)
+  undecided = [state for _, state in states if state["goals"] is None][:GOALS_PER_RUN]
   for hero, state in states:
     try:  # 名前は名簿のもの。日誌に残る前の名前も今の名前にする
       store.apply_roster(world, hero, state, rename)
+      if any(state is x for x in undecided):  # 目標の戦法（もとの能力だけで決まるので、1 度だけ）
+        state["goals"] = game.choose_goals(world, state)
       loaded[hero["id"]] = (hero, state, pending_days(world, state, today, upto))
     except (Exception, SystemExit) as e:  # noqa: BLE001
       fail(hero, e)

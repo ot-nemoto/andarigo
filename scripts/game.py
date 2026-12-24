@@ -31,6 +31,7 @@ RECORD_KEYS = (
   "quests_failed",
   "hunts_done",
   "delivers_done",
+  "escorts_done",
   "deaths",
   "skills_learned",
   "elites_won",  # 討った大物（前の形式の組で討っても、1 人 1 体と数える）
@@ -65,47 +66,43 @@ def skill_size(world: dict) -> int:
 
 
 def tactics(world: dict) -> dict:
-  """戦法の一覧（season.json の tactics.list。{戦法の ID: {line, name, foe, effect, value, text}}。#574・#578）。"""
+  """戦法の一覧（season.json の tactics.list。{戦法の ID: {name, foe, effect, value, text}}。#574・#578）。"""
   return world["season"]["tactics"]["list"]
-
-
-def tactic_line(world: dict, tid: str) -> str:
-  """戦法の系統（役割の ID。槍・盾・旗。#683）。"""
-  return tactics(world)[tid]["line"]
 
 
 RENAMED_TACTICS = {"insight": "hex", "focus": "rally"}  # 作り直した戦法（#683。看破 → 呪縛、調息 → 鼓舞）
 
 
+def goals(state: dict) -> list[str]:
+  """目標の戦法（choose_goals で決めたもの。決まる前は空。#776）。"""
+  return state.get("goals") or []
+
+
 def goal_towns(world: dict, state: dict) -> list[str]:
-  """目指す町（#683）: 自分の役割の系統の戦法/禁呪で、まだ覚えていないものを覚えられる町（大物の町の指南所・主の町の護摩堂）。
-  開いている町だけ。どれも覚えていれば空（目指さない）。覚えるのに要る討伐数と枠の空きは見ない（枠が埋まっていれば入れ替えを試す。#703）。"""
-  rid = role(world, state)
-  towns = {
-    tactic_foe(world, tid)["town"]
-    for tid in tactics(world)
-    if tactic_line(world, tid) == rid and tid not in state["tactics"]
-  }
+  """目指す町（#683・#776）: 覚えたい戦法/禁呪（wanted_tactics）を覚えられる町（大物の町の指南所・主の町の護摩堂）。
+  開いている町だけ。覚えたいものがなければ空（目指さない）。覚えるのに要る討伐数は見ない。"""
+  towns = {tactic_foe(world, tid)["town"] for tid in wanted_tactics(world, state)}
   return [t for t in world["towns"] if t in towns]
 
 
 def wanted_tactics(world: dict, state: dict) -> list[str]:
-  """これから覚えたい戦法/禁呪（#749）: 自分の役割の系統で、まだ覚えていないもの。みな覚えていれば、枠の空いている種類
-  （戦法・禁呪）の、ほかの系統のもの。枠も埋まっていれば空。"""
-  rest = [tid for tid in tactics(world) if tid not in state["tactics"]]
-  if own := [tid for tid in rest if tactic_line(world, tid) == role(world, state)]:
-    return own
+  """これから覚えたい戦法/禁呪（#749・#776）: まだ覚えていない目標の戦法。目標がみな済めば、枠の空いている種類（戦法・禁呪）の
+  もの。枠も埋まっていれば空。前に断ったもの・入れ替えて外したものは除く（特性が変わるたびに試しに戻ると、旅ばかりになって
+  稼げなくなるため。その町に着いたときに、何か変わっていればもう一度試す）。"""
+  rest = [t for t in tactics(world) if t not in state["tactics"] and t not in state["tactic_declined"]]
+  if aims := [tid for tid in rest if tid in goals(state)]:
+    return aims
   free = {kind for kind in PARTY_TYPES if len(held_tactics(world, state, kind)) < tactic_size(world, kind)}
   return [tid for tid in rest if tactic_kind(world, tid) in free]
 
 
 def wanted_blessings(world: dict, state: dict) -> list[str]:
-  """これから受けたい加護（#749）: 枠が空いていれば、持っていないものどれでも。埋まっていれば、自分の役割に合い、効くものだけ
-  （効かないものは、着いても入れ替えない。blessing_rank）。"""
+  """これから受けたい加護（#749）: 枠が空いていれば、持っていないものどれでも。埋まっていれば、効くもので、
+  前に断っても外してもいないものだけ（wanted_tactics と同じ）。"""
   free = len(state["blessings"]) < blessing_size(world)
-  rid, st = role(world, state), stats(world, state)
+  st = stats(world, state)
   rest = [b for b in blessings(world) if b not in state["blessings"]]
-  return [b for b in rest if free or (blessing_role(world, b) == rid and works(world, st, b))]
+  return [b for b in rest if free or (works(world, st, b) and b not in state["blessing_declined"])]
 
 
 def needed_types(world: dict, state: dict) -> set[str]:
@@ -116,18 +113,17 @@ def needed_types(world: dict, state: dict) -> set[str]:
 
 
 def ready_towns(world: dict, state: dict) -> list[str]:
-  """覚えたい戦法/禁呪・加護を、着けばすぐ覚えられる町（要る討伐数に足りている。#749）。前に断って、そのあと特性・戦法/禁呪・加護が
-  変わっていないものと、今いる町から行けない町は除く。"""
-  mark, by_type, by_region = skill_mark(state), type_kills(world, state), region_kills(world, state)
+  """覚えたい戦法/禁呪・加護を、着けばすぐ覚えられる町（要る討伐数に足りている。#749）。前に断ったもの
+  （wanted_tactics・wanted_blessings）と、今いる町から行けない町は除く。"""
+  by_type, by_region = type_kills(world, state), region_kills(world, state)
   towns = {
     tactic_foe(world, tid)["town"]
     for tid in wanted_tactics(world, state)
     if by_type.get(tactic_foe(world, tid)["type"], 0) >= tactic_need(world, tid)
-    and state["tactic_declined"].get(tid) != mark
   } | {
     blessing_shrine(world, b)
     for b in wanted_blessings(world, state)
-    if by_region.get(b, 0) >= blessing_cfg(world)["kills"] and state["blessing_declined"].get(b) != mark
+    if by_region.get(b, 0) >= blessing_cfg(world)["kills"]
   }
   near = world["dist"].get(state["place"], {})
   return [t for t in world["towns"] if t in towns and (t == state["place"] or t in near)]
@@ -231,12 +227,6 @@ def blessing_info(world: dict, bid: str) -> dict:
   return blessings(world)[bid]
 
 
-def blessing_role(world: dict, bid: str) -> str:
-  """加護の向く役割（その地方・海域の道場の能力が入っている役割。#684）。"""
-  stat = world["season"]["dojo"]["stats"][bid]
-  return next(rid for rid, r in world["season"]["roles"].items() if stat in r["stats"])
-
-
 def blessing_text(world: dict, state: dict, bid: str) -> str:
   """加護の表示（例:「坂東の加護〔剛撃〕」）。"""
   return f"{blessing_name(world, bid)}〔{blessing_info(world, bid)['name']}〕"
@@ -305,7 +295,7 @@ def skill_text(world: dict, skill: dict) -> str:
 
 def stats(world: dict, state: dict) -> dict:
   """戦うときの能力: もとの能力 ＋ はじめて討った大物・主で上がった分（#703）＋ スキルと、最大生命。
-  状態には書かず、その場で作る。役割・二つ名は、もとの能力だけで決まる。"""
+  状態には書かず、その場で作る。二つ名と道場で出る能力（top_stats）は、もとの能力だけで決まる。"""
   out = {k: float(v) for k, v in state["stats"].items()}
   for k, v in first_kill_gains(world, state).items():
     out[k] += v
@@ -316,12 +306,13 @@ def stats(world: dict, state: dict) -> dict:
 
 
 SWAP_TRIALS = 100  # スキルを付け替えるか決めるとき、調練の型 1 つと戦う回数
-MARK_HEAD = "2:"  # 加護の入れ替えを断ったときの印の頭（#684 で物差しを変えた）
+GOAL_TRIALS = 36  # 目標の戦法を選ぶとき、調練の型 1 つと戦う回数（1 人 42 通り。#776）
+MARK_HEAD = "4:"  # 戦法/禁呪・加護の入れ替えを断ったときの印の頭（物差しを変えたら進める。#684・#771・#776）
 
 
 def skill_mark(state: dict) -> str:
   """特性・戦法/禁呪・加護の印（入れ替えを断ったときから、物差しが変わりうるものが変わったかを見る）。
-  頭に MARK_HEAD を付ける（物差しを変えた #684 より前の印と見分ける）。"""
+  頭に MARK_HEAD を付ける（物差しを変える前の印と見分ける）。"""
   held = [state["skills"], state["tactics"], state["blessings"]]
   return MARK_HEAD + json.dumps(held, ensure_ascii=False, sort_keys=True)
 
@@ -333,10 +324,11 @@ def fighter(world: dict, state: dict, hp: float | None = None, team: dict | None
 
 
 def team_fighters(world: dict, states: list[dict], current: bool = False) -> list[dict]:
-  """組（状態の一覧）の fighter。禁呪（結界・甘露）と旗の効き（呪縛・鼓舞。#681）は組の全員に効く（持ち主の能力で決まる。#584）。
+  """組（状態の一覧）の fighter。禁呪（結界・甘露）と、組に効く戦法の効き（battle.aura）は組の全員に効く（持ち主の能力で決まる。#584）。
   current なら今の生命から（大物・主の依頼。#606）、そうでなければ最大生命から（調練など）。"""
   team = B.aura([(stats(world, s), tactic_effects(world, s)) for s in states])
-  team |= B.boon_aura([(stats(world, s), boons(world, s)) for s in states])  # 旗の加護（疾風・気合。#684）も組の全員に
+  # 組に効く加護（疾風・気合。#684）も
+  team |= B.boon_aura([(stats(world, s), boons(world, s)) for s in states])
   return [fighter(world, s, s["hero"]["hp"] if current else None, team) for s in states]
 
 
@@ -363,49 +355,59 @@ def type_duels(world: dict, state: dict, skills: list, seed: str, n: int = SWAP_
   return out
 
 
-def blessing_rank(world: dict, state: dict, held: list, seed: str) -> tuple[tuple, dict]:
-  """加護を held にしたときの物差し（#684）: (役割に合い、効く加護の数, 役割の物差し swap_measure) と、日誌に書く数。
-  効く加護は、道場の能力が battle.BOON_BASE を超えていて、効きが 0 にならないもの。"""
-  me = {**state, "blessings": held}
-  rid, st = role(world, state), stats(world, state)
-  fit = sum(1 for b in held if blessing_role(world, b) == rid and works(world, st, b))
-  value, shown = swap_measure(world, me, state["skills"], seed)
-  return (fit, value), {"役割に合い効く加護": f"{fit}", **shown}
+def choose_goals(world: dict, state: dict) -> list[str]:
+  """目標の戦法（#776）: もとの能力だけのもののふ（特性・戦法・加護・はじめて討った分なし）に、大物の戦法を枠の数（4）まで、
+  調練の型に勝つ割合がいちばん高くなるものから 1 つずつ選んで持たせたもの（選んだ順。同じなら season.json の並びで先のもの）。
+  開いている町で覚えられるものから選ぶ。主の禁呪は入れない（枠が別で、2 つしかない）。
+  もとの能力は変わらないので、1 度だけ決めて状態に残す（1 人に数秒かかる。rpg.decide_goals）。"""
+  me = {**state, "skills": [], "blessings": [], "slain": {}}
+  rest = goal_pool(world)
+  chosen: list[str] = []
+  while rest and len(chosen) < tactic_size(world, "elite"):
+    seed = f"goal-{state['id']}-{len(chosen)}"
+    wins = {t: type_duels(world, {**me, "tactics": [*chosen, t]}, [], seed, GOAL_TRIALS)["wins"] for t in rest}
+    best = max(rest, key=wins.get)  # 同じなら先のもの
+    chosen.append(best)
+    rest.remove(best)
+  return chosen
 
 
-def tactic_rank(world: dict, state: dict, held: list, seed: str) -> tuple[tuple, dict]:
-  """戦法/禁呪を held にしたときの物差し（#703。加護の blessing_rank と同じ形）: (役割の系統の戦法/禁呪の数,
-  役割の物差し swap_measure) と、日誌に書く数。"""
-  me = {**state, "tactics": held}
-  rid = role(world, state)
-  fit = sum(1 for t in held if tactic_line(world, t) == rid)
-  value, shown = swap_measure(world, me, state["skills"], seed)
-  return (fit, value), {"役割の系統": f"{fit}", **shown}
+def goal_pool(world: dict) -> list[str]:
+  """目標の戦法に選べるもの（開いている町の指南所で覚えられる、大物の戦法）。"""
+  return [
+    t for t in tactics(world) if tactic_kind(world, t) == "elite" and tactic_foe(world, t)["town"] in world["towns"]
+  ]
+
+
+def goals_ok(world: dict, value) -> bool:
+  """状態の目標の戦法が、今の world/ で選べる戦法で、枠の数だけあるか（なければ決め直す）。"""
+  pool = goal_pool(world)
+  return (
+    isinstance(value, list)
+    and all(isinstance(t, str) and t in pool for t in value)
+    and len(set(value)) == len(value) == min(len(pool), tactic_size(world, "elite"))
+  )
+
+
+def with_goals(world: dict, state: dict) -> dict:
+  """戦法の空いている枠に、まだ覚えていない目標の戦法を入れたつもりの状態（特性を比べるとき。#776）。
+  先に付けた特性が、あとで覚える戦法に合わなくなるのを防ぐ。"""
+  free = max(0, tactic_size(world, "elite") - len(held_tactics(world, state, "elite")))
+  rest = [t for t in goals(state) if t not in state["tactics"]]
+  return {**state, "tactics": [*state["tactics"], *rest[:free]]}
 
 
 def odds_text(before: dict, after: dict) -> str:
-  """日誌に書く、入れ替える前と後の物差しの数（例:「（役割の系統 1 → 2・気力＋機動 120 → 130）」）。"""
+  """日誌に書く、入れ替える前と後の物差しの数（例:「（調練の型に勝つ割合 52.0% → 53.5%）」）。"""
   return "（" + "・".join(f"{k} {v} → {after[k]}" for k, v in before.items()) + "）"
 
 
 def swap_measure(world: dict, state: dict, skills: list, seed: str) -> tuple[float, dict]:
-  """特性を入れ替えるときの物差し（役割ごと。#682）。(大きいほど良い値, 日誌に書く数 {名前: 値})。
-  - 槍: 調練の型を倒す速さ。時間切れでなく倒して勝った数 ÷ 戦った秒の合計（1 分あたりの数にして書く）
-  - 盾: 狙われやすさ（防御＋体力）× 倒れずにいられる長さ（戦った秒の合計 ÷ 減った生命の割合の合計。
-    同じ減り方でいつまで立っていられるか）
-  - 旗: 気力＋機動（特性込み。組の全員に効く呪縛・鼓舞の効きが決まる能力）。戦わせない"""
-  rid = role(world, state)
-  if rid == "banner":
-    st = stats(world, {**state, "skills": skills})
-    v = st["spi"] + st["mob"]
-    return v, {"気力＋機動": f"{v:.0f}"}
+  """特性・戦法/禁呪・加護を入れ替えるときの物差し（全員同じ。#776）: 調練の型に勝つ割合（勝った数 ÷ 戦った数）。
+  (大きいほど良い値, 日誌に書く数 {名前: 値})。"""
   d = type_duels(world, state, skills, seed)
-  if rid == "spear":
-    v = d["kills"] / d["time"] * 60 if d["time"] else 0.0
-    return v, {"調練の型を 1 分に倒す数": f"{v:.3f}"}
-  st = stats(world, {**state, "skills": skills})
-  aim, last = st["guard"] + st["vit"], d["time"] / max(d["lost"], 1e-9)
-  return aim * last, {"防御＋体力": f"{aim:.0f}", "倒れずにいられる長さ": f"{last:.1f}秒"}
+  v = d["wins"] / d["fights"]
+  return v, {"調練の型に勝つ割合": f"{v:.1%}"}
 
 
 def coef(world: dict) -> dict:
@@ -418,17 +420,9 @@ def dojo_stat(world: dict, town: str) -> str:
   return world["season"]["dojo"]["stats"][world["places"][town]["area"]]
 
 
-def role(world: dict, state: dict) -> str:
-  """もののふの役割（season.json の roles の ID。#680）。もとの能力のうち、いちばん高い能力が入っている役割
-  （同じ値なら能力の順で先のもの。二つ名と同じ決め方）。もとの能力は変わらないので、役割も変わらない。"""
-  stats = state["stats"]
-  best = max(B.STATS, key=lambda k: stats.get(k, 0))
-  return next(rid for rid, r in world["season"]["roles"].items() if best in r["stats"])
-
-
-def role_info(world: dict, state: dict) -> dict:
-  """もののふの役割の決まり（{name, text, stats}）。"""
-  return world["season"]["roles"][role(world, state)]
+def top_stats(world: dict, state: dict) -> list[str]:
+  """もとの能力の高いほうから dojo.top（3）個（同じ値なら能力の順で先のもの。道場で学びやすい能力。#776）。"""
+  return sorted(B.STATS, key=lambda k: -state["stats"].get(k, 0))[: world["season"]["dojo"]["top"]]
 
 
 def title_pool(world: dict, stats: dict) -> list[str]:
@@ -472,7 +466,7 @@ def hero_titles(world: dict, rows: list[dict]) -> dict[str, str]:
 
 # ---- 状態 -----------------------------------------------------------------------------
 def new_record() -> dict:
-  """これまでの数（倒した物の怪・依頼の達成と失敗・討伐と配達ごとの達成・力尽きた回数・学んだスキル）。"""
+  """これまでの数（倒した物の怪・依頼の達成と失敗・討伐・配達・護衛ごとの達成・力尽きた回数・学んだスキル）。"""
   return dict.fromkeys(RECORD_KEYS, 0)
 
 
@@ -489,6 +483,7 @@ def new_state(world: dict, hero_id: str = "h1", name: str = "もののふ") -> d
     "stats": random_stats(world, hero_id),
     "skills": [],  # 特性（{"stat", "kind", "value"} の一覧。skills.size まで。#576）
     "tactics": [],  # 覚えた戦法の ID（覚えた順。#574）
+    "goals": None,  # 目標の戦法の ID（選んだ順。1 度だけ決める。None はまだ決めていない。#776）
     "blessings": [],  # 持っている加護（地方・海域の ID。#660）
     "blessing_declined": {},  # 入れ替えても強くならず、覚えなかった加護（{加護: そのときの特性・加護の印}）
     "tactic_declined": {},  # 入れ替えても強くならず、覚えなかった戦法/禁呪（{戦法: そのときの特性・戦法・加護の印}。#703）
@@ -549,12 +544,14 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
   held = state.get("tactics") if isinstance(state.get("tactics"), list) else []
   held = [RENAMED_TACTICS.get(x, x) for x in held if isinstance(x, str)]  # 看破 → 呪縛・調息 → 鼓舞（#683）
   state["tactics"] = [t for t in dict.fromkeys(held) if t in tactics(world)]
+  if not goals_ok(world, state.get("goals")):  # #776 より前の状態にはない。進めるときに決める（rpg.decide_goals）
+    state["goals"] = None
   held = state.get("blessings") if isinstance(state.get("blessings"), list) else []  # #660 より前の状態にはない
   state["blessings"] = [b for b in dict.fromkeys(x for x in held if isinstance(x, str)) if b in blessings(world)][
     : blessing_size(world)
   ]
   declined = state.get("blessing_declined") if isinstance(state.get("blessing_declined"), dict) else {}
-  state["blessing_declined"] = {  # 物差しを変えた #684 より前の印は捨てる（もう一度試す）
+  state["blessing_declined"] = {  # 物差しを変える前（#776 より前）の印は捨てる（もう一度試す）
     k: v for k, v in declined.items() if k in blessings(world) and isinstance(v, str) and v.startswith(MARK_HEAD)
   }
   declined = state.get("tactic_declined") if isinstance(state.get("tactic_declined"), dict) else {}  # #703 より前はない
@@ -623,10 +620,12 @@ def save_state(state: dict, path: Path) -> None:
 
 # ---- 依頼 -----------------------------------------------------------------------------
 PARTY_TYPES = ("elite", "boss")  # 大物・主の依頼（1 人で挑む。#726 より前は何人かで組んで挑んだ）
-QUEST_TYPES = ("hunt", "deliver", "patrol", *PARTY_TYPES)
+CARRY_TYPES = ("deliver", "escort")  # 別の町へ運ぶ・送る依頼（配達・護衛）
+QUEST_TYPES = ("hunt", *CARRY_TYPES, "patrol", *PARTY_TYPES)
 DONE_RECORDS = {
   "hunt": "hunts_done",
   "deliver": "delivers_done",
+  "escort": "escorts_done",
   "elite": "elites_won",
   "boss": "bosses_won",
 }  # 達成の数
@@ -760,11 +759,20 @@ DAY_START_HOUR = 6  # ゲームの 1 日が始まる時刻（JST。1 回目の�
 SLOT_HOURS = 2  # 行動の間の時間（1 回目は DAY_START_HOUR の 1 時間後。#611）
 
 
+def clock(d: date, hour: int) -> tuple[date, int]:
+  """ゲームの日 d の hour 時（24 以上なら次の日）を、暦の (日付, 時) にする。"""
+  return d + timedelta(days=hour // 24), hour % 24
+
+
+def action_time(d: date, n: int) -> tuple[date, int]:
+  """ゲームの日 d の n 回目（1 から）の行動の、暦の (日付, 時)（JST。1 回目は 7 時、10〜12 回目は次の暦の日。#765）。"""
+  return clock(d, DAY_START_HOUR + 1 + (n - 1) * SLOT_HOURS)
+
+
 def posting_time(world: dict, t: int) -> tuple[date, int]:
   """通し番号 t の張り出しの、暦の (日付, 時)（JST。0 時の張り出しは、次の暦の日）。"""
   d, period = tick_date(world, t)
-  hour = DAY_START_HOUR + period * SLOT_HOURS * auction_period(world)
-  return d + timedelta(days=hour // 24), hour % 24
+  return clock(d, DAY_START_HOUR + period * SLOT_HOURS * auction_period(world))
 
 
 def postings_per_day(world: dict) -> int:
@@ -983,7 +991,8 @@ def danger_rate(world: dict, quest: dict) -> float:
 
 def finish_quest(world: dict, quest: dict, town: str) -> dict:
   """必要な行動力と、報酬（お金。#588）をつける（期限はない。#558）。
-  討伐は action × 行動力（3）+ kill × 倒す数、配達は action × 行動力（距離）× 危なさの倍率。"""
+  討伐は action × 行動力（3）+ kill × 倒す数、配達は action × 行動力（距離）× 危なさの倍率、
+  護衛は escort × 行動力（距離。#761）。"""
   base = world["quest_reward"]
   if quest["type"] == "hunt":
     quest["steps"] = hunt_steps()
@@ -992,7 +1001,7 @@ def finish_quest(world: dict, quest: dict, town: str) -> dict:
     gold = base["action"] * cost + base["kill"] * quest["count"]
   else:
     cost = world["dist"][town][quest["place"]]
-    gold = base["action"] * cost * danger_rate(world, quest)
+    gold = base["escort"] * cost if quest["type"] == "escort" else base["action"] * cost * danger_rate(world, quest)
   quest.update(town=town, progress=0, deadline=None, cost=cost, reward={"gold": W.half_up(gold)})
   quest.pop("rank", None)
   return quest
@@ -1008,7 +1017,7 @@ def make_town_quest(world: dict, q: dict, town: str) -> dict:
   if q["type"] == "hunt":
     quest = {"type": "hunt", "place": q["to"], "report": town, "monster": q["monster"], "count": q["count"]}
   else:
-    quest = {"type": "deliver", "place": q["to"], "report": q["to"], "monster": None, "count": 1}
+    quest = {"type": q["type"], "place": q["to"], "report": q["to"], "monster": None, "count": 1}
   quest.update(template=q["id"], name=q["name"], text=q.get("text", ""))
   return finish_quest(world, quest, town)
 
@@ -1043,11 +1052,16 @@ def common_hunt(world: dict, t: dict, town: str, rng: random.Random) -> dict | N
   }
 
 
+def far_towns(world: dict, town: str) -> list[str]:
+  """配達・護衛の届け先になる町（season.json の deliver_range 以内。隣町より先もある）。"""
+  top, dist = world["season"]["deliver_range"], world["dist"][town]
+  return [p for p in world["towns"] if p != town and dist.get(p, top + 1) <= top]
+
+
 def common_deliver(world: dict, town: str, rng: random.Random) -> dict | None:
   """共通の配達（届け先は season.json の deliver_range 以内の町）。届け先と危なさを均等に選ぶ。
   荷物は、町の荷物とどの町でも使う荷物（_any）のうち、危なさに合うものから選ぶ。"""
-  cfg, dist, dv = world["season"], world["dist"][town], world["deliveries"]
-  towns = [p for p in world["towns"] if p != town and dist.get(p, cfg["deliver_range"] + 1) <= cfg["deliver_range"]]
+  dv, towns = world["deliveries"], far_towns(world, town)
   if not towns:
     return None
   to = rng.choice(towns)
@@ -1059,9 +1073,23 @@ def common_deliver(world: dict, town: str, rng: random.Random) -> dict | None:
   return quest
 
 
+def common_escort(world: dict, town: str, rng: random.Random) -> dict | None:
+  """共通の護衛（#761）。届け先は配達と同じ範囲から、送る人と頼み方の文は quests.json の escorts から、均等に選ぶ。"""
+  if not (towns := far_towns(world, town)):
+    return None
+  to, who = rng.choice(towns), rng.choice(world["escorts"]["who"])
+  text = rng.choice(world["escorts"]["texts"]).format(who=who, to=world["places"][to]["name"])
+  quest = {"type": "escort", "place": to, "report": to, "monster": None, "count": 1}
+  quest.update(who=who, name=f"{who}の護衛", text=text)
+  return quest
+
+
 def make_quest(world: dict, t: dict, town: str, rng: random.Random) -> dict | None:
-  """共通の依頼（討伐か配達）。"""
-  quest = common_hunt(world, t, town, rng) if t["type"] == "hunt" else common_deliver(world, town, rng)
+  """共通の依頼（討伐・配達・護衛）。"""
+  if t["type"] == "hunt":
+    quest = common_hunt(world, t, town, rng)
+  else:
+    quest = (common_escort if t["type"] == "escort" else common_deliver)(world, town, rng)
   if not quest:
     return None
   quest["template"] = t["id"]
@@ -1070,7 +1098,7 @@ def make_quest(world: dict, t: dict, town: str, rng: random.Random) -> dict | No
 
 def patrol(world: dict, state: dict, rng: random.Random) -> dict:
   """合う依頼がないとき・町に居ついたときの旅（報酬なし）。となりの町のどれかへ向かう。目指す町（すぐ覚えられる
-  ready_towns（#749）、なければ goal_towns（#683））があり、その外にいれば、目指す町にいちばん近づくとなりの町へ向かう。"""
+  ready_towns（#749）、なければ goal_towns（#683・#776））があり、その外にいれば、目指す町にいちばん近づくとなりの町へ向かう。"""
   options = world["neighbors"][state["place"]]
   goals = ready_towns(world, state) or goal_towns(world, state)
   if goals and state["place"] not in goals:
@@ -1109,6 +1137,8 @@ def quest_detail(world: dict, quest: dict) -> str:
     )
   if quest["type"] == "deliver":
     return f"{place}へ{quest.get('cargo', '荷物')}を届ける"
+  if quest["type"] == "escort":
+    return f"{place}へ{quest.get('who', '旅人')}を送る"
   return f"{place}へ旅をする"
 
 
@@ -1137,16 +1167,21 @@ def win_odds(world: dict, state: dict, foe: dict, rng: random.Random, need: floa
   return wins / BID_TRIALS
 
 
+def worn(world: dict, state: dict) -> bool:
+  """生命が最大生命の prep.hunt_below を下回っているか（数の多い討伐・護衛・緊急依頼を避ける。#749・#761）。"""
+  return state["hero"]["hp"] < stats(world, state)["max_hp"] * world["season"]["prep"]["hunt_below"]
+
+
 def pick_quest(world: dict, state: dict, board: list, rng: random.Random, taken=()) -> dict | None:
   """高札（board）から、もののふが選ぶ、ひとりで受ける依頼（なければ None）。受付中で、この行動でまだ受けていない依頼から、
   行動指針（#749）のとおりに選ぶ。同じ良さの依頼が並べば、その中から均等に選ぶ。大物・主は pick_bid で選ぶ。
-  1. 生命が prep.hunt_below を下回っていれば、prep.hunt_count 体より多い討伐を除く（ほかに依頼がなければ除かない）
+  1. 生命が prep.hunt_below を下回っていれば、prep.hunt_count 体より多い討伐と護衛（#761）を除く（ほかに依頼がなければ除かない）
   2. 覚えたい戦法/禁呪に討伐数の足りない型（needed_types）の討伐があれば、数の多いもの
   3. なければ、1 行動あたりのお金のよいもの"""
   entries = [e for e in board if e["status"] == "open" and e["id"] not in taken and e.get("type") not in PARTY_TYPES]
-  prep = world["season"]["prep"]
-  if state["hero"]["hp"] < stats(world, state)["max_hp"] * prep["hunt_below"]:
-    entries = [e for e in entries if e["type"] != "hunt" or e["count"] <= prep["hunt_count"]] or entries
+  if worn(world, state):
+    most = world["season"]["prep"]["hunt_count"]
+    entries = [e for e in entries if e["type"] != "escort" and (e["type"] != "hunt" or e["count"] <= most)] or entries
   if not entries:
     return None
   types, monsters = needed_types(world, state), world["monsters"]
@@ -1416,7 +1451,7 @@ class Day:
 
   # 戦い ----------------------------------------------------------------------------
   def battle(self, monster: dict, power: float = 1.0) -> bool:
-    """物の怪と一騎打ちをする（生命は今の生命から）。power は物の怪の能力の倍率（危ない配達・散策の強い物の怪）。
+    """物の怪と一騎打ちをする（生命は今の生命から）。power は物の怪の能力の倍率（危ない配達）。
     力尽きたら False。時間切れで決着がつかなければ、物の怪は逃げる（倒した数に入らない）。"""
     s = self.stats
     me = fighter(self.world, self.state, self.hero["hp"])
@@ -1461,13 +1496,12 @@ class Day:
 
   # 道場 ----------------------------------------------------------------------------
   def draw_skill(self, town: str) -> dict:
-    """town の道場で学ぶ特性。能力は、町の地方の能力（season.json の dojo.stats）と、自分の役割の能力から 1 つ
-    （役割の能力のどれも同じ割合）のどちらかで、1 : dojo.role_weight の割合で役割の能力（#682）。
-    地方の能力が役割の能力でもあれば、その能力が出やすい（盾が北陸の道場なら防御が半分）。値は、段（skills.values）を重みで選び、
+    """town の道場で学ぶ特性。能力は、町の地方の能力（season.json の dojo.stats）と、自分のもとの能力の高い 3 つ（top_stats）から 1 つ
+    （どれも同じ割合）のどちらかで、1 : dojo.top_weight の割合で高い 3 つから（#682・#776）。
+    地方の能力が高い 3 つにも入っていれば、その能力が出やすい。値は、段（skills.values）を重みで選び、
     段の中から均等に選ぶ（#748）。"""
     sk, rng = self.cfg["skills"], self.rng
-    own = role_info(self.world, self.state)["stats"]
-    w = self.cfg["dojo"]["role_weight"]
+    own, w = top_stats(self.world, self.state), self.cfg["dojo"]["top_weight"]
     stat = rng.choice(own) if rng.random() < w / (1 + w) else dojo_stat(self.world, town)
     low, high, _ = rng.choices(sk["values"], [w for *_, w in sk["values"]])[0]
     return {"stat": stat, "kind": "flat", "value": rng.randint(low, high)}
@@ -1487,22 +1521,24 @@ class Day:
 
   def attach_skill(self, skill: dict, head: str) -> None:
     """学んだ特性を付ける（#576）。skills.size に満たなければ、そのまま付ける（同じ能力が重なってもよい）。
-    埋まっていれば、今の自分と、今の特性 1 つずつと入れ替えた自分を役割の物差し（swap_measure。#682）で比べ、
+    埋まっていれば、今の自分と、今の特性 1 つずつと入れ替えた自分を物差し（swap_measure。#776）で比べ、
     いちばん高くなる 1 つと入れ替える（同じなら、上がる量の少ない特性と）。今より上がらなければ、
-    同じ能力で上がる量の少ない特性があれば、そのうちいちばん少ないものと入れ替え、なければ付けない。head は日誌の書き出し。"""
+    同じ能力で上がる量の少ない特性があれば、そのうちいちばん少ないものと入れ替え、なければ付けない。
+    比べるときは、まだ覚えていない目標の戦法も持っているつもりで戦わせる（with_goals。#776）。head は日誌の書き出し。"""
     skills, size = self.state["skills"], skill_size(self.world)
     if len(skills) < size:
       skills.append(skill)
       self.log(f"{head}。特性に付けた（{len(skills)}/{size}）")
       return
     seed = f"swap-{self.state['id']}-{self.today.isoformat()}"
-    before, shown = swap_measure(self.world, self.state, skills, seed)
+    me = with_goals(self.world, self.state)
+    before, shown = swap_measure(self.world, me, skills, seed)
     tried: dict = {}  # 同じ特性と入れ替えるときは 1 度だけ比べる
     best = None
     for i, now in enumerate(skills):
       key = (now["stat"], now["kind"], now["value"])
       if key not in tried:
-        tried[key] = swap_measure(self.world, self.state, [*skills[:i], skill, *skills[i + 1 :]], seed)
+        tried[key] = swap_measure(self.world, me, [*skills[:i], skill, *skills[i + 1 :]], seed)
       rank = (tried[key][0], -now["value"])
       if best is None or rank > best[0]:
         best = (rank, i, tried[key][1])
@@ -1522,13 +1558,18 @@ class Day:
       now = "・".join(f"{k} {v}" for k, v in shown.items())
       self.log(f"{head}が、どれと替えても強くならないので、付けなかった（{now}）")
 
-  def swap_in(self, new: str, held: list, slots: list[int], rank, declined: dict, seed: str) -> tuple[str | None, str]:
-    """枠が埋まっているときに、新しい戦法/禁呪・加護 new を、今持っている held（書き換える）の slots 番目のどれか 1 つと
-    入れ替える。入れ替えた自分を物差し rank（tactic_rank・blessing_rank）で比べ、今より上がるときだけ、いちばん高くなる 1 つと
+  def swap_in(self, new: str, key: str, slots: list[int], declined: dict, seed: str) -> tuple[str | None, str]:
+    """枠が埋まっているときに、新しい戦法/禁呪・加護 new を、今持っているもの（状態の key〔tactics・blessings〕。書き換える）の slots 番目のどれか 1 つと
+    入れ替える。入れ替えた自分を物差し（swap_measure）で比べ、今より上がるときだけ、いちばん高くなる 1 つと
     （同じなら先のものと）替える。断ったものと外したものは、そのときの印（skill_mark）を declined に付ける
     （印が変わるまでは試さない）。(外したもの。入れ替えなければ None, 日誌に書く数) を返す。"""
-    before, shown = rank(self.world, self.state, held, seed)
-    tried = [(rank(self.world, self.state, [*held[:i], new, *held[i + 1 :]], seed), i) for i in slots]
+    held = self.state[key]
+
+    def rank(items: list) -> tuple[float, dict]:
+      return swap_measure(self.world, {**self.state, key: items}, self.state["skills"], seed)
+
+    before, shown = rank(held)
+    tried = [(rank([*held[:i], new, *held[i + 1 :]]), i) for i in slots]
     (after, then), i = max(tried, key=lambda t: (t[0][0], -t[1]))
     odds = odds_text(shown, then)
     if after <= before:
@@ -1542,17 +1583,17 @@ class Day:
   def learn_tactic(self, town: str) -> None:
     """町の指南所で戦法を覚え、護摩堂で禁呪を授かる（糶 1 回ぶんごとに 1 回。お金は使わない。#574・#578）。町で覚えられるのは、その町の大物の戦法と、
     その町に依頼を貼る主の禁呪。その大物・主の型の物の怪を tactics.kills（大物 40・主 60）体倒していれば覚える
-    （その大物・主を討っていなくてもよい。#659）。2 つ覚えられれば、自分の役割の系統のもの（#683）、同じなら season.json の並びで先のもの。
-    役割に合わないものも覚える。枠（tactics.size。戦法 4・禁呪 2。#703）に空きがあれば覚える。埋まっていれば、加護と同じく
-    1 つずつ入れ替えた自分を tactic_rank（役割の系統の数、同じなら役割の物差し）で比べ、いちばん高くなる 1 つと入れ替える。
+    （その大物・主を討っていなくてもよい。#659）。2 つ覚えられれば、目標の戦法（goals。#776）、同じなら season.json の並びで先のもの。
+    目標でないものも覚える。枠（tactics.size。戦法 4・禁呪 2。#703）に空きがあれば覚える。埋まっていれば、加護と同じく
+    1 つずつ入れ替えた自分を物差し（swap_measure。目標かどうかは見ない）で比べ、いちばん高くなる 1 つと入れ替える。
     どれと替えても上がらなければ覚えず、特性・戦法/禁呪・加護が変わるまでは試さない。入れ替えて外したものも同じ。"""
     state = self.state
     if self.tactic_learned:
       return
     kills = type_kills(self.world, state)
-    rid = role(self.world, state)
+    aims = goals(state)
     mark = skill_mark(self.state)
-    for tid, t in sorted(tactics(self.world).items(), key=lambda kv: kv[1]["line"] != rid):
+    for tid, t in sorted(tactics(self.world).items(), key=lambda kv: kv[0] not in aims):
       foe = tactic_foe(self.world, tid)
       if (
         tid in state["tactics"]
@@ -1573,7 +1614,7 @@ class Day:
         return
       seed = f"tactic-{state['id']}-{self.today.isoformat()}"
       slots = [i for i, x in enumerate(state["tactics"]) if x in same]
-      out, odds = self.swap_in(tid, state["tactics"], slots, tactic_rank, state["tactic_declined"], seed)
+      out, odds = self.swap_in(tid, "tactics", slots, state["tactic_declined"], seed)
       if out:
         self.log(f"{where}で、{what}を{verb}。〔{tactics(self.world)[out]['name']}〕と入れ替えた{odds}")
       else:
@@ -1584,8 +1625,8 @@ class Day:
   def learn_blessing(self, town: str) -> None:
     """加護を覚える（糶 1 回ぶんごとに 1 つまで。お金は使わない。#660）。その地方・海域の物の怪を blessings.kills 体
     倒していて、その加護の祠のある町（blessings.shrines。#665）に着いたとき。2 つ覚えられれば season.json の並びで先のもの。
-    枠（blessings.size）に空きがあれば覚える。埋まっていれば、1 つずつ入れ替えた自分を blessing_rank（役割に合い効く加護の数、
-    同じなら役割の物差し。#684）で比べ、いちばん高くなる 1 つと入れ替える。どれと替えても上がらなければ覚えず、
+    枠（blessings.size）に空きがあれば覚える。埋まっていれば、1 つずつ入れ替えた自分を物差し（swap_measure。#776）で
+    比べ、いちばん高くなる 1 つと入れ替える。どれと替えても上がらなければ覚えず、
     特性・戦法/禁呪・加護が変わるまでは試さない。入れ替えて外した加護も、同じく変わるまでは試さない（調練の揺れで行ったり来たりしないため）。"""
     state = self.state
     if self.blessed:
@@ -1608,7 +1649,7 @@ class Day:
         self.log(f"{head}（{len(held)}/{size}）")
         return
       seed = f"bless-{state['id']}-{self.today.isoformat()}"
-      out, odds = self.swap_in(bid, held, list(range(len(held))), blessing_rank, state["blessing_declined"], seed)
+      out, odds = self.swap_in(bid, "blessings", list(range(len(held))), state["blessing_declined"], seed)
       if out:
         self.log(f"{head}。{blessing_name(self.world, out)}と入れ替えた{odds}")
       else:
@@ -1623,7 +1664,7 @@ class Day:
     state["home_town"] = town
     self.mark_stay(town)
     quest = state["quest"]
-    if quest and quest["type"] in ("deliver", "patrol") and quest["place"] == town:
+    if quest and quest["type"] in (*CARRY_TYPES, "patrol") and quest["place"] == town:
       quest["progress"] = quest["count"]
     if quest and quest["report"] == town and quest["progress"] >= quest["count"]:
       self.report(quest)
@@ -1649,7 +1690,7 @@ class Day:
 
   def report(self, quest: dict) -> None:
     """依頼を終えて町に帰った。討伐と大物・主は、倒した時点で達成にしてある（credit。#606・#732）ので、片づけるだけ。
-    まだなら（配達。#606・#732 より前に倒して帰り道にいた依頼も）、ここで達成にする。"""
+    まだなら（配達・護衛。#606・#732 より前に倒して帰り道にいた依頼も）、ここで達成にする。"""
     self.reported = True
     if not quest.get("credited"):
       self.credit(quest)
@@ -1657,7 +1698,7 @@ class Day:
 
   def credit(self, quest: dict) -> None:
     """依頼を達成にする: 高札を達成にし、お金を受け取り、記録を付ける。討伐と大物・主は倒した時点（帰り道で力尽きても
-    取り上げない。#606・#732）、配達は届け先の町に着いたとき。大物・主なら、討った記録も付ける（credit_foe）。"""
+    取り上げない。#606・#732）、配達・護衛は届け先の町に着いたとき。大物・主なら、討った記録も付ける（credit_foe）。"""
     quest["credited"] = True
     settled = self.settle(quest, "done")
     gold, record = quest["reward"]["gold"], self.state["record"]
@@ -1848,19 +1889,58 @@ class Day:
       return 1.0
     return danger_rate(self.world, quest)
 
-  def road_event(self, a: str, b: str, stroll: bool = False) -> bool:
-    """道を 1 行動進んだときの出来事。力尽きたら False。stroll（散策）なら散策の表。
-    強い物の怪（strong_battle）は、能力が strong_power 倍の物の怪。"""
-    info = road_info(self.world, a, b)
-    table = self.cfg["stroll_events" if stroll else "road_events"]
+  def road_table(self) -> dict:
+    """道の出来事の割合（season.json の road_events。#761）: 討伐・大物・主（hunt）、配達、護衛、それ以外の移動と散策（travel）。"""
+    kind = (self.state["quest"] or {}).get("type")
+    name = "hunt" if kind in ("hunt", *PARTY_TYPES) else kind if kind in CARRY_TYPES else "travel"
+    return self.cfg["road_events"][name]
+
+  def road_event(self, a: str, b: str) -> bool:
+    """道を 1 行動進んだ（町の周りを散策した）ときの出来事。力尽きたら False。"""
+    info, table = road_info(self.world, a, b), self.road_table()
     kind = self.rng.choices(list(table), list(table.values()))[0]
-    if kind in ("battle", "strong_battle") and info["monsters"]:
+    if kind != "nothing" and info["monsters"]:
       mids, weights = zip(*info["monsters"], strict=True)
       monster = self.world["monsters"][self.rng.choices(mids, weights)[0]]
-      power = self.danger_power() * (self.cfg["strong_power"] if kind == "strong_battle" else 1)
-      return self.battle(monster, power)
+      return self.urgent(monster) if kind == "urgent" else self.battle(monster, self.danger_power())
     texts = [t for k in info["terrain"] for t in self.cfg.get("terrain_scenery", {}).get(k, [])]
     self.log(self.rng.choice(texts or self.cfg["scenery"]))
+    return True
+
+  def beat(self, monster: dict, count: int) -> int | None:
+    """同じ物の怪 count 体と、1 体ずつ続けて戦う。倒した数を返す（逃げられた物の怪は数えない）。力尽きたら None。
+    逃げられ続けても止まるように、戦うのは count の 3 倍まで。"""
+    record = self.state["record"]
+    start = record["kills"]
+    for _ in range(count * 3):
+      if record["kills"] - start >= count:
+        break
+      if not self.battle(monster):
+        return None
+    return record["kills"] - start
+
+  def urgent(self, monster: dict) -> bool:
+    """緊急依頼（#761）: 移動中に頼まれた討伐を、その場で果たす（移動なし。行動はこの 1 回だけ）。力尽きたら False。
+    討つ数は season.json の urgent の count から均等に選び、報酬は同じ数の討伐の依頼の reward_rate 倍。
+    生命が prep.hunt_below を下回っていれば見送る。達成・失敗は、討伐の依頼と同じく記録に数える。"""
+    cfg, base, record = self.cfg["urgent"], self.world["quest_reward"], self.state["record"]
+    count = self.rng.randint(*cfg["count"])
+    name = f"{monster['name']} {count} 体の討伐"
+    if worn(self.world, self.state):
+      self.log(f"緊急依頼を見送った（傷が深い）: {name}")
+      return True
+    self.log(f"緊急依頼を受けた: {name}")
+    beaten = self.beat(monster, count)
+    if beaten is None or beaten < count:
+      record["quests_failed"] += 1
+      self.log(f"緊急依頼失敗（{'力尽きた' if beaten is None else '物の怪に逃げられた'}）: {name}")
+      return beaten is not None
+    cost = sum(n for _, n in hunt_steps())
+    gold = W.half_up((base["action"] * cost + base["kill"] * count) * cfg["reward_rate"])
+    self.add_gold(gold)
+    record["quests_done"] += 1
+    record["hunts_done"] += 1
+    self.log(f"緊急依頼達成！{name}（+{gold}文）")
     return True
 
   def fall(self) -> None:
@@ -1910,13 +1990,10 @@ class Day:
       left = quest["count"] - quest["progress"]
       if left > 1:
         self.log(f"{monster['name']}が{left}体現れた")
-      for _ in range(left * 3):  # 逃げられ続けても止まるように、戦うのは残りの 3 倍まで
-        if quest["progress"] >= quest["count"]:
-          break
-        kills = self.state["record"]["kills"]
-        if not self.battle(monster):
-          return False
-        quest["progress"] += self.state["record"]["kills"] - kills
+      beaten = self.beat(monster, left)
+      if beaten is None:
+        return False
+      quest["progress"] += beaten
       if quest["progress"] >= quest["count"]:
         self.log(f"討伐の目標を果たした（{quest['count']}体）")
         self.credit(quest)  # 倒した時点で達成（帰り道で力尽きても、報酬と記録は残る。#732）
@@ -1945,7 +2022,7 @@ class Day:
     if not self.strolled:
       self.strolled = True
       self.log(f"{self.world['places'][town]['name']}の周りを散策した")
-    return self.road_event(town, self.rng.choice(self.world["neighbors"][town]), stroll=True)
+    return self.road_event(town, self.rng.choice(self.world["neighbors"][town]))
 
   def wants_inn(self) -> bool:
     """生命が最大生命の prep.inn_below を下回っているか（休む。旅籠代がなければ野宿。糶に出るかも同じ式。#653）。"""
@@ -1993,6 +2070,8 @@ class Day:
       if place == quest["place"]:  # もう目的の町にいる（地図が変わって町に戻されたときなど）
         self.visit_town(place)
         continue
+      if quest["type"] in CARRY_TYPES and self.wants_inn():  # 配達・護衛の途中の町では、休んでから進む（#761）
+        return self.rest_at_inn(place)
       return self.move_toward(quest["place"])
     return True
 

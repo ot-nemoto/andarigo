@@ -3,7 +3,7 @@
 
 ページ:
   index.html          諸国絵図（拡大・移動ができる。町や霊場にマウスを乗せると説明が出る）
-  ranking.html        総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順。役割と、その日と通算の勝敗・勝率も並べる）、依頼達成数・大物と主の討伐数・型ごとと地方ごとの討伐数の番付
+  ranking.html        総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順。その日と通算の勝敗・勝率も並べる）、依頼達成数・大物と主の討伐数・型ごとと地方ごとの討伐数の番付
   heroes.html         旅をしているもののふの一覧（居場所・能力・スキル・番付・今日の出来事）
   towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店。指南所・護摩堂・祠のない町は「なし」、開放していない町には道場を出さない）
   monsters.html       物の怪（地方・海域ごとのタブ。街道の地形の割合・生息地・型・能力。地形で絞り込める）
@@ -68,13 +68,13 @@ CSS = """
 --minus:#c0262d;color-scheme:light;
 --t-plain:#a9c25d;--t-forest:#2f6b3a;--t-jungle:#3f8f4f;--t-desert:#d9b36c;--t-wetland:#4f9a8c;--t-snow:#8fc3e0;
 --t-mountain:#8a7462;--t-volcano:#c4553a;--t-sea:#3f74b5;
---plus:#15803d;--spear:#af3828;--shield:#285677;--banner:#297055;
+--plus:#15803d;
 --c1:#257de0;--c2:#f47230;--c3:#00b894;--c4:#f2a600;--c5:#ee7fac;--c6:#008a17}
 @media (prefers-color-scheme:dark){:root{--bg:#1f1a14;--card:#2a231b;--ink:#efe4cf;--sub:#bfae92;--line:#4a3d2c;
 --accent:#e0b878;--hero:#f87171;--minus:#f87171;color-scheme:dark;
 --t-plain:#b8d16a;--t-forest:#4f9a5c;--t-jungle:#5fb06e;--t-desert:#e3c483;--t-wetland:#62b5a6;--t-snow:#a8d4ee;
 --t-mountain:#a68d79;--t-volcano:#e07258;--t-sea:#6a9ad6;
---plus:#6ee08a;--spear:#ff9075;--shield:#91c9ef;--banner:#86d7ae;
+--plus:#6ee08a;
 --c1:#338ced;--c2:#e76624;--c3:#00a888;--c4:#d28e05;--c5:#e24d8b;--c6:#0aac23}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 'Hiragino Sans','Hiragino Kaku Gothic ProN',
@@ -92,13 +92,14 @@ nav a{color:var(--sub);text-decoration:none;padding:2px 0;border-bottom:2px soli
 nav a.on{color:var(--ink);border-color:var(--accent);font-weight:bold}
 main{padding-block:16px 40px}
 h2{font-size:18px;margin:28px 0 8px;border-left:4px solid var(--accent);padding-left:8px}
+h2 .when{display:inline-block}
 h3{font-size:16px;margin:0}
 a{color:var(--accent)}
 .note{color:var(--sub);font-size:13px}
 td.hard{background:#fbe3e0}
 td.easy{background:#e2f1e4}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:10px 0}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:12px}
 .grid .card{margin:0}
 .por{display:block;position:relative;flex:none;background:center/cover;border:1px solid var(--line);border-radius:6px;overflow:hidden;
   box-shadow:0 1px 2px rgba(0,0,0,.15)}
@@ -108,11 +109,6 @@ td.easy{background:#e2f1e4}
 .por-l{width:176px;height:264px}
 .hcard{display:flex;gap:12px;align-items:flex-start}
 .hcard>.txt{min-width:0;flex:1}
-.role{display:inline-block;width:20px;height:20px;vertical-align:-4px}
-.role svg{display:block}
-.role-spear{color:var(--spear)}
-.role-shield{color:var(--shield)}
-.role-banner{color:var(--banner)}
 #pz{padding:0;border:0;background:none;overflow:visible;max-width:none;max-height:none}
 #pz:not([open]){display:none}
 #pz::backdrop{background:rgba(0,0,0,.7)}
@@ -167,7 +163,9 @@ td.icon .tag,.items-table td .tag{margin-left:0}
 .pill{display:inline-block;margin:2px 6px 2px 0;padding:1px 10px;border:1.5px solid #f0a868;border-radius:999px;
   background:var(--card);color:var(--ink);text-decoration:none;font-size:13px;white-space:nowrap}
 .pill:hover{border-color:#e8833a}
-.guide-nav{margin:4px 0 12px}
+.page-nav{display:flex;margin:4px 0 12px;padding:6px 0;overflow-x:auto;scrollbar-width:none;background:var(--bg)}
+.page-nav .pill{flex:none}
+.sticky-header .page-nav{position:sticky;top:var(--site-header-height);z-index:5}
 svg.tri{display:block;max-width:100%;height:auto;color:var(--ink);margin:6px 0}
 .sk{position:relative;display:inline-flex;align-items:stretch;border:1.5px solid #e8833a;border-radius:999px;overflow:hidden;
 font-size:13px;line-height:1.6;white-space:nowrap;vertical-align:middle;background:var(--card)}
@@ -180,10 +178,22 @@ font-size:13px;line-height:1.6;white-space:nowrap;vertical-align:middle;backgrou
 .sk.forbidden b{background:#b02a3c}
 .sk.bless{border-color:#2f7f6f}
 .sk.bless b{background:#2f7f6f}
-.odds{display:flex;gap:2px;height:32px;margin:12px 0 8px}
-.odds i{flex:0 1 0;min-width:2px;display:flex;align-items:center;justify-content:center;overflow:hidden;
-font-style:normal;font-size:13px;font-weight:700;color:#0b0b0b}
-.key{display:inline-block;width:12px;height:12px;margin-right:8px;border-radius:2px;vertical-align:-1px}
+.odds{margin:12px 0 4px}
+.odds .bar{display:flex;gap:2px;height:28px}
+.odds .bar i{flex:0 1 0;min-width:2px}
+.odds .tips{position:relative;height:36px}
+.odds .tips.up{margin-bottom:8px}
+.odds .tip{position:absolute;top:0;transform:translateX(-50%);padding:1px 6px;border:1.5px solid;border-radius:6px;background:var(--card);
+text-align:center;font-size:10px;line-height:1.4;white-space:nowrap}
+.odds .tip b,.odds .tip span{display:block;color:var(--ink)}
+.odds .tip b{font-size:12px;line-height:1.3}
+.odds .up .tip::after{content:"";position:absolute;left:50%;bottom:-5px;width:7px;height:7px;margin-left:-4px;background:inherit;
+border:solid;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.odds svg{display:block;width:100%;height:24px;overflow:visible}
+.odds line{stroke:currentColor;stroke-width:1.5}
+.odds .fan-s{display:none}
+.t1{color:var(--c1)}.t2{color:var(--c2)}.t3{color:var(--c3)}.t4{color:var(--c4)}.t5{color:var(--c5)}.t6{color:var(--c6)}
+@media (max-width:820px){.odds .fan-l{display:none}.odds .fan-s{display:block}.odds .tip{padding:1px 4px}}
 .c1{background:var(--c1)}.c2{background:var(--c2)}.c3{background:var(--c3)}.c4{background:var(--c4)}.c5{background:var(--c5)}.c6{background:var(--c6)}
 .dojo{display:inline-flex;flex-wrap:wrap;gap:4px 6px;align-items:center;vertical-align:middle;margin-right:6px}
 .nowrap{white-space:nowrap}
@@ -221,7 +231,6 @@ h2.hp-name{font-size:30px;line-height:1.2;margin:0 0 8px;border:0;padding:0;font
 .hp-chip{display:inline-flex;align-items:center;padding:2px 10px;border-radius:999px;font-size:13px;
   background:var(--card);border:1px solid var(--line);overflow-wrap:anywhere;min-width:0}
 .hp-head .hp-chip{white-space:nowrap}
-.hp-chip .role,td .role{flex:none;margin-right:4px}
 .hp-chip.lv{background:var(--accent);border-color:var(--accent);color:var(--card);font-weight:bold}
 .hp-loc{font-size:15px;margin:2px 0 10px}
 .hp-meter{display:grid;grid-template-columns:4.5em minmax(0,1fr) auto;gap:8px;align-items:center;font-size:13px;
@@ -343,10 +352,12 @@ b.onclick=()=>{const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('
 SITE_HEADER_JS = """
 (()=>{
 const header=document.querySelector('body > header'),root=document.documentElement;
+const pageNav=document.querySelector('.page-nav');  // ページの中の目次（#763）。上の帯のすぐ下に留まる
 let offset=0;
 const sync=()=>{
   const height=Math.ceil(header.getBoundingClientRect().height),sticky=height*2<=root.clientHeight;
-  const nextOffset=sticky?height+8:0;
+  const nextOffset=sticky?height+8+(pageNav?pageNav.offsetHeight:0):0;
+  root.style.setProperty('--site-header-height',height+'px');
   root.style.setProperty('--site-header-offset',nextOffset+'px');
   root.classList.toggle('sticky-header',sticky);
   if(nextOffset>offset&&location.hash){
@@ -464,16 +475,23 @@ def with_zoom(body: str) -> tuple[str, str]:
   return (body + PORTRAIT_ZOOM, PORTRAIT_ZOOM_JS) if 'class="por ' in body else (body, "")
 
 
-def updated(today: date) -> str:
-  return f'<p class="note">{today.isoformat()} のゲームの日の状態（ゲームを進めるたびに更新）</p>'
+def dated(title: str, day: date, hour: int | None = None) -> str:
+  """ページの見出しに、いつの状態かを添える（例: 番付（2026-12-24 13 時）。#765）。"""
+  return f'<h2>{title}<span class="when">（{day.isoformat()}{"" if hour is None else f" {hour} 時"}）</span></h2>'
+
+
+def acted(title: str, entries: list[tuple[dict, dict]], today: date) -> str:
+  """もののふの状態を出すページの見出し。時は、その日にいちばん進んだもののふの、最後の行動の時（行動がなければ日付だけ）。"""
+  done = max((s["slots"] for _, s in entries if s.get("last_date") == today.isoformat()), default=0)
+  return dated(title, *game.action_time(today, done)) if done else dated(title, today)
 
 
 # ---- 絵図（最初のページ） ------------------------------------------------------------------
-def build_map(world: dict, today: date) -> str:
+def build_map(world: dict) -> str:
   svg = mapsvg.render(
     world, [], legend=False
   )  # 凡例は枠の下に置く（移動・拡大しても動かない）。見出しは出さない（#698）
-  body = [f"<h2>諸国絵図</h2>{updated(today)}"]
+  body = ["<h2>諸国絵図</h2>"]
   if svg:
     svg = svg[svg.index("<svg") :]
     body.append(
@@ -493,6 +511,12 @@ def build_map(world: dict, today: date) -> str:
   return page("絵図", "".join(body), "index.html", script=MAP_JS if svg else "")
 
 
+def page_nav(items: list[tuple[str, str]]) -> str:
+  """ページの中の目次（手引き・番付）。items は [(飛び先の id, 見出し)]。
+  スクロールしても、上の帯のすぐ下に留まる。入りきらなければ、折り返さずに横に動かす（#763）。"""
+  return '<p class="page-nav">' + "".join(f'<a class="pill" href="#{i}">{escape(h)}</a>' for i, h in items) + "</p>"
+
+
 # ---- 番付 ---------------------------------------------------------------------------
 def win_loss(wins: int, losses: int) -> tuple[str, str]:
   """勝敗と勝率（例「12 勝 8 敗」「60%」。1 度も戦っていなければ「—」）。"""
@@ -500,9 +524,8 @@ def win_loss(wins: int, losses: int) -> tuple[str, str]:
 
 
 def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date) -> str:
-  """総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順）と、記録の番付。"""
-  body = [f"<h2>総当たりの番付</h2>{updated(today)}"]
-  bouts = world["season"]["combat"]["duel_bouts"]
+  """総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順）と、記録の番付。
+  上に、見出しごとの目次を出す。見出しの段は手引きと同じ（ページの名前 → 項目のカード。#763）。"""
   rows = []
   for h, s in view.duel_table(entries):
     d = s.get("duel")
@@ -511,41 +534,39 @@ def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date) ->
     rows.append(
       f'<tr><td class="num">{d["rank"] if d else "—"}</td>'
       f'<td><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a></td>'
-      f'<td class="nw">{role_name(world, game.role(world, s))}</td>'
       f'<td class="num">{record}</td><td class="num">{rate}</td>'
       f'<td class="num">{total}</td><td class="num">{total_rate}</td>'
       f'<td class="num">{s.get("best_rank") or "—"}</td></tr>'
     )
-  body.append(
-    f'<p class="note">1 日 1 回、もののふ全員がほかの全員と {bouts} 回ずつ一騎打ちをする（生命は満タンから。'
-    "冒険の生命には響かない）。勝ち数の多い順で、同じ勝ち数は同じ順位。"
-    "勝敗・勝率はその日の分と、毎日の分を足した通算（通算は 2026-12-19 から数えている）。</p>"
-    + (
-      '<div class="card"><div class="scroll"><table class="wide-table"><colgroup><col style="width:3.5em"><col style="width:12em">'
-      '<col style="width:5em"><col style="width:8em"><col style="width:4.5em"><col style="width:10em"><col style="width:4.5em">'
-      '<col style="width:4.5em"></colgroup>'
-      '<tr><th class="num">順位</th><th>もののふ</th><th>役割</th><th class="num">勝敗</th><th class="num">勝率</th>'
-      '<th class="num">通算の勝敗</th><th class="num">通算の勝率</th><th class="num">最高</th></tr>'
-      + "".join(rows)
-      + "</table></div></div>"
-      if rows
-      else '<p class="note">まだもののふがいません。</p>'
-    )
+  table = (
+    '<div class="scroll"><table class="wide-table"><colgroup><col style="width:3.5em"><col style="width:12em">'
+    '<col style="width:8em"><col style="width:4.5em"><col style="width:10em"><col style="width:4.5em">'
+    '<col style="width:4.5em"></colgroup>'
+    '<tr><th class="num">順位</th><th>もののふ</th><th class="num">勝敗</th><th class="num">勝率</th>'
+    '<th class="num">通算の勝敗</th><th class="num">通算の勝率</th><th class="num">最高</th></tr>'
+    + "".join(rows)
+    + "</table></div>"
+    if rows
+    else '<p class="note">まだもののふがいません。</p>'
   )
+  sections = [("総当たりの番付", table)]
   for title, rankings in view.RANKINGS:
-    body.append(f'<h2>{title}</h2><div class="grid">{ranking_cards(entries, rankings)}</div>')
+    sections.append((title, f'<div class="grid">{ranking_cards(entries, rankings)}</div>'))
   by_type, by_place = view.slain_rankings(world, entries)
   cards = ranking_cards(entries, by_type, hide_zero=True)
-  body.append(
-    "<h2>型ごとの討伐数</h2>" + (f'<div class="grid">{cards}</div>' if cards else '<p class="note">まだいない</p>')
-  )
+  sections.append(("型ごとの討伐数", f'<div class="grid">{cards}</div>' if cards else '<p class="note">まだいない</p>'))
   if cards := ranking_cards(entries, by_place, hide_zero=True):
-    body.append(f'<h2>地方ごとの討伐数</h2><div class="grid">{cards}</div>')
-  return page("番付", "".join(body), "ranking.html")
+    sections.append(("地方ごとの討伐数", f'<div class="grid">{cards}</div>'))
+  body = (
+    acted("番付", entries, today)
+    + page_nav([(f"r{i}", h) for i, (h, _) in enumerate(sections)])
+    + "".join(f'<div class="card" id="r{i}"><h3>{escape(h)}</h3>{inner}</div>' for i, (h, inner) in enumerate(sections))
+  )
+  return page("番付", body, "ranking.html")
 
 
 def ranking_cards(entries: list[tuple[dict, dict]], rankings, hide_zero: bool = False) -> str:
-  """記録の番付のカード（カードごとに上位 RANKING_TOP 人）。hide_zero なら 0 の人は出さず、1 人もいなければカードも出さない（#598）。"""
+  """記録の番付の表（表ごとに上位 RANKING_TOP 人）。hide_zero なら 0 の人は出さず、1 人もいなければ表も出さない（#598）。"""
   cards = []
   for title, key, unit in rankings:
     rows = [(r, h, s) for r, h, s in view.ranked(entries, key) if not hide_zero or key(s) > 0][: view.RANKING_TOP]
@@ -557,7 +578,7 @@ def ranking_cards(entries: list[tuple[dict, dict]], rankings, hide_zero: bool = 
       for r, h, s in rows
     )
     cards.append(
-      f'<div class="card"><h3>{escape(title)}</h3>'
+      f'<div><h4 class="sub">{escape(title)}</h4>'
       + (f"<table>{lines}</table>" if lines else '<div class="note">まだいない</div>')
       + "</div>"
     )
@@ -565,33 +586,9 @@ def ranking_cards(entries: list[tuple[dict, dict]], rankings, hide_zero: bool = 
 
 
 # ---- もののふ ---------------------------------------------------------------------------------
-# 役割のアイコンの形（24×24 の座標。色は CSS の --spear・--shield・--banner。#724）
-ROLE_PATHS = {
-  "spear": "M1 21 10 12 12 14 3 23Z M7 11 13 5 23 1 19 11 13 17 13 13 11 11Z M12 10 20 4 14 12Z",
-  "shield": "M12 1 22 5V11Q22 18 12 23Q2 18 2 11V5Z M12 4 5 7V11Q5 16 12 20Q19 16 19 11V7Z M12 6 17 8V11Q17 15 12 18Z",
-  "banner": "M3 1H5.5V23H3Z M7 4Q10 2 15 4Q19 6 22 3V16Q19 19 14 17Q10 15 7 17Z M14 7 10.5 10.5 14 14 17.5 10.5Z",
-}
-
-
-def role_icon(world: dict, rid: str, label: bool = False) -> str:
-  """役割のアイコン（20×20。#724）。label なら役割名をツールチップと読み上げに出し、なければ飾りとして読み上げない。"""
-  name = escape(world["season"]["roles"][rid]["name"])
-  attrs = f' role="img" aria-label="{name}" title="{name}"' if label else ""
-  return (
-    f'<span class="role role-{rid}"{attrs}>'
-    '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">'
-    f'<path fill-rule="evenodd" d="{ROLE_PATHS[rid]}"/></svg></span>'
-  )
-
-
-def role_name(world: dict, rid: str) -> str:
-  """役割のアイコンと名前（番付・手引きの表。#744）。"""
-  return f"{role_icon(world, rid)}{escape(world['season']['roles'][rid]['name'])}"
-
-
 def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> str:
   """旅をしているもののふの一覧（居場所・能力・スキル・番付・今日の出来事。名前から詳細のページへ）。"""
-  body = [f"<h2>もののふたち</h2>{updated(today)}"]
+  body = [acted("もののふたち", entries, today)]
   heroes = []
   for h, s in entries:
     hero, st = s["hero"], game.stats(world, s)
@@ -602,9 +599,7 @@ def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> 
     por = portrait(h, "s")
     heroes.append(
       (f'<div class="card hcard">{por}<div class="txt">' if por else '<div class="card">')
-      + f'<h3><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a> '
-      + role_icon(world, game.role(world, s), label=True)
-      + "</h3>"
+      + f'<h3><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a></h3>'
       f"<div>{escape(view.location(world, s))}</div>"
       f"<div>生命 {hero['hp']}/{st['max_hp']}　{hero['gold']}文　💊{hero['potions']}　{escape(view.duel_text(s))}</div>"
       f'<div class="note">{escape(view.stat_line(st))}</div>'
@@ -675,7 +670,12 @@ def tab_panel(tid: str, heading: str, inner: str) -> str:
   )
 
 
-QUEST_KINDS = [("hunt", "討伐"), ("deliver", "配達"), ("party", "大物・主")]  # 高札の絞り込み（#558 で ★ をやめた）
+QUEST_KINDS = [
+  ("hunt", "討伐"),
+  ("deliver", "配達"),
+  ("escort", "護衛"),
+  ("party", "大物・主"),
+]  # 高札の絞り込み（#558 で ★ をやめた）
 
 
 def chip_filter(label: str, chips: list[tuple[str, str]], empty: str) -> str:
@@ -743,9 +743,10 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
     # まだ誰も進めていない・その日の高札になっていない: その日の朝の高札を見せる（保存はしない）
     guild = copy.deepcopy(guild)
     game.refresh_guild(world, guild, today)
-  # 今の高札が、その日の何回目の張り出しか（いちばん進んだ町の回）
-  marks = [v for v in guild.get("refreshed", {}).values() if v.startswith(f"{today.isoformat()}#")]
-  period = max((int(v.split("#")[1]) for v in marks), default=0)
+  # 今の高札が、いつの・何回目の張り出しか（いちばん進んだ町の回）。朝の張り出しのあと、まだだれも行動していなければ、
+  # もののふの最後の日（today）より先の日になる（#765）
+  mark, _, nth = max(guild["refreshed"].values()).partition("#")
+  day, period = date.fromisoformat(mark), int(nth or 0)
   places = world["places"]
 
   def card(town: str) -> str:
@@ -765,7 +766,7 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
         + "".join(f'<div class="note">{n}</div>' for n in notes)
         + "</td>"
         f'<td class="num">{e["reward"]["gold"]}文</td>'
-        f"<td>{guild_status(world, e, today, period)}</td></tr>"
+        f"<td>{guild_status(world, e, day, period)}</td></tr>"
       )
     return (
       f'<div class="card board" id="{escape(town)}"><h3>{escape(p.get("emoji", ""))} {name_html(p["name"], p.get("en"))}'
@@ -777,7 +778,7 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
 
   groups = area_groups(world, world["towns"])
   body = [
-    f"<h2>町の口入れ屋の高札（{today.isoformat()}）</h2>",
+    dated("町の口入れ屋の高札", *game.posting_time(world, game.tick(world, day, period))),
     tab_bar([(aid, a["name"]) for aid, a, _ in groups]),
     chip_filter("種類", [(v, escape(name)) for v, name in QUEST_KINDS], "条件に合う依頼はありません。"),
   ]
@@ -797,7 +798,7 @@ def build_towns(world: dict) -> str:
   towns = [t for t, p in places.items() if p["type"] == "town"]
 
   def dojo(town: str) -> str:
-    """道場の行: 地方の能力の特性のバッジ（値は、出る値の幅。#748）。役割の能力も出る（#682）。"""
+    """道場の行: 地方の能力の特性のバッジ（値は、出る値の幅。#748）。もののふのもとの能力の高い 3 つも出る（#682・#776）。"""
     values = cfg["skills"]["values"]
     badge = stat_badge(game.dojo_stat(world, town), f"+{values[0][0]}〜+{values[-1][1]}")
     return f'<span class="dojo">{badge}</span><span class="note nowrap">{cfg["skills"]["price"]:,}文/回</span>'
@@ -1185,21 +1186,49 @@ def guide_types(world: dict) -> str:
   )
 
 
-ODDS_LABEL_MIN = 5  # 割合の帯の中に数を書く、いちばん小さい割合（%）。これより細い段は、表だけで見せる
+ODDS_ABOVE_MIN = 20  # 吹き出しを帯の真上に出す、いちばん小さい割合（%）。これより狭い段は、下に並べて線でつなぐ
+ODDS_STEP = 8  # 下に並べる吹き出しの間隔（帯の幅に対する %。広い画面。狭い画面では、帯の幅いっぱいに並べる）
 
 
 def skill_odds(world: dict) -> str:
-  """特性の値の出る確率: 割合の帯（段ごとに色を分け、幅が確率）と、同じ色の印を付けた表（#748）。"""
+  """特性の値の出る確率: 割合の帯（段ごとに色を分け、幅が確率）に、値の幅と確率の吹き出しを付けて見せる（#748・#757）。"""
   rows = world["season"]["skills"]["values"]
   total = sum(w for *_, w in rows)
-  odds = [(f"+{low}〜+{high}" if low < high else f"+{low}", round(w / total * 100, 2)) for low, high, w in rows]
-  label = "、".join(f"{name} が {p:g}%" for name, p in odds)
-  bar = "".join(
-    f'<i class="c{i}" style="flex-grow:{p:g}" title="{name}: {p:g}%">{f"{p:g}%" if p >= ODDS_LABEL_MIN else ""}</i>'
-    for i, (name, p) in enumerate(odds, 1)
-  )
-  return f'<div class="odds" role="img" aria-label="特性の値の出る確率: {label}">{bar}</div>' + guide_table(
-    ("値", "確率"), [(f'<i class="key c{i}"></i>{name}', f"{p:g}%") for i, (name, p) in enumerate(odds, 1)]
+  above, below, bars, names, left = [], [], [], [], 0.0
+  for i, (low, high, w) in enumerate(rows, 1):
+    share = w / total * 100
+    name, p = f"+{low}〜+{high}" if low < high else f"+{low}", f"{round(share, 2):g}%"
+    (above if share >= ODDS_ABOVE_MIN else below).append((i, name, p, left + share / 2))
+    bars.append(f'<i class="c{i}" style="flex-grow:{round(share, 2):g}"></i>')
+    names.append(f"{name} が {p}")
+    left += share
+
+  def tips(cls: str, items: list) -> str:
+    return (
+      f'<div class="tips {cls}">'
+      + "".join(
+        f'<div class="tip t{i}" style="left:{x:g}%"><span>{name}</span><b>{p}</b></div>' for i, name, p, x in items
+      )
+      + "</div>"
+    )
+
+  def fan(cls: str, xs: list[float]) -> str:  # 狭い段: 帯から線を引いて、下に並べた吹き出しにつなぐ
+    lines = "".join(
+      f'<line class="t{i}" x1="{at:g}%" y1="0" x2="{x:g}%" y2="100%"/>'
+      for (i, *_, at), x in zip(below, xs, strict=True)
+    )
+    put = [(i, name, p, x) for (i, name, p, _), x in zip(below, xs, strict=True)]
+    return f'<div class="{cls}"><svg>{lines}</svg>{tips("down", put)}</div>'
+
+  n = len(below)
+  even = [(k + 0.5) / n * 100 for k in range(n)]
+  right = [100 - ODDS_STEP * (n - k - 0.5) for k in range(n)] if n * ODDS_STEP <= 100 else even
+  return (
+    f'<div class="odds" role="img" aria-label="特性の値の出る確率: {"、".join(names)}">'
+    + (tips("up", above) if above else "")
+    + f'<div class="bar">{"".join(bars)}</div>'
+    + (fan("fan-l", right) + fan("fan-s", even) if below else "")
+    + "</div>"
   )
 
 
@@ -1209,23 +1238,13 @@ def guide_skills(world: dict) -> str:
   sk = cfg["skills"]
   return (
     f"<p>特性は、能力を底上げするスキル。町の道場で、{sk['price']:,}文で 1 つ学ぶ（張り出しの回ごと（3 行動ごと）に 1 回。払っても旅籠 1 泊分のお金が残るときだけ。行動回数は使わない）。"
-    f"学べる特性の能力は、町の地方の能力（町の情報）か、自分の役割の能力から 1 つで、1 : {cfg['dojo']['role_weight']} の割合で役割の能力になる（地方の能力が役割の能力でもあれば、その能力が出やすい）。値は運しだいで、下の確率で出る（同じ色の中の値は、どれも同じ確率）。"
+    f"学べる特性の能力は、町の地方の能力（町の情報）か、もとの能力の高いほうから {cfg['dojo']['top']} つのどれかで、1 : {cfg['dojo']['top_weight']} の割合で高い能力になる（地方の能力が高い能力でもあれば、その能力が出やすい）。値は運しだいで、下の確率で出る（同じ吹き出しの中の値は、どれも同じ確率）。"
     f"特性は {sk['size']} つまで持てる（同じ能力が重なってもよい）。{sk['size']} つに満たなければ、そのまま付ける。"
-    "埋まっていれば、今の自分と、今の特性 1 つずつと入れ替えた自分を役割の物差しで比べ、"
+    "埋まっていれば、今の自分と、今の特性 1 つずつと入れ替えた自分を調練で比べ、"
     "いちばん高くなる 1 つと入れ替える（同じなら、上がる量の少ない特性と。どれと替えても強くならなければ、同じ能力で上がる量の少ない特性と入れ替え、それもなければ付けず、捨てる）。"
-    f'槍と盾は、<a href="training.html">調練</a>の {len(cfg["types"])} つの型と {game.SWAP_TRIALS} 回ずつ戦わせて測る。'
-    "槍は倒す速さ（時間切れでなく倒して勝った数 ÷ 戦った時間）、盾は狙われやすさ（防御＋体力）× 倒れずにいられる長さ（戦った時間 ÷ 減った生命の割合）。"
-    "旗は戦わせず、特性を付けた気力＋機動で比べる。"
-    "武具そのものはない。</p>"
-    + skill_odds(world)
-    + guide_table(
-      ("地方", "道場で学べる地方の能力"),
-      [
-        (escape(a["name"]), escape(B.STAT_NAMES[stat]))
-        for aid, a in [*world["areas"].items(), *world["seas"].items()]  # 海域の町（大島）の道場も（#669）
-        if (stat := world["season"]["dojo"]["stats"].get(aid))
-      ],
-    )
+    f'<a href="training.html">調練</a>の {len(cfg["types"])} つの型と {game.SWAP_TRIALS} 回ずつ戦わせ、勝つ割合の高いほうを選ぶ。'
+    "まだ覚えていない目標の戦法（戦法/禁呪）も、枠が空いていれば持っているつもりで戦わせる。"
+    "武具そのものはない。</p>" + skill_odds(world)
   )
 
 
@@ -1241,16 +1260,17 @@ def guide_tactics(world: dict) -> str:
     f"主の禁呪なら {tac['kills']['boss']} 体倒していれば、"
     f"その町の{game.SHINANJO}（{game.FORBIDDEN}なら{game.GOMADO}）で覚えられる（その大物・主を討っていなくてもよい）。"
     f"お金は使わない。高札の張り出しの回（{game.auction_period(world)} 行動）ごとに 1 つまで。"
-    "枠が埋まっていれば、1 つずつ入れ替えた自分を比べ（役割の系統の数、同じなら役割の物差し）、強くなるときだけ入れ替える。"
+    "枠が埋まっていれば、1 つずつ入れ替えた自分を比べ（特性と同じく、調練の型に勝つ割合）、強くなるときだけ入れ替える。"
     f"大物・主をはじめて討つと、その型の要の能力 2 つが、大物なら +{tac['first_kill']['elite']}、"
-    f"主なら +{tac['first_kill']['boss']} 上がる（同じ相手は何度討っても 1 回。役割・二つ名は変わらない）。"
-    "戦法/禁呪には槍・盾・旗の系統があり、2 つ覚えられるときは自分の役割の系統のものを先に覚える（合わないものも覚える）。</p>"
+    f"主なら +{tac['first_kill']['boss']} 上がる（同じ相手は何度討っても 1 回。二つ名は変わらない）。"
+    "2 つ覚えられるときは、目標の戦法を先に覚える（目標でないものも、枠が空いていれば覚える）。</p>"
+    f"<p>目標の戦法は、もののふごとに {tac['size']['elite']} つ。もとの能力だけで調練の型と戦わせ、勝つ割合がいちばん高くなる大物の戦法を 1 つずつ選んで決める（変わらない）。"
+    "入れ替えて強くなるなら、目標の戦法でなくても入れ替える。</p>"
     + guide_table(
-      ("戦法/禁呪", "系統", "町", "大物・主", "型", "要る数", "効き"),
+      ("戦法/禁呪", "町", "大物・主", "型", "要る数", "効き"),
       [
         (
           tactic_badge(world, tid),
-          escape(cfg["roles"][t["line"]]["name"]),
           f'<span class="nowrap">{escape(world["places"][foe["town"]]["name"])}</span>',
           f'<span class="nowrap">{escape(foe["name"])}</span>',
           f'<span class="nowrap">{escape(cfg["types"][foe["type"]]["monster_name"])}</span>',
@@ -1273,22 +1293,20 @@ def guide_blessings(world: dict) -> str:
   return (
     "<p>加護は、地方・海域ごとに 1 つ決まっていて、能力は上げず、戦いの初めから数えて "
     f"{B.BOON_PERIOD:g} 秒ごとに 1 度発動するスキル（回数の上限はない）。中身は、その地方・海域の道場の能力に沿っていて、"
-    f"その能力の役割に向く。効きは、持ち主のその能力が {B.BOON_BASE:g} を超えるぶんに比例する（{B.BOON_BASE:g} 以下なら効かない。"
+    f"効きは、持ち主のその能力が {B.BOON_BASE:g} を超えるぶんに比例する（{B.BOON_BASE:g} 以下なら効かない。"
     "その能力が特徴のもののふほどよく効く）。「次の一撃」「次に受ける一撃」の効きは、発動のあとの 1 回だけに効き、重ねて貯めない。"
     f"その地方・海域の物の怪を {bl['kills']} 体倒していれば、その加護の祠のある町に着いたときに受ける"
     "（祠は地方・海域ごとに 1 つ。祠のない地方・海域の加護は、まだ受けられない）。"
     f"お金は使わない。高札の張り出しの回ごとに 1 つまで。持てるのは {bl['size']} つまでで、枠は最初から空いている。"
-    "埋まっていれば、今の自分と、加護を 1 つずつ入れ替えた自分を比べ、役割に向き、効く加護の数がいちばん多くなる 1 つと入れ替える"
-    "（同じなら、特性の入れ替えと同じ役割の物差しで比べる）。"
+    "埋まっていれば、今の自分と、加護を 1 つずつ入れ替えた自分を比べ、調練の型に勝つ割合がいちばん高くなる 1 つと入れ替える。"
     "どれと替えても強くならなければ受けない（特性・戦法/禁呪・加護が変わるまでは、もう一度は試さない。入れ替えて外した加護も同じ）。</p>"
     + guide_table(
-      ("加護", "地方・海域", "道場の能力", "向く役割", "効き", "祠のある町"),
+      ("加護", "地方・海域", "道場の能力", "効き", "祠のある町"),
       [
         (
           blessing_badge(world, {}, b),
           f'<span class="nowrap">{escape(game.region_name(world, b))}</span>',
           escape(B.STAT_NAMES[cfg["dojo"]["stats"][b]]),
-          escape(cfg["roles"][game.blessing_role(world, b)]["name"]),
           escape(x["text"]),
           escape(world["places"][town]["name"] if (town := game.blessing_shrine(world, b)) else "—"),
         )
@@ -1345,6 +1363,12 @@ def guide_rules(world: dict) -> str:
   return guide_table(("決まり", "説明"), rules)
 
 
+def urgent_text(world: dict) -> str:
+  """緊急依頼で討つ数（例: 1〜2）。"""
+  low, high = world["season"]["urgent"]["count"]
+  return f"{low}〜{high}" if low < high else f"{low}"
+
+
 def guide_quests(world: dict) -> str:
   """手引きの「依頼」。"""
   cfg = world["season"]
@@ -1368,9 +1392,23 @@ def guide_quests(world: dict) -> str:
     ),
     ("配達", f"届け先の町へ荷を運ぶ。危ない荷を運んでいる間は、道の物の怪が強い（能力 {escape(dangers)}）"),
     (
+      "護衛",
+      "人を、ほかの町まで送る。道のりは配達と同じで、隣町より先のこともある。荷はないが、物の怪に出会いやすい（割合は「旅」の表）",
+    ),
+    (
+      "途中の町",
+      f"配達・護衛の途中で寄った町では、丸薬を買い足し、生命が最大生命の {cfg['prep']['inn_below']:.0%} を下回っていたら休んでから進む",
+    ),
+    (
+      "緊急依頼",
+      f"旅や散策の途中で、急に頼まれる討伐。その場で物の怪 {urgent_text(world)} 体と続けて戦い、その 1 行動で終わる（行き帰りはない）。"
+      f"報酬は、同じ数の討伐の依頼の {cfg['urgent']['reward_rate']:.0%}。"
+      f"生命が最大生命の {cfg['prep']['hunt_below']:.0%} を下回っていれば見送る。達成・失敗は、討伐の依頼と同じく数える",
+    ),
+    (
       "報酬",
       f"お金（文）。討伐は {qr['action']:g} × 行動回数 ＋ {qr['kill']:g} × 倒す数、"
-      f"配達は {qr['action']:g} × 行動回数（距離）× 危なさの倍率",
+      f"配達は {qr['action']:g} × 行動回数（距離）× 危なさの倍率、護衛は {qr['escort']:g} × 行動回数（距離）",
     ),
     ("依頼の失敗", "報酬はもらえない。高札の依頼は次の張り出しで、受付中に戻る（主は受付の期限までなら）"),
     (
@@ -1381,8 +1419,8 @@ def guide_quests(world: dict) -> str:
     ("依頼の選び方", "行動指針のとおり（勝てそうな大物・主 → 集めたい型の討伐 → 1 行動あたりのお金のよい依頼）"),
     (
       "旅の行き先",
-      "すぐ覚えられる戦法/禁呪・加護があれば、その町にいちばん近づくとなりの町へ向かう。なければ、自分の役割の系統の戦法/禁呪で"
-      f"まだ覚えていないものを覚えられる町（{game.SHINANJO}・{game.GOMADO}）を、同じように目指す"
+      "すぐ覚えられる戦法/禁呪・加護があれば、その町にいちばん近づくとなりの町へ向かう。なければ、まだ覚えていない目標の戦法を"
+      f"覚えられる町（{game.SHINANJO}）を、みな覚えていれば、枠の空いている戦法/禁呪の町（{game.SHINANJO}・{game.GOMADO}）を、同じように目指す"
       "（それもなければ、また、その町にいれば、となりの町のどれか）",
     ),
   ]
@@ -1415,7 +1453,7 @@ def guide_quests(world: dict) -> str:
 def guide_policy(world: dict) -> str:
   """手引きの「行動指針」（#749）。"""
   cfg = world["season"]
-  prep, tac, places = cfg["prep"], cfg["tactics"], world["places"]
+  prep, tac = cfg["prep"], cfg["tactics"]
   win = {kind: game.party_cfg(world, kind)["bid_win"] for kind in game.PARTY_TYPES}
   aims = [
     (
@@ -1426,55 +1464,16 @@ def guide_policy(world: dict) -> str:
     (
       "集める",
       "覚えたい戦法/禁呪に討伐の数が足りない型の討伐を受ける（数の多いものから）。"
-      "先に自分の役割の系統のもの、みな覚えたら、空いている枠の数だけほかの系統のもの",
+      "先に目標の戦法（「戦法/禁呪」）、みな覚えたら、枠の空いている戦法/禁呪",
     ),
     ("育てる", "どちらもなければ、1 行動あたりのお金がいちばんよい依頼を受ける。お金は、道場で特性を学ぶのに使う"),
-  ]
-  rows = [
-    (
-      role_name(world, rid),
-      "・".join(
-        f"{tactic_badge(world, tid)}（{escape(places[game.tactic_foe(world, tid)['town']]['name'])}）"
-        for tid in game.tactics(world)
-        if game.tactic_line(world, tid) == rid
-      ),
-      "・".join(
-        f"{escape(game.blessing_name(world, b))}（{escape(places[town]['name'])}）"
-        for b in game.blessings(world)
-        if game.blessing_role(world, b) == rid and (town := game.blessing_shrine(world, b))
-      )
-      or "—",
-    )
-    for rid in cfg["roles"]
   ]
   return (
     "<p>もののふは、強くなることを目指して動く。町で依頼を選ぶときは、上から順に見て、最初に当てはまるものを望む。</p>"
     + guide_table(("順", "選び方"), aims)
-    + f"<p>生命が最大生命の {prep['hunt_below']:.0%} を下回っていれば、{prep['hunt_count']} 体より多い討伐は避ける（ほかに依頼がなければ受ける）。"
+    + f"<p>生命が最大生命の {prep['hunt_below']:.0%} を下回っていれば、{prep['hunt_count']} 体より多い討伐と、護衛は避ける（ほかに依頼がなければ受ける）。"
     f"型の討伐の数（戦法 {tac['kills']['elite']} 体・{game.FORBIDDEN} {tac['kills']['boss']} 体）や、"
     f"地方・海域の討伐の数（加護 {cfg['blessings']['kills']} 体）がそろったら、依頼を受けずに、覚えられる町へ向かう。</p>"
-    + guide_table(("役割", "先に集める戦法/禁呪（覚える町）", "合う加護（受ける町）"), rows)
-  )
-
-
-def guide_roles(world: dict) -> str:
-  """手引きの「役割」。"""
-  cfg = world["season"]
-  role_rows = [
-    (
-      role_name(world, rid),
-      "・".join(B.STAT_NAMES[k] for k in r["stats"]),
-      escape(r["text"]),
-      escape(W.SWAP_MEASURES.get(rid, "")),
-      "・".join(tactic_badge(world, tid) for tid in game.tactics(world) if game.tactic_line(world, tid) == rid),
-    )
-    for rid, r in cfg["roles"].items()
-  ]
-  return (
-    "<p>もとの能力のうち、いちばん高い能力が入っている役割になる（同じ値なら能力の並びで先のもの。変わらない）。"
-    "道場では役割の能力を学びやすく、特性が埋まったときの入れ替えは役割の物差しで決める（特性）。"
-    "戦法/禁呪は系統の戦法を先に覚え、まだ覚えていない系統の戦法/禁呪を覚えられる町を目指して旅をする（戦法/禁呪）</p>"
-    + guide_table(("役割", "能力", "役目", "特性の入れ替えの物差し", "系統の戦法/禁呪"), role_rows)
   )
 
 
@@ -1482,26 +1481,22 @@ def guide_travel(world: dict) -> str:
   """手引きの「旅」。"""
   cfg = world["season"]
 
-  def shares(table_: dict, names: dict) -> str:
-    total = sum(table_.values())
-    return "・".join(f"{names[k]} {w / total:.0%}" for k, w in table_.items() if w)
+  names = {"battle": "物の怪", "nothing": "なし", "urgent": "緊急依頼"}
+  doing = {"hunt": "討伐・大物・主", "travel": "旅・散策", "deliver": "配達", "escort": "護衛"}
 
-  event_names = {
-    "battle": "戦い",
-    "strong_battle": f"強い物の怪（能力 {cfg['strong_power']:g} 倍）",
-    "nothing": "何もない",
-  }
+  def share(table_: dict, key: str) -> str:
+    return f"{table_.get(key, 0) / sum(table_.values()):.0%}" if table_.get(key) else "—"
+
+  events = guide_table(
+    ("道中", *names.values()),
+    [(what, *(share(cfg["road_events"][k], e) for e in names)) for k, what in doing.items()],
+  )
   travel_rows = [
     ("1 日", f"{cfg['actions_per_day']} 回行動する（{FIRST_ACTION_HOUR} 時から {game.SLOT_HOURS} 時間ごとに 1 回）"),
     (
-      "道を進む",
-      escape(shares(cfg["road_events"], event_names)) + "。宝箱やお金は落ちていない",
-    ),
-    (
       "散策",
       "町で依頼を受けず、旅にも出ないとき（糶に出ていなかった・"
-      "長くいた町を離れるのを次の張り出しの回にする）は、町の周りを散策する: "
-      + escape(shares(cfg["stroll_events"], event_names)),
+      "長くいた町を離れるのを次の張り出しの回にする）は、町の周りを散策する（出来事の割合は、旅と同じ）",
     ),
     (
       "お金",
@@ -1515,7 +1510,7 @@ def guide_travel(world: dict) -> str:
     ),
     (
       "旅籠",
-      f"依頼を持っていないとき、生命が最大生命の {cfg['prep']['inn_below']:.0%} を下回っていたら、"
+      f"依頼を持っていないときと、配達・護衛の途中の町で、生命が最大生命の {cfg['prep']['inn_below']:.0%} を下回っていたら、"
       f"休む。{cfg['inn']['price']}文で旅籠に泊まれば、1 行動で生命が全回復する。"
       f"お金が足りなければ野宿で、1 行動で最大生命の {cfg['rest_heal_rate']:.0%} 回復",
     ),
@@ -1525,7 +1520,12 @@ def guide_travel(world: dict) -> str:
       f"{cfg['fall_rest']} 回ぶん休んでから、また行動する",
     ),
   ]
-  return guide_table(("場面", "どうなるか"), travel_rows)
+  return (
+    "<p>道を 1 行動進むごとに、道中でしていること（受けている依頼）に合わせて、次の割合で出来事が起きる。</p>"
+    + events
+    + "<p>「物の怪」は、その道に出る 1 体との戦い。「緊急依頼」は、その場で終わる小さな討伐（「依頼」の「緊急依頼」）。宝箱やお金は落ちていない。</p>"
+    + guide_table(("場面", "どうなるか"), travel_rows)
+  )
 
 
 def guide_flow(world: dict) -> str:
@@ -1539,7 +1539,8 @@ def guide_flow(world: dict) -> str:
     f"依頼を持っていなくて、生命が最大生命の {prep['inn_below']:.0%} を下回っていたら、旅籠か野宿で休む",
     "依頼を持っていなければ、行動の前の糶で決まった依頼を受ける（行動回数は使わない）。"
     "受けられる依頼がなければ、となりの町へ旅に出るか、町の周りを散策する",
-    "依頼を進める（討伐・大物・主・配達）。終わったら、町へ戻る",
+    f"配達・護衛の途中の町にいて、生命が最大生命の {prep['inn_below']:.0%} を下回っていたら、休む",
+    "依頼を進める（討伐・大物・主・配達・護衛）。終わったら、町へ戻る",
   ]
   grow_steps = [
     "依頼の報酬で、お金（文）をためる",
@@ -1577,7 +1578,6 @@ GUIDE_CARDS = (  # 手引きの項目（出す順）と、中身を作る関数
   ("加護", guide_blessings),
   ("戦いの決まり", guide_rules),
   ("依頼", guide_quests),
-  ("役割", guide_roles),
   ("旅", guide_travel),
 )
 
@@ -1585,11 +1585,7 @@ GUIDE_CARDS = (  # 手引きの項目（出す順）と、中身を作る関数
 def build_guide(world: dict) -> str:
   """手引き: 能力・型・スキル・戦いの決まり・旅の決まりの説明（値は world/ から）。"""
   cards = [(title, make(world)) for title, make in GUIDE_CARDS]
-  nav = (
-    '<p class="guide-nav">'
-    + "".join(f'<a class="pill" href="#g{i}">{escape(h)}</a>' for i, (h, _) in enumerate(cards))
-    + "</p>"
-  )
+  nav = page_nav([(f"g{i}", h) for i, (h, _) in enumerate(cards)])
   body = (
     "<h2>手引き</h2>"
     + nav
@@ -1605,12 +1601,12 @@ def totals_text(world: dict) -> str:
 
 
 def standards_text(world: dict) -> str:
-  """敵の強さの目安の文（例: 物の怪は 1 人で全体の平均の残り生命 80%、大物は 1 人でいちばん勝てる型の勝つ割合 50%）。"""
+  """敵の強さの目安の文（例: 物の怪は 1 人で全体の平均の残り生命 80.0%、大物は 1 人でいちばん勝てる型の勝つ割合 7.1%）。"""
   words = {"hp": "残り生命", "win": "勝つ割合"}
   return "、".join(
     f"{escape(std['name'])}は {std['size']} 人で"
     + (f"全体の平均の{words[std['measure']]}" if "best" not in std else f"いちばん勝てる型の{words[std['measure']]}")
-    + f" {training.goal(world, kind):.0%}"
+    + f" {training.goal(world, kind):.1%}"
     for kind, std in world["season"]["combat"]["standards"].items()
   )
 
@@ -1636,8 +1632,8 @@ def build_training(world: dict, report: dict | None) -> str:
       avg = sum(vals[c] for c in cols) / len(cols)
       rows.append(
         f'<tr><th scope="row">{name[r]}</th>'
-        + "".join(f'<td class="num">{vals[c]:.0%}</td>' for c in cols)
-        + f'<td class="num"><b>{avg:.0%}</b></td></tr>'
+        + "".join(f'<td class="num">{vals[c]:.1%}</td>' for c in cols)
+        + f'<td class="num"><b>{avg:.1%}</b></td></tr>'
       )
     return (
       '<section class="card"><h3>型どうしの勝率</h3><div class="scroll"><table class="guide">'
@@ -1660,7 +1656,7 @@ def build_training(world: dict, report: dict | None) -> str:
 
     def cell(v: float, b: bool = False) -> str:
       cls = " hard" if v < target - band else " easy" if v > target + band else ""
-      text = f"<b>{v:.0%}</b>" if b else f"{v:.0%}"
+      text = f"<b>{v:.1%}</b>" if b else f"{v:.1%}"
       return f'<td class="num{cls}">{text}</td>'
 
     head = (
@@ -1670,26 +1666,26 @@ def build_training(world: dict, report: dict | None) -> str:
     mean, high = training.overall(table), training.best_mean(table)
 
     def high_cell(v: float) -> str:  # 大物・主は、いちばん勝てる型の値が目安と比べる値
-      return cell(v, b=True) if by_best else f'<td class="num">{v:.0%}</td>'
+      return cell(v, b=True) if by_best else f'<td class="num">{v:.1%}</td>'
 
     rows = (
       "".join(
         f'<tr><th scope="row">{foe_name[ft]}</th>'
-        + (f'<td class="num">{r["mean"]:.0%}</td>' if by_best else cell(r["mean"], b=True))
-        + f'<td class="num">{r["low"]:.0%}</td><td>{combo(r["low_combo"])}</td>'
+        + (f'<td class="num">{r["mean"]:.1%}</td>' if by_best else cell(r["mean"], b=True))
+        + f'<td class="num">{r["low"]:.1%}</td><td>{combo(r["low_combo"])}</td>'
         + high_cell(r["high"])
         + f"<td>{combo(r['high_combo'])}</td></tr>"
         for ft, r in table.items()
       )
-      + f'<tr><th scope="row">全体</th><td class="num">{"" if by_best else "<b>"}{mean:.0%}{"" if by_best else "</b>"}</td>'
+      + f'<tr><th scope="row">全体</th><td class="num">{"" if by_best else "<b>"}{mean:.1%}{"" if by_best else "</b>"}</td>'
       + '<td colspan="2"></td>'
-      + (f'<td class="num"><b>{high:.0%}</b></td><td></td></tr>' if by_best else '<td colspan="2"></td></tr>')
+      + (f'<td class="num"><b>{high:.1%}</b></td><td></td></tr>' if by_best else '<td colspan="2"></td></tr>')
     )
     aim = (
-      f"{who}の型ごとの、いちばん勝てるもののふの型の{what}（最高）の、型どうしの平均を、目安 {target:.0%} と並べる"
+      f"{who}の型ごとの、いちばん勝てるもののふの型の{what}（最高）の、型どうしの平均を、目安 {target:.1%} と並べる"
       f"（見本の値は参考。実際の{who}は 1 体ずつ決めた能力で、強さを 1 体ずつそろえてはいない）"
       if by_best
-      else f"全体の平均の目安は {target:.0%}"
+      else f"全体の平均の目安は {target:.1%}"
     )
     combos = list(next(iter(table.values()))["values"])
     detail = "".join(
@@ -1702,7 +1698,7 @@ def build_training(world: dict, report: dict | None) -> str:
       f'<p class="note">型どおりのもののふ 1 人（{len(combos)} つの型）が挑んだときの{what}。'
       f"型ごとに {std['per_combo']:,} 回。{who}の能力の合計はどの型も {std['total']:g} で、"
       f"{aim}。型ごとの手強さと、型どうしの得意・苦手は、配分から自然に出たまま。"
-      f"色: 目安より {band:.0%} 以上低い（手強い）・高い（やさしい）。</p>"
+      f"色: 目安より {band:.1%} 以上低い（手強い）・高い（やさしい）。</p>"
       f"<details><summary>もののふの型ごとの{what}</summary>"
       f'<div class="scroll"><table class="guide"><tr><th>型＼{who}</th>'
       + "".join(f'<th class="num">{foe_name[ft]}</th>' for ft in table)
@@ -1741,8 +1737,8 @@ def hp_meter(label: str, value: int, top: int, cls: str = "") -> str:
 
 
 def hero_head(world: dict, hero: dict, state: dict) -> str:
-  """見出し: 立ち絵・二つ名と名前・チップ（役割・日数・番付）・居場所・生命・お金。"""
-  h, st, tp = state["hero"], game.stats(world, state), game.role_info(world, state)
+  """見出し: 立ち絵・二つ名と名前・チップ（日数・番付）・居場所・生命・お金。"""
+  h, st = state["hero"], game.stats(world, state)
   por = portrait(hero, "l", depth=1)
   d = state.get("duel")
   duel = f"番付 {d['rank']} 位 / {d['of']} 人" if d else "番付 —"
@@ -1753,7 +1749,6 @@ def hero_head(world: dict, hero: dict, state: dict) -> str:
     + (f'<div class="hp-sub">{escape(hero["title"])}</div>' if hero.get("title") else "")
     + f'<h2 class="hp-name">{escape(hero["name"])}</h2>'
     + '<div class="hp-chips">'
-    + f'<span class="hp-chip" title="{escape(tp["text"])}">{role_name(world, game.role(world, state))}</span>'
     + f'<span class="hp-chip">{state["day"]}日目</span>'
     + f'<span class="hp-chip">{escape(duel)}</span>'
     + (f'<span class="hp-chip">最高 {state["best_rank"]} 位</span>' if state.get("best_rank") else "")
@@ -1906,6 +1901,7 @@ def slot_row(label: str, filled: list[str], size: int) -> str:
 def hero_skills(world: dict, state: dict) -> str:
   """スキルの枠（#710）: 特性（skills.size。#576）・加護（blessings.size。#660）・戦法・禁呪（tactics.size。#703）を 1 行ずつ、
   枠の数だけ箱を並べ、空きは「空き」。数（n/m）と、覚えるまでの討伐数は出さない（枠を見ればわかる。#705）。
+  目標の戦法は出さない（#781）。
   効きの説明は、バッジに乗せたときに出す（title）。"""
   return (
     '<section class="hp-sec"><h3>スキル</h3>'
@@ -2077,7 +2073,7 @@ def write_site(
   ):  # もののふの絵（立ち絵と背景。#374）と家紋（#725。まだ登場しない大物・主の drafts は出さない）
     shutil.copytree(store.IMG_DIR, out / "img", ignore=shutil.ignore_patterns("*.md", "drafts"))
   files = {
-    "index.html": build_map(world, today),
+    "index.html": build_map(world),
     "map.html": MOVED_MAP,  # 前の地図のページ（ブックマーク・外からのリンク）は、絵図（index.html）へ移す
     "ranking.html": build_ranking(world, entries, today),
     "heroes.html": build_heroes(world, entries, today),

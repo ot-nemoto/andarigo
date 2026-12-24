@@ -43,7 +43,14 @@ def record(key: str):
 
 
 RANKINGS = (  # 記録の番付 (見出し, ((カードの見出し, 並べる値, 単位), ...))。総当たりの番付は別に出す
-  ("依頼達成数", (("討伐", record("hunts_done"), "件"), ("配達", record("delivers_done"), "件"))),
+  (
+    "依頼達成数",
+    (
+      ("討伐", record("hunts_done"), "件"),
+      ("配達", record("delivers_done"), "件"),
+      ("護衛", record("escorts_done"), "件"),
+    ),
+  ),
   ("大物・主の討伐数", (("大物", record("elites_won"), "体"), ("主", record("bosses_won"), "体"))),
 )
 
@@ -114,6 +121,8 @@ def location(world: dict, state: dict) -> str:
       goal = f"{game.foe_of(world, quest)['name']}討伐{phase}"
     elif quest["type"] == "deliver":
       goal = f"{world['places'][quest['place']]['name']}へ配達"
+    elif quest["type"] == "escort":
+      goal = f"{world['places'][quest['place']]['name']}へ護衛"
     else:
       goal = f"{world['places'][quest['place']]['name']}へ旅"
     # 倒した時点で達成になった討伐・大物・主（credited）は、帰るだけで報告はしない（#606・#732）
@@ -191,7 +200,7 @@ def build_text(world: dict, state: dict) -> str:
     "",
     "── 能力（もと ＋ はじめて討った大物・主 ＋ 特性）──",
     f"最大生命 {s['max_hp']}  お金: {hero['gold']}文  丸薬: {hero['potions']}",
-    f"役割: {game.role_info(world, state)['name']}（{game.role_info(world, state)['text']}）",
+    f"目標の戦法: {'・'.join(game.tactics(world)[t]['name'] for t in game.goals(state)) or 'まだ決めていない'}",
     "  ".join(
       f"{B.STAT_NAMES[k]} {W.half_up(s[k])}"
       + (f"（もと {state['stats'][k]}）" if W.half_up(s[k]) != state["stats"][k] else "")

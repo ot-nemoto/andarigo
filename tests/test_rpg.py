@@ -72,6 +72,7 @@ class HeroesTest(unittest.TestCase):
       (store, "HERO_DIR", self.dir / "heroes"),
       (store, "GUILD_PATH", self.dir / "guild.json"),
       (store, "MEMBERS_PATH", self.dir / "members.json"),
+      (game, "GOAL_TRIALS", 1),  # 目標の戦法を選ぶ戦いを減らして速くする（選び方は test_game）
     ):
       patcher = mock.patch.object(module, target, value)
       patcher.start()
@@ -104,6 +105,35 @@ class HeroesTest(unittest.TestCase):
     self.new_game("ボブ")
     self.assertEqual(self.daily(), 0)
     self.assertEqual((load("h1")["day"], load("h2")["day"]), (1, 1))  # 名簿に書いたもののふは、最初の実行から進む
+
+  def test_goals_are_decided_once_a_few_at_a_time(self):
+    """目標の戦法は、1 回の実行で GOALS_PER_RUN 人まで、名簿の順に 1 度だけ決める。ほかの育成は変えない（#776）。"""
+    for name in ("アリス", "ボブ", "キャロル"):
+      self.new_game(name)
+    self.run_main(["--batch", "act", "--date", "2026-12-01"])
+    for h in ("h1", "h2", "h3"):  # #776 より前の状態にする
+      state = load(h)
+      self.assertEqual(len(state.pop("goals")), 4)
+      state.update(
+        tactics=["wall", "nectar"], blessings=["bando"], skills=[{"stat": "might", "kind": "flat", "value": 9}]
+      )
+      store.hero_state_path(h).write_text(json.dumps(state), encoding="utf-8")
+    real = game.choose_goals
+    with (
+      mock.patch.object(rpg, "GOALS_PER_RUN", 2),
+      mock.patch.object(game, "choose_goals", side_effect=real) as choose,
+    ):
+      self.run_main(["--batch", "duel", "--date", "2026-12-01"])
+      self.assertEqual([bool(load(h)["goals"]) for h in ("h1", "h2", "h3")], [True, True, False])
+      first = load("h1")["goals"]
+      self.run_main(["--batch", "duel", "--date", "2026-12-01"])
+      self.assertEqual([c.args[1]["id"] for c in choose.call_args_list], ["h1", "h2", "h3"])
+      self.run_main(["--batch", "duel", "--date", "2026-12-01"])
+      self.assertEqual(choose.call_count, 3)
+    self.assertEqual(load("h1")["goals"], first)
+    for h in ("h1", "h2", "h3"):
+      state = load(h)
+      self.assertEqual((state["tactics"], state["blessings"], len(state["skills"])), (["wall", "nectar"], ["bando"], 1))
 
   def test_daily_ends_with_the_round_robin(self):
     for name in ("アリス", "ボブ", "キャロル"):

@@ -29,6 +29,16 @@
   {"id": "h27", "name": "お竜", "portrait": "female-07-hagi", "background": "08-pampas-moon"},
   {"id": "h28", "name": "佐助", "portrait": "male-04-fuji", "background": "07-clover-boar"},
   {"id": "h29", "name": "お糸", "portrait": "female-01-matsu", "background": "01-pine-crane"},
-  {"id": "h30", "name": "吉蔵", "portrait": "male-18-kurogane", "background": "11-willow-swallow"}
+  {"id": "h30", "name": "吉蔵", "portrait": "male-18-kurogane", "background": "11-willow-swallow"},
+  {"id": "h31", "name": "隼人", "portrait": "male-98-chihaya", "background": "11-willow-swallow"},
+  {"id": "h32", "name": "宗次郎", "portrait": "male-13-tsuru", "background": "01-pine-crane"},
+  {"id": "h33", "name": "玄斎", "portrait": "male-62-hakuun", "background": "04-wisteria-cuckoo"},
+  {"id": "h34", "name": "源太", "portrait": "male-104-benizo", "background": "10-maple-deer"},
+  {"id": "h35", "name": "十兵衛", "portrait": "male-111-ganbei", "background": "08-pampas-moon"},
+  {"id": "h36", "name": "又三郎", "portrait": "male-43-kagerou", "background": "07-clover-boar"},
+  {"id": "h37", "name": "玄道", "portrait": "male-101-gendo", "background": "12-paulownia-phoenix"},
+  {"id": "h38", "name": "岩松", "portrait": "male-93-kongo", "background": "01-pine-crane"},
+  {"id": "h39", "name": "鉄平", "portrait": "male-116-kumagoro", "background": "11-willow-swallow"},
+  {"id": "h40", "name": "幸之助", "portrait": "male-106-onimaru", "background": "03-cherry-curtain"}
  ]
 }

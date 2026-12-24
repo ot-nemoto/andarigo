@@ -242,7 +242,10 @@
   {"id": "tenryu_serpent", "name": "天竜川の大蛇", "type": "berserker", "town": "hamamatsu", "quest": "天竜川の大蛇", "text": "暴れ川の主。押し流すように突き進み、なかなか倒れない", "stats": {"spi": 52, "guard": 75, "might": 101, "art": 37, "vit": 125, "mob": 181, "wit": 95, "sight": 34}},
   {"id": "giant_centipede", "name": "大百足", "type": "swordsman", "town": "kiyosu", "quest": "三河の山の大百足", "text": "無数の脚で、息つく間もなく斬りかかる", "stats": {"spi": 34, "guard": 45, "might": 152, "art": 159, "vit": 68, "mob": 80, "wit": 53, "sight": 109}},
   {"id": "ushi_oni", "name": "牛鬼", "type": "commander", "town": "ujiyamada", "quest": "伊勢の浜の牛鬼", "text": "浜に現れる牛の頭の鬼。攻めも守りも隙がない", "stats": {"spi": 72, "guard": 141, "might": 98, "art": 14, "vit": 88, "mob": 29, "wit": 22, "sight": 236}},
-  {"id": "isonade", "name": "磯撫", "type": "general", "town": "oshima", "quest": "大島沖の磯撫", "text": "大きな尾びれで、舟の上の人を海へさらう", "stats": {"spi": 14, "guard": 151, "might": 240, "art": 39, "vit": 63, "mob": 82, "wit": 81, "sight": 30}}
+  {"id": "isonade", "name": "磯撫", "type": "general", "town": "oshima", "quest": "大島沖の磯撫", "text": "大きな尾びれで、舟の上の人を海へさらう", "stats": {"spi": 14, "guard": 151, "might": 240, "art": 39, "vit": 63, "mob": 82, "wit": 81, "sight": 30}},
+  {"id": "kainan_hoshi", "name": "海難法師", "type": "tactician", "town": "kozushima", "quest": "神津島の浜の海難法師", "text": "海で命を落とした者の怨みが、法師の姿で浜へ上がる。姿を見誤れば、もう斬られている", "stats": {"spi": 50, "guard": 35, "might": 103, "art": 172, "vit": 73, "mob": 65, "wit": 190, "sight": 12}},
+  {"id": "yahirowani", "name": "八尋鰐", "type": "strategist", "town": "miyakejima", "quest": "三宅島沖の八尋鰐", "text": "神が化けたとも伝わる、途方もなく大きな鰐。にらまれた者は、影を縫われたように動けない", "stats": {"spi": 195, "guard": 71, "might": 73, "art": 19, "vit": 76, "mob": 52, "wit": 126, "sight": 88}},
+  {"id": "shichinin_bozu", "name": "七人坊主", "type": "monk", "town": "hachijojima", "quest": "八丈島の峠の七人坊主", "text": "島に流れ着いて果てた七人の僧。経を唱えて峠を巡り、斬っても斬っても起き上がる", "stats": {"spi": 169, "guard": 66, "might": 81, "art": 62, "vit": 188, "mob": 36, "wit": 14, "sight": 84}}
  ],
  "bosses": [
   {"id": "den_lord", "name": "酒呑童子", "type": "commander", "dungeon": "fuji", "town": "kofu", "quest": "富士山の酒呑童子", "text": "鬼の頭領。坂東の大物が討たれると、山の奥で目を覚ます", "stats": {"spi": 19, "guard": 227, "might": 112, "art": 93, "vit": 127, "mob": 22, "wit": 61, "sight": 189}},

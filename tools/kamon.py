@@ -60,6 +60,18 @@ MARKS = {
     "波切りの尾びれ",
     '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><path fill-rule="evenodd" d="M32 28Q23 15 11 19Q13 32 24 34L28 42H32Z"/><g transform="translate(64 0) scale(-1 1)"><path fill-rule="evenodd" d="M32 28Q23 15 11 19Q13 32 24 34L28 42H32Z"/></g><path fill-rule="evenodd" d="M13 40Q24 47 32 44Q40 47 51 40Q44 53 32 50Q20 53 13 40"/></g>',
   ),
+  "kainan_hoshi": (
+    "波に浮かぶ笠",
+    '<g transform="translate(32 32) scale(1.0) translate(-32 -32)"><path fill-rule="evenodd" d="M32 9L55 29Q32 37 9 29ZM18 35Q32 40 46 35L43 42Q32 46 21 42Z"/><path d="M11 45Q21 53 32 46Q43 53 53 45Q48 57 32 53Q16 57 11 45"/></g>',
+  ),
+  "yahirowani": (
+    "鰐の大口",
+    '<path d="M8 26Q20 10 54 19L55 26L49 26L45 34L40 26L35 34L30 26L25 34L20 26Z"/><path d="M8 38L15 38L20 32L25 40L30 34.500L35 42L40 36L45 43L51 38Q46 53 28 51Q14 49 8 38Z"/>',
+  ),
+  "shichinin_bozu": (
+    "七つの数珠玉",
+    '<circle cx="32" cy="32" r="7"/><circle cx="32.0" cy="15.0" r="6.5"/><circle cx="46.7" cy="23.5" r="6.5"/><circle cx="46.7" cy="40.5" r="6.5"/><circle cx="32.0" cy="49.0" r="6.5"/><circle cx="17.3" cy="40.5" r="6.5"/><circle cx="17.3" cy="23.5" r="6.5"/>',
+  ),
   "ryomen_sukuna": (
     "背中合わせの二面",
     '<g transform="translate(32 32) scale(0.84) translate(-32 -32)"><path fill-rule="evenodd" d="M30 11Q15 14 15 26L9 35H16L19 43H25V50L30 53ZM16 24L26 22V29Z"/><g transform="translate(64 0) scale(-1 1)"><path fill-rule="evenodd" d="M30 11Q15 14 15 26L9 35H16L19 43H25V50L30 53ZM16 24L26 22V29Z"/></g></g>',

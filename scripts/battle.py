@@ -11,9 +11,8 @@
 大物・主の HP は foe_hp 倍、疲れ方は party_fade 倍で、何人かで戦うときの大物の狙いは e^(taunt×(防御 + 体力)/100) の重みの抽選で、守りの固いもののふほど狙われやすい（#681）。3 秒（retarget）ごとに引き直す（#693）。
 
 戦法の効き方（ARTS。#566 の技を #574 で戦法に）は、fighter の arts（{効き方: 効き}）で渡す。戦法は season.json の tactics
-（主の戦法は禁呪。#582）。効きは持ち主の能力に比例する（#584 は元の大物・主の型の要の能力に合わせた。#683 からの旗の戦法と仁王立ち（#693）は、
-役割の能力で決める）。fighter を作るとき、戦い始めの能力で
-数に直して fx に持つ。
+（主の戦法は禁呪。#582）。効きは持ち主の能力に比例する（#584 は元の大物・主の型の要の能力に合わせた。#683 からの旗の戦法と仁王立ち（#767 で作り直した）は、
+役割の能力で決める）。fighter を作るとき、戦い始めの能力で数に直して fx に持つ。
 """
 
 from __future__ import annotations
@@ -46,10 +45,30 @@ FADE = ("guard", "might", "art", "mob", "wit", "sight")  # 疲れで落ちる能
 #                     value÷75×(気力＋体力)÷2 の割合だけ戻る（禁呪）
 #   hex        呪縛   相手の武力・武芸が value×(気力＋機動)÷2 の割合だけ下がる（旗の効き。#681。#683 で看破を作り直した）
 #   rally      鼓舞   組の全員の一撃が (1 + value×(気力＋機動)÷2) 倍（旗の効き。#681。#683 で調息を作り直した）
-#   cover      仁王立ち 大物・主の狙いのくじで、自分の重みが (1 + value×(防御＋体力)÷2) 倍（かばう。#693。1 対 1 では効かない）
-# 禁呪（barrier・nectar）と旗の効き（hex・rally）は、大物・主との戦いでは組の全員にも効く。持ち主の能力で数に直し、
+#   cover      仁王立ち 受ける一撃（鉄壁と同じ分）が (1 − value×(防御＋体力)÷2 × 減った生命の割合) 倍
+#                     （#767。前は、組で狙いのくじの重みを増やす「かばう」。#693）
+#   guile      虚実   自分の一撃がかわされる割合が (1 − value×(武芸＋軍略)÷2) 倍（#767）
+#   bind       影縫   相手の攻撃間隔が (1 + value×(気力＋機動)÷2) 倍（旗の効き。#767）
+#   aegis      護法   戦いの初めに、最大 HP の value×(気力＋機動)÷2 の割合の守りが付き、受けるダメージを先に引き受ける
+#                     （反撃の分も。その戦いの間だけ。旗の効き。#767）
+# 禁呪（barrier・nectar）と旗の効き（hex・rally・bind・aegis）は、大物・主との戦いでは組の全員にも効く。持ち主の能力で数に直し、
 # 組の中で一番大きい効きだけ（重ならない）。1 対 1 では持ち主にだけ効く（呪縛は相手を弱める）。
-ARTS = ("undying", "charge", "parry", "afterimage", "combo", "wall", "barrier", "nectar", "hex", "rally", "cover")
+ARTS = (
+  "undying",
+  "charge",
+  "parry",
+  "afterimage",
+  "combo",
+  "wall",
+  "barrier",
+  "nectar",
+  "hex",
+  "rally",
+  "cover",
+  "guile",
+  "bind",
+  "aegis",
+)
 # 同じ効き方の戦法を 2 つ以上持つときは足し合わせ、この上限で止める（#574）
 ART_CAPS = {
   "undying": 0.02,
@@ -62,7 +81,10 @@ ART_CAPS = {
   "nectar": 0.015,
   "hex": 0.0075,
   "rally": 0.005,
-  "cover": 0.06,
+  "cover": 0.015,
+  "guile": 0.0075,
+  "bind": 0.015,
+  "aegis": 0.0025,
 }
 # 数に直した効きの上限
 GUTS_HP = 0.3  # 不屈で踏みとどまる HP（最大 HP の割合）
@@ -73,7 +95,10 @@ TENACITY_MAX = 0.8  # 甘露で疲れ方がゆるくなる割合
 NECTAR_REGEN = 75  # 甘露の HP の戻り = 疲れのゆるさの value ÷ 75
 HEX_MAX = 0.5  # 呪縛で相手の武力・武芸が下がる割合
 RALLY_MAX = 0.5  # 鼓舞で一撃が重くなる割合
-COVER_MAX = 3.0  # 仁王立ちで狙いの重みが増える割合（4 倍まで）
+COVER_MAX = 0.8  # 仁王立ちで軽くなる割合（生命が尽きる間際の値）
+GUILE_MAX = 0.8  # 虚実で、かわされる割合が減る割合
+BIND_MAX = 0.6  # 影縫で、相手の攻撃間隔がのびる割合
+AEGIS_MAX = 0.3  # 護法の守り（最大 HP の割合）
 LINE = 40  # 猛進・鉄壁が効き始める能力（要の能力の平均）
 
 # 加護の効き方（#684）。戦いの初めから数えて BOON_PERIOD 秒ごとに 1 度発動する（回数の上限なし）。効きは、持ち主の
@@ -136,7 +161,7 @@ def _avg(stats: dict, *keys: str) -> float:
 
 
 def resolve(arts: dict, stats: dict) -> dict:
-  """自分だけに効く戦法（arts）を、持ち主の能力 stats で数に直す（{guts, dmg_mul, parry, ctr_mul, combo, wall, cover}。
+  """自分だけに効く戦法（arts）を、持ち主の能力 stats で数に直す（{guts, dmg_mul, parry, ctr_mul, combo, wall, cover, guile}。
   効かないものは入れない）。"""
   fx: dict = {}
   if v := arts.get("undying"):
@@ -153,11 +178,13 @@ def resolve(arts: dict, stats: dict) -> dict:
     fx["wall"] = min(WALL_MAX, v * max(0.0, _avg(stats, "guard", "sight") - LINE))
   if v := arts.get("cover"):
     fx["cover"] = min(COVER_MAX, v * _avg(stats, "guard", "vit"))
+  if v := arts.get("guile"):
+    fx["guile"] = min(GUILE_MAX, v * _avg(stats, "art", "wit"))
   return fx
 
 
 def _aura_of(arts: dict, stats: dict) -> dict:
-  """禁呪と旗の効き（組の全員に効く戦法）を、持ち主の能力 stats で数に直す（{barrier, tenacity, regen, hex, rally}）。"""
+  """禁呪と旗の効き（組の全員に効く戦法）を、持ち主の能力 stats で数に直す（{barrier, tenacity, regen, hex, rally, bind, aegis}）。"""
   out: dict = {}
   if v := arts.get("barrier"):
     out["barrier"] = min(BARRIER_MAX, v * _avg(stats, "guard", "sight"))
@@ -169,6 +196,10 @@ def _aura_of(arts: dict, stats: dict) -> dict:
     out["hex"] = min(HEX_MAX, v * _avg(stats, "spi", "mob"))
   if v := arts.get("rally"):
     out["rally"] = min(RALLY_MAX, v * _avg(stats, "spi", "mob"))
+  if v := arts.get("bind"):
+    out["bind"] = min(BIND_MAX, v * _avg(stats, "spi", "mob"))
+  if v := arts.get("aegis"):
+    out["aegis"] = min(AEGIS_MAX, v * _avg(stats, "spi", "mob"))
   return out
 
 
@@ -233,7 +264,7 @@ def fade(spi: float, t: float, c: dict, k: float = 1.0) -> float:
 
 
 def aura(members: list[tuple[dict, dict]]) -> dict:
-  """組の全員に効く禁呪（結界・甘露）と旗の効き（呪縛・鼓舞。#681）。members は組の [(能力, 戦法の効き)]。持ち主の能力で数に直し、
+  """組の全員に効く禁呪（結界・甘露）と旗の効き（呪縛・鼓舞・影縫・護法。#681・#767）。members は組の [(能力, 戦法の効き)]。持ち主の能力で数に直し、
   組の中で一番大きい効きだけ（重ならない）。fighter の team に渡す形。"""
   return _larger(_aura_of(arts, stats) for stats, arts in members)
 
@@ -266,6 +297,10 @@ def fighter(
     fx["dmg_mul"] = fx.get("dmg_mul", 1) * (1 + tm["rally"])
   if tm.get("hex"):  # 呪縛: 戦いの始めに相手を弱める（fight・fight_party の weak）
     fx["hex"] = tm["hex"]
+  if tm.get("bind"):  # 影縫: 戦いの始めに相手を縛る（同じく slow）
+    fx["bind"] = tm["bind"]
+  if tm.get("aegis"):  # 護法: 戦いの始めに守りが付く（_ready）
+    fx["aegis"] = tm["aegis"]
   base = {k: stats[k] for k in STATS}
   top = c["hp0"] + c["hp"] * base["vit"]  # 戦いの中は小数のまま（表示と状態は max_hp で四捨五入した値）
   f = {
@@ -291,12 +326,15 @@ def _refresh(f: dict, t: float, c: dict, k: float = 1.0) -> None:
       f["s"][key] *= 1 - w
   s = f["s"]
   itv = max(c["mel_cd_min"], c["mel_cd0"] - c["mel_cd"] * s["art"] - c["mel_cd_mob"] * s["mob"])
-  f["itv"] = itv
+  f["itv"] = itv * (1 + f.get("slow", 0.0))  # 相手の影縫で、攻撃間隔がのびている（その戦いの間だけ）
 
 
 def _hurt(f: dict, dmg: float, rng: random.Random) -> None:
-  """f が dmg を受ける。倒れる一撃でも、不屈が残っていれば、その割合で最大 HP の GUTS_HP で踏みとどまる
+  """f が dmg を受ける。護法の守りが残っていれば、先に守りが減る。倒れる一撃でも、不屈が残っていれば、その割合で最大 HP の GUTS_HP で踏みとどまる
   （耐えても耐えなくても、戦いに 1 度）。"""
+  if ward := f.get("aegis"):
+    f["aegis"] = max(0.0, ward - dmg)
+    dmg = max(0.0, dmg - ward)
   f["hp"] -= dmg
   if f["hp"] <= 0 and f.get("guts"):
     if rng.random() < f["guts"]:
@@ -321,9 +359,13 @@ def _attack(s: dict, c: dict) -> float:
   return s["might"] * (1 - c["art_share"]) + s["art"] * c["art_share"]
 
 
-def _shield(fx: dict) -> float:
-  """受ける一撃の倍率（鉄壁と結界。掛け合わせる。反撃で受ける分には効かない）。"""
-  return (1 - fx.get("wall", 0)) * (1 - fx.get("ward", 0))
+def _shield(f: dict) -> float:
+  """f が受ける一撃の倍率（鉄壁・結界と、減った生命に比例する仁王立ち。掛け合わせる。反撃で受ける分には効かない）。"""
+  fx = f["fx"]
+  k = (1 - fx.get("wall", 0)) * (1 - fx.get("ward", 0))
+  if v := fx.get("cover"):
+    k *= 1 - v * min(1.0, max(0.0, 1 - f["hp"] / f["hp_max"]))
+  return k
 
 
 def _boon(f: dict, t: float) -> None:
@@ -349,7 +391,7 @@ def _boons_due(t: float, c: dict) -> bool:
 
 def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   """me が op を攻める（攻撃の時が来ていれば）。回避 → ガード → 読み打ち → 命中。HP を書き換える。
-  戦法（#584）: 猛進・受太刀・残影・連撃・鉄壁・結界・不屈もここで効かせる。
+  戦法（#584）: 猛進・受太刀・残影・連撃・鉄壁・結界・仁王立ち・虚実・不屈もここで効かせる。
   加護（#684）: 剛撃・連閃・奇策（自分の次の一撃）と、受け流し・金剛（相手が次に受ける一撃）もここで使う。"""
   if me["cm"] > 0:
     return
@@ -361,12 +403,12 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   s, o = me["s"], op["s"]
   mx, ox = me["fx"], op["fx"]
   ev = c["ev_max"] * (1 - math.exp(-(o["sight"] + c["ev_mob_w"] * o["mob"]) / c["ev_tau"]))
-  ev *= math.exp(-s["art"] / c["ev_pt"])
+  ev *= math.exp(-s["art"] / c["ev_pt"]) * (1 - mx.get("guile", 0))
   gd0 = c["gd_max"] * (1 - math.exp(-o["guard"] / c["gd_tau"]))
   gd = gd0 * math.exp(-s["wit"] / c["gd_pt"])
   rd = gd0 - gd
   dmg = (c["dmg0"] + c["dmg"] * _attack(s, c)) * max(0.1, 1 - c["mel_guard"] * o["guard"])
-  dmg *= _shield(ox) * mx.get("dmg_mul", 1) * power
+  dmg *= _shield(op) * mx.get("dmg_mul", 1) * power
   r = rng.random()
   sure = bool(feint) and rng.random() < feint  # 奇策: かわされず、ガードされず、読み打ち
   if sure:
@@ -383,7 +425,7 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
     _hurt(op, dmg * c["gd_through"], rng)
     if p := ox.get("parry"):
       back = (c["dmg0"] + c["dmg"] * _attack(o, c)) * max(0.1, 1 - c["mel_guard"] * s["guard"])
-      _hurt(me, back * p * _shield(mx), rng)
+      _hurt(me, back * p * _shield(me), rng)
   else:
     if rng.random() < c["crit"] * s["wit"]:
       dmg *= c["crit_mul"]
@@ -400,6 +442,21 @@ def _weaken(f: dict, hex_: float) -> None:
     f.pop("weak", None)
 
 
+def _ready(f: dict, foes: list[dict]) -> None:
+  """戦いの初めの用意: 攻撃の待ちを 0 にし、相手（foes）の呪縛・影縫（一番大きいものだけ）を受け、護法の守りを付ける。"""
+  f["cm"] = 0.0
+  _weaken(f, max((o["fx"].get("hex", 0) for o in foes), default=0))
+  f["slow"] = max((o["fx"].get("bind", 0) for o in foes), default=0)
+  f["aegis"] = f["fx"].get("aegis", 0) * f["hp_max"]
+
+
+def _clear(f: dict) -> None:
+  """戦いの終わり: その戦いの間だけの印を外す（次の戦いに持ち越さない）。"""
+  for key in ("cm", "weak", "slow", "aegis", "ready", "rest"):
+    f.pop(key, None)
+  f["hp"] = max(0.0, f["hp"])
+
+
 def fight(a: dict, b: dict, rng: random.Random, coef: dict | None = None) -> dict:
   """a と b（fighter）が戦う。a・b の hp は書き換える（戦いのあとの残り HP）。
   戻り値: {"winner": 0 か 1, "time": 決着の秒, "timeout": 時間切れか}。
@@ -411,14 +468,11 @@ def fight(a: dict, b: dict, rng: random.Random, coef: dict | None = None) -> dic
 
   def done(i: int, timeout: bool = False) -> dict:
     for f in F:
-      for key in ("cm", "weak", "ready", "rest"):
-        f.pop(key, None)
-      f["hp"] = max(0.0, f["hp"])
+      _clear(f)
     return {"winner": i, "time": round(t, 1), "timeout": timeout}
 
   for i, f in enumerate(F):
-    f["cm"] = 0.0
-    _weaken(f, F[1 - i]["fx"].get("hex", 0))
+    _ready(f, [F[1 - i]])
   while t < c["time_limit"]:
     for f in F:
       _refresh(f, t, c)
@@ -445,12 +499,8 @@ def fight(a: dict, b: dict, rng: random.Random, coef: dict | None = None) -> dic
 
 
 def _aim(party: list[dict], left: list[int], rng: random.Random, c: dict) -> int:
-  """大物・主の狙い: 倒れていないもののふ（left の番号）から、e^(taunt×(防御 + 体力)/100) の重みで抽選する。
-  仁王立ち（cover。#693）を持つ人の重みは (1 + cover) 倍。"""
-  v = [
-    c["taunt"] * (party[i]["s0"]["guard"] + party[i]["s0"]["vit"]) / 100 + math.log1p(party[i]["fx"].get("cover", 0))
-    for i in left
-  ]
+  """大物・主の狙い: 倒れていないもののふ（left の番号）から、e^(taunt×(防御 + 体力)/100) の重みで抽選する。"""
+  v = [c["taunt"] * (party[i]["s0"]["guard"] + party[i]["s0"]["vit"]) / 100 for i in left]
   w = [math.exp(x - max(v)) for x in v]  # いちばん大きい重みを 1 にそろえる（大きな能力でもあふれない）
   r = rng.random() * sum(w)
   for i, x in zip(left, w):
@@ -472,19 +522,15 @@ def fight_party(party: list[dict], foe: dict, rng: random.Random, coef: dict | N
   foe["hp_max"] *= c["foe_hp"]
   foe["hp"] = foe["hp_max"]
   everyone = [*party, foe]
-  for f in everyone:
-    f["cm"] = 0.0
-  _weaken(foe, max((h["fx"].get("hex", 0) for h in party), default=0))  # 組の呪縛は一番大きいものだけ
+  _ready(foe, party)  # 組の呪縛・影縫は一番大きいものだけ
   for h in party:
-    _weaken(h, foe["fx"].get("hex", 0))
+    _ready(h, [foe])
   target = _aim(party, list(range(len(party))), rng, c)
   near, t, aim_at = False, 0.0, c["retarget"]
 
   def done(win: bool, timeout: bool = False) -> dict:
     for f in everyone:
-      for key in ("cm", "weak", "ready", "rest"):
-        f.pop(key, None)
-      f["hp"] = max(0.0, f["hp"])
+      _clear(f)
     return {"win": win, "time": round(t, 1), "timeout": timeout, "down": sum(f["hp"] <= 0 for f in party)}
 
   while t < c["party_time_limit"]:

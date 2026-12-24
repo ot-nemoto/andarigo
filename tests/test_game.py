@@ -761,16 +761,17 @@ class TacticTest(unittest.TestCase):
     self.assertEqual(game.role(WORLD, state), "spear")  # 防御 58 > 武力 55 でも、役割は もとの能力（武力 52）で決まる
 
   def test_tactics_have_role_lines(self):
-    """戦法/禁呪の系統（#683）: 槍は猛進・連撃・残影、盾は鉄壁・不屈・受太刀・結界・仁王立ち（#693）、旗は呪縛・鼓舞・甘露。"""
+    """戦法/禁呪の系統（#683）: 槍は猛進・連撃・残影・虚実、盾は鉄壁・不屈・受太刀・結界・仁王立ち、
+    旗は呪縛・鼓舞・甘露・影縫・護法。禁呪を除くと、どの系統も 4 つ（戦法の枠と同じ。#767）。"""
     lines = collections.defaultdict(set)
     for tid in game.tactics(WORLD):
       lines[game.tactic_line(WORLD, tid)].add(tid)
     self.assertEqual(
       dict(lines),
       {
-        "spear": {"charge", "combo", "afterimage"},
+        "spear": {"charge", "combo", "afterimage", "guile"},
         "shield": {"wall", "undying", "parry", "barrier", "cover"},
-        "banner": {"hex", "rally", "nectar"},
+        "banner": {"hex", "rally", "nectar", "bind", "aegis"},
       },
     )
 
@@ -788,10 +789,10 @@ class TacticTest(unittest.TestCase):
   def test_goal_towns_follow_the_role_line(self):
     """目指す町は、役割の系統の戦法/禁呪で、まだ覚えていないものを覚えられる町（#683）。どれも覚えていれば目指さない。"""
     banner = hero(stats={k: 50 for k in B.STATS} | {"spi": 60})
-    self.assertEqual(game.goal_towns(WORLD, banner), ["odawara", "sumpu", "hamamatsu"])  # 鼓舞・呪縛・甘露
+    self.assertEqual(game.goal_towns(WORLD, banner), ["odawara", "sumpu", "hamamatsu", "miyakejima", "hachijojima"])
     banner["tactics"] = ["rally", "nectar", "wall"]
-    self.assertEqual(game.goal_towns(WORLD, banner), ["sumpu"])
-    banner["tactics"].append("hex")
+    self.assertEqual(game.goal_towns(WORLD, banner), ["sumpu", "miyakejima", "hachijojima"])
+    banner["tactics"] += ["hex", "bind", "aegis"]
     self.assertEqual(game.goal_towns(WORLD, banner), [])
     shield = hero(stats={k: 50 for k in B.STATS} | {"guard": 60})
     goal = ["edo", "kofu", "ujiyamada", "oshima"]  # 不屈・受太刀と結界・鉄壁・仁王立ち
@@ -1363,23 +1364,26 @@ class QuestTest(unittest.TestCase):
     """覚えたいのは、役割の系統 → 空いている枠のほかの系統。討伐数がそろえば、長さを待たずに覚えられる町へ向かう（#749）。"""
     state = hero(stats={k: 50 for k in B.STATS} | {"spi": 60}, place="kiyosu")
     state["stay"] = {"town": "kiyosu", "since": DAY.isoformat()}
-    self.assertEqual(game.wanted_tactics(WORLD, state), ["rally", "hex", "nectar"])
+    self.assertEqual(game.wanted_tactics(WORLD, state), ["rally", "hex", "bind", "aegis", "nectar"])
     self.assertEqual(game.ready_towns(WORLD, state), [])
     self.assertFalse(game.stay_over(WORLD, state, DAY))
     curse = next(m for m, x in WORLD["monsters"].items() if x["type"] == "strategist" and x.get("area") == "ou")
     state["slain"] = {curse: game.tactic_need(WORLD, "hex")}
     self.assertEqual(game.needed_types(WORLD, state), {"monk"})
-    self.assertEqual(game.ready_towns(WORLD, state), ["sumpu"])  # 呪縛
+    self.assertEqual(game.ready_towns(WORLD, state), ["sumpu", "miyakejima"])  # 呪縛・影縫
     self.assertTrue(game.stay_over(WORLD, state, DAY))
     d = day_of(state)
     d.take_quest("kiyosu")
     self.assertEqual(state["quest"]["type"], "patrol")
     self.assertIn("駿府で新しいスキルを覚えるため", d.events[-1])
-    state["tactic_declined"] = {"hex": game.skill_mark(state)}  # 断ったものは、スキルが変わるまで目指さない
+    # 断ったものは、スキルが変わるまで目指さない
+    state["tactic_declined"] = dict.fromkeys(("hex", "bind"), game.skill_mark(state))
     self.assertEqual(game.ready_towns(WORLD, state), [])
     state["tactics"] = ["rally", "hex", "nectar"]
-    self.assertEqual(set(game.wanted_tactics(WORLD, state)), set(game.tactics(WORLD)) - {"rally", "hex", "nectar"})
-    state["tactics"] += ["wall", "combo", "barrier"]  # 戦法 4・禁呪 2 が埋まった
+    self.assertEqual(game.wanted_tactics(WORLD, state), ["bind", "aegis"])
+    state["tactics"] += ["bind", "aegis"]  # 系統がそろえば、空いている枠（禁呪は 2 つまで）のほかの系統
+    self.assertEqual(game.wanted_tactics(WORLD, state), ["barrier"])
+    state["tactics"].append("barrier")  # 戦法 4・禁呪 2 が埋まった
     self.assertEqual(game.wanted_tactics(WORLD, state), [])
     bando = next(m for m, x in WORLD["monsters"].items() if x.get("area") == "bando")
     state["slain"] = {bando: WORLD["season"]["blessings"]["kills"]}

@@ -142,7 +142,7 @@ class StatsTest(unittest.TestCase):
 
   def test_effects_are_gathered_by_kind(self):
     """戦法の効きは、効き方ごとにまとめる（battle.ART_CAPS で止める）。"""
-    self.assertEqual(game.tactic_effects(WORLD, hero(tactics=["wall", "rally"])), {"wall": 0.008, "rally": 0.003})
+    self.assertEqual(game.tactic_effects(WORLD, hero(tactics=["wall", "rally"])), {"wall": 0.005, "rally": 0.003})
     self.assertEqual(game.tactic_effects(WORLD, hero(tactics=["nothing"])), {})
 
   def test_title_pool_follows_the_stats(self):

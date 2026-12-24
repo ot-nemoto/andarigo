@@ -221,25 +221,26 @@ DEFAULT_COEF = {
   "mel_cd_mob": 0.00731,
   "mel_cd_min": 0.6,
   "first_k": 0.00556,  # 近間に入ったときの先制
-  "art_share": 0.289,  # 攻め = 武力×(1 − 0.289) + 武芸×0.289
+  "art_share": 0.279,  # 攻め = 武力×(1 − 0.279) + 武芸×0.279
   "dmg0": 90,  # 一撃 = 90 + 2.44×攻め
   "dmg": 2.44,
-  "mel_guard": 0.00533,  # 一撃の軽減: ×(1 − 0.533%×相手の防御)（0.1 倍まで）
-  "crit": 0.006,  # 会心: 0.6%×軍略で 2 倍
+  "mel_guard": 0.00524,  # 一撃の軽減: ×(1 − 0.524%×相手の防御)（guard_min 倍まで）
+  "guard_min": 0.3,
+  "crit": 0.00493,  # 会心: 0.493%×軍略で 2 倍
   "crit_mul": 2.0,
   "ev_max": 0.821,  # 回避と反撃
-  "ev_tau": 161,
+  "ev_tau": 167,
   "ev_mob_w": 0.535,
-  "ev_pt": 190,
-  "counter": 1.67,
-  "ctr_mob": 0.00239,  # 反撃の軽減: ×(1 − 0.239%×自分の機動)（0.2 倍まで）
+  "ev_pt": 204,
+  "counter": 1.15,
+  "ctr_mob": 0.00253,  # 反撃の軽減: ×(1 − 0.253%×自分の機動)（0.2 倍まで）
   "gd_max": 0.87,  # ガードと読み打ち
-  "gd_tau": 38.6,
-  "gd_pt": 88.1,
-  "gd_through": 0.169,
+  "gd_tau": 48.0,
+  "gd_pt": 82.7,
+  "gd_through": 0.173,
   "read_mul": 1.36,
-  "fade_rate": 0.0686,  # 疲れ: 能力の残り = 1 − 6.86%×(経った秒 − 4)×e^(−気力/71.8)（下限 18.5%）
-  "fade_tau": 71.8,
+  "fade_rate": 0.0656,  # 疲れ: 能力の残り = 1 − 6.56%×(経った秒 − 4)×e^(−気力/73.1)（下限 18.5%）
+  "fade_tau": 73.1,
   "fade_min": 0.185,
   "fade_start": 4.0,
   "time_limit": 90,
@@ -407,7 +408,7 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   gd0 = c["gd_max"] * (1 - math.exp(-o["guard"] / c["gd_tau"]))
   gd = gd0 * math.exp(-s["wit"] / c["gd_pt"])
   rd = gd0 - gd
-  dmg = (c["dmg0"] + c["dmg"] * _attack(s, c)) * max(0.1, 1 - c["mel_guard"] * o["guard"])
+  dmg = (c["dmg0"] + c["dmg"] * _attack(s, c)) * max(c["guard_min"], 1 - c["mel_guard"] * o["guard"])
   dmg *= _shield(op) * mx.get("dmg_mul", 1) * power
   r = rng.random()
   sure = bool(feint) and rng.random() < feint  # 奇策: かわされず、ガードされず、読み打ち
@@ -424,7 +425,7 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   elif r < ev + gd:  # ガード（相手の受太刀なら、斬り返される）
     _hurt(op, dmg * c["gd_through"], rng)
     if p := ox.get("parry"):
-      back = (c["dmg0"] + c["dmg"] * _attack(o, c)) * max(0.1, 1 - c["mel_guard"] * s["guard"])
+      back = (c["dmg0"] + c["dmg"] * _attack(o, c)) * max(c["guard_min"], 1 - c["mel_guard"] * s["guard"])
       _hurt(me, back * p * _shield(me), rng)
   else:
     if rng.random() < c["crit"] * s["wit"]:

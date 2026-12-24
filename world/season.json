@@ -22,12 +22,12 @@
  },
  "type_rule": {"top": 2},
  "combat": {
-  "coef": {"hp0": 600, "hp": 5.98, "approach": 4.0, "mel_cd0": 2.4, "mel_cd": 0.00519, "mel_cd_mob": 0.00731, "mel_cd_min": 0.6, "first_k": 0.00556, "art_share": 0.287, "dmg0": 90, "dmg": 2.44, "mel_guard": 0.00547, "crit": 0.00547, "crit_mul": 2.0, "ev_max": 0.821, "ev_tau": 157, "ev_mob_w": 0.535, "ev_pt": 191, "counter": 1.75, "ctr_mob": 0.00253, "gd_max": 0.87, "gd_tau": 39.8, "gd_pt": 85.7, "gd_through": 0.173, "read_mul": 1.36, "fade_rate": 0.0686, "fade_tau": 64.6, "fade_min": 0.185, "fade_start": 4.0, "time_limit": 90, "party_time_limit": 180, "foe_hp": 1.0, "taunt": 2.0, "retarget": 3.0, "party_fade": 1.0, "dt": 0.1},
+  "coef": {"hp0": 600, "hp": 5.98, "approach": 4.0, "mel_cd0": 2.4, "mel_cd": 0.00519, "mel_cd_mob": 0.00731, "mel_cd_min": 0.6, "first_k": 0.00556, "art_share": 0.279, "dmg0": 90, "dmg": 2.44, "mel_guard": 0.00524, "guard_min": 0.3, "crit": 0.00493, "crit_mul": 2.0, "ev_max": 0.821, "ev_tau": 167, "ev_mob_w": 0.535, "ev_pt": 204, "counter": 1.15, "ctr_mob": 0.00253, "gd_max": 0.87, "gd_tau": 48.0, "gd_pt": 82.7, "gd_through": 0.173, "read_mul": 1.36, "fade_rate": 0.0656, "fade_tau": 73.1, "fade_min": 0.185, "fade_start": 4.0, "time_limit": 90, "party_time_limit": 180, "foe_hp": 1.0, "taunt": 2.0, "retarget": 3.0, "party_fade": 1.0, "dt": 0.1},
   "duel_bouts": 1,
   "standards": {
    "monster": {"name": "物の怪", "size": 1, "total": 160, "measure": "hp", "target": 0.8},
-   "elite": {"name": "大物", "size": 1, "total": 700, "stat_max": 240, "key_min": 125, "other_max": 110, "measure": "win", "best": 0.071},
-   "boss": {"name": "主", "size": 1, "total": 850, "stat_max": 275, "key_min": 150, "other_max": 135, "measure": "win", "best": 0.023}
+   "elite": {"name": "大物", "size": 1, "total": 700, "stat_max": 240, "key_min": 125, "other_max": 110, "measure": "win", "best": 0.045},
+   "boss": {"name": "主", "size": 1, "total": 850, "stat_max": 275, "key_min": 150, "other_max": 135, "measure": "win", "best": 0.012}
   },
   "standard_fights": 8400,
   "party": {
@@ -59,10 +59,10 @@
    "rally": {"line": "banner", "name": "鼓舞", "foe": "great_eagle", "effect": "rally", "value": 0.003, "text": "一撃が (気力＋機動)÷2 × 0.3% 重い（50% まで）"},
    "parry": {"line": "shield", "name": "受太刀", "foe": "rock_golem", "effect": "parry", "value": 0.004, "text": "相手の一撃をガードしたら、自分の一撃の 防御 × 0.4% で斬り返す"},
    "afterimage": {"line": "spear", "name": "残影", "foe": "yeti", "effect": "afterimage", "value": 0.006, "text": "相手の一撃をかわしたときの反撃が 見切 × 0.6% 重い"},
-   "hex": {"line": "banner", "name": "呪縛", "foe": "nue", "effect": "hex", "value": 0.003, "text": "戦いの間、相手の武力・武芸が (気力＋機動)÷2 × 0.3% 下がる（50% まで）"},
+   "hex": {"line": "banner", "name": "呪縛", "foe": "nue", "effect": "hex", "value": 0.0015, "text": "戦いの間、相手の武力・武芸が (気力＋機動)÷2 × 0.15% 下がる（50% まで）"},
    "charge": {"line": "spear", "name": "猛進", "foe": "tenryu_serpent", "effect": "charge", "value": 0.008, "text": "一撃が ((体力＋機動)÷2 − 40) × 0.8% 重い"},
    "combo": {"line": "spear", "name": "連撃", "foe": "giant_centipede", "effect": "combo", "value": 0.003, "text": "一撃が当たったら、武芸 × 0.3% の割合でもう一撃（80% まで）"},
-   "wall": {"line": "shield", "name": "鉄壁", "foe": "ushi_oni", "effect": "wall", "value": 0.008, "text": "受ける一撃のダメージが ((防御＋見切)÷2 − 40) × 0.8% 減る（60% まで。反撃で受ける分は変わらない）"},
+   "wall": {"line": "shield", "name": "鉄壁", "foe": "ushi_oni", "effect": "wall", "value": 0.005, "text": "受ける一撃のダメージが ((防御＋見切)÷2 − 40) × 0.5% 減る（60% まで。反撃で受ける分は変わらない）"},
    "cover": {"line": "shield", "name": "仁王立ち", "foe": "isonade", "effect": "cover", "value": 0.006, "text": "生命が減るほど、受ける一撃のダメージが減る（減った生命の割合に (防御＋体力)÷2 × 0.6% を掛けた分。80% まで。反撃で受ける分は変わらない）"},
    "guile": {"line": "spear", "name": "虚実", "foe": "kainan_hoshi", "effect": "guile", "value": 0.003, "text": "自分の一撃のかわされやすさが (武芸＋軍略)÷2 × 0.3% 減る（80% まで）"},
    "bind": {"line": "banner", "name": "影縫", "foe": "yahirowani", "effect": "bind", "value": 0.006, "text": "戦いの間、相手の一撃の間隔が (気力＋機動)÷2 × 0.6% のびる（60% まで）"},

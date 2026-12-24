@@ -76,13 +76,23 @@ class BattleTest(unittest.TestCase):
     self.assertAlmostEqual(f["itv"], 2.4 - 0.519 - 0.731)
     self.assertEqual(B.fighter({k: 0 for k in B.STATS} | {"art": 500})["itv"], 0.6)  # 下限
 
+  def test_guard_floor(self):
+    """防御の軽減は guard_min 倍で止まる（#772）。硬い相手にも、一撃の 3 割は通る。"""
+    c = B.DEFAULT_COEF | {"ev_max": 1e-9, "gd_max": 1e-9, "crit": 1e-9}  # かわされず、ガードされず、会心もない
+    me = B.fighter({k: 50 for k in B.STATS}, coef=c)
+    for guard, rate in ((100, 1 - c["mel_guard"] * 100), (500, 0.3)):
+      op = B.fighter({k: 50 for k in B.STATS} | {"guard": guard}, coef=c)
+      me["cm"] = 0.0
+      B._strike(me, op, random.Random(1), c)
+      self.assertAlmostEqual(op["hp_max"] - op["hp"], (c["dmg0"] + c["dmg"] * 50) * rate, places=3)
+
   def test_results_are_pinned(self):
     """戦いの結果（気力版。係数や処理の順を変えたら変わる）。"""
     cases = [
-      ("僧兵", "名将", 42, 1, 9.3, 612.381),
-      ("侍大将", "猛将", 43, 0, 20.7, 281.178),
-      ("名将", "軍師", 45, 0, 9.0, 309.865),
-      ("忍び", "侍大将", 47, 0, 15.0, 442.298),
+      ("僧兵", "名将", 42, 1, 11.4, 611.757),
+      ("侍大将", "猛将", 43, 0, 27.8, 78.226),
+      ("名将", "軍師", 45, 0, 11.1, 402.175),
+      ("忍び", "侍大将", 47, 1, 9.4, 722.627),
     ]
     for a, b, seed, winner, time, left in cases:
       with self.subTest(a=a, b=b):
@@ -315,7 +325,7 @@ class ArtTest(unittest.TestCase):
     ev, gd, _ = self.rates(me, op)
     guard = FixedRng(ev + gd / 2)
     c = B.DEFAULT_COEF
-    back = (c["dmg0"] + c["dmg"] * B._attack(op["s"], c)) * max(0.1, 1 - c["mel_guard"] * me["s"]["guard"])
+    back = (c["dmg0"] + c["dmg"] * B._attack(op["s"], c)) * max(c["guard_min"], 1 - c["mel_guard"] * me["s"]["guard"])
     self.assertAlmostEqual(self.hit(me, op, guard)[1], back * 0.004 * TYPES["侍大将"]["guard"])
     self.assertEqual(self.hit(me, op, FixedRng(0.999))[1], 0)
     walled = B.fighter(dict(TYPES["剣豪"], guard=90, sight=90), arts={"wall": 0.008})

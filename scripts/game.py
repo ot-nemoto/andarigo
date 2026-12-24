@@ -18,6 +18,7 @@ import copy
 import json
 import math
 import random
+from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -441,25 +442,19 @@ def title_pool(world: dict, stats: dict) -> list[str]:
 
 def hero_titles(world: dict, rows: list[dict]) -> dict[str, str]:
   """名簿の行（名簿の順）ごとの二つ名 {ID: 二つ名}。行に title があればそれ（手で付けた名。空なら二つ名なし）。
-  なければ、もとの能力に合う候補（title_pool）のうち、名簿の順でまだ使われていない最初の名（使い切ったら候補を繰り返す）。
+  なければ、もとの能力に合う候補（title_pool）から、もののふごとにばらけて選ぶ（#785）。名簿の順に、使われた数の少ない名（まだ使われていない名が先）のうち、
+  ID と名の組で決まる乱数がいちばん小さいもの。候補を足す・外すときに、ほかのもののふの二つ名がなるべく変わらない。
   もとの能力は変わらないので、二つ名も変わらない。名簿の後ろに行を足しても、前のもののふの二つ名は変わらない
   （ただし、手で付けた title が、前のもののふの二つ名と同じなら、前のもののふの二つ名が次の候補に移る）。"""
-  used = {row["title"] for row in rows if isinstance(row.get("title"), str) and row["title"]}
-  counts: dict[tuple, int] = {}
+  used = Counter(row["title"] for row in rows if isinstance(row.get("title"), str) and row["title"])
   out = {}
   for row in rows:
     if "title" in row:
       out[row["id"]] = row["title"]
       continue
     pool = title_pool(world, random_stats(world, row["id"]))
-    free = [t for t in pool if t not in used]
-    if free:
-      title = free[0]
-    else:  # 候補を使い切った: 候補を順に繰り返す
-      n = counts.get(tuple(pool), 0)
-      counts[tuple(pool)] = n + 1
-      title = pool[n % len(pool)]
-    used.add(title)
+    title = min(pool, key=lambda t: (used[t], random.Random(f"title-{row['id']}-{t}").random()))
+    used[title] += 1
     out[row["id"]] = title
   return out
 

@@ -632,7 +632,7 @@ class TacticTest(unittest.TestCase):
     self.assertEqual(game.tactic_foe(WORLD, "parry"), WORLD["elites"][game.tactics(WORLD)["parry"]["foe"]])
     self.assertEqual((game.tactic_need(WORLD, "parry"), game.tactic_need(WORLD, "barrier")), (self.ELITE, self.BOSS))
     towns = collections.Counter(game.tactic_foe(WORLD, tid)["town"] for tid in game.tactics(WORLD))
-    # どの町でも覚えられる（大島は #693 で磯撫の仁王立ちを足した）
+    # どの町でも覚えられる（大島は #693 で磯撫の仁王を足した）
     self.assertEqual(set(towns), set(WORLD["towns"]))
     self.assertEqual({t for t, n in towns.items() if n == 2}, {"kofu", "hamamatsu"})  # 主の依頼を貼る町は 2 つ
 
@@ -646,7 +646,7 @@ class TacticTest(unittest.TestCase):
     d = day_of(state)
     d.learn_tactic("kofu")
     self.assertEqual(state["tactics"], ["parry"])
-    self.assertIn("甲府の指南所で、だいだらぼっちの戦法〔受太刀〕を覚えた", d.events[-1])  # #671
+    self.assertIn("甲府の指南所で、だいだらぼっちの戦法〔返刃〕を覚えた", d.events[-1])  # #671
 
   def test_elites_and_bosses_are_not_counted(self):
     state = self.trained({"wild_boar": self.ELITE - 1, "rock_golem": 5})  # だいだらぼっちも剛力
@@ -856,6 +856,12 @@ class TacticTest(unittest.TestCase):
     self.assertEqual(game.goal_towns(world, state), [])
     self.assertNotIn("bind", game.goal_pool(world))
 
+  def test_names_are_two_characters(self):
+    """戦法・禁呪・加護の名前は、どれも 2 文字で、重ならない（#777）。"""
+    names = [x["name"] for x in (*game.tactics(WORLD).values(), *game.blessings(WORLD).values())]
+    self.assertEqual({len(n) for n in names}, {2})
+    self.assertEqual(len(set(names)), len(names))
+
   def test_visit_town_learns_a_tactic(self):
     state = self.trained({"wild_boar": self.ELITE})
     day_of(state).visit_town("kofu")
@@ -868,7 +874,7 @@ class TacticTest(unittest.TestCase):
     d = day_of(state)
     d.learn_tactic("kofu")
     self.assertEqual(state["tactics"], ["parry"])  # だいだらぼっちを討っていなくても覚える
-    self.assertIn("甲府の指南所で、だいだらぼっちの戦法〔受太刀〕を覚えた", d.events[-1])  # #671
+    self.assertIn("甲府の指南所で、だいだらぼっちの戦法〔返刃〕を覚えた", d.events[-1])  # #671
 
   def test_forbidden_without_slaying_the_boss(self):
     """禁呪も、主を討っていなくても覚える。要る数は 60 体（#659）。"""

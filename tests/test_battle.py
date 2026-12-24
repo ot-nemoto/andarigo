@@ -327,7 +327,7 @@ class ArtTest(unittest.TestCase):
     self.assertAlmostEqual(self.hit(ch, B.fighter(TYPES["剣豪"]), FixedRng(0.999))[0], base * k)
 
   def test_parry_cuts_back_on_guard(self):
-    """受太刀: 一撃をガードしたら、斬り返す（攻めた側の鉄壁で減る）。ガードでなければ斬り返さない。"""
+    """返刃: 一撃をガードしたら、斬り返す（攻めた側の鉄壁で減る）。ガードでなければ斬り返さない。"""
     me, op = B.fighter(TYPES["剣豪"]), B.fighter(TYPES["侍大将"], arts={"parry": 0.004})
     ev, gd, _ = self.rates(me, op)
     guard = FixedRng(ev + gd / 2)
@@ -349,7 +349,7 @@ class ArtTest(unittest.TestCase):
     self.assertAlmostEqual(got, base * (1 + 0.006 * TYPES["忍び"]["sight"]))
 
   def test_barrier_makes_hits_lighter(self):
-    """結界（#683）: 受ける一撃（ガードして通る分・受太刀の斬り返しも）が value×(防御＋見切)÷2 の割合だけ軽い。
+    """結界（#683）: 受ける一撃（ガードして通る分・返刃の斬り返しも）が value×(防御＋見切)÷2 の割合だけ軽い。
     鉄壁と掛け合わせる。防御・見切は上げない。反撃で受ける分は変わらない。"""
     me = TYPES["名将"]
     w = 0.004 * (me["guard"] + me["sight"]) / 2
@@ -466,7 +466,7 @@ class ArtTest(unittest.TestCase):
     self.assertAlmostEqual(alone["fx"]["dmg_mul"], charge * (1 + r))
 
   def test_cover_grows_as_life_falls(self):
-    """仁王立ち（#767）: 受ける一撃が (1 − value×(防御＋体力)÷2 × 減った生命の割合) 倍。満タンなら効かない。鉄壁と掛け合わせる。"""
+    """仁王（#767）: 受ける一撃が (1 − value×(防御＋体力)÷2 × 減った生命の割合) 倍。満タンなら効かない。鉄壁と掛け合わせる。"""
     st = TYPES["侍大将"]
     x = 0.006 * (st["guard"] + st["vit"]) / 2
     f = B.fighter(st, arts={"cover": 0.006})
@@ -607,7 +607,7 @@ class BoonTest(unittest.TestCase):
     self.assertGreater(self.hit(B.fighter(TYPES["剣豪"]), me, FixedRng(0.999))[0], 0)  # 1 回だけ
 
   def test_flow_turns_aside_a_hit_and_delays_the_foe(self):
-    """受け流し: かわさなかった一撃を受け流し（反撃はしない）、相手の待ちを FLOW_DELAY 秒のばす。"""
+    """流水: かわさなかった一撃を受け流し（反撃はしない）、相手の待ちを FLOW_DELAY 秒のばす。"""
     me, foe = self.armed("忍び", flow=1.0), B.fighter(TYPES["剣豪"])
     B._boon(me, 5.0)
     self.assertGreater(self.hit(foe, me, FixedRng(0.0))[1], 0)  # かわした一撃では使わない（反撃が入る）

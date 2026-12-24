@@ -200,7 +200,7 @@ def build_text(world: dict, state: dict) -> str:
     "",
     "── 能力（もと ＋ はじめて討った大物・主 ＋ 特性）──",
     f"最大生命 {s['max_hp']}  お金: {hero['gold']}文  丸薬: {hero['potions']}",
-    f"役割: {game.role_info(world, state)['name']}（{game.role_info(world, state)['text']}）",
+    f"目標の戦法: {'・'.join(game.tactics(world)[t]['name'] for t in game.goals(state)) or 'まだ決めていない'}",
     "  ".join(
       f"{B.STAT_NAMES[k]} {W.half_up(s[k])}"
       + (f"（もと {state['stats'][k]}）" if W.half_up(s[k]) != state["stats"][k] else "")

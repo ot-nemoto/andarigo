@@ -475,15 +475,13 @@ class ValidateTest(unittest.TestCase):
 
     self.assertError(close_trail, ["閉じていない霊場への山道"])
 
-  def test_roles_are_checked(self):
-    """役割（#680）。8 つの能力が、どれもちょうど 1 つの役割に入る。"""
-    self.assertError(lambda r: r["season"].update(roles={}), ["roles"])
-    self.assertError(lambda r: r["season"]["roles"]["spear"].pop("text"), ["spear", "text"])
-    self.assertError(lambda r: r["season"]["roles"]["spear"].update(stats=["might", "zzz"]), ["spear", "stats"])
-    self.assertError(lambda r: r["season"]["roles"]["spear"]["stats"].remove("wit"), ["roles の stats"])
-    self.assertError(lambda r: r["season"]["roles"]["banner"]["stats"].append("might"), ["roles の stats"])
-    self.assertError(lambda r: r["season"]["roles"].update(sword=r["season"]["roles"].pop("spear")), ["roles の ID"])
+  def test_stay_periods_are_checked(self):
     self.assertError(lambda r: r["season"].update(stay_periods=0), ["stay_periods"])
+
+  def test_roles_are_gone(self):
+    """役割と戦法の系統はやめた（#776）。書いてあれば、消し忘れとして弾く。"""
+    self.assertError(lambda r: r["season"].update(roles={}), ["roles"])
+    self.assertError(lambda r: r["season"]["dojo"].update(role_weight=3), ["role_weight"])
 
   def test_bad_hunt_texts(self):
     self.assertError(lambda r: r["hunts"]["places"].update(nowhere=["x"]), ["nowhere"])
@@ -514,8 +512,7 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: tl(r)["rally"].update(name="鉄壁"), [".name", "重ならない"])
     self.assertError(lambda r: tl(r)["rally"].pop("text"), ["rally"])
     self.assertError(lambda r: tl(r)["rally"].update(type="monk"), ["rally"])  # 型・場所は書かない（大物・主で決まる）
-    self.assertError(lambda r: tl(r)["rally"].pop("line"), ["rally", "line"])  # 系統（#683）
-    self.assertError(lambda r: tl(r)["rally"].update(line="sword"), ["rally.line"])
+    self.assertError(lambda r: tl(r)["rally"].update(line="banner"), ["rally"])  # 系統（#683）はやめた（#776）
     self.assertError(
       lambda r: tl(r)["rally"].update(effect="insight"), ["rally.effect"]
     )  # 看破・調息の効き方はやめた（#683）
@@ -851,8 +848,10 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: dojo(r)["stats"].update(moon="might"), ["dojo", "stats"])  # 地方・海域でない
     self.assertError(lambda r: dojo(r)["stats"].update(inland_sea="might"), ["dojo", "stats"])  # 町のない海域
     self.assertError(lambda r: dojo(r)["stats"].pop("pacific"), ["dojo", "stats", "oshima"])  # 大島の地方（#669）
-    for bad in (-1, "3", True, None, float("inf"), float("nan")):  # 役割の能力の重み（#682）
-      self.assertError(lambda r, bad=bad: dojo(r).update(role_weight=bad), ["dojo", "role_weight"])
+    for bad in (-1, "3", True, None, float("inf"), float("nan")):  # 高い能力の重み（#682・#776）
+      self.assertError(lambda r, bad=bad: dojo(r).update(top_weight=bad), ["dojo", "top_weight"])
+    for bad in (0, 9, 2.5, "3", True, None):  # 学びやすい能力の数
+      self.assertError(lambda r, bad=bad: dojo(r).update(top=bad), ["dojo", "top（"])
 
   def test_dojo_needs_the_area_of_open_towns(self):
     def no_areas(r):

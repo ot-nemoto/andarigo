@@ -31,8 +31,8 @@
   },
   "standard_fights": 8400,
   "party": {
-   "elite": {"post_chance": 0.14, "bid_win": 0.5, "steps": [["go", 1], ["fight", 1], ["back", 1]], "reward": {"gold": 60}},
-   "boss": {"wake_after": 3, "open_days": 7, "bid_win": 0.3, "steps": [["go", "trail"], ["fight", 1], ["back", "trail"]], "reward": {"gold": 120}}
+   "elite": {"post_chance": 0.14, "bid_win": 0.5, "steps": [["go", 1], ["fight", 1], ["back", 1]], "reward": {"gold": 120}},
+   "boss": {"wake_after": 3, "open_days": 7, "bid_win": 0.3, "steps": [["go", "trail"], ["fight", 1], ["back", "trail"]], "reward": {"gold": 360}}
   }
  },
  "types": {
@@ -55,7 +55,7 @@
   "size": {"elite": 4, "boss": 2},
   "first_kill": {"elite": 1, "boss": 3},
   "list": {
-   "undying": {"line": "shield", "name": "不屈", "foe": "sea_monk", "effect": "undying", "value": 0.008, "text": "戦いに 1 度、倒れる一撃を (体力＋機動)÷2 × 0.8% の割合で耐え、最大 HP の 30% で踏みとどまる"},
+   "undying": {"line": "shield", "name": "不屈", "foe": "sea_monk", "effect": "undying", "value": 0.008, "text": "戦いに 1 度、倒れる一撃を (体力＋機動)÷2 × 0.8% の割合で耐え、最大 HP の 30%（受ける前のほうが少なければそのまま）で踏みとどまる"},
    "rally": {"line": "banner", "name": "鼓舞", "foe": "great_eagle", "effect": "rally", "value": 0.003, "text": "一撃が (気力＋機動)÷2 × 0.3% 重い（50% まで）"},
    "parry": {"line": "shield", "name": "受太刀", "foe": "rock_golem", "effect": "parry", "value": 0.004, "text": "相手の一撃をガードしたら、自分の一撃の 防御 × 0.4% で斬り返す"},
    "afterimage": {"line": "spear", "name": "残影", "foe": "yeti", "effect": "afterimage", "value": 0.006, "text": "相手の一撃をかわしたときの反撃が 見切 × 0.6% 重い"},

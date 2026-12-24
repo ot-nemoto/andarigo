@@ -35,6 +35,7 @@ FADE = ("guard", "might", "art", "mob", "wit", "sight")  # 疲れで落ちる能
 
 # 戦法の効き方（#584。元の大物・主の型の要の能力に合わせる。旗の戦法と仁王立ちは役割の能力）。効き（value）の意味（能力は持ち主の、戦い始めの能力）:
 #   undying    不屈   戦いに 1 度、倒れる一撃を value×(体力＋機動)÷2 の割合で耐え、最大 HP の 30% で踏みとどまる
+#                     （一撃を受ける前の HP のほうが少なければ、その HP のまま。#771）
 #   charge     猛進   一撃が (1 + value×((体力＋機動)÷2 − 40)) 倍（40 より下なら効かない）
 #   parry      受太刀 相手の一撃をガードしたら、自分の一撃（相手の防御で減る）× value×防御 で斬り返す
 #   afterimage 残影   かわしたときの反撃が (1 + value×見切) 倍
@@ -87,7 +88,7 @@ ART_CAPS = {
   "aegis": 0.0025,
 }
 # 数に直した効きの上限
-GUTS_HP = 0.3  # 不屈で踏みとどまる HP（最大 HP の割合）
+GUTS_HP = 0.3  # 不屈で踏みとどまる HP（最大 HP の割合。一撃を受ける前の HP を超えない）
 COMBO_MAX = 0.8  # 連撃の割合
 WALL_MAX = 0.6  # 鉄壁で軽くなる割合
 BARRIER_MAX = 0.5  # 結界で軽くなる割合
@@ -332,14 +333,15 @@ def _refresh(f: dict, t: float, c: dict, k: float = 1.0) -> None:
 
 def _hurt(f: dict, dmg: float, rng: random.Random) -> None:
   """f が dmg を受ける。護法の守りが残っていれば、先に守りが減る。倒れる一撃でも、不屈が残っていれば、その割合で最大 HP の GUTS_HP で踏みとどまる
-  （耐えても耐えなくても、戦いに 1 度）。"""
+  （一撃を受ける前の HP のほうが少なければ、その HP のまま。#771。耐えても耐えなくても、戦いに 1 度）。"""
   if ward := f.get("aegis"):
     f["aegis"] = max(0.0, ward - dmg)
     dmg = max(0.0, dmg - ward)
+  before = f["hp"]
   f["hp"] -= dmg
   if f["hp"] <= 0 and f.get("guts"):
     if rng.random() < f["guts"]:
-      f["hp"] = f["hp_max"] * GUTS_HP
+      f["hp"] = min(before, f["hp_max"] * GUTS_HP)
     f["guts"] = 0
 
 

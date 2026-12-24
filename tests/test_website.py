@@ -341,34 +341,6 @@ class SiteTest(unittest.TestCase):
     self.assertIn('<a class="por por-s" href="img/portraits/male-01-matsu-352.webp" data-name=', only)
     self.assertNotIn('class="fg"', only)
 
-  def test_role_icons(self):
-    """役割のアイコン（#724）: 一覧は文字の代わりに出して役割名を読み上げ、もののふのページは役割名の前に飾りとして出す。"""
-    roles = WORLD["season"]["roles"]
-    self.assertEqual(set(website.ROLE_PATHS), set(roles))
-    entries, _, today = party(1, 1)
-    hero, state = entries[0]
-    for rid, info in roles.items():
-      with self.subTest(role=rid), mock.patch.object(game, "role", return_value=rid):
-        name, text = info["name"], escape(info["text"])
-        svg = (
-          '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">'
-          f'<path fill-rule="evenodd" d="{website.ROLE_PATHS[rid]}"/></svg></span>'
-        )
-        html = website.build_heroes(WORLD, entries, today)
-        self.assertIn(
-          f'</a> <span class="role role-{rid}" role="img" aria-label="{name}" title="{name}">{svg}</h3>', html
-        )
-        self.assertEqual(html.count('class="role '), 1)
-        page_ = website.build_hero(WORLD, hero, state)
-        self.assertIn(
-          f'<span class="hp-chip" title="{text}"><span class="role role-{rid}">{svg}{name}</span>',
-          page_,
-        )
-        self.assertEqual(page_.count('class="role '), 1)
-        # 色は、ライトとダークの 2 通りを決める
-        self.assertEqual(len(re.findall(rf"--{rid}:#[0-9a-f]{{6}}", website.CSS)), 2)
-        self.assertIn(f".role-{rid}{{color:var(--{rid})}}", website.CSS)
-
   def test_portrait_zoom(self):
     """立ち絵のあるページにだけ、立ち絵を大きく見るモーダルを置く（#376）。"""
     entries, _, today = party(1, 1)
@@ -460,12 +432,11 @@ class PagesTest(unittest.TestCase):
     quests, foes = (html.split(f"<h3>{t}</h3>")[1].split("<h3>")[0] for t in heads[1:3])
     self.assertEqual(re.findall(r'<h4 class="sub">([^<]+)</h4>', quests), ["討伐", "配達", "護衛"])
     self.assertEqual(re.findall(r'<h4 class="sub">([^<]+)</h4>', foes), ["大物", "主"])
-    # もののふの右に役割を出し、スキルは出さない（#744）
-    self.assertIn("<th>もののふ</th><th>役割</th>", html)
+    # 役割はなくした（#776）。スキルは出さない（#744）
+    self.assertIn('<th>もののふ</th><th class="num">勝敗</th>', html)
     self.assertNotIn("スキル", html)
-    for h, s in entries:
-      role = website.role_name(WORLD, game.role(WORLD, s))
-      self.assertIn(f'{escape(store.full_name(h))}</a></td><td class="nw">{role}</td>', html)
+    for h, _ in entries:
+      self.assertIn(f'{escape(store.full_name(h))}</a></td><td class="num">', html)
     for gone in ("これまでの記録", "物の怪討伐数", "学んだ特性"):
       self.assertNotIn(gone, html)
     self.assertNotIn("もののふ全員がほかの全員と", html)  # 決まりの説明は出さない（#763）
@@ -635,31 +606,29 @@ class PagesTest(unittest.TestCase):
     self.assertIn("160文", card)
     self.assertIn("0文", card)
 
-  def test_role_is_shown(self):
-    """役割（#680）: 詳細の見出しのチップ・一覧のカード・手引きの表・毎日のログに出す。気質は出さない。"""
+  def test_goals_are_shown_and_roles_are_gone(self):
+    """目標の戦法（#776）: 詳細のスキルと毎日のログに出し、覚えたものに印を付ける。役割（槍・盾・旗）と気質は、どこにも出さない。"""
     entries, _, today = party(2, 1)
     hero, state = entries[0]
-    t = game.role_info(WORLD, state)
-    html = website.build_hero(WORLD, hero, state)
-    self.assertIn(
-      f'<span class="hp-chip" title="{t["text"]}">{website.role_name(WORLD, game.role(WORLD, state))}</span>', html
-    )
-    self.assertIn(
-      website.role_icon(WORLD, game.role(WORLD, state), label=True), website.build_heroes(WORLD, entries, today)
-    )
+    state.update(goals=None, tactics=["wall"])
+    self.assertNotIn('<span class="hp-skill-k">目標</span>', website.build_hero(WORLD, hero, state))  # まだ決めていない
+    self.assertIn("目標の戦法: まだ決めていない", view.build_text(WORLD, state))
+    state["goals"] = ["wall", "rally", "combo", "hex"]
+    html, text = website.build_hero(WORLD, hero, state), view.build_text(WORLD, state)
+    row = html.split('<span class="hp-skill-k">目標</span>')[1].split("</section>")[0]
+    self.assertEqual(re.findall(r"<i>([^<]+)</i>", row), ["鉄壁", "鼓舞", "連撃", "呪縛"])
+    self.assertEqual(row.count("✓"), 1)
+    self.assertLess(row.index("✓"), row.index("鼓舞"))
+    self.assertIn("目標の戦法: 鉄壁・鼓舞・連撃・呪縛", text)
     guide = website.build_guide(WORLD)
-    for rid, x in WORLD["season"]["roles"].items():
-      self.assertIn(f"<td>{website.role_icon(WORLD, rid)}{x['name']}</td>", guide)
-      self.assertIn(f"<td>{website.escape(website.W.SWAP_MEASURES[rid])}</td>", guide)  # 特性の入れ替えの物差し（#682）
-    self.assertIn(f"1 : {WORLD['season']['dojo']['role_weight']} の割合で役割の能力", guide)
-    roles = guide.split("<h3>役割</h3>")[1].split("<h3>")[0]
-    self.assertNotIn('class="sk', roles)  # 系統の戦法/禁呪は並べない（増えるたびに長くなるため。#759）
-    for tid, tac in WORLD["season"]["tactics"]["list"].items():  # 戦法/禁呪の表に系統（#683）
-      self.assertIn(
-        f"{website.tactic_badge(WORLD, tid)}</td><td>{WORLD['season']['roles'][tac['line']]['name']}</td>", guide
-      )
-    self.assertIn(f"役割: {t['name']}", view.build_text(WORLD, state))
-    self.assertNotIn("気質", guide + html + view.build_text(WORLD, state))
+    dojo = WORLD["season"]["dojo"]
+    self.assertIn(f"もとの能力の高いほうから {dojo['top']} つのどれかで、1 : {dojo['top_weight']} の割合", guide)
+    self.assertIn("目標の戦法は、もののふごとに 4 つ", guide)
+    pages = (
+      guide + html + text + website.build_heroes(WORLD, entries, today) + website.build_ranking(WORLD, entries, today)
+    )
+    for gone in ("役割", "系統", "物差し", "気質", 'class="role', "<td>槍</td>", "<td>盾</td>", "<td>旗</td>"):
+      self.assertNotIn(gone, pages)
 
   def test_hero_page_shows_first_kill_marks(self):
     """初討伐の証（#725）: 討った主・大物の家紋を 1 種類に 1 つ、主を先に、登録の順で出す。討っていないもの・drafts・
@@ -905,17 +874,16 @@ class PagesTest(unittest.TestCase):
     self.assertIn("<h3>加護</h3>", html)  # 加護（#660）
     self.assertIn(f"その地方・海域の物の怪を {bl['kills']} 体倒していれば", html)
     self.assertIn("5 秒ごとに 1 度発動するスキル", html)  # #684
-    for b, x in bl["list"].items():  # 加護の表: 道場の能力・向く役割・効き
+    for b, x in bl["list"].items():  # 加護の表: 道場の能力・効き
       stat = website.B.STAT_NAMES[WORLD["season"]["dojo"]["stats"][b]]
-      role = WORLD["season"]["roles"][game.blessing_role(WORLD, b)]["name"]
-      self.assertIn(f"<td>{stat}</td><td>{role}</td><td>{escape(x['text'])}</td>", html)
+      self.assertIn(f"<td>{stat}</td><td>{escape(x['text'])}</td>", html)
     self.assertIn("蝦夷・琉球・北海・内海・南海の加護は、その地方・海域を開くときに決める", html)
     self.assertIn("その加護の祠のある町に着いたときに受ける", html)  # #665
     self.assertIn("<th>祠のある町</th>", html)
     for b, want in (("bando", "小田原"), ("tokai", "宇治山田"), ("pacific", "大島"), ("ou", "—")):
       name = escape(game.blessing_name(WORLD, b))
       region = escape(game.region_name(WORLD, b))
-      self.assertRegex(html, rf'<span class="nowrap">{region}</span></td>(<td>[^<]*</td>){{3}}<td>{want}</td>')
+      self.assertRegex(html, rf'<span class="nowrap">{region}</span></td>(<td>[^<]*</td>){{2}}<td>{want}</td>')
     self.assertIn("主の依頼を貼る町の護摩堂で授かる", html)
     # 戦法は指南所（#671）。手引きに、戦法を道場で覚えるという文を残さない
     self.assertIn("その大物のいる町の指南所で覚える", html)
@@ -980,7 +948,9 @@ class PagesTest(unittest.TestCase):
     policy = html.split("<h3>行動指針</h3>")[1].split("<h3>")[0]
     self.assertEqual(re.findall(r"<tr><td>(挑む|集める|育てる)</td>", policy), ["挑む", "集める", "育てる"])
     self.assertIn(f"大物なら {party['elite']['bid_win']:.0%}、主なら {party['boss']['bid_win']:.0%} 以上", policy)
-    self.assertEqual(policy.count("<table"), 1)  # 役割ごとの戦法/禁呪・町は並べない（増えるたびに長くなるため。#755）
+    self.assertEqual(
+      policy.count("<table"), 1
+    )  # もののふごとの戦法/禁呪・町は並べない（増えるたびに長くなるため。#755）
     # 実際の動きに合わせた説明（#734）
     self.assertIn(f"反撃する（自分の一撃の {cfg['combat']['coef']['counter']:.0%}）", html)
     self.assertIn("相手の攻撃をかわしたときの反撃にも効く", html)

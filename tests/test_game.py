@@ -474,7 +474,7 @@ class DojoTest(unittest.TestCase):
     self.assertEqual(state["skills"], [flat("might", 5)] * 4)
 
   def test_full_swaps_the_one_that_helps_most(self):
-    """埋まっていれば、1 つずつ入れ替えて役割の物差しで比べ、いちばん上がる 1 つと入れ替える（#682）。"""
+    """埋まっていれば、1 つずつ入れ替えて物差し（swap_measure）で比べ、いちばん上がる 1 つと入れ替える（#682）。"""
     state = self.rich()
     state["skills"] = [flat("wit", 20), flat("spi", 5), flat("vit", 10), flat("spi", 5)]
     powers = iter(
@@ -523,44 +523,25 @@ class DojoTest(unittest.TestCase):
         day_of(state).learn_skill(TOWN)
     self.assertEqual(state["skills"][1], flat("sight", 10))
 
-  def test_swap_measure_by_role(self):
-    """入れ替えの物差しは役割ごと（#682）。槍は調練の型を倒す速さ、盾は（防御＋体力）× 倒れずにいられる長さ、
-    旗は（気力＋機動）× 調練の型に勝つ割合（#771）。"""
-    base = {k: 50 for k in B.STATS}
-    spear = hero(stats=base | {"might": 60})
-    v, shown = game.swap_measure(WORLD, spear, [], "s")
-    d = game.type_duels(WORLD, spear, [], "s")
-    self.assertAlmostEqual(v, d["kills"] / d["time"] * 60)
-    self.assertEqual(shown, {"調練の型を 1 分に倒す数": f"{v:.3f}"})
-    self.assertGreater(game.swap_measure(WORLD, spear, [flat("might", 40)], "s")[0], v)
-    shield = hero(stats=base | {"guard": 60})
-    v, shown = game.swap_measure(WORLD, shield, [], "s")
-    d = game.type_duels(WORLD, shield, [], "s")
-    self.assertAlmostEqual(v, (60 + 50) * d["time"] / d["lost"])
-    self.assertEqual(list(shown), ["防御＋体力", "倒れずにいられる長さ"])
-    self.assertGreater(game.swap_measure(WORLD, shield, [flat("guard", 40)], "s")[0], v)
-    self.assertGreater(game.swap_measure(WORLD, shield, [flat("sight", 40)], "s")[0], v)  # 見切は倒れずにいられる長さで
-    banner = hero(stats=base | {"spi": 60})
-    v, shown = game.swap_measure(WORLD, banner, [], "s")
-    d = game.type_duels(WORLD, banner, [], "s")
-    self.assertAlmostEqual(v, (60 + 50) * d["wins"] / d["fights"])
-    self.assertEqual(shown, {"気力＋機動": "110", "調練の型に勝つ割合": f"{d['wins'] / d['fights']:.1%}"})
-    art = game.swap_measure(WORLD, banner, [flat("art", 15)], "s")[0]
-    self.assertGreater(art, game.swap_measure(WORLD, banner, [flat("spi", 1)], "s")[0])  # 大きい値はほかの能力でも選ぶ
-    self.assertGreater(game.swap_measure(WORLD, banner, [flat("spi", 15)], "s")[0], art)  # 同じ値なら気力
+  def test_swap_measure_is_the_odds_for_everyone(self):
+    """入れ替えの物差しは、だれでも調練の型に勝つ割合（#776）。"""
+    for k in B.STATS:
+      state = hero(stats=dict.fromkeys(B.STATS, 50) | {k: 60})
+      duels = {"fights": 800, "wins": 500, "kills": 1, "time": 1.0, "lost": 1.0}
+      with mock.patch.object(game, "type_duels", return_value=duels) as duel:
+        self.assertEqual(game.swap_measure(WORLD, state, [], "s"), (0.625, {"調練の型に勝つ割合": "62.5%"}))
+      duel.assert_called_once_with(WORLD, state, [], "s")
 
-  def test_banner_swaps_by_spirit_and_mobility(self):
-    """旗は、（気力＋機動）× 調練の型に勝つ割合がいちばん上がる 1 つと入れ替え、日誌に書く（#682・#771）。"""
+  def test_swap_by_real_training(self):
+    """実際に調練の型と戦わせて、勝つ割合が上がる 1 つと入れ替え、日誌に書く（#776）。気力の高い人も同じ物差し。"""
     state = hero(stats={k: 50 for k in B.STATS} | {"spi": 60})
     state["hero"]["gold"] = 2000
-    state["skills"] = [flat("spi", 10), flat("might", 20), flat("mob", 5), flat("guard", 5)]
-    with mock.patch.object(game.Day, "draw_skill", return_value=flat("mob", 10)):
+    state["skills"] = [flat("vit", 20), flat("guard", 20), flat("wit", 1), flat("might", 20)]
+    with mock.patch.object(game.Day, "draw_skill", return_value=flat("vit", 25)):
       d = day_of(state)
       d.learn_skill(TOWN)
-    self.assertEqual(
-      state["skills"], [flat("spi", 10), flat("might", 20), flat("mob", 5), flat("mob", 10)]
-    )  # 上がる量の少ない防御 +5 と
-    self.assertIn("〔防御 +5〕と付け替えた（気力＋機動 125 → 135・調練の型に勝つ割合 ", d.events[-1])
+    self.assertEqual(state["skills"], [flat("vit", 20), flat("guard", 20), flat("vit", 25), flat("might", 20)])
+    self.assertRegex(d.events[-1], r"〔軍略 \+1〕と付け替えた（調練の型に勝つ割合 [\d.]+% → [\d.]+%）")
 
   def test_type_duels_repeat_with_the_seed(self):
     state = self.rich()
@@ -598,28 +579,34 @@ class DojoTest(unittest.TestCase):
     for v in range(1, 6):  # 段の中は均等
       self.assertAlmostEqual(seen[v] / n, 0.12, delta=0.01)
 
-  def test_dojo_teaches_its_area_stat_or_a_role_stat(self):
-    """道場で学ぶ能力は、町の地方の能力か、役割の能力から 1 つ。1 : role_weight（3）で役割の能力（#682）。"""
+  def test_dojo_teaches_its_area_stat_or_a_top_stat(self):
+    """道場で学ぶ能力は、町の地方の能力か、もとの能力の高い 3 つから 1 つ。1 : top_weight（3）で高い 3 つ（#776）。"""
     dojo, places = WORLD["season"]["dojo"], WORLD["places"]
     for town in WORLD["towns"]:
-      for st in ({"guard": 60}, {"spi": 60}):  # 盾・旗
-        state = hero(stats={k: 50 for k in B.STATS} | st)
-        own, area = game.role_info(WORLD, state)["stats"], dojo["stats"][places[town]["area"]]
-        d = day_of(state, 2)
-        for _ in range(20):
-          skill = d.draw_skill(town)
-          self.assertIn(skill["stat"], {area, *own})
-          self.assertTrue(game.skill_ok(skill))
-    state = hero(stats={k: 50 for k in B.STATS} | {"spi": 60})  # 旗（気力・機動）
-    d = day_of(state, 3)
-    stats = [d.draw_skill("kofu")["stat"] for _ in range(2000)]  # 甲府（坂東）は武力
-    self.assertEqual(set(stats), {"might", "spi", "mob"})
-    self.assertAlmostEqual(stats.count("might") / len(stats), 1 / (1 + dojo["role_weight"]), delta=0.04)
-    self.assertAlmostEqual(stats.count("spi") / stats.count("mob"), 1, delta=0.2)  # 役割の能力はどれも同じ割合
+      for hid in ("h1", "h2", "h3"):
+        state = hero(hid)
+        own, area = game.top_stats(WORLD, state), dojo["stats"][places[town]["area"]]
+        self.assertEqual(len(own), dojo["top"])
+        self.assertGreaterEqual(min(state["stats"][k] for k in own), sorted(state["stats"].values())[-dojo["top"]])
+        got = {day_of(state, seed).draw_skill(town)["stat"] for seed in range(60)}
+        self.assertLessEqual(got, {*own, area})
+    state = hero(stats=dict.fromkeys(B.STATS, 40) | {"spi": 60, "mob": 60, "wit": 60})
+    day = day_of(state)
+    stats = [day.draw_skill("edo")["stat"] for _ in range(4000)]  # 坂東（武力）
+    self.assertEqual(set(stats), {"spi", "mob", "wit", "might"})
+    self.assertAlmostEqual(stats.count("might") / len(stats), 1 / (1 + dojo["top_weight"]), delta=0.04)
+    self.assertAlmostEqual(stats.count("spi") / stats.count("mob"), 1, delta=0.2)  # 高い 3 つはどれも同じ割合
     world = copy.deepcopy(WORLD)
-    world["season"]["dojo"]["role_weight"] = 0  # 0 なら地方の能力だけ
-    d = game.Day(world, state, DAY, random.Random(0))
-    self.assertEqual({d.draw_skill("kofu")["stat"] for _ in range(50)}, {"might"})
+    world["season"]["dojo"]["top_weight"] = 0  # 0 なら地方の能力だけ
+    self.assertEqual(
+      {game.Day(world, state, DAY, random.Random(i)).draw_skill("edo")["stat"] for i in range(20)}, {"might"}
+    )
+
+  def test_top_stats_use_the_first_stats_on_a_tie(self):
+    state = hero(stats=dict.fromkeys(B.STATS, 50))
+    self.assertEqual(game.top_stats(WORLD, state), list(B.STATS[:3]))
+    state["skills"] = [flat(B.STATS[-1], 30)]  # 特性では変わらない
+    self.assertEqual(game.top_stats(WORLD, state), list(B.STATS[:3]))
 
   def test_visit_town_goes_to_the_dojo(self):
     state = self.rich()
@@ -698,33 +685,38 @@ class TacticTest(unittest.TestCase):
     self.assertEqual(state["tactics"], ["parry", "barrier"])  # 覚えたものは 2 度覚えない
 
   def full(self, stats: dict, tactics: list, slain: dict) -> dict:
-    """戦法の枠 4 つが埋まったもののふ（swap_measure は同じ値にして、系統の数だけで比べる）。"""
+    """戦法の枠 4 つが埋まったもののふ（比べ方は swap_measure を差し替えて決める）。"""
     state = hero(stats={k: 50 for k in B.STATS} | stats)
     state["tactics"] = list(tactics)
     state["slain"] = slain
     return state
 
   def test_full_slots_swap_when_stronger(self):
-    """戦法の枠（4）が埋まっていれば、1 つずつ入れ替えた自分を比べ、強くなるときだけ入れ替える（#703）。"""
+    """戦法の枠（4）が埋まっていれば、1 つずつ入れ替えた自分を物差しで比べ、いちばん強くなる 1 つと入れ替える（#703・#776）。"""
     self.assertEqual((game.tactic_size(WORLD, "elite"), game.tactic_size(WORLD, "boss")), (4, 2))
-    spear = self.full({"might": 60}, ["wall", "undying", "parry", "cover"], {"mud_golem": self.ELITE})  # 盾の 4 つ
-    with mock.patch.object(game, "swap_measure", return_value=(1.0, {"物差し": "1"})):
-      d = day_of(spear)
+    state = self.full({"might": 60}, ["wall", "undying", "parry", "cover"], {"mud_golem": self.ELITE})
+    value = {"charge": 0.1, "wall": 0.1, "undying": 0.0, "parry": 0.1, "cover": 0.1}
+
+    def power(world, st, skills, seed):
+      v = sum(value[t] for t in st["tactics"])
+      return v, {"物差し": f"{v:.1f}"}
+
+    with mock.patch.object(game, "swap_measure", side_effect=power):
+      d = day_of(state)
       d.learn_tactic("hamamatsu")
-    self.assertEqual(
-      spear["tactics"], ["charge", "undying", "parry", "cover"]
-    )  # 槍の猛進で系統が 0 → 1。同じなら先のもの
+    self.assertEqual(state["tactics"], ["wall", "charge", "parry", "cover"])
     self.assertIn(
-      "浜松の指南所で、天竜川の大蛇の戦法〔猛進〕を覚えた。〔鉄壁〕と入れ替えた（役割の系統 0 → 1", d.events[-1]
+      "浜松の指南所で、天竜川の大蛇の戦法〔猛進〕を覚えた。〔不屈〕と入れ替えた（物差し 0.3 → 0.4）", d.events[-1]
     )
-    self.assertIn("wall", spear["tactic_declined"])  # 外したものは、何かが変わるまで試さない
+    self.assertIn("undying", state["tactic_declined"])  # 外したものは、何かが変わるまで試さない
 
   def test_full_slots_decline_and_wait_for_a_change(self):
     shield = self.full({"guard": 60}, ["wall", "undying", "parry", "cover"], {"mud_golem": self.ELITE})
     with mock.patch.object(game, "swap_measure", return_value=(1.0, {"物差し": "1"})) as measure:
       d = day_of(shield)
+      shield["goals"] = ["charge", "wall", "undying", "parry"]
       d.learn_tactic("hamamatsu")
-      self.assertEqual(shield["tactics"], ["wall", "undying", "parry", "cover"])  # 系統が 4 → 3 になるので入れ替えない
+      self.assertEqual(shield["tactics"], ["wall", "undying", "parry", "cover"])  # 目標でも、強くならなければ替えない
       self.assertIn(
         "浜松の指南所で天竜川の大蛇の戦法〔猛進〕を覚えられたが、どれと替えても強くならないので、覚えなかった",
         d.events[-1],
@@ -747,7 +739,7 @@ class TacticTest(unittest.TestCase):
     self.assertEqual(len(game.held_tactics(WORLD, shield, "elite")), 4)
 
   def test_first_kill_raises_the_key_stats(self):
-    """はじめて討った大物・主の型の要の能力 2 つが、大物 +1・主 +3 上がる。役割は、もとの能力のまま（#703）。"""
+    """はじめて討った大物・主の型の要の能力 2 つが、大物 +1・主 +3 上がる。道場で学びやすい能力は、もとの能力のまま（#703）。"""
     state = hero(stats={k: 50 for k in B.STATS} | {"might": 52})
     before = game.stats(WORLD, state)
     state["slain"] = {
@@ -761,51 +753,108 @@ class TacticTest(unittest.TestCase):
     self.assertEqual(
       {k: after[k] - before[k] for k in B.STATS if after[k] != before[k]}, {"might": 1, "guard": 4, "sight": 3}
     )
-    self.assertEqual(game.role(WORLD, state), "spear")  # 防御 58 > 武力 55 でも、役割は もとの能力（武力 52）で決まる
+    self.assertEqual(game.top_stats(WORLD, state)[0], "might")  # 防御 54 > 武力 53 でも、もとの能力（武力 52）で決まる
 
-  def test_tactics_have_role_lines(self):
-    """戦法/禁呪の系統（#683）: 槍は猛進・連撃・残影・虚実、盾は鉄壁・不屈・受太刀・結界・仁王立ち、
-    旗は呪縛・鼓舞・甘露・影縫・護法。禁呪を除くと、どの系統も 4 つ（戦法の枠と同じ。#767）。"""
-    lines = collections.defaultdict(set)
-    for tid in game.tactics(WORLD):
-      lines[game.tactic_line(WORLD, tid)].add(tid)
-    self.assertEqual(
-      dict(lines),
-      {
-        "spear": {"charge", "combo", "afterimage", "guile"},
-        "shield": {"wall", "undying", "parry", "barrier", "cover"},
-        "banner": {"hex", "rally", "nectar", "bind", "aegis"},
-      },
+  def test_goals_are_chosen_by_training(self):
+    """目標の戦法は、もとの能力だけで、調練に勝つ数がいちばん多くなる大物の戦法を 1 つずつ選ぶ（#776）。"""
+    value = {"wall": 5, "rally": 4, "combo": 4, "hex": 3, "barrier": 99}
+    state = hero(skills=[flat("might", 20)], tactics=["parry"], blessings=["bando"], slain={"den_lord": 1})
+    before = copy.deepcopy(state)
+
+    def duels(world, me, skills, seed, n):
+      self.assertEqual((skills, me["skills"], me["blessings"], me["slain"], n), ([], [], [], {}, game.GOAL_TRIALS))
+      # 鉄壁と鼓舞は合わない（1 つずつ選ぶので、先に選んだものとの組み合わせで決まる）
+      return {"wins": sum(value.get(t, 0) for t in me["tactics"]) - 9 * ({"wall", "rally"} <= set(me["tactics"]))}
+
+    with mock.patch.object(game, "type_duels", side_effect=duels) as calls:
+      got = game.choose_goals(WORLD, state)
+    self.assertEqual(got[:3], ["wall", "combo", "hex"])
+    self.assertEqual(calls.call_count, 12 + 11 + 10 + 9)
+    self.assertTrue(game.goals_ok(WORLD, got))  # 4 つ。禁呪は入らない
+    self.assertEqual(state, before)  # 状態は変えない
+
+  def test_goals_really_fit_the_hero(self):
+    """残影（見切）は、見切の高い人の目標になり、見切のない人の目標にはならない（#776）。"""
+    quick = hero(stats=dict.fromkeys(B.STATS, 35) | {"sight": 155})
+    slow = hero(stats=dict.fromkeys(B.STATS, 57) | {"sight": 1})
+    self.assertIn("afterimage", game.choose_goals(WORLD, quick))
+    self.assertNotIn("afterimage", game.choose_goals(WORLD, slow))
+
+  def test_goals_in_the_state(self):
+    """目標のない #776 より前の状態や、壊れた・今の world/ で選べない目標は、まだ決めていないことにする。ほかは変えない。"""
+    good = ["wall", "rally", "combo", "hex"]
+    state = hero(skills=[flat("might", 9)], tactics=["parry", "barrier"], blessings=["bando"], goals=good)
+    bads = (
+      None,
+      [],
+      good[:3],
+      [*good[:3], "wall"],
+      [*good[:3], "barrier"],
+      [*good[:3], "x"],
+      [*good[:3], ["hex"]],
+      "wall",
     )
+    with tempfile.TemporaryDirectory() as tmp:
+      path = Path(tmp) / "h1.json"
+      path.write_text(json.dumps(state), encoding="utf-8")
+      self.assertEqual(game.load_state(WORLD, path, "h1", "試し"), state)
+      for bad in bads:
+        path.write_text(json.dumps({**state, "goals": bad}), encoding="utf-8")
+        self.assertEqual(game.load_state(WORLD, path, "h1", "試し"), {**state, "goals": None}, bad)
+      path.write_text(json.dumps({k: v for k, v in state.items() if k != "goals"}), encoding="utf-8")
+      self.assertEqual(game.load_state(WORLD, path, "h1", "試し"), {**state, "goals": None})
 
-  def test_role_line_is_learned_first(self):
-    """2 つ覚えられれば、役割の系統のものを先に覚える。合わないものも、あとで覚える（#683）。"""
-    for st, first, second in (({"spi": 60}, "nectar", "charge"), ({"might": 60}, "charge", "nectar")):
-      state = self.trained({"mud_golem": self.ELITE, "griffon": self.BOSS})  # 荒魂（猛進）・法力（甘露）。枠 1 つ
-      state["stats"] = {k: 50 for k in B.STATS} | st  # 旗・槍
-      day_of(state).learn_tactic("hamamatsu")
+  def test_skills_are_compared_with_the_goals(self):
+    """特性を比べるときは、戦法の空いている枠に、まだ覚えていない目標の戦法を入れたつもりで戦わせる（#776）。"""
+    state = hero(goals=["wall", "rally", "combo", "hex"], tactics=["barrier", "rally", "parry"])
+    self.assertEqual(game.with_goals(WORLD, state)["tactics"], ["barrier", "rally", "parry", "wall", "combo"])
+    self.assertEqual(state["tactics"], ["barrier", "rally", "parry"])  # もとの状態は変えない
+    self.assertEqual(game.with_goals(WORLD, hero())["tactics"], [])  # 決まる前
+    state["skills"] = [flat("might", 5) for _ in range(game.skill_size(WORLD))]
+    with mock.patch.object(game, "swap_measure", return_value=(0.5, {"物差し": "1"})) as measure:
+      day_of(state).attach_skill(flat("guard", 5), "学んだ")
+    for call in measure.call_args_list:
+      self.assertEqual(call.args[1]["tactics"], ["barrier", "rally", "parry", "wall", "combo"])
+
+  def test_goals_are_learned_first(self):
+    """2 つ覚えられれば、目標の戦法を先に覚える。目標でないものも、あとで覚える（#776）。"""
+    both = next(
+      ts
+      for town in WORLD["towns"]
+      if len(ts := [t for t in game.tactics(WORLD) if game.tactic_foe(WORLD, t)["town"] == town]) == 2
+    )
+    town = game.tactic_foe(WORLD, both[0])["town"]
+    kinds = {game.tactic_foe(WORLD, t)["type"] for t in both}
+    slain = {next(m for m, x in WORLD["monsters"].items() if x["type"] == k): self.BOSS for k in kinds}
+    for first, second in (both, both[::-1]):
+      state = hero(slain=dict(slain), goals=[first])
+      day_of(state).learn_tactic(town)
       self.assertEqual(state["tactics"], [first])
-      state["slain"]["tenryu_serpent"] = 1  # 枠 2 つ
-      day_of(state).learn_tactic("hamamatsu")
+      day_of(state).learn_tactic(town)
       self.assertEqual(state["tactics"], [first, second])
 
-  def test_goal_towns_follow_the_role_line(self):
-    """目指す町は、役割の系統の戦法/禁呪で、まだ覚えていないものを覚えられる町（#683）。どれも覚えていれば目指さない。"""
-    banner = hero(stats={k: 50 for k in B.STATS} | {"spi": 60})
-    self.assertEqual(game.goal_towns(WORLD, banner), ["odawara", "sumpu", "hamamatsu", "miyakejima", "hachijojima"])
-    banner["tactics"] = ["rally", "nectar", "wall"]
-    self.assertEqual(game.goal_towns(WORLD, banner), ["sumpu", "miyakejima", "hachijojima"])
-    banner["tactics"] += ["hex", "bind", "aegis"]
-    self.assertEqual(game.goal_towns(WORLD, banner), [])
-    shield = hero(stats={k: 50 for k in B.STATS} | {"guard": 60})
-    goal = ["edo", "kofu", "ujiyamada", "oshima"]  # 不屈・受太刀と結界・鉄壁・仁王立ち
-    self.assertEqual(game.goal_towns(WORLD, shield), goal)
-    shield["slain"] = {"rock_golem": 1}  # 枠 1 つで、ほかの系統の戦法で埋まっていても目指す（枠の空きは見ない）
-    shield["tactics"] = ["rally"]
-    self.assertEqual(game.goal_towns(WORLD, shield), goal)
+  def test_goal_towns_follow_the_goals(self):
+    """目指す町は、まだ覚えていない目標の戦法の町。みな覚えていれば、枠の空いている種類（禁呪）の町（#776）。"""
+    state = hero(goals=["rally", "hex", "bind", "wall"])
+    town = {t: game.tactic_foe(WORLD, t)["town"] for t in game.tactics(WORLD)}
+    order = lambda *ts: [t for t in WORLD["towns"] if t in {town[x] for x in ts}]  # noqa: E731
+    self.assertEqual(game.goal_towns(WORLD, state), order("rally", "hex", "bind", "wall"))
+    state["tactics"] = ["rally", "wall", "parry"]
+    self.assertEqual(game.goal_towns(WORLD, state), order("hex", "bind"))
+    state["tactics"] = ["rally", "hex", "bind", "wall"]
+    self.assertEqual(game.goal_towns(WORLD, state), order("barrier", "nectar"))
+    state["tactics"] += ["barrier", "nectar"]
+    self.assertEqual(game.goal_towns(WORLD, state), [])
+    state["tactics"] = ["rally", "hex", "parry", "wall", "barrier", "nectar"]  # 枠が埋まっていても、目標は目指す
+    self.assertEqual(game.goal_towns(WORLD, state), order("bind"))
+    state["tactic_declined"] = {"bind": game.skill_mark(state)}  # 前に断ったものは、特性が変わっても目指さない
+    state["skills"].append(flat("might", 5))
+    self.assertEqual(game.goal_towns(WORLD, state), [])
+    state["tactic_declined"] = {}
     world = copy.deepcopy(WORLD)
-    world["towns"] = [t for t in world["towns"] if t != "kofu"]  # 開いていない町は目指さない
-    self.assertEqual(game.goal_towns(world, shield), ["edo", "ujiyamada", "oshima"])
+    world["towns"] = [t for t in world["towns"] if t != town["bind"]]  # 開いていない町は目指さない
+    self.assertEqual(game.goal_towns(world, state), [])
+    self.assertNotIn("bind", game.goal_pool(world))
 
   def test_visit_town_learns_a_tactic(self):
     state = self.trained({"wild_boar": self.ELITE})
@@ -862,12 +911,6 @@ class BlessingTest(unittest.TestCase):
     return state
 
   def test_each_region_has_a_type_and_a_shrine(self):
-    # 加護の向く役割は、その地方・海域の道場の能力で決まる（#684）
-    roles = {b: game.blessing_role(WORLD, b) for b in game.blessings(WORLD)}
-    self.assertEqual(roles["bando"], "spear")  # 武力
-    self.assertEqual(roles["tokai"], "banner")  # 機動
-    self.assertEqual(roles["pacific"], "shield")  # 見切
-    self.assertEqual(collections.Counter(roles.values()), {"spear": 3, "shield": 3, "banner": 2})
     self.assertEqual(game.blessing_text(WORLD, hero(), "bando"), "坂東の加護〔剛撃〕")
     self.assertEqual(game.blessing_shrine(WORLD, "bando"), "odawara")
     self.assertEqual(game.blessing_shrine(WORLD, "tokai"), "ujiyamada")
@@ -936,21 +979,20 @@ class BlessingTest(unittest.TestCase):
     self.assertAlmostEqual(other["boons"]["haste"], x["haste"])
 
   def test_full_slots_swap_by_training(self):
-    """枠が埋まっていれば、役割に合い効く加護の数、同じなら役割の物差しがいちばん高くなる 1 つと入れ替える（#684）。
-    外した加護は、何か変わるまで試さない。"""
+    """枠が埋まっていれば、物差しがいちばん高くなる 1 つと入れ替える（#684・#776）。外した加護は、何か変わるまで試さない。"""
     state = self.killed(bando=self.NEED, tokai=self.NEED)
-    state["stats"] = dict.fromkeys(B.STATS, 50) | {"might": 60}  # 槍
-    state["blessings"] = ["tokai", "pacific"]  # 旗・盾の加護
+    state["stats"] = dict.fromkeys(B.STATS, 50) | {"might": 60}
+    state["blessings"] = ["tokai", "pacific"]
 
-    def power(world, st, skills, seed):  # 加護ごとの上がり幅の和（役割に合う数で先に決まる）
-      v = sum({"tokai": 0.3, "pacific": 0.1, "bando": 0.0}[x] for x in st["blessings"])
+    def power(world, st, skills, seed):  # 加護ごとの上がり幅の和
+      v = sum({"tokai": 0.3, "pacific": 0.1, "bando": 0.2}[x] for x in st["blessings"])
       return v, {"物差し": f"{v:.1f}"}
 
     with mock.patch.object(game, "swap_measure", side_effect=power) as calls:
       d = day_of(state)
       d.learn_blessing("odawara")
-      self.assertEqual(state["blessings"], ["tokai", "bando"])  # 槍の坂東が入り、物差しの低い大海と入れ替える
-      self.assertIn("大海の加護と入れ替えた（役割に合い効く加護 0 → 1・物差し 0.4 → 0.3）", d.events[-1])
+      self.assertEqual(state["blessings"], ["tokai", "bando"])
+      self.assertIn("大海の加護と入れ替えた（物差し 0.4 → 0.5）", d.events[-1])
       n = calls.call_count
       state["slain"][region_monster("pacific")] = self.NEED
       day_of(state).learn_blessing("oshima")  # 外した大海は受けられるが、何も変わっていないので試さない
@@ -960,8 +1002,8 @@ class BlessingTest(unittest.TestCase):
   def test_no_gain_declines_until_something_changes(self):
     """どれと替えても強くならなければ受けず、特性か加護が変わるまでは比べもしない。"""
     state = self.killed(bando=self.NEED)
-    state["stats"] = dict.fromkeys(B.STATS, 50) | {"might": 60, "art": 60, "wit": 60}  # 槍
-    state["blessings"] = ["kinai", "saigoku"]  # 槍に合い効く加護 2 つ。坂東（槍）と替えても数は同じ
+    state["stats"] = dict.fromkeys(B.STATS, 50) | {"might": 60, "art": 60, "wit": 60}
+    state["blessings"] = ["kinai", "saigoku"]
     with mock.patch.object(game, "swap_measure", return_value=(0.5, {"物差し": "0.5"})) as power:
       d = day_of(state)
       d.learn_blessing("odawara")
@@ -973,14 +1015,6 @@ class BlessingTest(unittest.TestCase):
       state["tactics"].append("parry")
       day_of(state).learn_blessing("odawara")
       self.assertGreater(power.call_count, calls)  # 戦法/禁呪が変われば試す（特性・加護も同じ）
-
-  def test_a_blessing_that_does_not_work_does_not_count(self):
-    """役割に合っても、道場の能力が BOON_BASE 以下で効かない加護は、数に入れない。"""
-    state = hero()
-    state["stats"] = dict.fromkeys(B.STATS, 40) | {"might": 90, "art": 60}  # 槍。軍略は 40
-    with mock.patch.object(game, "swap_measure", return_value=(0.5, {})):
-      self.assertEqual(game.blessing_rank(WORLD, state, ["kinai", "saigoku"], "s")[0], (1, 0.5))
-      self.assertEqual(game.blessing_rank(WORLD, state, ["kinai", "bando"], "s")[0], (2, 0.5))
 
   def test_old_and_broken_states(self):
     """#660 より前の状態（blessings がない）は空にし、ない加護・重なり・枠を超えた分は外す。"""
@@ -1338,7 +1372,7 @@ class QuestTest(unittest.TestCase):
 
   def test_pick_quest_follows_the_policy(self):
     """依頼は、集めたい型の討伐（数の多いもの）→ 1 行動あたりのお金のよいもの、の順に選ぶ（#749）。"""
-    state = hero(stats={k: 50 for k in B.STATS} | {"spi": 60})  # 旗: 鼓舞・甘露（法力）・呪縛（呪詛）
+    state = hero(stats={k: 50 for k in B.STATS} | {"spi": 60}, goals=["rally", "hex"])  # 法力・呪詛
     self.assertEqual(game.needed_types(WORLD, state), {"monk", "strategist"})
     monster = {t: next(m for m, x in WORLD["monsters"].items() if x["type"] == t) for t in ("monk", "ninja")}
 
@@ -1364,41 +1398,51 @@ class QuestTest(unittest.TestCase):
     self.assertEqual(pick([{**few, "id": "gone", "monster": "gone"}]), "gone")  # world から消えた物の怪でも落ちない
 
   def test_wanted_tactics_and_ready_towns(self):
-    """覚えたいのは、役割の系統 → 空いている枠のほかの系統。討伐数がそろえば、長さを待たずに覚えられる町へ向かう（#749）。"""
-    state = hero(stats={k: 50 for k in B.STATS} | {"spi": 60}, place="kiyosu")
+    """覚えたいのは、目標の戦法 → 空いている枠のもの。討伐数がそろえば、長さを待たずに覚えられる町へ向かう（#749・#776）。"""
+    state = hero(stats={k: 50 for k in B.STATS} | {"spi": 60}, place="kiyosu", goals=["rally", "hex", "bind", "aegis"])
     state["stay"] = {"town": "kiyosu", "since": DAY.isoformat()}
-    self.assertEqual(game.wanted_tactics(WORLD, state), ["rally", "hex", "bind", "aegis", "nectar"])
+    self.assertEqual(game.wanted_tactics(WORLD, state), ["rally", "hex", "bind", "aegis"])
     self.assertEqual(game.ready_towns(WORLD, state), [])
     self.assertFalse(game.stay_over(WORLD, state, DAY))
     curse = next(m for m, x in WORLD["monsters"].items() if x["type"] == "strategist" and x.get("area") == "ou")
     state["slain"] = {curse: game.tactic_need(WORLD, "hex")}
-    self.assertEqual(game.needed_types(WORLD, state), {"monk"})
+    self.assertNotIn("strategist", game.needed_types(WORLD, state))
+    self.assertEqual(
+      game.needed_types(WORLD, state),
+      {game.tactic_foe(WORLD, t)["type"] for t in state["goals"]} - {"strategist"},
+    )
     self.assertEqual(game.ready_towns(WORLD, state), ["sumpu", "miyakejima"])  # 呪縛・影縫
     self.assertTrue(game.stay_over(WORLD, state, DAY))
     d = day_of(state)
     d.take_quest("kiyosu")
     self.assertEqual(state["quest"]["type"], "patrol")
     self.assertIn("駿府で新しいスキルを覚えるため", d.events[-1])
-    # 断ったものは、スキルが変わるまで目指さない
+    # 断ったものは、そのために旅はしない（着いたときに、何か変わっていれば試す）
     state["tactic_declined"] = dict.fromkeys(("hex", "bind"), game.skill_mark(state))
     self.assertEqual(game.ready_towns(WORLD, state), [])
+    self.assertEqual(game.wanted_tactics(WORLD, state), ["rally", "aegis"])
+    state["tactic_declined"] = {}
     state["tactics"] = ["rally", "hex", "nectar"]
     self.assertEqual(game.wanted_tactics(WORLD, state), ["bind", "aegis"])
-    state["tactics"] += ["bind", "aegis"]  # 系統がそろえば、空いている枠（禁呪は 2 つまで）のほかの系統
+    state["tactics"] += ["bind", "aegis"]  # 目標がそろえば、空いている枠（禁呪は 2 つまで）のもの
     self.assertEqual(game.wanted_tactics(WORLD, state), ["barrier"])
     state["tactics"].append("barrier")  # 戦法 4・禁呪 2 が埋まった
     self.assertEqual(game.wanted_tactics(WORLD, state), [])
+    self.assertEqual(game.wanted_tactics(WORLD, hero()), list(game.tactics(WORLD)))  # 目標を決める前は、どれでも
     bando = next(m for m, x in WORLD["monsters"].items() if x.get("area") == "bando")
     state["slain"] = {bando: WORLD["season"]["blessings"]["kills"]}
     self.assertEqual(game.ready_towns(WORLD, state), ["odawara"])  # 坂東の加護
-    state["blessings"] = ["tokai", "pacific"]  # 枠が埋まっていれば、役割に合う加護だけ（坂東は槍）
+    state["blessings"] = [
+      "tokai",
+      "pacific",
+    ]  # 枠が埋まっていれば、効く加護だけ（坂東は武力が 50 を超えていないと効かない）
     self.assertEqual(game.ready_towns(WORLD, state), [])
-    state["stats"] = {k: 50 for k in B.STATS} | {"atk": 60}  # 槍なら目指す。能力が足りず効かなければ、目指さない
-    stat = WORLD["season"]["dojo"]["stats"]["bando"]
-    state["tactics"] = list(game.tactics(WORLD))
-    self.assertEqual(game.wanted_blessings(WORLD, state), ["bando"] if stat == "atk" else [])
-    state["stats"][stat] = 59
+    state["stats"]["might"] = 59
+    self.assertEqual(game.wanted_blessings(WORLD, state)[0], "bando")
     self.assertEqual(game.ready_towns(WORLD, state), ["odawara"])
+    state["blessing_declined"] = {"bando": "前の印"}  # 前に断った加護も、枠が埋まっていれば目指さない
+    self.assertNotIn("bando", game.wanted_blessings(WORLD, state))
+    self.assertEqual(game.ready_towns(WORLD, state), [])
 
   def test_guild_fills_every_town(self):
     guild = game.new_guild()
@@ -2169,22 +2213,8 @@ class PartyStepsTest(unittest.TestCase):
     self.assertEqual(game.party_steps(WORLD, "elite", foe), WORLD["season"]["combat"]["party"]["elite"]["steps"])
 
 
-class RoleTest(unittest.TestCase):
-  """もののふの役割（#680）。気質（#559）はやめた。"""
-
-  def test_role_follows_the_highest_stat(self):
-    for rid, r in WORLD["season"]["roles"].items():
-      for k in r["stats"]:
-        stats = dict.fromkeys(B.STATS, 40) | {k: 90}
-        self.assertEqual(game.role(WORLD, hero(stats=stats)), rid)
-    tie = dict.fromkeys(B.STATS, 50)  # 同じ値なら能力の並びで先のもの（二つ名と同じ）
-    first = next(rid for rid, r in WORLD["season"]["roles"].items() if B.STATS[0] in r["stats"])
-    self.assertEqual(game.role(WORLD, hero(stats=tie)), first)
-    self.assertEqual(game.role_info(WORLD, hero(stats=tie)), WORLD["season"]["roles"][first])
-
-  def test_every_role_appears_in_a_roster(self):
-    roles = {game.role(WORLD, hero(f"h{i}")) for i in range(1, 31)}
-    self.assertEqual(roles, set(WORLD["season"]["roles"]))
+class GoalTravelTest(unittest.TestCase):
+  """旅の行き先と、町にいる長さ。気質（#559）と役割（#680）はやめた。"""
 
   def test_old_state_drops_the_temper(self):
     old = {**hero("h3"), "temper": "local", "temper_dealt": True}
@@ -2206,13 +2236,13 @@ class RoleTest(unittest.TestCase):
 
   def test_patrol_goes_to_a_neighbor(self):
     s = hero()
-    s["tactics"] = [tid for tid in game.tactics(WORLD) if game.tactic_line(WORLD, tid) == game.role(WORLD, s)]
+    s["tactics"] = ["rally", "hex", "bind", "aegis", "barrier", "nectar"]
     places = {game.patrol(WORLD, s, random.Random(i))["place"] for i in range(40)}
     self.assertEqual(places, set(WORLD["neighbors"][s["place"]]))  # 目指す町がなければ、となりの町のどれか
 
   def test_patrol_heads_for_the_goal_towns(self):
     """目指す町（goal_towns）の外にいれば、目指す町にいちばん近づくとなりの町へ向かう。中にいれば、となりのどれか（#683）。"""
-    s = hero(stats={k: 50 for k in B.STATS} | {"spi": 60})  # 旗: 小田原・駿府・浜松
+    s = hero(goals=["rally", "hex"])
     s["tactics"] = ["rally", "nectar"]  # 残りは呪縛（駿府）
     s["place"] = "kiyosu"
     dist = WORLD["dist"]

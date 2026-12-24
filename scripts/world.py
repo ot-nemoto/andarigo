@@ -1,7 +1,7 @@
 """RPG の世界（world/ の下のデータファイル）を読み込み、検証する。
 
 world/
-  season.json   戦いの係数・能力の配分の例（型）・スキル・役割・1 日の行動回数など
+  season.json   戦いの係数・能力の配分の例（型）・スキル・1 日の行動回数など
   map.json      地方（areas）、場所（町・霊場）と道（陸路・航路・霊場への道）、開放した町（open）
   map-base.svg  ベースの地図（地形の絵。map.json の layout.background）
   monsters.json 物の怪（生息地（地方・海域 × 地形）ごとに、型の違う 8 種）と、出番待ちの大物・主（drafts）
@@ -47,12 +47,6 @@ ENEMY_KINDS = (
   "elite",
   "boss",
 )  # 敵の種類（物の怪・大物・主）。能力の合計は combat.standards の total（種類ごとに一律）
-# 役割ごとの、特性を入れ替えるときの物差し（game.swap_measure。#682）。役割の ID はこの 3 つ
-SWAP_MEASURES = {
-  "spear": "調練の型を倒す速さ",
-  "shield": "狙われやすさ（防御＋体力）× 倒れずにいられる長さ",
-  "banner": "気力＋機動 × 調練の型に勝つ割合",
-}
 MEASURES = {"hp": "もののふの残り生命（負けは 0）", "win": "勝つ割合"}  # 強さを測る値（combat.standards の measure）
 QUEST_TYPES = ("hunt", "deliver", "escort")
 # 道を 1 行動進んだときの出来事の表（season.json の road_events。#761）: していること → 書ける出来事
@@ -107,7 +101,7 @@ KNOWN_KEYS = {
   "season": (
     *SEASON_KEYS,
     *("hero", "prep", "inn", "potion", "type_rule", "titles", "scenery", "road_events", "urgent"),
-    *("terrain_scenery", "types", "skills", "tactics", "blessings", "roles", "dojo", "combat"),
+    *("terrain_scenery", "types", "skills", "tactics", "blessings", "dojo", "combat"),
   ),
   "hero": tuple(HERO_KEYS),
   "prep": tuple(PREP_KEYS),
@@ -117,7 +111,7 @@ KNOWN_KEYS = {
   "road_events": tuple(ROAD_EVENTS),
   "urgent": ("count", "reward_rate"),
   "skills": ("price", "size", "values"),
-  "dojo": ("stats", "role_weight"),
+  "dojo": ("stats", "top", "top_weight"),
   "combat": ("coef", "standards", "standard_fights", "party", "duel_bouts"),
   "type": ("name", "monster_name", "text", "stats"),
   "map.json": ("areas", "seas", "layout", "places", "roads", "open", "starts"),
@@ -529,7 +523,7 @@ def _skill_values_ok(rows) -> bool:
 def _check_tactics(c: _Check) -> None:
   """season.json の tactics（戦法。#574・#578）: 覚えるのに要る討伐の数（kills。大物の戦法 elite・主の戦法 boss）と、
   枠の数（size）・はじめて討ったときに型の要の能力が上がる量（first_kill。#703）と、
-  大物・主ごとの戦法の一覧（list）。foe は monsters.json の大物・主の ID で、どの大物・主にも 1 つずつ書く。line は系統（役割の ID。#683）。
+  大物・主ごとの戦法の一覧（list）。foe は monsters.json の大物・主の ID で、どの大物・主にも 1 つずつ書く。
   効き方（effect）は battle.ARTS。"""
   err, t = c.err, c.season.get("tactics")
   if not isinstance(t, dict) or set(t) != {"kills", "size", "first_kill", "list"}:
@@ -552,11 +546,9 @@ def _check_tactics(c: _Check) -> None:
   given: dict = {}
   for tid, x in t["list"].items():
     where = f"season.json: tactics.list.{tid}"
-    if not isinstance(x, dict) or set(x) != {"line", "name", "foe", "effect", "value", "text"}:
-      err(f"{where} には line・name・foe・effect・value・text を書いてください")
+    if not isinstance(x, dict) or set(x) != {"name", "foe", "effect", "value", "text"}:
+      err(f"{where} には name・foe・effect・value・text を書いてください")
       continue
-    if not _hashable(x["line"]) or x["line"] not in SWAP_MEASURES:
-      err(f"{where}.line（系統。#683）は役割の ID（{'・'.join(SWAP_MEASURES)}）にしてください")
     if not isinstance(x["name"], str) or not x["name"] or x["name"] in names:
       err(f"{where}.name は、ほかの戦法と重ならない名前にしてください")
     names.add(x["name"] if isinstance(x["name"], str) else None)
@@ -606,7 +598,7 @@ def _check_blessings(c: _Check, area_ids: set | None) -> None:
     if regions and rid not in regions:
       err(f"{where} は、map.json の地方・海域の ID にしてください")
     if isinstance(dojo, dict) and dojo and rid not in dojo:
-      err(f"{where}: 加護の役割は道場の能力で決まるので、dojo の stats にも {rid} を書いてください")
+      err(f"{where}: 加護が効くかは道場の能力で決まるので、dojo の stats にも {rid} を書いてください")
     if not isinstance(x, dict) or set(x) != {"name", "effect", "value", "text"}:
       err(f"{where} には name・effect・value・text を書いてください")
       continue
@@ -622,7 +614,7 @@ def _check_blessings(c: _Check, area_ids: set | None) -> None:
     else:
       effects[x["effect"]] = rid
       stat = battle.BOON_STATS[x["effect"]]
-      if rid in dojo and dojo[rid] != stat:  # 戦いの効きと、役割・効くかの判定（道場の能力）をそろえる
+      if rid in dojo and dojo[rid] != stat:  # 戦いの効きと、効くかの判定（道場の能力）をそろえる
         err(
           f"{where}.effect は、その地方・海域の道場の能力（{dojo[rid]}）に合う効き方にしてください（{x['effect']} は {stat}）"
         )
@@ -658,48 +650,25 @@ def _check_blessings(c: _Check, area_ids: set | None) -> None:
       err(f"{where} の {tid} は、その地方の町にしてください")
 
 
-def _check_roles(c: _Check) -> None:
-  """season.json の roles（もののふの役割。#680）。{ID: {name, text, stats}}。8 つの能力は、どれもちょうど 1 つの役割に入れる
-  （役割は、もとの能力のいちばん高い能力で決めるため）。"""
-  err, season = c.err, c.season
-  rs = season.get("roles")
-  if not isinstance(rs, dict) or not rs:
-    err("season.json: roles（役割の一覧 {ID: {name, text, stats}}）を書いてください")
-    return
-  if set(rs) != set(SWAP_MEASURES):
-    err(
-      f"season.json: roles の ID は {'・'.join(SWAP_MEASURES)} にしてください（特性の入れ替えの物差しが役割ごとに決まっているため。#682）"
-    )
-  seen: dict = {}
-  for rid, r in rs.items():
-    where = f"season.json の roles の {rid!r}"
-    if not isinstance(r, dict) or set(r) != {"name", "text", "stats"}:
-      err(f"{where}: name・text・stats を書いてください")
-      continue
-    if not isinstance(r["name"], str) or not r["name"] or not isinstance(r["text"], str):
-      err(f"{where}: name（表示名）と text（説明）は文字列にしてください")
-    if not isinstance(r["stats"], list) or not r["stats"] or not all(k in battle.STATS for k in r["stats"]):
-      err(f"{where}: stats は能力（{'・'.join(battle.STATS)}）の一覧にしてください")
-      continue
-    for k in r["stats"]:
-      seen.setdefault(k, []).append(rid)
-  if any(len(v) > 1 for v in seen.values()) or (seen and set(seen) != set(battle.STATS)):
-    err(
-      f"season.json: roles の stats は、8 つの能力（{'・'.join(battle.STATS)}）がどれもちょうど 1 つの役割に入るようにしてください"
-    )
-
-
 def _check_dojo(c: _Check, area_ids: set | None) -> None:
   """season.json の dojo（町の道場で学べる特性）。stats は地方 → 能力（開いた町の地方には必ず書く。町のある海域も書ける。#669・#696）。
-  role_weight は役割の能力が出る重み（地方の能力を 1 として。#682）。道場ごとの枠（slots）はやめた（#576）。"""
+  top は学びやすい能力の数（もとの能力の高いほうから）、top_weight はその重み（地方の能力を 1 として。#682・#776）。道場ごとの枠（slots）はやめた（#576）。"""
   err, places = c.err, c.places
   dojo = c.season.get("dojo")
   if not isinstance(dojo, dict) or "stats" not in dojo:
-    err("season.json: dojo（道場で学べる特性）は {stats: {地方: 能力}, role_weight: 役割の能力の重み} にしてください")
+    err(
+      "season.json: dojo（道場で学べる特性）は {stats: {地方: 能力}, top: 学びやすい能力の数, top_weight: その重み} にしてください"
+    )
     return
-  rw = dojo.get("role_weight")
-  if isinstance(rw, bool) or not isinstance(rw, (int, float)) or not math.isfinite(rw) or rw < 0:
-    err("season.json: dojo の role_weight（役割の能力が出る重み。地方の能力を 1 として）は 0 以上の数にしてください")
+  if type(dojo.get("top")) is not int or not 1 <= dojo["top"] <= len(battle.STATS):
+    err(
+      f"season.json: dojo の top（学びやすい能力の数。もとの能力の高いほうから）は 1〜{len(battle.STATS)} の整数にしてください"
+    )
+  tw = dojo.get("top_weight")
+  if isinstance(tw, bool) or not isinstance(tw, (int, float)) or not math.isfinite(tw) or tw < 0:
+    err(
+      "season.json: dojo の top_weight（もとの能力の高いものが出る重み。地方の能力を 1 として）は 0 以上の数にしてください"
+    )
   stats = dojo["stats"]
   if not isinstance(stats, dict) or not all(isinstance(v, str) and v in HERO_STATS for v in stats.values()):
     err(f"season.json: dojo の stats は {{地方: 能力（{'・'.join(HERO_STATS)}）}} にしてください")
@@ -1468,7 +1437,6 @@ def validate(raw: dict) -> list[str]:
   _run(c, _check_connectivity, start)
   _run(c, _check_dojo, area_ids)
   _run(c, _check_blessings, area_ids)
-  _run(c, _check_roles)
   _run(c, _check_monsters, area_ids)
   _run(c, _check_monster_drafts, area_ids)
   _run(c, _check_party_foes)

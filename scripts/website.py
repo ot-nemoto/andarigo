@@ -282,7 +282,6 @@ h2.hp-name{font-size:30px;line-height:1.2;margin:0 0 8px;border:0;padding:0;font
 .hp-skill-k{font-size:13px;color:var(--sub)}
 .hp-slots{display:flex;flex-wrap:wrap;gap:6px}
 .hp-slots .hp-slot{flex:1 1 0;min-width:max-content;padding:6px 8px;border-radius:8px;background:var(--bg);display:flex;align-items:center;min-height:32px;box-sizing:border-box}
-.hp-slot .done{margin-left:4px;color:var(--plus);font-weight:700}
 .hp-slot.empty{color:var(--sub);font-size:13px}
 .hp-quest .q{font-weight:bold}
 .hp-quest blockquote{margin:6px 0;padding:6px 10px;border-left:3px solid var(--line);color:var(--sub);font-size:14px}
@@ -1266,7 +1265,7 @@ def guide_tactics(world: dict) -> str:
     f"主なら +{tac['first_kill']['boss']} 上がる（同じ相手は何度討っても 1 回。二つ名は変わらない）。"
     "2 つ覚えられるときは、目標の戦法を先に覚える（目標でないものも、枠が空いていれば覚える）。</p>"
     f"<p>目標の戦法は、もののふごとに {tac['size']['elite']} つ。もとの能力だけで調練の型と戦わせ、勝つ割合がいちばん高くなる大物の戦法を 1 つずつ選んで決める（変わらない）。"
-    "もののふのページに出る。入れ替えて強くなるなら、目標の戦法でなくても入れ替える。</p>"
+    "入れ替えて強くなるなら、目標の戦法でなくても入れ替える。</p>"
     + guide_table(
       ("戦法/禁呪", "町", "大物・主", "型", "要る数", "効き"),
       [
@@ -1902,7 +1901,7 @@ def slot_row(label: str, filled: list[str], size: int) -> str:
 def hero_skills(world: dict, state: dict) -> str:
   """スキルの枠（#710）: 特性（skills.size。#576）・加護（blessings.size。#660）・戦法・禁呪（tactics.size。#703）を 1 行ずつ、
   枠の数だけ箱を並べ、空きは「空き」。数（n/m）と、覚えるまでの討伐数は出さない（枠を見ればわかる。#705）。
-  最後に目標の戦法（goal_row）。
+  目標の戦法は出さない（#781）。
   効きの説明は、バッジに乗せたときに出す（title）。"""
   return (
     '<section class="hp-sec"><h3>スキル</h3>'
@@ -1916,17 +1915,8 @@ def hero_skills(world: dict, state: dict) -> str:
       )
       for kind, label in (("elite", "戦法"), ("boss", game.FORBIDDEN))
     )
-    + goal_row(world, state)
     + "</section>"
   )
-
-
-def goal_row(world: dict, state: dict) -> str:
-  """目標の戦法の 1 行（#776）: 選んだ順に並べ、もう覚えているものには✓ を添える。まだ決めていなければ空。"""
-  if not (aims := game.goals(state)):
-    return ""
-  done = '<span class="done" role="img" aria-label="覚えた" title="覚えた">✓</span>'
-  return slot_row("目標", [tactic_badge(world, t) + (done if t in state["tactics"] else "") for t in aims], len(aims))
 
 
 def hero_marks(world: dict, state: dict) -> str:

@@ -606,19 +606,16 @@ class PagesTest(unittest.TestCase):
     self.assertIn("160文", card)
     self.assertIn("0文", card)
 
-  def test_goals_are_shown_and_roles_are_gone(self):
-    """目標の戦法（#776）: 詳細のスキルと毎日のログに出し、覚えたものに印を付ける。役割（槍・盾・旗）と気質は、どこにも出さない。"""
+  def test_goals_stay_in_the_log_and_roles_are_gone(self):
+    """目標の戦法（#776）: 毎日のログだけに出し、もののふのページには出さない（#781）。役割（槍・盾・旗）と気質は、どこにも出さない。"""
     entries, _, today = party(2, 1)
     hero, state = entries[0]
     state.update(goals=None, tactics=["wall"])
-    self.assertNotIn('<span class="hp-skill-k">目標</span>', website.build_hero(WORLD, hero, state))  # まだ決めていない
     self.assertIn("目標の戦法: まだ決めていない", view.build_text(WORLD, state))
     state["goals"] = ["wall", "rally", "combo", "hex"]
     html, text = website.build_hero(WORLD, hero, state), view.build_text(WORLD, state)
-    row = html.split('<span class="hp-skill-k">目標</span>')[1].split("</section>")[0]
-    self.assertEqual(re.findall(r"<i>([^<]+)</i>", row), ["鉄壁", "鼓舞", "連撃", "呪縛"])
-    self.assertEqual(row.count("✓"), 1)
-    self.assertLess(row.index("✓"), row.index("鼓舞"))
+    self.assertNotIn("目標の戦法", html)
+    self.assertEqual(re.findall(r'<span class="hp-skill-k">([^<]+)</span>', html), ["特性", "加護", "戦法", "禁呪"])
     self.assertIn("目標の戦法: 鉄壁・鼓舞・連撃・呪縛", text)
     guide = website.build_guide(WORLD)
     dojo = WORLD["season"]["dojo"]

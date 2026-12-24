@@ -156,7 +156,7 @@ class StatsTest(unittest.TestCase):
     self.assertEqual(game.title_pool(WORLD, base | {"art": 85, "vit": 85}), titles["stat"]["art"])  # 同じ値は能力の順
 
   def test_hero_titles_do_not_overlap(self):
-    """名簿の順に、まだ使われていない最初の候補。手で付けた名（空なら二つ名なし）はそのまま。後ろに足しても前は変わらない。"""
+    """候補のうち、まだ使われていない名を、もののふごとにばらけて選ぶ（#785）。手で付けた名（空なら二つ名なし）はそのまま。後ろに足しても前は変わらない。"""
     rows = [{"id": f"h{i}"} for i in range(1, 31)]
     titles = game.hero_titles(WORLD, rows)
     self.assertEqual(len(set(titles.values())), 30)
@@ -173,7 +173,32 @@ class StatsTest(unittest.TestCase):
     world["season"]["titles"] |= {"top_min": 999, "flat_max": 998}
     world["season"]["titles"]["flat"] = ["甲の", "乙の"]
     same = game.hero_titles(world, [{"id": f"h{i}"} for i in range(1, 6)])
-    self.assertEqual(list(same.values()), ["甲の", "乙の", "甲の", "乙の", "甲の"])
+    self.assertEqual(sorted(list(same.values()).count(t) for t in ("甲の", "乙の")), [2, 3])  # かたよらずに使う
+    self.assertEqual(len(set(list(same.values())[:2])), 2)
+
+  def test_hero_titles_are_spread_and_stable(self):
+    """候補の先頭に寄らない。候補を足しても、二つ名は、足した名に変わるか、そのあおりで変わるかのほかは同じ（#785）。"""
+    world = copy.deepcopy(WORLD)
+    world["season"]["titles"] |= {"top_min": 999, "flat_max": 998}
+    pool = world["season"]["titles"]["flat"] = [f"名{i}の" for i in range(16)]
+    firsts = {game.hero_titles(world, [{"id": f"h{i}"}])[f"h{i}"] for i in range(1, 41)}
+    self.assertGreater(len(firsts), 10)  # 1 人ずつ選んでも、いろいろな名になる
+    one = {i: game.hero_titles(world, [{"id": f"h{i}"}])[f"h{i}"] for i in range(1, 41)}
+    world["season"]["titles"]["flat"] = ["新しい名の", *pool]
+    for i, before in one.items():
+      self.assertIn(game.hero_titles(world, [{"id": f"h{i}"}])[f"h{i}"], (before, "新しい名の"))
+
+  def test_title_names_do_not_look_like_other_names(self):
+    """二つ名の候補は 3 文字＋「の」で重ならず、スキル・型・物の怪・町の名前と含み合わない（#785）。"""
+    titles, season = WORLD["season"]["titles"], WORLD["season"]
+    pools = [*titles["top"].values(), *titles["stat"].values(), titles["flat"]]
+    names = [t for pool in pools for t in pool]
+    self.assertEqual({(len(t), t[-1]) for t in names}, {(4, "の")})
+    self.assertEqual(len(set(names)), len(names))
+    others = [x["name"] for x in (*game.tactics(WORLD).values(), *game.blessings(WORLD).values())]
+    others += [x["name"] for x in season["types"].values()]
+    others += [x["name"] for key in ("elites", "bosses", "monsters", "places") for x in WORLD[key].values()]
+    self.assertEqual([(t, x) for t in names for x in others if x in t[:-1] or t[:-1] in x], [])
 
 
 class StateTest(unittest.TestCase):

@@ -87,9 +87,9 @@ def goal_towns(world: dict, state: dict) -> list[str]:
 
 def wanted_tactics(world: dict, state: dict) -> list[str]:
   """これから覚えたい戦法/禁呪（#749・#776）: まだ覚えていない目標の戦法。目標がみな済めば、枠の空いている種類（戦法・禁呪）の
-  もの。枠も埋まっていれば空。入れ替えても強くならず断ったもので、そのあと特性・戦法/禁呪・加護が変わっていないものは除く。"""
-  mark = skill_mark(state)
-  rest = [t for t in tactics(world) if t not in state["tactics"] and state["tactic_declined"].get(t) != mark]
+  もの。枠も埋まっていれば空。前に断ったもの・入れ替えて外したものは除く（特性が変わるたびに試しに戻ると、旅ばかりになって
+  稼げなくなるため。その町に着いたときに、何か変わっていればもう一度試す）。"""
+  rest = [t for t in tactics(world) if t not in state["tactics"] and t not in state["tactic_declined"]]
   if aims := [tid for tid in rest if tid in goals(state)]:
     return aims
   free = {kind for kind in PARTY_TYPES if len(held_tactics(world, state, kind)) < tactic_size(world, kind)}
@@ -97,11 +97,12 @@ def wanted_tactics(world: dict, state: dict) -> list[str]:
 
 
 def wanted_blessings(world: dict, state: dict) -> list[str]:
-  """これから受けたい加護（#749）: 枠が空いていれば、持っていないものどれでも。埋まっていれば、効くものだけ
-  （効かないものに替えても強くならないため）。"""
+  """これから受けたい加護（#749）: 枠が空いていれば、持っていないものどれでも。埋まっていれば、効くもので、
+  前に断っても外してもいないものだけ（wanted_tactics と同じ）。"""
   free = len(state["blessings"]) < blessing_size(world)
   st = stats(world, state)
-  return [b for b in blessings(world) if b not in state["blessings"] and (free or works(world, st, b))]
+  rest = [b for b in blessings(world) if b not in state["blessings"]]
+  return [b for b in rest if free or (works(world, st, b) and b not in state["blessing_declined"])]
 
 
 def needed_types(world: dict, state: dict) -> set[str]:
@@ -112,9 +113,9 @@ def needed_types(world: dict, state: dict) -> set[str]:
 
 
 def ready_towns(world: dict, state: dict) -> list[str]:
-  """覚えたい戦法/禁呪・加護を、着けばすぐ覚えられる町（要る討伐数に足りている。#749）。前に断って、そのあと特性・戦法/禁呪・加護が
-  変わっていないものと、今いる町から行けない町は除く。"""
-  mark, by_type, by_region = skill_mark(state), type_kills(world, state), region_kills(world, state)
+  """覚えたい戦法/禁呪・加護を、着けばすぐ覚えられる町（要る討伐数に足りている。#749）。前に断ったもの
+  （wanted_tactics・wanted_blessings）と、今いる町から行けない町は除く。"""
+  by_type, by_region = type_kills(world, state), region_kills(world, state)
   towns = {
     tactic_foe(world, tid)["town"]
     for tid in wanted_tactics(world, state)
@@ -122,7 +123,7 @@ def ready_towns(world: dict, state: dict) -> list[str]:
   } | {
     blessing_shrine(world, b)
     for b in wanted_blessings(world, state)
-    if by_region.get(b, 0) >= blessing_cfg(world)["kills"] and state["blessing_declined"].get(b) != mark
+    if by_region.get(b, 0) >= blessing_cfg(world)["kills"]
   }
   near = world["dist"].get(state["place"], {})
   return [t for t in world["towns"] if t in towns and (t == state["place"] or t in near)]

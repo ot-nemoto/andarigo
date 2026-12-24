@@ -847,10 +847,10 @@ class TacticTest(unittest.TestCase):
     self.assertEqual(game.goal_towns(WORLD, state), [])
     state["tactics"] = ["rally", "hex", "parry", "wall", "barrier", "nectar"]  # 枠が埋まっていても、目標は目指す
     self.assertEqual(game.goal_towns(WORLD, state), order("bind"))
-    state["tactic_declined"] = {"bind": game.skill_mark(state)}  # 断ったら、何かが変わるまで目指さない
-    self.assertEqual(game.goal_towns(WORLD, state), [])
+    state["tactic_declined"] = {"bind": game.skill_mark(state)}  # 前に断ったものは、特性が変わっても目指さない
     state["skills"].append(flat("might", 5))
-    self.assertEqual(game.goal_towns(WORLD, state), order("bind"))
+    self.assertEqual(game.goal_towns(WORLD, state), [])
+    state["tactic_declined"] = {}
     world = copy.deepcopy(WORLD)
     world["towns"] = [t for t in world["towns"] if t != town["bind"]]  # 開いていない町は目指さない
     self.assertEqual(game.goal_towns(world, state), [])
@@ -1417,10 +1417,11 @@ class QuestTest(unittest.TestCase):
     d.take_quest("kiyosu")
     self.assertEqual(state["quest"]["type"], "patrol")
     self.assertIn("駿府で新しいスキルを覚えるため", d.events[-1])
-    # 断ったものは、スキルが変わるまで目指さない
+    # 断ったものは、そのために旅はしない（着いたときに、何か変わっていれば試す）
     state["tactic_declined"] = dict.fromkeys(("hex", "bind"), game.skill_mark(state))
     self.assertEqual(game.ready_towns(WORLD, state), [])
     self.assertEqual(game.wanted_tactics(WORLD, state), ["rally", "aegis"])
+    state["tactic_declined"] = {}
     state["tactics"] = ["rally", "hex", "nectar"]
     self.assertEqual(game.wanted_tactics(WORLD, state), ["bind", "aegis"])
     state["tactics"] += ["bind", "aegis"]  # 目標がそろえば、空いている枠（禁呪は 2 つまで）のもの
@@ -1439,6 +1440,9 @@ class QuestTest(unittest.TestCase):
     state["stats"]["might"] = 59
     self.assertEqual(game.wanted_blessings(WORLD, state)[0], "bando")
     self.assertEqual(game.ready_towns(WORLD, state), ["odawara"])
+    state["blessing_declined"] = {"bando": "前の印"}  # 前に断った加護も、枠が埋まっていれば目指さない
+    self.assertNotIn("bando", game.wanted_blessings(WORLD, state))
+    self.assertEqual(game.ready_towns(WORLD, state), [])
 
   def test_guild_fills_every_town(self):
     guild = game.new_guild()

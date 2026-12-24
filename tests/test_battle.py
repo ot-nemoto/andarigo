@@ -581,11 +581,11 @@ class BoonTest(unittest.TestCase):
   def test_power_makes_the_next_strike_heavier_once(self):
     me = self.armed("剣豪", power=1.0)
     base = self.hit(B.fighter(TYPES["剣豪"]), B.fighter(TYPES["名将"]), FixedRng(0.999))[0]
-    B._boon(me, 5.0)
+    B._boon(me)
     self.assertAlmostEqual(self.hit(me, B.fighter(TYPES["名将"]), FixedRng(0.999))[0], base * 2)  # 1 + x 倍
     self.assertAlmostEqual(self.hit(me, B.fighter(TYPES["名将"]), FixedRng(0.999))[0], base)  # 1 回だけ
-    B._boon(me, 5.0)
-    B._boon(me, 10.0)  # 重ねて貯めない
+    B._boon(me)
+    B._boon(me)  # 重ねて貯めない
     self.hit(me, B.fighter(TYPES["名将"]), FixedRng(0.999))
     self.assertAlmostEqual(self.hit(me, B.fighter(TYPES["名将"]), FixedRng(0.999))[0], base)
 
@@ -594,14 +594,14 @@ class BoonTest(unittest.TestCase):
     me, op = self.armed("軍師", feint=1.0), B.fighter(TYPES["名将"])
     ev, gd, rd = self.rates(me, op)
     read = self.hit(B.fighter(TYPES["軍師"]), op, SeqRng(ev + gd + rd / 2, 0.999))[0]  # 読み打ち、会心なし
-    B._boon(me, 5.0)
+    B._boon(me)
     got = self.hit(me, B.fighter(TYPES["名将"]), SeqRng(0.0, 0.0, 0.999))[0]  # かわされるはずの乱数でも
     self.assertAlmostEqual(got, read)
     self.assertEqual(self.hit(me, B.fighter(TYPES["名将"]), FixedRng(0.0))[0], 0)  # 1 回だけ（次はかわされる）
 
   def test_adamant_cancels_the_next_hit_not_a_dodged_one(self):
     me = self.armed("名将", adamant=1.0)
-    B._boon(me, 5.0)
+    B._boon(me)
     self.hit(B.fighter(TYPES["剣豪"]), me, FixedRng(0.0))  # かわした一撃では使わない
     self.assertEqual(self.hit(B.fighter(TYPES["剣豪"]), me, FixedRng(0.999))[0], 0)
     self.assertGreater(self.hit(B.fighter(TYPES["剣豪"]), me, FixedRng(0.999))[0], 0)  # 1 回だけ
@@ -609,50 +609,49 @@ class BoonTest(unittest.TestCase):
   def test_flow_turns_aside_a_hit_and_delays_the_foe(self):
     """流水: かわさなかった一撃を受け流し（反撃はしない）、相手の待ちを FLOW_DELAY 秒のばす。"""
     me, foe = self.armed("忍び", flow=1.0), B.fighter(TYPES["剣豪"])
-    B._boon(me, 5.0)
+    B._boon(me)
     self.assertGreater(self.hit(foe, me, FixedRng(0.0))[1], 0)  # かわした一撃では使わない（反撃が入る）
     self.assertIn("flow", me["ready"])
     self.assertEqual(self.hit(foe, me, SeqRng(0.999, 0.0)), (0, 0))  # 当たらず、反撃もない
     self.assertAlmostEqual(foe["cm"], foe["itv"] + B.FLOW_DELAY)
     self.assertNotIn("flow", me["ready"])
 
-  def test_flurry_haste_mend_and_spirit(self):
+  def test_flurry_and_mend(self):
     me = self.armed("僧兵", flurry=1.0)
-    B._boon(me, 5.0)
+    B._boon(me)
     self.hit(me, B.fighter(TYPES["名将"]), FixedRng(0.999))
     self.assertEqual(me["cm"], 0)  # この一撃のあと、すぐにもう一撃
     self.hit(me, B.fighter(TYPES["名将"]), FixedRng(0.999))
     self.assertEqual(me["cm"], me["itv"])  # 1 回だけ
-    me = self.armed("僧兵", haste=0.5)
-    me["cm"] = 1.2
-    B._boon(me, 5.0)
-    self.assertAlmostEqual(me["cm"], 0.7)
-    me["cm"] = 0.2
-    B._boon(me, 10.0)
-    self.assertEqual(me["cm"], 0)  # 0 より下にはならない
     me = self.armed("僧兵", mend=0.05)
     me["hp"] = me["hp_max"] / 2
-    B._boon(me, 5.0)
+    B._boon(me)
     self.assertAlmostEqual(me["hp"], me["hp_max"] * 0.55)
-    me = self.armed("僧兵", spirit=2.0)
-    c = B.DEFAULT_COEF
-    B._boon(me, 10.0)
-    B._refresh(me, 10.0, c)
-    self.assertAlmostEqual(me["s"]["might"], TYPES["僧兵"]["might"] * B.fade(TYPES["僧兵"]["spi"], 8.0, c))
-    me = self.armed("僧兵", spirit=2.0)
-    B._boon(me, 1.0)
-    self.assertEqual(me["rest"], 1.0)  # 戦いの始めより前には戻らない
+
+  def test_haste_and_spirit_pile_up(self):
+    """疾風・気合（#774）: 発動のたびに、攻撃が速く・一撃が重くなっていく。"""
+    c, me = B.DEFAULT_COEF, self.armed("僧兵", haste=0.5)
+    base = me["itv"]
+    for n in (1, 2, 3):
+      B._boon(me)
+      B._refresh(me, 0.0, c)
+      self.assertAlmostEqual(me["itv"], base / (1 + 0.5 * n))
+    me = self.armed("僧兵", spirit=0.5)
+    base = self.hit(B.fighter(TYPES["僧兵"]), B.fighter(TYPES["名将"]), FixedRng(0.999))[0]
+    for n in (1, 2, 3):
+      B._boon(me)
+      self.assertAlmostEqual(self.hit(me, B.fighter(TYPES["名将"]), FixedRng(0.999))[0], base * (1 + 0.5 * n))
 
   def test_boons_change_fights_and_do_not_stay(self):
-    """加護で戦いの結果が変わり、戦いのあとに残らない。"""
+    """加護で戦いの結果が変わり、戦いのあとに残らない（積み重なった疾風・気合も。#774）。"""
     plain = [B.fight(B.fighter(TYPES["剣豪"]), B.fighter(TYPES["名将"]), random.Random(i))["time"] for i in range(20)]
-    a = [self.armed("剣豪", power=1.0, spirit=2.0) for _ in range(20)]
+    a = [self.armed("剣豪", power=1.0, haste=0.5, spirit=0.5) for _ in range(20)]
     boon = [B.fight(x, B.fighter(TYPES["名将"]), random.Random(i))["time"] for i, x in enumerate(a)]
     self.assertNotEqual(plain, boon)
-    self.assertTrue(all("ready" not in x and "rest" not in x for x in a))
-    party = [self.armed("剣豪", haste=0.5, spirit=2.0), self.armed("名将", adamant=1.0, spirit=2.0)]
+    self.assertFalse(any(k in x for x in a for k in ("ready", "haste", "spirit")))
+    party = [self.armed("剣豪", haste=0.5, spirit=0.5), self.armed("名将", adamant=1.0, spirit=0.5)]
     B.fight_party(party, B.fighter(TYPES["猛将"]), random.Random(0))
-    self.assertTrue(all("ready" not in x and "rest" not in x for x in party))
+    self.assertFalse(any(k in x for x in party for k in ("ready", "haste", "spirit")))
 
 
 @unittest.skipUnless(os.environ.get("CRYEPIS_SLOW_TESTS"), "遅いテスト。CRYEPIS_SLOW_TESTS=1 で動かす")

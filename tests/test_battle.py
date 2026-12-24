@@ -296,6 +296,13 @@ class ArtTest(unittest.TestCase):
     B._hurt(f, f["hp"] + 5, random.Random(0))
     self.assertLess(f["hp"], 0)
 
+  def test_undying_never_heals(self):
+    """不屈: 一撃を受ける前の HP が最大 HP の 30% より少なければ、その HP のまま踏みとどまる（増えない。#771）。"""
+    f = B.fighter(TYPES["猛将"], arts={"undying": 0.02})
+    f["hp"] = low = f["hp_max"] * 0.1
+    B._hurt(f, low + 100, random.Random(0))
+    self.assertEqual((f["hp"], f["guts"]), (low, 0))
+
   def hit(self, me: dict, op: dict, rng) -> tuple[float, float]:
     """me が op を 1 回攻め、(op が受けたダメージ, me が受けたダメージ)。"""
     me["cm"] = 0.0

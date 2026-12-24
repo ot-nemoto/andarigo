@@ -525,7 +525,7 @@ class DojoTest(unittest.TestCase):
 
   def test_swap_measure_by_role(self):
     """入れ替えの物差しは役割ごと（#682）。槍は調練の型を倒す速さ、盾は（防御＋体力）× 倒れずにいられる長さ、
-    旗は気力＋機動（戦わせない）。"""
+    旗は（気力＋機動）× 調練の型に勝つ割合（#771）。"""
     base = {k: 50 for k in B.STATS}
     spear = hero(stats=base | {"might": 60})
     v, shown = game.swap_measure(WORLD, spear, [], "s")
@@ -541,13 +541,16 @@ class DojoTest(unittest.TestCase):
     self.assertGreater(game.swap_measure(WORLD, shield, [flat("guard", 40)], "s")[0], v)
     self.assertGreater(game.swap_measure(WORLD, shield, [flat("sight", 40)], "s")[0], v)  # 見切は倒れずにいられる長さで
     banner = hero(stats=base | {"spi": 60})
-    with mock.patch.object(game, "type_duels") as duels:
-      self.assertEqual(game.swap_measure(WORLD, banner, [flat("mob", 5)], "s"), (115, {"気力＋機動": "115"}))
-      self.assertEqual(game.swap_measure(WORLD, banner, [flat("might", 40)], "s")[0], 110)  # 武力は数えない
-      duels.assert_not_called()
+    v, shown = game.swap_measure(WORLD, banner, [], "s")
+    d = game.type_duels(WORLD, banner, [], "s")
+    self.assertAlmostEqual(v, (60 + 50) * d["wins"] / d["fights"])
+    self.assertEqual(shown, {"気力＋機動": "110", "調練の型に勝つ割合": f"{d['wins'] / d['fights']:.1%}"})
+    art = game.swap_measure(WORLD, banner, [flat("art", 15)], "s")[0]
+    self.assertGreater(art, game.swap_measure(WORLD, banner, [flat("spi", 1)], "s")[0])  # 大きい値はほかの能力でも選ぶ
+    self.assertGreater(game.swap_measure(WORLD, banner, [flat("spi", 15)], "s")[0], art)  # 同じ値なら気力
 
   def test_banner_swaps_by_spirit_and_mobility(self):
-    """旗は、気力＋機動がいちばん上がる 1 つと入れ替え、日誌に書く（#682）。"""
+    """旗は、（気力＋機動）× 調練の型に勝つ割合がいちばん上がる 1 つと入れ替え、日誌に書く（#682・#771）。"""
     state = hero(stats={k: 50 for k in B.STATS} | {"spi": 60})
     state["hero"]["gold"] = 2000
     state["skills"] = [flat("spi", 10), flat("might", 20), flat("mob", 5), flat("guard", 5)]
@@ -557,7 +560,7 @@ class DojoTest(unittest.TestCase):
     self.assertEqual(
       state["skills"], [flat("spi", 10), flat("might", 20), flat("mob", 5), flat("mob", 10)]
     )  # 上がる量の少ない防御 +5 と
-    self.assertIn("〔防御 +5〕と付け替えた（気力＋機動 125 → 135）", d.events[-1])
+    self.assertIn("〔防御 +5〕と付け替えた（気力＋機動 125 → 135・調練の型に勝つ割合 ", d.events[-1])
 
   def test_type_duels_repeat_with_the_seed(self):
     state = self.rich()
@@ -996,7 +999,7 @@ class BlessingTest(unittest.TestCase):
       state.update(blessings=["bando"], blessing_declined={"ou": "[[], [], []]", "tokai": mark})
       path.write_text(json.dumps(state), encoding="utf-8")
       got = game.load_state(WORLD, path, "h1", "試し")
-      self.assertEqual(got["blessing_declined"], {"tokai": mark})  # 物差しを変えた #684 より前の印は捨てる
+      self.assertEqual(got["blessing_declined"], {"tokai": mark})  # 物差しを変える前の印は捨てる
 
 
 class TravelTest(unittest.TestCase):

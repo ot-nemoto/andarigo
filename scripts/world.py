@@ -51,7 +51,7 @@ ENEMY_KINDS = (
 SWAP_MEASURES = {
   "spear": "調練の型を倒す速さ",
   "shield": "狙われやすさ（防御＋体力）× 倒れずにいられる長さ",
-  "banner": "気力＋機動",
+  "banner": "気力＋機動 × 調練の型に勝つ割合",
 }
 MEASURES = {"hp": "もののふの残り生命（負けは 0）", "win": "勝つ割合"}  # 強さを測る値（combat.standards の measure）
 QUEST_TYPES = ("hunt", "deliver", "escort")

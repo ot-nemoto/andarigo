@@ -317,12 +317,12 @@ def stats(world: dict, state: dict) -> dict:
 
 
 SWAP_TRIALS = 100  # スキルを付け替えるか決めるとき、調練の型 1 つと戦う回数
-MARK_HEAD = "2:"  # 加護の入れ替えを断ったときの印の頭（#684 で物差しを変えた）
+MARK_HEAD = "3:"  # 戦法/禁呪・加護の入れ替えを断ったときの印の頭（物差しを変えたら進める。#684・#771）
 
 
 def skill_mark(state: dict) -> str:
   """特性・戦法/禁呪・加護の印（入れ替えを断ったときから、物差しが変わりうるものが変わったかを見る）。
-  頭に MARK_HEAD を付ける（物差しを変えた #684 より前の印と見分ける）。"""
+  頭に MARK_HEAD を付ける（物差しを変える前の印と見分ける）。"""
   held = [state["skills"], state["tactics"], state["blessings"]]
   return MARK_HEAD + json.dumps(held, ensure_ascii=False, sort_keys=True)
 
@@ -385,7 +385,7 @@ def tactic_rank(world: dict, state: dict, held: list, seed: str) -> tuple[tuple,
 
 
 def odds_text(before: dict, after: dict) -> str:
-  """日誌に書く、入れ替える前と後の物差しの数（例:「（役割の系統 1 → 2・気力＋機動 120 → 130）」）。"""
+  """日誌に書く、入れ替える前と後の物差しの数（例:「（役割の系統 1 → 2・気力＋機動 120 → 130・調練の型に勝つ割合 52.0% → 53.5%）」）。"""
   return "（" + "・".join(f"{k} {v} → {after[k]}" for k, v in before.items()) + "）"
 
 
@@ -394,17 +394,17 @@ def swap_measure(world: dict, state: dict, skills: list, seed: str) -> tuple[flo
   - 槍: 調練の型を倒す速さ。時間切れでなく倒して勝った数 ÷ 戦った秒の合計（1 分あたりの数にして書く）
   - 盾: 狙われやすさ（防御＋体力）× 倒れずにいられる長さ（戦った秒の合計 ÷ 減った生命の割合の合計。
     同じ減り方でいつまで立っていられるか）
-  - 旗: 気力＋機動（特性込み。組の全員に効く呪縛・鼓舞の効きが決まる能力）。戦わせない"""
+  - 旗: 気力＋機動（特性込み。旗の戦法の効きが決まる能力）× 調練の型に勝つ割合（勝った数 ÷ 戦った数。
+    ほかの能力の特性も比べるため。#771）"""
   rid = role(world, state)
-  if rid == "banner":
-    st = stats(world, {**state, "skills": skills})
-    v = st["spi"] + st["mob"]
-    return v, {"気力＋機動": f"{v:.0f}"}
   d = type_duels(world, state, skills, seed)
   if rid == "spear":
     v = d["kills"] / d["time"] * 60 if d["time"] else 0.0
     return v, {"調練の型を 1 分に倒す数": f"{v:.3f}"}
   st = stats(world, {**state, "skills": skills})
+  if rid == "banner":
+    flag, odds = st["spi"] + st["mob"], d["wins"] / d["fights"]
+    return flag * odds, {"気力＋機動": f"{flag:.0f}", "調練の型に勝つ割合": f"{odds:.1%}"}
   aim, last = st["guard"] + st["vit"], d["time"] / max(d["lost"], 1e-9)
   return aim * last, {"防御＋体力": f"{aim:.0f}", "倒れずにいられる長さ": f"{last:.1f}秒"}
 
@@ -555,7 +555,7 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
     : blessing_size(world)
   ]
   declined = state.get("blessing_declined") if isinstance(state.get("blessing_declined"), dict) else {}
-  state["blessing_declined"] = {  # 物差しを変えた #684 より前の印は捨てる（もう一度試す）
+  state["blessing_declined"] = {  # 物差しを変える前（#771 より前）の印は捨てる（もう一度試す）
     k: v for k, v in declined.items() if k in blessings(world) and isinstance(v, str) and v.startswith(MARK_HEAD)
   }
   declined = state.get("tactic_declined") if isinstance(state.get("tactic_declined"), dict) else {}  # #703 より前はない

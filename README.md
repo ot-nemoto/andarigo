@@ -1,9 +1,7 @@
-# もののふ道中
-
-*Warriors on the Road*
+# Andarigo
 
 もののふたちが毎日それぞれ旅をし、町の口入れ屋の依頼をこなしながら育っていくのを眺めるテキスト RPG です。
-GitHub Actions の実行（Cloudflare の Worker が時刻ごとに動かす）でゲームを進め、番付・もののふ・絵図はサイト「もののふ道中」で見ます。
+GitHub Actions の実行（Cloudflare の Worker が時刻ごとに動かす）でゲームを進め、番付・もののふ・絵図はサイト「Andarigo」で見ます。
 
 ## 仕組み
 
@@ -37,8 +35,8 @@ Issue・PR のコメントに `@claude` と書くと、GitHub Actions の中で 
 - 頼み方: Issue に作業の中身を書き、`@claude この Issue を進めて` とコメントする。Claude は調査結果と方針をコメントして止まる。方針でよければ `@claude 承認。進めて` とコメントすると、PR の作成・レビューと対応・CI の確認まで進み、最後に結果をまとめてコメントする。マージは人が行う（結果のまとめが付くまでマージしない）
 - PR ができたあとの直しは、その PR に `@claude` を付けたコメントで頼む。前の依頼が終わってから、1 回のコメントにまとめて頼む（依頼はリポジトリ全体で 1 つずつ順に動く。前の依頼の途中に同じ PR へ次を頼むと、前の実行の push で止まる）
 - 動かせるのは、リポジトリの持ち主だけ（ほかの人のコメントでは動かない）。`@claude` の前後には半角の空白を入れる（ないと `Check the mention` のステップが失敗する）
-- 動かないときは、[Actions の画面](https://github.com/ot-nemoto/warriors-road/actions/workflows/claude.yml) でコメントを書いた時刻の実行を見る（Claude 自身のコメントでも灰色（Skipped）の実行が増える）
-- トークンの期限が切れたら、Claude Code の入ったターミナルで `claude setup-token` を実行し、出た文字列で [Secrets](https://github.com/ot-nemoto/warriors-road/settings/secrets/actions) の `CLAUDE_CODE_OAUTH_TOKEN` を更新する（文字列はチャット・Issue に貼らない）
+- 動かないときは、[Actions の画面](https://github.com/ot-nemoto/andarigo/actions/workflows/claude.yml) でコメントを書いた時刻の実行を見る（Claude 自身のコメントでも灰色（Skipped）の実行が増える）
+- トークンの期限が切れたら、Claude Code の入ったターミナルで `claude setup-token` を実行し、出た文字列で [Secrets](https://github.com/ot-nemoto/andarigo/settings/secrets/actions) の `CLAUDE_CODE_OAUTH_TOKEN` を更新する（文字列はチャット・Issue に貼らない）
 
 ---
 
@@ -48,7 +46,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 ゴールはなく、成長と、毎日の総当たりの番付を眺める RPG です。レベル・武具・シーズンはありません。
 もののふは名簿（`world/roster.json`）に書いて投入し、あとは眺めるだけです（最大 40 人）。見る場所は次のとおりです。
 
-- **サイト「もののふ道中」**（Cloudflare Pages。本番 https://andarigo.pages.dev/ 、開発 https://develop.andarigo.pages.dev/ ）: 最初のページは絵図（拡大・移動ができ、右上のボタンで道の上の行動回数と町・霊場の名前を出したり消したりできる。町や霊場の印にマウスを乗せると説明が出る）。ほかに
+- **サイト「Andarigo」**（Cloudflare Pages。本番 https://andarigo.pages.dev/ 、開発 https://develop.andarigo.pages.dev/ ）: 最初のページは絵図（拡大・移動ができ、右上のボタンで道の上の行動回数と町・霊場の名前を出したり消したりできる。町や霊場の印にマウスを乗せると説明が出る）。ほかに
   番付（総当たりの番付と、その日と通算の勝敗・勝率、依頼達成数（討伐・配達・護衛）、大物・主の討伐数、物の怪の型ごと・地方と海域ごとの討伐数の番付（数え方は討伐の内訳と同じ。0 体の人と、だれも倒していない地方は出さない））、もののふの一覧、町の情報（地方ごとのタブ。島の町は海域のタブ。説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店。地方のあとに海域のタブ）、町ごとの口入れ屋の高札（地方ごとのタブ。島の町は海域のタブ。依頼の種類で絞り込める）、物の怪の一覧（地方と海域ごとのタブ。街道の地形の割合の円グラフと、生息地・型・能力。地形で絞り込める）、手引き（プレイヤー向けの決まり。能力・型・特性・戦法・戦いの決まり・依頼・旅）、調練（型どうしの勝率と、物の怪と戦ったあとの残り生命。`scripts/training.py`）、もののふごとの詳細。
   `scripts/website.py` が状態（R2 から取得した `.state/`）と `world/` から書き出し、`pages.yml` が実行のあとと、master への push のあとに公開する（書き出したファイルはコミットしない）
 

@@ -41,7 +41,7 @@
   - リリース PR の本文の `バージョン: vX.Y.Z` があれば、その版にする。確かめるのは形式と、前のリリースより大きいことだけ（ラベルとの整合性は見ない）。本文を書き換えると、チェックがやり直される
   - 前のリリースのあとに取り込んだ PR がなく、版の指定もなければ、release-check が止める（中身のないリリースを防ぐ）
   - サイトの版の表示は、本番が最新のリリースの版（例: `v0.7.0`）、本番 PR のプレビューがマージしたときの版、開発が次に出す予定の版に `-dev` を付けたもの（例: `v0.8.0-dev`。いつも `-dev` を付けるので、本番と見分けられる）。版を決められない（API の一時的な失敗など）ときも公開は止めず、本番は最新のタグ、開発は `dev` を表示する。手元で書き出すと `dev`（`--version` で変えられる）
-  - ブラウザのタブに出すアイコン（「道」の字。`assets/icon/`）も、版で色を変える。版に `dev` が入れば藍（開発・手元）、そうでなければ朱（本番・本番 PR のプレビュー）。タブを見ただけで、本番か開発か分かる（#663）
+  - ブラウザのタブに出すアイコン（月・丘・道の絵。`assets/icon/`）も、版で色を変える。版に `dev` が入れば藍（開発・手元）、そうでなければ朱（本番・本番 PR のプレビュー）。タブを見ただけで、本番か開発か分かる（#663）
 - リリース PR をマージすると、*Tag release*（`release-tag.yml`）が同じ計算で版を決め、マージコミットにタグを付けて、GitHub のリリースを作る（本文は GitHub が自動で作るリリースノート）。手で付ける必要はない。同じ版でやり直しても重ならない。リリース PR のマージでない push（緊急の直接の修正）では何もしない（#306）
 
 ## 3. Cloudflare Pages への公開
@@ -132,7 +132,7 @@ npx wrangler r2 object put andarigo-state/develop/latest.tar.gz --file state.tar
 
 1. GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token
    - Expiration は 1 年
-   - Repository access は **Only select repositories** で `warriors-road` だけ
+   - Repository access は **Only select repositories** で `andarigo` だけ
    - Permissions の Repository permissions で **Actions** を **Read and write**（Metadata の Read は自動で付く）
 2. Cloudflare のダッシュボード → Workers & Pages で、ほかの Worker の Cron Trigger（Settings → Trigger events）と合わせて 5 つに収まるかを確かめる
 3. 手元でデプロイし、トークンを Secret に置く（wrangler で Cloudflare にログインしておく）

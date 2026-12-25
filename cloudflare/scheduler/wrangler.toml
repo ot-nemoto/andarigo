@@ -1,5 +1,5 @@
 # 毎日の実行を動かす Worker（#325）。デプロイは docs/SETUP.md の「5. 毎日の実行を動かす Worker」
-name = "warriors-road-scheduler"
+name = "andarigo-scheduler"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 # URL では呼ばせない（Cron Trigger からだけ動く）

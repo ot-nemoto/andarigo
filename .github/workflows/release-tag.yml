@@ -26,12 +26,12 @@ jobs:
       pull-requests: read
     steps:
       # 前のリリース（タグ）からの歴史が要るので、すべて取る
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 

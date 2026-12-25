@@ -57,6 +57,7 @@ Cloudflare Pages で Direct Upload のプロジェクトを作成し、本番ブ
 `CLOUDFLARE_PAGES_PROJECT` を設定すると、`pages.yml` が Cloudflare にも配信する。GitHub Actions の実行結果の **Summary** に公開 URL が載る。本番 PR のプレビューは、GitHub が作るマージ結果のコードと、R2 の本番の状態で生成する。PR の番号が 123 なら、プレビュー名は `pr-123`。
 
 前の GitHub Pages（移転先への案内）への公開はやめた（#716）。
+前の URL（`warriors-road.pages.dev` と `develop.warriors-road.pages.dev`）は、前の Pages プロジェクト `warriors-road` から、同じページの新しい URL に転送している（#791）。転送が止まるので、このプロジェクトは消さない。
 
 ## 4. ゲームの状態を R2 に置く
 
@@ -75,7 +76,7 @@ R2 の読み書きは `.github/actions/r2-state`、取得した状態で `.state
 
 | 項目 | 内容 |
 |---|---|
-| バケット | `warriors-road-state`（標準ストレージクラス） |
+| バケット | `andarigo-state`（標準ストレージクラス） |
 | 最新 | `<ゲーム>/latest.tar.gz`（`.state/` の中身を tar.gz にしたもの） |
 | スナップショット | `<ゲーム>/snapshots/<日時（JST）>-<操作>.tar.gz`（例: `develop/snapshots/2026-11-28T071702+0900-advance.tar.gz`）。保存のたびに先に書き、そのあと最新を置き換える。最新を置き換えられなかったときは消す |
 | 残す期間 | スナップショットはライフサイクルルールで 30 日後に消える（`master/snapshots/`・`develop/snapshots/` だけ。最新は消えない） |
@@ -91,7 +92,7 @@ R2 の読み書きは `.github/actions/r2-state`、取得した状態で `.state
 ### 手元で R2 の状態を使う
 
 ```sh
-npx wrangler r2 object get warriors-road-state/develop/latest.tar.gz --file state.tar.gz --remote
+npx wrangler r2 object get andarigo-state/develop/latest.tar.gz --file state.tar.gz --remote
 rm -rf .state && mkdir .state && tar -xzf state.tar.gz -C .state
 python scripts/rpg.py --dry-run --actions 4
 ```
@@ -103,8 +104,8 @@ python scripts/rpg.py --dry-run --actions 4
 実行が重ならない時間に、戻したいスナップショット（Cloudflare ダッシュボードの R2 で一覧できる）を最新に置き換える。
 
 ```sh
-npx wrangler r2 object get "warriors-road-state/develop/snapshots/2026-11-28T071702+0900-advance.tar.gz" --file state.tar.gz --remote
-npx wrangler r2 object put warriors-road-state/develop/latest.tar.gz --file state.tar.gz --remote
+npx wrangler r2 object get "andarigo-state/develop/snapshots/2026-11-28T071702+0900-advance.tar.gz" --file state.tar.gz --remote
+npx wrangler r2 object put andarigo-state/develop/latest.tar.gz --file state.tar.gz --remote
 ```
 
 ## 5. 毎日の実行を動かす Worker
@@ -171,6 +172,25 @@ Issue「毎日の実行を動かす Worker の GitHub のトークンを作り�
   - ログがない: Worker か Cron Trigger が消えた。「初めてデプロイする」の 3 を行う
 - 直すまでは、Actions から手で *Run workflow* する（バッチは `act`）。抜けた回は、次の実行でまとめて進む（[DATA_FLOW.md](DATA_FLOW.md) の「バッチが抜けた・遅れたとき」）
 - GitHub の API の一時的な失敗なら、次のバッチ（1〜2 時間後）で自然に戻る
+
+## 6. 外から使っているものの版を上げる
+
+Python・Worker に、ライブラリの依存はない。外から使っているのは次のもの。
+
+| もの | 書いてある場所 | 上げ方 |
+| --- | --- | --- |
+| GitHub Actions | `.github/workflows/`・`.github/actions/` の `uses:` | Dependabot が月 1 回、1 つの PR（develop 宛て・Label `ci`）にまとめて出す（`.github/dependabot.yml`） |
+| Ruff | `pages.yml` の `RUFF_VERSION` | 手で上げる |
+| wrangler | `pages.yml`・`deploy-scheduler.yml` とこの文書の `wrangler@…` | 手で、すべて同じ版に上げる |
+| Python・Node | ワークフローの `python-version`・`node-version` | 手で上げる |
+
+Dependabot の PR は、次のように扱う（Issue は作らなくてよい）。
+
+1. 上がる版のリリースノートを読み、破壊的な変更が今の使い方に当たらないか確かめる
+2. CI が成功していれば、develop にマージする。PR の CI で動くのは checkout と setup-python だけで、ほかの Action は動かない
+3. マージのあと、開発の *Publish site* と *Advance game* の成功を確かめてから、本番にリリースする（本番の公開と毎日の実行は、master のワークフローで動く）
+
+`.github/actions/` に action を足すときは、何もしなくてよい（`dependabot.yml` の `/.github/actions/*` に当たる）。
 
 ## トラブルシューティング
 

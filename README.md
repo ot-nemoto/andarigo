@@ -48,7 +48,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 ゴールはなく、成長と、毎日の総当たりの番付を眺める RPG です。レベル・武具・シーズンはありません。
 もののふは名簿（`world/roster.json`）に書いて投入し、あとは眺めるだけです（最大 40 人）。見る場所は次のとおりです。
 
-- **サイト「もののふ道中」**（Cloudflare Pages。本番 https://warriors-road.pages.dev/ 、開発 https://develop.warriors-road.pages.dev/ ）: 最初のページは絵図（拡大・移動ができ、右上のボタンで道の上の行動回数と町・霊場の名前を出したり消したりできる。町や霊場の印にマウスを乗せると説明が出る）。ほかに
+- **サイト「もののふ道中」**（Cloudflare Pages。本番 https://andarigo.pages.dev/ 、開発 https://develop.andarigo.pages.dev/ ）: 最初のページは絵図（拡大・移動ができ、右上のボタンで道の上の行動回数と町・霊場の名前を出したり消したりできる。町や霊場の印にマウスを乗せると説明が出る）。ほかに
   番付（総当たりの番付と、その日と通算の勝敗・勝率、依頼達成数（討伐・配達・護衛）、大物・主の討伐数、物の怪の型ごと・地方と海域ごとの討伐数の番付（数え方は討伐の内訳と同じ。0 体の人と、だれも倒していない地方は出さない））、もののふの一覧、町の情報（地方ごとのタブ。島の町は海域のタブ。説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店。地方のあとに海域のタブ）、町ごとの口入れ屋の高札（地方ごとのタブ。島の町は海域のタブ。依頼の種類で絞り込める）、物の怪の一覧（地方と海域ごとのタブ。街道の地形の割合の円グラフと、生息地・型・能力。地形で絞り込める）、手引き（プレイヤー向けの決まり。能力・型・特性・戦法・戦いの決まり・依頼・旅）、調練（型どうしの勝率と、物の怪と戦ったあとの残り生命。`scripts/training.py`）、もののふごとの詳細。
   `scripts/website.py` が状態（R2 から取得した `.state/`）と `world/` から書き出し、`pages.yml` が実行のあとと、master への push のあとに公開する（書き出したファイルはコミットしない）
 
@@ -153,6 +153,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 | `.github/actions/r2-state` | ゲームの状態を Cloudflare R2 から取得する・R2 に保存する |
 | `.github/actions/restore-state` | 取得した状態（アーティファクト）で `.state/` を置き換える（毎日の実行とサイトの書き出しで使う） |
 | `.github/workflows/pages.yml` | CI（Ruff のリンター・フォーマット、テスト）と、サイトの公開。master・develop への push と、毎日の実行（開発の張り出しのバッチのあとは除く）のあとに、CI が通ったら website.py でサイトを書き出して Cloudflare Pages に公開する。同じリポジトリから master への PR は、プレビュー `pr-<番号>` を出す。流れは [docs/DATA_FLOW.md](docs/DATA_FLOW.md) |
+| `.github/dependabot.yml` | GitHub Actions の版を上げる PR を、月 1 回 Dependabot に出させる（[docs/SETUP.md](docs/SETUP.md)） |
 | `.github/workflows/claude.yml` | Issue・PR のコメントの `@claude` で Claude Code を動かす（持ち主のコメントだけ。依頼は 1 つずつ順に動く。Secret `CLAUDE_CODE_OAUTH_TOKEN` を使う）。使い方は上の「コメントから Claude に頼む」 |
 
 ```sh

@@ -155,7 +155,7 @@ jobs:
           echo "game=$game" >> "$GITHUB_OUTPUT"
 
       # R2 を扱う action は、そのゲームのブランチ（master か develop）のものを使う（PR のコードは動かさない。#314）
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ steps.game.outputs.game }}
           sparse-checkout: .github/actions
@@ -175,7 +175,7 @@ jobs:
           account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
 
       - id: upload
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: game-state-${{ needs.resolve.outputs.branch }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/state.tar.gz
@@ -188,12 +188,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.resolve.outputs.sha }}
           persist-credentials: false
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -212,11 +212,11 @@ jobs:
     timeout-minutes: 5
     steps:
       # 前のリリース（タグ）からの歴史が要るので、すべて取る
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Check the proposed merge
@@ -239,12 +239,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.resolve.outputs.sha }}
           persist-credentials: false
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -266,13 +266,13 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -319,7 +319,7 @@ jobs:
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.resolve.outputs.sha }}
           persist-credentials: false
@@ -329,7 +329,7 @@ jobs:
         with:
           artifact-id: ${{ needs.load-state.outputs.artifact }}
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -337,7 +337,7 @@ jobs:
         id: training
         run: echo "key=$(python scripts/training.py)" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/cryepis-training.json
           key: ${{ steps.training.outputs.key }}
@@ -348,7 +348,7 @@ jobs:
         run: python scripts/website.py _site --training-cache "$RUNNER_TEMP/cryepis-training.json" --version "$VERSION"
 
       - id: upload
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: cloudflare-${{ needs.resolve.outputs.branch }}-${{ github.run_attempt }}
           path: _site
@@ -367,18 +367,18 @@ jobs:
       queue: max
     steps:
       # PR のコードはチェックアウトせず、生成済みのファイルだけを配信する。
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.cloudflare-build.outputs.artifact }}
           path: pages-output
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
 
       # 書き出しに使った状態が今も最新か確かめる。別の実行が先に新しい状態を保存していたら、
       # この（古い状態の）書き出しは公開しない（R2 ではコミットが増えないので、コミットの比較では見分けられない）
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.load-state.outputs.action-sha }}
           sparse-checkout: .github/actions

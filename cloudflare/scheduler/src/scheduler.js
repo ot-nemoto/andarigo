@@ -55,7 +55,7 @@ async function dispatch(env, { workflow, ref, inputs }) {
       Accept: "application/vnd.github+json",
       Authorization: `Bearer ${env.GITHUB_TOKEN}`,
       "Content-Type": "application/json",
-      "User-Agent": "warriors-road-scheduler",
+      "User-Agent": "andarigo-scheduler",
       "X-GitHub-Api-Version": "2022-11-28",
     },
     body: JSON.stringify(inputs ? { ref, inputs } : { ref }),

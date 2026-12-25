@@ -127,8 +127,12 @@ jobs:
             fi
           fi
 
-          s3 s3 sync --only-show-errors --copy-props none "s3://$OLD_BUCKET/$GAME/snapshots/" "s3://$NEW_BUCKET/$GAME/snapshots/"
-          s3 s3 cp --only-show-errors --copy-props none "s3://$OLD_BUCKET/$GAME/latest.tar.gz" "s3://$NEW_BUCKET/$GAME/latest.tar.gz"
+          # 取ってから上げる。バケットからバケットへの直接のコピーは、aws が R2 の対応していないヘッダー（タグの扱い）を付ける
+          mkdir -p "$RUNNER_TEMP/snapshots"
+          s3 s3 sync --only-show-errors "s3://$OLD_BUCKET/$GAME/snapshots/" "$RUNNER_TEMP/snapshots/"
+          s3 s3 sync --only-show-errors "$RUNNER_TEMP/snapshots/" "s3://$NEW_BUCKET/$GAME/snapshots/"
+          s3 s3 cp --only-show-errors "s3://$OLD_BUCKET/$GAME/latest.tar.gz" "$old"
+          s3 s3 cp --only-show-errors "$old" "s3://$NEW_BUCKET/$GAME/latest.tar.gz"
 
           # 取り直して比べる（写しているあいだに、前のバケットが進んでいないことも確かめる）
           s3 s3 cp --only-show-errors "s3://$OLD_BUCKET/$GAME/latest.tar.gz" "$old"

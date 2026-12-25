@@ -53,11 +53,11 @@ jobs:
               process.exit(1);
             }'
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       # Ruff の版は、CI（pages.yml）と同じものにする

@@ -172,6 +172,25 @@ Issue「毎日の実行を動かす Worker の GitHub のトークンを作り�
 - 直すまでは、Actions から手で *Run workflow* する（バッチは `act`）。抜けた回は、次の実行でまとめて進む（[DATA_FLOW.md](DATA_FLOW.md) の「バッチが抜けた・遅れたとき」）
 - GitHub の API の一時的な失敗なら、次のバッチ（1〜2 時間後）で自然に戻る
 
+## 6. 外から使っているものの版を上げる
+
+Python・Worker に、ライブラリの依存はない。外から使っているのは次のもの。
+
+| もの | 書いてある場所 | 上げ方 |
+| --- | --- | --- |
+| GitHub Actions | `.github/workflows/`・`.github/actions/` の `uses:` | Dependabot が月 1 回、1 つの PR（develop 宛て・Label `ci`）にまとめて出す（`.github/dependabot.yml`） |
+| Ruff | `pages.yml` の `RUFF_VERSION` | 手で上げる |
+| wrangler | `pages.yml`・`deploy-scheduler.yml` とこの文書の `wrangler@…` | 手で、すべて同じ版に上げる |
+| Python・Node | ワークフローの `python-version`・`node-version` | 手で上げる |
+
+Dependabot の PR は、次のように扱う（Issue は作らなくてよい）。
+
+1. 上がる版のリリースノートを読み、破壊的な変更が今の使い方に当たらないか確かめる
+2. CI が成功していれば、develop にマージする。PR の CI で動くのは checkout と setup-python だけで、ほかの Action は動かない
+3. マージのあと、開発の *Publish site* と *Advance game* の成功を確かめてから、本番にリリースする（本番の公開と毎日の実行は、master のワークフローで動く）
+
+`.github/actions/` に action を足すときは、何もしなくてよい（`dependabot.yml` の `/.github/actions/*` に当たる）。
+
 ## トラブルシューティング
 
 | 症状 | 原因 |

@@ -1,0 +1,22 @@
+# GitHub Actions の版を、月 1 回、1 つの PR にまとめて上げる（扱い方は docs/SETUP.md）。
+# Python・Worker にライブラリの依存はないので、見るのは Actions だけ。
+# Ruff・wrangler・Python・Node の版は、ワークフローに直に書いていて Dependabot からは見えない（手で上げる）
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    # "/" は .github/workflows だけを見る。.github/actions の下は書かないと見ない
+    directories:
+      - "/"
+      - "/.github/actions/*"
+    schedule:
+      interval: monthly
+      timezone: Asia/Tokyo
+    # 使う Label は決まっている（.claude/WORKFLOW.md）。書かないと、別の Label を作って付ける
+    labels:
+      - ci
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns:
+          - "*"

@@ -20,6 +20,7 @@
 - 作業ブランチは `develop` から切り、PR も `develop` に出す。`develop` へのマージで開発のサイトに、`master` へのリリース PR のマージで本番に公開される（`docs/SETUP.md`）。
 - リリースの版は、取り込んだ PR の Label で決まる（`enhancement` があればマイナー、それ以外はリビジョンが上がる）。PR の Label を付け忘れない。
 - 本番で確かめてから閉じたい Issue の PR は、`Closes` ではなく `Refs #番号` を書く（`docs/SETUP.md`）。今の配布したフックは `Closes` のない PR の作成を止めるので、この種の PR は Claude が作らず、ブランチを push するところまで行い、PR の作成を人に頼む。
+- Dependabot の PR（GitHub Actions の更新）は、Issue がなくてよい。扱い方は `docs/SETUP.md` の「6. 外から使っているものの版を上げる」。
 - ゲームの状態（`.state/`）はコミットしない（Cloudflare R2 に置いている）。
 - `.claude/` の `WORKFLOW.md`・`settings.json`・`hooks/`・`skills/`・`RULES_VERSION` は、別のリポジトリ（開発の土台）から配布している。このリポジトリでは書き換えない。合わない点は、Issue に「## 土台に持ち帰る知識」として書き、ユーザーに伝える。
 - この `CLAUDE.md` は、このリポジトリのもの。自由に書き換えてよい。

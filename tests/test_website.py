@@ -98,17 +98,20 @@ class SiteTest(unittest.TestCase):
             continue
           self.assertIn(want, path.read_text(encoding="utf-8"), path.name)
 
-  def test_icon_is_the_michi_glyph_in_a_gold_frame(self):
-    """アイコンは、角丸の地・金の縁取り・「道」の字（assets/icon/michi.svg）の SVG（#663）。"""
+  def test_icon_is_the_moon_hill_and_road_in_a_gold_frame(self):
+    """アイコンは、角丸の地・月・丘・道の絵（assets/icon/tsukimichi.svg）・金の縁取りを、この順に重ねた SVG（#663）。"""
     svg = website.favicon("v0.7.0")
     root = ET.fromstring(svg)
     self.assertEqual(root.get("viewBox"), "0 0 32 32")
-    rects = root.findall("{http://www.w3.org/2000/svg}rect")
+    ns = "{http://www.w3.org/2000/svg}"
+    self.assertEqual([e.tag.removeprefix(ns) for e in root], ["rect", "circle", "path", "path", "rect"])
+    rects = root.findall(f"{ns}rect")
     self.assertEqual([r.get("fill") for r in rects], ["#b91c1c", "none"])
     self.assertEqual(rects[1].get("stroke"), website.ICON_FRAME)
-    glyph = ET.fromstring(website.ICON_GLYPH.read_text(encoding="utf-8"))
-    path = glyph.find(".//{http://www.w3.org/2000/svg}path").get("d")
-    self.assertIn(path, svg)
+    paths = ET.fromstring(website.ICON_ART.read_text(encoding="utf-8")).findall(f"{ns}path")
+    self.assertEqual(len(paths), 2)
+    for path in paths:
+      self.assertIn(path.get("d"), svg)
     self.assertNotEqual(website.favicon("dev"), svg)  # 色だけ違う
 
   def test_site_rejects_a_training_cache_inside_the_output(self):

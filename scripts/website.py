@@ -47,9 +47,9 @@ TITLE = common.SITE_TITLE
 TITLE_EN = "Warriors on the Road"
 # サイトに表示する版（--version。ワークフローが tools/version.py で決める。手元では dev。#315）
 VERSION = "dev"
-# ブラウザのアイコン（#663）: 「道」の字（assets/icon/michi.svg）に、地の色と金の縁取りを足す。
+# ブラウザのアイコン（#663）: 月・丘・道の絵（assets/icon/tsukimichi.svg）に、地の色と金の縁取りを足す。
 # 地の色は、本番（master）が朱、開発（develop。版に dev が入る）と手元が藍
-ICON_GLYPH = Path(__file__).resolve().parent.parent / "assets" / "icon" / "michi.svg"
+ICON_ART = Path(__file__).resolve().parent.parent / "assets" / "icon" / "tsukimichi.svg"
 ICON_COLORS = {"production": "#b91c1c", "development": "#1d5fa8"}
 ICON_FRAME = "#f2c14e"
 PAGES = (
@@ -386,14 +386,15 @@ def icon_color(version: str) -> str:
 
 @functools.cache
 def favicon(version: str) -> str:
-  """ブラウザのアイコンの SVG（32×32。角丸の地に金の縁取りと「道」の字。#663）。"""
-  text = ICON_GLYPH.read_text(encoding="utf-8")
-  glyph = text[text.index(">") + 1 : text.rindex("</svg>")].strip()
+  """ブラウザのアイコンの SVG（32×32。角丸の地に月・丘・道の絵、最後に金の縁取りを重ねて丘のふちを隠す。#663）。"""
+  text = ICON_ART.read_text(encoding="utf-8")
+  art = text[text.index(">") + 1 : text.rindex("</svg>")].strip()
   return (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
     f'<rect width="32" height="32" rx="7" fill="{icon_color(version)}"/>'
+    f"{art}"
     f'<rect x="2.2" y="2.2" width="27.6" height="27.6" rx="5" fill="none" stroke="{ICON_FRAME}" stroke-width="1.2"/>'
-    f"{glyph}</svg>"
+    "</svg>"
   )
 
 

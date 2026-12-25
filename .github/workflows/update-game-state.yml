@@ -40,7 +40,7 @@ jobs:
     steps:
       # R2 を扱う action は、そのゲームのブランチ（master か develop）のものを使う。呼び出し元（デフォルトブランチの
       # ワークフロー）のコミットではなく、本番は master のものにするため（#314）
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.branch }}
           sparse-checkout: .github/actions
@@ -60,7 +60,7 @@ jobs:
           account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
 
       - id: upload
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: game-state-in-${{ inputs.branch }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/state.tar.gz
@@ -76,7 +76,7 @@ jobs:
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.branch }}
           persist-credentials: false
@@ -86,7 +86,7 @@ jobs:
         with:
           artifact-id: ${{ needs.load-state.outputs.artifact }}
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -101,7 +101,7 @@ jobs:
 
       # 一部のもののふが失敗しても、進められた分の日次セーブは渡す。
       - id: upload
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && (success() || steps.advance.outcome != 'skipped') }}
         with:
           name: game-state-${{ inputs.branch }}-${{ github.run_attempt }}
@@ -121,13 +121,13 @@ jobs:
     steps:
       # 生成元のコードは実行しない。状態をまとめて、R2 に保存する
       # （R2 を扱う action は、load-state で取得に使ったものと同じコミット。#314）
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.load-state.outputs.action-sha }}
           sparse-checkout: .github/actions
           persist-credentials: false
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.run-game.outputs.artifact }}
           path: ${{ runner.temp }}/state-output

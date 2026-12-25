@@ -246,11 +246,8 @@ class SiteTest(unittest.TestCase):
   def test_first_page_is_the_map(self):
     """ホームはなくして、最初のページ（index.html）は絵図（#261）。"""
     html = website.build_map(WORLD)
-    self.assertIn("<title>絵図 | もののふ道中</title>", html)
-    self.assertIn(
-      '<h1><a href="index.html">もののふ道中 <span class="site-title-en" lang="en">Warriors on the Road</span></a></h1>',
-      html,
-    )
+    self.assertIn("<title>絵図 | Andarigo</title>", html)
+    self.assertIn('<h1><a href="index.html"><svg class="site-title" role="img" aria-label="Andarigo" ', html)
     self.assertIn('<a href="index.html" class="on">絵図</a><a href="ranking.html">番付</a>', html)  # メニューの最初
     self.assertIn("<h2>諸国絵図</h2>", html)
     self.assertNotIn("ホーム", html)

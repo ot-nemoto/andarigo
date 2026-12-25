@@ -44,7 +44,8 @@ import view  # noqa: E402
 import world as W  # noqa: E402
 
 TITLE = common.SITE_TITLE
-TITLE_EN = "Warriors on the Road"
+# ヘッダーに出すタイトルの字の形（#802。書体は読み込まず、輪郭だけを埋め込む。assets/title/README.md）
+TITLE_ART = Path(__file__).resolve().parent.parent / "assets" / "title" / "andarigo.svg"
 # サイトに表示する版（--version。ワークフローが tools/version.py で決める。手元では dev。#315）
 VERSION = "dev"
 # ブラウザのアイコン（#663）: 月・丘・道の絵（assets/icon/tsukimichi.svg）に、地の色と金の縁取りを足す。
@@ -85,8 +86,9 @@ html.sticky-header{scroll-padding-top:var(--site-header-offset)}
 .wrap{max-width:1100px;margin:0 auto;padding-inline:16px}
 header .wrap{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:baseline;padding-block:10px}
 header h1{font-size:20px;margin:0;max-width:100%}
-header h1 a{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;color:inherit;text-decoration:none}
-.site-title-en,.site-version{font-size:12px;font-weight:normal;color:var(--sub)}
+header h1 a{display:inline-block;color:inherit;text-decoration:none}
+.site-title{height:19px;width:auto;max-width:100%;overflow:visible}
+.site-version{font-size:12px;font-weight:normal;color:var(--sub)}
 nav{display:flex;gap:14px;flex-wrap:wrap}
 nav a{color:var(--sub);text-decoration:none;padding:2px 0;border-bottom:2px solid transparent}
 nav a.on{color:var(--ink);border-color:var(--accent);font-weight:bold}
@@ -404,6 +406,13 @@ def favicon_link(version: str) -> str:
   return f'<link rel="icon" type="image/svg+xml" href="{uri}">'
 
 
+@functools.cache
+def title_art() -> str:
+  """ヘッダーのタイトルの字の SVG（読み上げでは TITLE と読む。#802）。"""
+  text = TITLE_ART.read_text(encoding="utf-8").strip()
+  return text.replace("<svg ", f'<svg class="site-title" role="img" aria-label="{escape(TITLE)}" ', 1)
+
+
 def page(title: str, body: str, current: str, depth: int = 0, script: str = "") -> str:
   """ページの HTML（depth はサイトの一番上からの深さ。リンクの先頭に ../ をつける）。"""
   up = "../" * depth
@@ -415,8 +424,7 @@ def page(title: str, body: str, current: str, depth: int = 0, script: str = "") 
     f'<!doctype html>\n<html lang="ja"><head><meta charset="utf-8">'
     f'<meta name="viewport" content="width=device-width,initial-scale=1">'
     f"<title>{escape(title)} | {TITLE}</title>{favicon_link(VERSION)}<style>{CSS}</style></head><body>"
-    f'<header><div class="wrap"><h1><a href="{up}index.html">{escape(TITLE)} '
-    f'<span class="site-title-en" lang="en">{escape(TITLE_EN)}</span></a></h1><nav>{nav}</nav></div></header>'
+    f'<header><div class="wrap"><h1><a href="{up}index.html">{title_art()}</a></h1><nav>{nav}</nav></div></header>'
     f'<main class="wrap">{body}<footer class="site-version">{escape(VERSION)}</footer></main>'
     + (f"<script>{script}</script>" if script else "")
     + "</body></html>\n"

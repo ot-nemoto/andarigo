@@ -8,7 +8,7 @@ from datetime import timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SITE_TITLE = "もののふ道中"
+SITE_TITLE = "Andarigo"
 JST = timezone(timedelta(hours=9))
 
 

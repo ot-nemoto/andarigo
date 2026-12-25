@@ -37,8 +37,8 @@ Issue・PR のコメントに `@claude` と書くと、GitHub Actions の中で 
 - 頼み方: Issue に作業の中身を書き、`@claude この Issue を進めて` とコメントする。Claude は調査結果と方針をコメントして止まる。方針でよければ `@claude 承認。進めて` とコメントすると、PR の作成・レビューと対応・CI の確認まで進み、最後に結果をまとめてコメントする。マージは人が行う（結果のまとめが付くまでマージしない）
 - PR ができたあとの直しは、その PR に `@claude` を付けたコメントで頼む。前の依頼が終わってから、1 回のコメントにまとめて頼む（依頼はリポジトリ全体で 1 つずつ順に動く。前の依頼の途中に同じ PR へ次を頼むと、前の実行の push で止まる）
 - 動かせるのは、リポジトリの持ち主だけ（ほかの人のコメントでは動かない）。`@claude` の前後には半角の空白を入れる（ないと `Check the mention` のステップが失敗する）
-- 動かないときは、[Actions の画面](https://github.com/ot-nemoto/warriors-road/actions/workflows/claude.yml) でコメントを書いた時刻の実行を見る（Claude 自身のコメントでも灰色（Skipped）の実行が増える）
-- トークンの期限が切れたら、Claude Code の入ったターミナルで `claude setup-token` を実行し、出た文字列で [Secrets](https://github.com/ot-nemoto/warriors-road/settings/secrets/actions) の `CLAUDE_CODE_OAUTH_TOKEN` を更新する（文字列はチャット・Issue に貼らない）
+- 動かないときは、[Actions の画面](https://github.com/ot-nemoto/andarigo/actions/workflows/claude.yml) でコメントを書いた時刻の実行を見る（Claude 自身のコメントでも灰色（Skipped）の実行が増える）
+- トークンの期限が切れたら、Claude Code の入ったターミナルで `claude setup-token` を実行し、出た文字列で [Secrets](https://github.com/ot-nemoto/andarigo/settings/secrets/actions) の `CLAUDE_CODE_OAUTH_TOKEN` を更新する（文字列はチャット・Issue に貼らない）
 
 ---
 

@@ -132,7 +132,7 @@ npx wrangler r2 object put andarigo-state/develop/latest.tar.gz --file state.tar
 
 1. GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token
    - Expiration は 1 年
-   - Repository access は **Only select repositories** で `warriors-road` だけ
+   - Repository access は **Only select repositories** で `andarigo` だけ
    - Permissions の Repository permissions で **Actions** を **Read and write**（Metadata の Read は自動で付く）
 2. Cloudflare のダッシュボード → Workers & Pages で、ほかの Worker の Cron Trigger（Settings → Trigger events）と合わせて 5 つに収まるかを確かめる
 3. 手元でデプロイし、トークンを Secret に置く（wrangler で Cloudflare にログインしておく）

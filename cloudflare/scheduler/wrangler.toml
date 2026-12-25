@@ -12,7 +12,7 @@ preview_urls = false
 crons = ["17 * * * *"]
 
 [vars]
-REPOSITORY = "ot-nemoto/warriors-road"
+REPOSITORY = "ot-nemoto/andarigo"
 # 動かすワークフローとブランチ（workflow_dispatch の ref）は、ジョブごとに src/scheduler.js に書く（#636）
 
 # GITHUB_TOKEN（fine-grained PAT。このリポジトリの Actions の Read and write だけ）は Secret に置く（wrangler secret put GITHUB_TOKEN）

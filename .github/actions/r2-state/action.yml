@@ -27,7 +27,7 @@ inputs:
     required: true
   bucket:
     description: "R2 のバケット"
-    default: warriors-road-state
+    default: andarigo-state
 
 outputs:
   etag:

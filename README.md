@@ -153,6 +153,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 | `.github/actions/r2-state` | ゲームの状態を Cloudflare R2 から取得する・R2 に保存する |
 | `.github/actions/restore-state` | 取得した状態（アーティファクト）で `.state/` を置き換える（毎日の実行とサイトの書き出しで使う） |
 | `.github/workflows/pages.yml` | CI（Ruff のリンター・フォーマット、テスト）と、サイトの公開。master・develop への push と、毎日の実行（開発の張り出しのバッチのあとは除く）のあとに、CI が通ったら website.py でサイトを書き出して Cloudflare Pages に公開する。同じリポジトリから master への PR は、プレビュー `pr-<番号>` を出す。流れは [docs/DATA_FLOW.md](docs/DATA_FLOW.md) |
+| `.github/dependabot.yml` | GitHub Actions の版を上げる PR を、月 1 回 Dependabot に出させる（[docs/SETUP.md](docs/SETUP.md)） |
 | `.github/workflows/claude.yml` | Issue・PR のコメントの `@claude` で Claude Code を動かす（持ち主のコメントだけ。依頼は 1 つずつ順に動く。Secret `CLAUDE_CODE_OAUTH_TOKEN` を使う）。使い方は上の「コメントから Claude に頼む」 |
 
 ```sh

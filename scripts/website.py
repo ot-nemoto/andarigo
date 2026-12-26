@@ -69,13 +69,13 @@ CSS = """
 --minus:#c0262d;color-scheme:light;
 --t-plain:#a9c25d;--t-forest:#2f6b3a;--t-jungle:#3f8f4f;--t-desert:#d9b36c;--t-wetland:#4f9a8c;--t-snow:#8fc3e0;
 --t-mountain:#8a7462;--t-volcano:#c4553a;--t-sea:#3f74b5;
---plus:#15803d;
+--plus:#15803d;--over:#8a5cc2;
 --c1:#257de0;--c2:#f47230;--c3:#00b894;--c4:#f2a600;--c5:#ee7fac;--c6:#008a17}
 @media (prefers-color-scheme:dark){:root{--bg:#1f1a14;--card:#2a231b;--ink:#efe4cf;--sub:#bfae92;--line:#4a3d2c;
 --accent:#e0b878;--hero:#f87171;--minus:#f87171;color-scheme:dark;
 --t-plain:#b8d16a;--t-forest:#4f9a5c;--t-jungle:#5fb06e;--t-desert:#e3c483;--t-wetland:#62b5a6;--t-snow:#a8d4ee;
 --t-mountain:#a68d79;--t-volcano:#e07258;--t-sea:#6a9ad6;
---plus:#6ee08a;
+--plus:#6ee08a;--over:#b894ee;
 --c1:#338ced;--c2:#e76624;--c3:#00a888;--c4:#d28e05;--c5:#e24d8b;--c6:#0aac23}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 'Hiragino Sans','Hiragino Kaku Gothic ProN',
@@ -123,6 +123,7 @@ td.easy{background:#e2f1e4}
 .hc-stats .hc-bar{display:flex}
 .hc-stats .hc-bar i{flex:none;border-radius:0}
 .hc-stats .hc-bar i.up{background:var(--plus)}
+.hc-stats .hc-bar i.over{background:var(--over)}
 .hc-stats b{width:21px;font-weight:normal;text-align:right;font-variant-numeric:tabular-nums}
 .hc-stats small{width:20px;margin-left:-4px;font-size:10px;color:var(--plus);font-variant-numeric:tabular-nums}
 #pz{padding:0;border:0;background:none;overflow:visible;max-width:none;max-height:none}
@@ -290,6 +291,7 @@ h2.hp-name{font-size:30px;line-height:1.2;margin:0 0 8px;border:0;padding:0;font
 .hp-meter.stat .bar{display:flex}
 .hp-meter.stat .bar i{border-radius:0;background:var(--accent)}
 .hp-meter.stat .bar i.up{background:var(--plus)}
+.hp-meter.stat .bar i.over{background:var(--over)}
 .hp-meter.stat b{text-align:right}
 .hp-meter.stat b small{font-weight:normal;color:var(--plus);margin-left:3px;font-size:11px}
 .hp-about{font-size:13px;color:var(--sub)}
@@ -625,14 +627,16 @@ def stat_parts(world: dict, state: dict) -> dict[str, tuple[int, int]]:
 
 
 def stat_bar(base: int, plus: int, full: int) -> str:
-  """能力の棒の中身（もとの分と、上がった分を色で分ける。full でいっぱい。超えた分は止める）。"""
-  low = min(base, full)
-  up = min(plus, full - low)
-  return f'<i style="width:{low / full:.1%}"></i>' + (f'<i class="up" style="width:{up / full:.1%}"></i>' if up else "")
+  """能力の棒の中身（もとの分と、上がった分を色で分ける。full でいっぱい。合わせて full を超えたら、棒全体を別の色にする）。"""
+  if base + plus > full:
+    return '<i class="over" style="width:100.0%"></i>'
+  return f'<i style="width:{base / full:.1%}"></i>' + (
+    f'<i class="up" style="width:{plus / full:.1%}"></i>' if plus else ""
+  )
 
 
 def card_stats(world: dict, state: dict) -> str:
-  """一覧のカードの 8 つの能力（2 列の横棒と、もとの値・上がった分。棒は、もとの能力の上限（200）でいっぱい。#813・#819）。"""
+  """一覧のカードの 8 つの能力（2 列の横棒と、もとの値・上がった分。棒は、もとの能力の上限（200）でいっぱいで、超えたら色を変える。#813・#819）。"""
   full = world["season"]["hero"]["stat_max"]
   parts = stat_parts(world, state)
   rows = []
@@ -1884,7 +1888,7 @@ STAT_BAR_MAX = 300  # 能力の棒グラフの目盛り（もののふどうし�
 
 
 def hero_stats(world: dict, state: dict) -> str:
-  """能力の棒グラフ（もとの値と、はじめて討った大物・主とスキルで上がった分を、棒の色と数値で分ける。目盛りは STAT_BAR_MAX。超えた分は棒を満杯で止める）。"""
+  """能力の棒グラフ（もとの値と、はじめて討った大物・主とスキルで上がった分を、棒の色と数値で分ける。目盛りは STAT_BAR_MAX。超えたら棒を満杯にして色を変える）。"""
   rows = [
     f'<div class="hp-meter stat"><span>{B.STAT_NAMES[key]}</span>'
     f'<div class="bar">{stat_bar(base, plus, STAT_BAR_MAX)}</div><b>{base}'

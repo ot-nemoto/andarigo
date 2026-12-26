@@ -537,11 +537,11 @@ class PagesTest(unittest.TestCase):
     self.assertIn(
       f'<i style="width:{might * 100 / 300:.1f}%"></i><i class="up" style="width:{15 * 100 / 300:.1f}%">', stats
     )
-    state["stats"]["might"] = 200  # 目盛りは 300 で固定。スキルで 300 を超えたら、棒は満杯で止め、数値はそのまま
+    state["stats"]["might"] = 200  # 目盛りは 300 で固定。スキルで 300 を超えたら、棒は満杯で色を変え、数値はそのまま
     state["skills"].append({"stat": "might", "kind": "flat", "value": 100})
     stats = website.hero_stats(WORLD, state)
     self.assertGreater(game.stats(WORLD, state)["might"], 300)
-    self.assertIn('<i style="width:66.7%"></i><i class="up" style="width:33.3%"></i></div><b>200<small', stats)
+    self.assertIn('<div class="bar"><i class="over" style="width:100.0%"></i></div><b>200<small', stats)
     self.assertNotIn("最大生命", stats)  # 生命は見出しのバーにある
     for gone in ("棒の目盛り", "町の道場で学ぶ", "何を学ぶかは運しだい", '<div class="p">'):  # 説明は出さない
       self.assertNotIn(gone, html)
@@ -708,12 +708,13 @@ class PagesTest(unittest.TestCase):
     self.assertIn('<span class="sk"><b>軍略</b><s> </s><i>+20</i></span>', page)
 
   def test_hero_card_bars(self):
-    """一覧の生命の色は 6 割・3 割が境目。能力の棒は、超えた分をいっぱいで止める（#813・#819）。"""
+    """一覧の生命の色は 6 割・3 割が境目。能力の棒は、上限を超えたら全体の色を変える（#813・#819）。"""
     for hp, color in ((100, "high"), (60, "high"), (59, "mid"), (30, "mid"), (29, "low"), (0, "low")):
       self.assertIn(f'<i class="{color}" style="width:{hp:.1f}%">', website.card_life(hp, 100))
     self.assertIn('<i class="low" style="width:2.0%"></i></span>1/800', website.card_life(1, 800))  # 残っていれば見える
-    self.assertEqual(website.stat_bar(190, 45, 200), '<i style="width:95.0%"></i><i class="up" style="width:5.0%"></i>')
-    self.assertEqual(website.stat_bar(235, 5, 200), '<i style="width:100.0%"></i>')
+    self.assertEqual(website.stat_bar(190, 10, 200), '<i style="width:95.0%"></i><i class="up" style="width:5.0%"></i>')
+    self.assertEqual(website.stat_bar(200, 0, 200), '<i style="width:100.0%"></i>')  # ちょうどなら、まだ変えない
+    self.assertEqual(website.stat_bar(190, 11, 200), '<i class="over" style="width:100.0%"></i>')
 
   def test_monsters_page_lists_every_type_per_habitat(self):
     html = website.build_monsters(WORLD)

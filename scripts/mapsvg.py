@@ -126,11 +126,19 @@ def text_box(ln: dict) -> tuple[float, float, float, float]:
 
 def badge_spot(pts: list, at, marks: list, boxes: list, placed: list) -> tuple[float, float]:
   """行動回数の札を置く場所。ふつうは道の真ん中。町・霊場の印や名前、ほかの札に重なるときは、
-  道に沿って少しずつずらし、重なりがいちばん小さいところに置く（同じなら真ん中に近いほう。#340）。"""
+  道に沿って少しずつずらし、重なりがいちばん小さいところに置く（同じなら真ん中に近いほう。#340）。
+  道が短くて、どこに置いても 1px より大きく重なるときは、道の真ん中から横へずらす（大坂〜今井町など。#809）。"""
   r = BADGE_R + 2  # 札の半径＋すきま
   best, best_overlap = None, math.inf
-  for rate in (0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7, 0.25, 0.75):
-    x, y = at(*point_along(pts, rate))
+  spots = [at(*point_along(pts, rate)) for rate in (0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7, 0.25, 0.75)]
+  (ax, ay), (bx, by) = at(*point_along(pts, 0.4)), at(*point_along(pts, 0.6))
+  length = math.hypot(bx - ax, by - ay) or 1.0
+  side = [  # 道の横（道に直角の向き）
+    (spots[0][0] - (by - ay) / length * d, spots[0][1] + (bx - ax) / length * d) for d in (6, -6, 9, -9, 12, -12)
+  ]
+  for i, (x, y) in enumerate(spots + side):
+    if i == len(spots) and best_overlap <= r - BADGE_R + 1:  # すきまを除いた重なりが 1px まで
+      break
     gaps = [math.hypot(x - mx, y - my) - mr - r for mx, my, mr in marks]
     gaps += [math.hypot(x - min(max(x, b[0]), b[2]), y - min(max(y, b[1]), b[3])) - r for b in boxes]
     gaps += [math.hypot(x - px, y - py) - 2 * r for px, py in placed]

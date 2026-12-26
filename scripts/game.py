@@ -325,7 +325,7 @@ def fighter(world: dict, state: dict, hp: float | None = None, team: dict | None
 
 
 def team_fighters(world: dict, states: list[dict], current: bool = False) -> list[dict]:
-  """組（状態の一覧）の fighter。禁呪（結界・甘露）と、組に効く戦法の効き（battle.aura）は組の全員に効く（持ち主の能力で決まる。#584）。
+  """組（状態の一覧）の fighter。禁呪（結界・甘露。吸命は持ち主だけ）と、組に効く戦法の効き（battle.aura）は組の全員に効く（持ち主の能力で決まる。#584）。
   current なら今の生命から（大物・主の依頼。#606）、そうでなければ最大生命から（調練など）。"""
   team = B.aura([(stats(world, s), tactic_effects(world, s)) for s in states])
   # 組に効く加護（疾風・気合。#684）も
@@ -359,7 +359,7 @@ def type_duels(world: dict, state: dict, skills: list, seed: str, n: int = SWAP_
 def choose_goals(world: dict, state: dict) -> list[str]:
   """目標の戦法（#776）: もとの能力だけのもののふ（特性・戦法・加護・はじめて討った分なし）に、大物の戦法を枠の数（4）まで、
   調練の型に勝つ割合がいちばん高くなるものから 1 つずつ選んで持たせたもの（選んだ順。同じなら season.json の並びで先のもの）。
-  開いている町で覚えられるものから選ぶ。主の禁呪は入れない（枠が別で、2 つしかない）。
+  開いている町で覚えられるものから選ぶ。主の禁呪は入れない（枠が別）。
   もとの能力は変わらないので、1 度だけ決めて状態に残す（1 人に数秒かかる。rpg.decide_goals）。"""
   me = {**state, "skills": [], "blessings": [], "slain": {}}
   rest = goal_pool(world)

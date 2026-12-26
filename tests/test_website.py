@@ -216,7 +216,7 @@ class SiteTest(unittest.TestCase):
     self.assertIn('class="chip" data-f="party"', html)
     self.assertIn('data-tab="bando" aria-selected="true" tabindex="0">坂東</button>', html)  # 地方のタブ
     self.assertIn('id="panel-bando"', html)
-    self.assertNotIn('id="panel-kinai"', html)  # 開放した町のない地方のタブは出さない
+    self.assertNotIn('id="panel-saigoku"', html)  # 開放した町のない地方のタブは出さない
     for town in WORLD["towns"]:  # 町の名前に英語名を添える
       p = WORLD["places"][town]
       self.assertIn(f'{p["name"]} <span class="en">{p["en"]}</span>', html)
@@ -785,13 +785,13 @@ class PagesTest(unittest.TestCase):
       one = html.split(f'id="{town}"')[1].split('<div class="card')[0]
       self.assertEqual([one.count(f"<th>{k}</th>") for k in rows], [1] * 6, town)
     # 開いていない町にも、道場のほかの行を出す（#705）
-    closed = html.split('id="kyoto"')[1].split('<div class="card')[0]
+    closed = html.split('id="hiroshima"')[1].split('<div class="card')[0]
     self.assertEqual([closed.count(f"<th>{k}</th>") for k in rows], [0, 1, 1, 1, 1, 1])
     self.assertIn('<th>祠</th><td><span class="sk bless"', html.split('id="oshima"')[1].split('<div class="card')[0])
     # 大島は大海（海域）の町なので、東海ではなく「大海」のタブに出る（#669）。
     # タブの並びは物の怪のページと同じ: 陸の地方（開いた町のある地方が先）のあとに海域（#671）
     tabs = re.findall(r'role="tab"[^>]*>([^<]+)', html)
-    self.assertEqual(tabs, ["坂東", "東海", "奥羽", "北陸", "畿内", "西国", "九州", "蝦夷", "琉球", "大海"])
+    self.assertEqual(tabs, ["坂東", "東海", "畿内", "奥羽", "北陸", "西国", "九州", "蝦夷", "琉球", "大海"])
     monster_tabs = re.findall(r'role="tab"[^>]*>([^<]+)', website.build_monsters(WORLD))
     self.assertEqual(tabs, [t for t in monster_tabs if t in tabs])
     pacific = html.split('id="panel-pacific"')[1].split("</section>")[0]
@@ -976,7 +976,9 @@ class PagesTest(unittest.TestCase):
     self.assertIn("行き 1・戦い 1・帰り 1 行動", website.steps_text([["go", 1], ["fight", 1], ["back", 1]]))  # 表示の形
     trail = website.steps_text([["go", "trail"], ["fight", 1], ["back", "trail"]])  # 主の行き帰りは山道の道のり（#686）
     self.assertEqual(trail, "行きは霊場への山道の道のりぶん・戦い 1 行動・帰りは霊場への山道の道のりぶん")
-    roads = [f"{WORLD['places'][f['dungeon']]['name']} 4" for f in WORLD["bosses"].values()]  # 今の山道はどれも 4
+    roads = [
+      f"{WORLD['places'][f['dungeon']]['name']} {n}" for f, n in zip(WORLD["bosses"].values(), (4, 4, 9), strict=True)
+    ]
     self.assertIn(f"{trail}（{'・'.join(roads)}）。行き帰りは", html)
     self.assertIn(
       f"張り出しのたびに {party['elite']['post_chance']:.0%} の割合で貼る（受付は張り出し {cfg['quest_open_days']} 回まで）",

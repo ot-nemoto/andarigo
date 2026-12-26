@@ -77,8 +77,13 @@
    "guile": {"name": "虚実", "foe": "kainan_hoshi", "effect": "guile", "value": 0.003, "text": "自分の一撃のかわされやすさが (武芸＋軍略)÷2 × 0.3% 減る（80% まで）"},
    "bind": {"name": "影縫", "foe": "yahirowani", "effect": "bind", "value": 0.006, "text": "戦いの間、相手の一撃の間隔が (気力＋機動)÷2 × 0.6% のびる（60% まで）"},
    "aegis": {"name": "護法", "foe": "shichinin_bozu", "effect": "aegis", "value": 0.001, "text": "戦いの初めに守りが付き、最大 HP の (気力＋機動)÷2 × 0.1% まで、受けるダメージを引き受ける（30% まで。その戦いの間だけ）"},
+   "daze": {"name": "幻惑", "foe": "hyakki_yako", "effect": "daze", "value": 0.005, "text": "自分の一撃のガードされやすさが (武芸＋軍略)÷2 × 0.5% 減る（80% まで）"},
+   "grit": {"name": "反骨", "foe": "kuma_doji", "effect": "grit", "value": 0.009, "text": "相手の一撃をガードしたら、次の自分の一撃が (防御＋見切)÷2 × 0.9% 重い"},
+   "bleed": {"name": "裂傷", "foe": "ibaraki_doji", "effect": "bleed", "value": 0.0035, "text": "一撃が当たったら、そのダメージの (武芸＋武力)÷2 × 0.35% を、傷から 3 秒かけて与える"},
+   "swift": {"name": "空蝉", "foe": "katsuragi_tsuchigumo", "effect": "swift", "value": 0.008, "text": "相手の一撃をかわしたら、自分の次の一撃が早まり（待ちが (見切＋機動)÷2 × 0.8% 縮む。80% まで）、同じ割合だけかわされにくい"},
    "barrier": {"name": "結界", "foe": "den_lord", "effect": "barrier", "value": 0.006, "text": "受ける一撃のダメージ（返刃の斬り返しも）が (防御＋見切)÷2 × 0.6% 減る（50% まで。反撃で受ける分は変わらない）"},
-   "nectar": {"name": "甘露", "foe": "akiba_sanjakubo", "effect": "nectar", "value": 0.006, "text": "疲れ方が (気力＋体力)÷2 × 0.6% ゆるく（80% まで）、1 秒ごとに最大 HP の (気力＋体力)÷2 × 0.008% が戻る"}
+   "nectar": {"name": "甘露", "foe": "akiba_sanjakubo", "effect": "nectar", "value": 0.006, "text": "疲れ方が (気力＋体力)÷2 × 0.6% ゆるく（80% まで）、1 秒ごとに最大 HP の (気力＋体力)÷2 × 0.008% が戻る"},
+   "leech": {"name": "吸命", "foe": "tagamaru", "effect": "leech", "value": 0.005, "text": "自分の一撃で減らした相手の生命の (武力＋防御)÷2 × 0.5% だけ、自分の生命が戻る（50% まで）"}
   }
  },
  "blessings": {
@@ -94,7 +99,7 @@
    "kyushu": {"name": "気合", "effect": "spirit", "value": 0.003, "text": "5 秒ごとに、一撃が重くなっていく（その戦いの間、「気力が 50 を超えるぶん × 0.3%」ずつ積み重なる）"},
    "pacific": {"name": "流水", "effect": "flow", "value": 0.007, "text": "5 秒ごとに、次に受ける一撃（かわしたものは数えない）を受け流し（反撃はしない）、相手の次の一撃までの待ちを 1 秒のばす（割合は「見切が 50 を超えるぶん × 0.7%」）"}
   },
-  "shrines": {"bando": "odawara", "tokai": "ujiyamada", "pacific": "oshima"}
+  "shrines": {"bando": "odawara", "tokai": "ujiyamada", "kinai": "kyoto", "pacific": "oshima"}
  },
  "prep": {"inn_below": 0.5, "potion_below": 0.3, "hunt_below": 0.7, "hunt_count": 3},
  "potion": {"price": 10, "heal_rate": 0.5, "keep": 3},

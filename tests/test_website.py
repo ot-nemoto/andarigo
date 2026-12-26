@@ -533,16 +533,15 @@ class PagesTest(unittest.TestCase):
     self.assertEqual(stats.count('<div class="hp-meter stat">'), len(website.B.STATS))  # 能力 8 つの棒
     self.assertEqual(stats.count('<i class="up"'), 1)  # スキルで上がった分は、武力だけ
     might = state["stats"]["might"]
-    self.assertIn(f'<b>{might + 15}<small class="up">+15</small></b>', stats)
+    self.assertIn(f'<b>{might}<small class="up">+15</small></b>', stats)  # もとの値と、上がった分（#819）
     self.assertIn(
       f'<i style="width:{might * 100 / 300:.1f}%"></i><i class="up" style="width:{15 * 100 / 300:.1f}%">', stats
     )
-    state["stats"]["might"] = 200  # 目盛りは 300 で固定。スキルで 300 を超えたら、棒は満杯で止め、数値はそのまま
+    state["stats"]["might"] = 200  # 目盛りは 300 で固定。スキルで 300 を超えたら、棒は満杯で色を変え、数値はそのまま
     state["skills"].append({"stat": "might", "kind": "flat", "value": 100})
     stats = website.hero_stats(WORLD, state)
-    total = website.W.half_up(game.stats(WORLD, state)["might"])
-    self.assertGreater(total, 300)
-    self.assertIn(f'<i style="width:66.7%"></i><i class="up" style="width:33.3%"></i></div><b>{total}', stats)
+    self.assertGreater(game.stats(WORLD, state)["might"], 300)
+    self.assertIn('<div class="bar"><i class="over" style="width:100.0%"></i></div><b>200<small', stats)
     self.assertNotIn("最大生命", stats)  # 生命は見出しのバーにある
     for gone in ("棒の目盛り", "町の道場で学ぶ", "何を学ぶかは運しだい", '<div class="p">'):  # 説明は出さない
       self.assertNotIn(gone, html)
@@ -566,7 +565,7 @@ class PagesTest(unittest.TestCase):
     # はじめて討った牛鬼・酒呑童子（どちらも古老）で、防御・見切が 1＋3 上がる（#703）
     guard = html.split("<span>防御</span>")[1].split("</b>")[0]
     self.assertNotIn("guard", [sk["stat"] for sk in state["skills"]])
-    self.assertIn(f'<b>{state["stats"]["guard"] + 4}<small class="up">+4</small>', guard)
+    self.assertIn(f'<b>{state["stats"]["guard"]}<small class="up">+4</small>', guard)
     self.assertNotIn("それより前の分は入らない", html)  # 討伐の内訳の説明は出さない（#705）
     # 丸薬は、持てる数の分だけ 💊 を並べ、持っていない分は薄くする。数は出さない（#705）
     keep = WORLD["season"]["potion"]["keep"]
@@ -694,10 +693,13 @@ class PagesTest(unittest.TestCase):
     card = html.split('<div class="card')[1]
     st = game.stats(WORLD, state)
     self.assertIn(f"1/{st['max_hp']}</div><div>47文　💊💊</div>", card)  # 丸薬は、持っている数だけ並べる
-    for k, name in view.STAT_SHORT.items():  # 能力はスキルの分も入れた値。棒は 200 でいっぱい（#813）
-      v = round(st[k])
+    # もとの値と上がった分を、棒の色と数値で分ける。棒は 200 でいっぱい（#813・#819）
+    for k, name in view.STAT_SHORT.items():
+      v = state["stats"][k]
+      up, plus = ('<i class="up" style="width:10.0%"></i>', "+20") if k == "wit" else ("", "")
       self.assertIn(
-        f'<div>{name}<span class="hc-bar"><i style="width:{st[k] / 200:.1%}"></i></span><b>{v}</b></div>', card
+        f'<div>{name}<span class="hc-bar"><i style="width:{v / 200:.1%}"></i>{up}</span><b>{v}</b><small>{plus}</small></div>',
+        card,
       )
     for word in ("番付", "スキル", "今日:", 'class="sk"'):  # 詳細のページだけに出す（#813）
       self.assertNotIn(word, card)
@@ -706,12 +708,13 @@ class PagesTest(unittest.TestCase):
     self.assertIn('<span class="sk"><b>軍略</b><s> </s><i>+20</i></span>', page)
 
   def test_hero_card_bars(self):
-    """一覧の生命の色は 6 割・3 割が境目。200 を超えた能力は、棒はいっぱいで、数値はそのまま（#813）。"""
+    """一覧の生命の色は 6 割・3 割が境目。能力の棒は、上限を超えたら全体の色を変える（#813・#819）。"""
     for hp, color in ((100, "high"), (60, "high"), (59, "mid"), (30, "mid"), (29, "low"), (0, "low")):
       self.assertIn(f'<i class="{color}" style="width:{hp:.1f}%">', website.card_life(hp, 100))
     self.assertIn('<i class="low" style="width:2.0%"></i></span>1/800', website.card_life(1, 800))  # 残っていれば見える
-    html = website.card_stats(WORLD, dict.fromkeys(view.STAT_SHORT, 235.0))
-    self.assertEqual(html.count('style="width:100.0%"></i></span><b>235</b>'), 8)
+    self.assertEqual(website.stat_bar(190, 10, 200), '<i style="width:95.0%"></i><i class="up" style="width:5.0%"></i>')
+    self.assertEqual(website.stat_bar(200, 0, 200), '<i style="width:100.0%"></i>')  # ちょうどなら、まだ変えない
+    self.assertEqual(website.stat_bar(190, 11, 200), '<i class="over" style="width:100.0%"></i>')
 
   def test_monsters_page_lists_every_type_per_habitat(self):
     html = website.build_monsters(WORLD)

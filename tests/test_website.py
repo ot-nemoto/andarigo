@@ -687,10 +687,31 @@ class PagesTest(unittest.TestCase):
 
   def test_heroes_page(self):
     entries, _, today = party(2, 1)
-    entries[0][1]["skills"] = [{"stat": "wit", "kind": "flat", "value": 20}]
+    state = entries[0][1]
+    state["skills"] = [{"stat": "wit", "kind": "flat", "value": 20}]
+    state["hero"] |= {"hp": 1, "gold": 47, "potions": 2}
     html = website.build_heroes(WORLD, entries, today)
-    self.assertIn('<span><span class="sk"><b>軍略</b><s> </s><i>+20</i></span></span>', html)  # バッジ
-    self.assertIn(escape(view.stat_line(game.stats(WORLD, entries[0][1]))), html)
+    card = html.split('<div class="card')[1]
+    st = game.stats(WORLD, state)
+    self.assertIn(f"1/{st['max_hp']}</div><div>47文　💊💊</div>", card)  # 丸薬は、持っている数だけ並べる
+    for k, name in view.STAT_SHORT.items():  # 能力はスキルの分も入れた値。棒は 200 でいっぱい（#813）
+      v = round(st[k])
+      self.assertIn(
+        f'<div>{name}<span class="hc-bar"><i style="width:{st[k] / 200:.1%}"></i></span><b>{v}</b></div>', card
+      )
+    for word in ("番付", "スキル", "今日:", 'class="sk"'):  # 詳細のページだけに出す（#813）
+      self.assertNotIn(word, card)
+    page = website.build_hero(WORLD, *entries[0])
+    self.assertIn("番付", page)
+    self.assertIn('<span class="sk"><b>軍略</b><s> </s><i>+20</i></span>', page)
+
+  def test_hero_card_bars(self):
+    """一覧の生命の色は 6 割・3 割が境目。200 を超えた能力は、棒はいっぱいで、数値はそのまま（#813）。"""
+    for hp, color in ((100, "high"), (60, "high"), (59, "mid"), (30, "mid"), (29, "low"), (0, "low")):
+      self.assertIn(f'<i class="{color}" style="width:{hp:.1f}%">', website.card_life(hp, 100))
+    self.assertIn('<i class="low" style="width:2.0%"></i></span>1/800', website.card_life(1, 800))  # 残っていれば見える
+    html = website.card_stats(WORLD, dict.fromkeys(view.STAT_SHORT, 235.0))
+    self.assertEqual(html.count('style="width:100.0%"></i></span><b>235</b>'), 8)
 
   def test_monsters_page_lists_every_type_per_habitat(self):
     html = website.build_monsters(WORLD)

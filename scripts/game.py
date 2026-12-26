@@ -325,7 +325,7 @@ def fighter(world: dict, state: dict, hp: float | None = None, team: dict | None
 
 
 def team_fighters(world: dict, states: list[dict], current: bool = False) -> list[dict]:
-  """組（状態の一覧）の fighter。禁呪（結界・甘露）と、組に効く戦法の効き（battle.aura）は組の全員に効く（持ち主の能力で決まる。#584）。
+  """組（状態の一覧）の fighter。禁呪（結界・甘露。吸命は持ち主だけ）と、組に効く戦法の効き（battle.aura）は組の全員に効く（持ち主の能力で決まる。#584）。
   current なら今の生命から（大物・主の依頼。#606）、そうでなければ最大生命から（調練など）。"""
   team = B.aura([(stats(world, s), tactic_effects(world, s)) for s in states])
   # 組に効く加護（疾風・気合。#684）も
@@ -359,7 +359,7 @@ def type_duels(world: dict, state: dict, skills: list, seed: str, n: int = SWAP_
 def choose_goals(world: dict, state: dict) -> list[str]:
   """目標の戦法（#776）: もとの能力だけのもののふ（特性・戦法・加護・はじめて討った分なし）に、大物の戦法を枠の数（4）まで、
   調練の型に勝つ割合がいちばん高くなるものから 1 つずつ選んで持たせたもの（選んだ順。同じなら season.json の並びで先のもの）。
-  開いている町で覚えられるものから選ぶ。主の禁呪は入れない（枠が別で、2 つしかない）。
+  開いている町で覚えられるものから選ぶ。主の禁呪は入れない（枠が別）。
   もとの能力は変わらないので、1 度だけ決めて状態に残す（1 人に数秒かかる。rpg.decide_goals）。"""
   me = {**state, "skills": [], "blessings": [], "slain": {}}
   rest = goal_pool(world)
@@ -734,7 +734,8 @@ def quests_per_day(world: dict, town: str) -> int:
 # 高札の依頼は、町ごとの枠（quests_per_day）に貼られ、次のどれかの状態になる:
 #   open（受付中）: 誰でも受けられる。誰も受けないまま quest_open_days 回の張り出しがたつと、新しい依頼に入れ替わる
 #   held（受注中）: もののふが受けて、こなしている（ほかのもののふは受けられない。期限はない）
-#   done（達成）/ failed（失敗）: 次の張り出しで、達成なら新しい依頼に入れ替わり、失敗なら同じ依頼が受付中に戻る
+#   done（達成）: 次の張り出しで、新しい依頼に入れ替わる
+#   failed（失敗）: 次の行動の糶の前に、同じ依頼が受付中に戻る（#806）
 GUILD_FIELDS = ("posted", "posted_tick", "status", "holder", "returned")
 TURN_FLAGS = (
   "learned",
@@ -892,9 +893,31 @@ def post_party_quests(world: dict, guild: dict, town: str, kept: list[dict], d: 
   return new
 
 
+def reopen(world: dict, e: dict, d: date, period: int) -> None:
+  """失敗した依頼を、日付 d の period 回目の張り出しの回の受付中に戻す（受付はこの回から数え直す。主は延びない）。"""
+  e.update(status="open", holder=None, posted=d.isoformat(), posted_tick=tick(world, d, period), returned=True)
+  if e.get("type") not in PARTY_TYPES and quest_ok(world, e, steps=False):
+    finish_quest(world, e, e["town"])  # 段取り・行動力・報酬を最初の状態に作り直す
+
+
+def reopen_failed(world: dict, guild: dict, d: date, period: int) -> None:
+  """失敗した依頼を、張り出しを待たずに受付中に戻す（#806。糶の前。達成した依頼の枠は、次の張り出しまでそのまま）。
+  受付の終わった主と、今の world/ に合わない依頼は戻さない（次の張り出しではがす）。
+  もう先の回の張り出しになっている町（遅れているもののふがさかのぼって進めるとき）は、そのままにする。"""
+  for town, entries in guild.get("towns", {}).items():
+    if guild.get("refreshed", {}).get(town, "") > stamp(d, period):
+      continue
+    for e in entries:
+      if e.get("status") != "failed" or not quest_ok(world, e, steps=False):
+        continue
+      if e.get("type") == "boss" and last_open_tick(world, e) < tick(world, d, period):
+        continue
+      reopen(world, e, d, period)
+
+
 def refresh_guild(world: dict, guild: dict, d: date, towns: list[str] | None = None, period: int = 0) -> None:
   """日付 d の period 回目（0 から。6・12・18・0 時。#612）の張り出しにする（towns を省くと全部の町。町ごとに、その回の最初の 1 回だけ）。
-  達成された依頼と、受付が終わった依頼をはがし、失敗した依頼は受付中に戻して、空いた枠に新しい依頼を貼る。
+  達成された依頼と、受付が終わった依頼をはがし、空いた枠に新しい依頼を貼る（失敗した依頼が残っていれば、受付中に戻す）。
   高札より前の日（遅れているもののふがさかのぼって進めるとき）は貼り替えない。"""
   boards, refreshed = guild.setdefault("towns", {}), guild.setdefault("refreshed", {})
   for town in [t for t in boards if t not in world["towns"]]:
@@ -916,9 +939,7 @@ def refresh_guild(world: dict, guild: dict, d: date, towns: list[str] | None = N
       elif e.get("status") == "open" and e.get("type") in PARTY_TYPES:
         e["reward"] = dict(party_cfg(world, e["type"])["reward"])
       if e.get("status") == "failed":
-        e.update(status="open", holder=None, posted=d.isoformat(), posted_tick=tick(world, d, period), returned=True)
-        if e.get("type") not in PARTY_TYPES and quest_ok(world, e, steps=False):
-          finish_quest(world, e, e["town"])  # 受付に戻すときは、段取り・行動力・報酬を最初の状態に作り直す
+        reopen(world, e, d, period)
       if e.get("status") not in ("open", "held") or not quest_ok(world, e, steps=False):
         continue  # 達成された依頼（と、world/ から消えた依頼）ははがす
       if e["status"] == "open" and last_open_tick(world, e) < tick(world, d, period):
@@ -945,7 +966,7 @@ def guild_entry(guild: dict, quest: dict) -> dict | None:
 
 
 def release_orphans(guild: dict, states: dict[str, dict], keep: set | frozenset = frozenset()) -> int:
-  """受注中なのに、受けたもののふがもうその依頼を持っていない依頼を失敗にする（次の張り出しで、受付中に戻る）。
+  """受注中なのに、受けたもののふがもうその依頼を持っていない依頼を失敗にする（次の糶の前に、受付中に戻る）。
   states はもののふの ID → 状態。keep のもののふ（状態を読めなかったなど）の依頼はそのまま。戻した件数を返す。"""
   n = 0
   for entries in guild.get("towns", {}).values():
@@ -1091,15 +1112,63 @@ def make_quest(world: dict, t: dict, town: str, rng: random.Random) -> dict | No
   return finish_quest(world, quest, town)
 
 
-def patrol(world: dict, state: dict, rng: random.Random) -> dict:
+def bound_for(state: dict) -> str | None:
+  """もののふが次に依頼を探す町（#806）: 依頼や旅の途中なら、終わったあとにいる町。なければ今いる町。"""
+  quest = state.get("quest")
+  if isinstance(quest, dict):
+    return quest.get("report") or quest.get("place")
+  return state.get("place")  # 壊れた状態のもののふがいても、ほかのもののふの糶は続ける
+
+
+def spare_quests(world: dict, guild: dict, states: dict[str, dict], won: dict[str, str]) -> dict[str, int]:
+  """糶（won: もののふの ID → 決まった依頼の ID）のあとの、町ごとの依頼の余り（#806）: 受付中のふつうの依頼の数から、
+  そこで次に依頼を探すもののふ（bound_for。いる人・向かっている人）の数を引いたもの。足りなければ負の数。"""
+  taken = set(won.values())
+  spare = {
+    t: sum(
+      e["status"] == "open" and e["id"] not in taken and e.get("type") not in PARTY_TYPES
+      for e in guild["towns"].get(t, [])
+    )
+    for t in world["towns"]
+  }
+  goes = {e["id"]: e.get("report") for entries in guild["towns"].values() for e in entries if e["id"] in taken}
+  for hid, state in states.items():
+    town = goes[won[hid]] if hid in won else bound_for(state)
+    if town in spare:
+      spare[town] -= 1
+  return spare
+
+
+def trip_town(world: dict, state: dict, spare: dict[str, int], rng: random.Random) -> str | None:
+  """糶で依頼が決まらなかったもののふの、旅の行き先（#806）: となりの町のうち、依頼の余り（spare）がいちばん多い町。
+  同じなら、目指す町（goal_towns）にいちばん近い町、それも同じならどれか。
+  すぐ覚えられる戦法/禁呪・加護（ready_towns）があれば None（patrol が、覚えられる町へ向かわせる）。"""
+  if ready_towns(world, state):
+    return None
+  options = world["neighbors"][state["place"]]
+  most = max(spare.get(o, 0) for o in options)
+  options = [o for o in options if spare.get(o, 0) == most]
+  return rng.choice(nearest(world, options, goal_towns(world, state)))
+
+
+def nearest(world: dict, options: list[str], goals: list[str]) -> list[str]:
+  """町 options のうち、goals のどれかにいちばん近いもの（goals がなければ options のまま）。"""
+  if not goals:
+    return options
+  near = {o: min(world["dist"].get(o, {}).get(g, W.BIG) for g in goals) for o in options}
+  return [o for o in options if near[o] == min(near.values())]
+
+
+def patrol(world: dict, state: dict, rng: random.Random, to: str | None = None) -> dict:
   """合う依頼がないとき・町に居ついたときの旅（報酬なし）。となりの町のどれかへ向かう。目指す町（すぐ覚えられる
-  ready_towns（#749）、なければ goal_towns（#683・#776））があり、その外にいれば、目指す町にいちばん近づくとなりの町へ向かう。"""
+  ready_towns（#749）、なければ goal_towns（#683・#776））があり、その外にいれば、目指す町にいちばん近づくとなりの町へ向かう。
+  to は、糶で決めた行き先（trip_town。#806）。となりの町でなければ使わない。"""
   options = world["neighbors"][state["place"]]
   goals = ready_towns(world, state) or goal_towns(world, state)
-  if goals and state["place"] not in goals:
-    near = {o: min(world["dist"].get(o, {}).get(g, W.BIG) for g in goals) for o in options}
-    options = [o for o in options if near[o] == min(near.values())]
-  to = rng.choice(options)
+  if state["place"] not in goals:
+    options = nearest(world, options, goals)
+  if to not in world["neighbors"][state["place"]]:
+    to = rng.choice(options)
   return {
     "type": "patrol",
     "name": "旅",
@@ -1261,7 +1330,9 @@ def auction_for_slot(
 ) -> None:
   """日付 d の slot 回目（0 から）の行動の前の糶（#426。行動ごと。#612）。町ごとに、糶に出るもののふが 1 つずつ希望を出し、重なった依頼はくじで決める。
   外れたもののふは、残りの依頼から選び直す（受けられる依頼がなくなるまで）。決まった依頼は guild["auction"] に日付つきで入れ、
-  そのもののふの番に受ける（高札と一緒に保存し、あとの行動のバッチで受ける。#610）。糶に出なかったもののふは、その糶の回は依頼を受けない。"""
+  そのもののふの番に受ける（高札と一緒に保存し、あとの行動のバッチで受ける。#610）。糶に出なかったもののふは、その糶の回は依頼を受けない。
+  糶の前に、失敗した依頼を受付中に戻す。依頼が決まらなかったもののふには、旅の行き先を順に決める（同じ町に集まらないように、
+  決めるたびに余りを 1 つ減らす。guild["auction"] の trips。#806）。"""
   towns: dict[str, list[str]] = {}
   for hid in order:
     try:
@@ -1277,8 +1348,10 @@ def auction_for_slot(
     "won": {},
     "notes": {},
     "parties": {},
+    "trips": {},
   }
   guild["auction"] = auction
+  reopen_failed(world, guild, d, slot // auction_period(world))
   if not towns:
     return
   refresh_guild(world, guild, d, sorted(towns), slot // auction_period(world))
@@ -1322,6 +1395,15 @@ def auction_for_slot(
         for h in bidders[1:]:
           lost.add(h)
           left.append(h)
+
+  spare = spare_quests(world, guild, states, auction["won"])
+  for hid in auction["bidders"]:
+    if hid in auction["won"]:
+      continue
+    to = trip_town(world, states[hid], spare, random.Random(f"trip-{d.isoformat()}-{slot}-{hid}"))
+    if to is not None:
+      auction["trips"][hid] = to
+      spare[to] -= 1
 
 
 def with_text(allies: list[str]) -> str:
@@ -1669,7 +1751,7 @@ class Day:
     self.learn_blessing(town)
 
   def settle(self, quest: dict, status: str) -> bool:
-    """高札の依頼を、達成（done）か失敗（failed）にする（次の張り出しで入れ替わる・受付中に戻る）。
+    """高札の依頼を、達成（done。次の張り出しで入れ替わる）か失敗（failed。次の糶の前に受付中に戻る）にする。
     変えたら True（大物・主は、組のうち最初に報告した 1 人だけが変える。失敗は、組の最後の 1 人が抜けたとき）。"""
     entry = guild_entry(self.guild, quest)
     hid = self.state["id"]
@@ -1782,7 +1864,8 @@ class Day:
       self.state["taken"].append(quest["id"])
       self.log(f"{name}の口入れ屋で依頼を受けた: {quest_text(self.world, quest)}（行動力 {quest['cost']}）")
     else:  # 受けられる依頼がない（ほかのもののふに取られた）ので、旅に出る
-      quest = patrol(self.world, self.state, self.rng)
+      to = auction.get("trips", {}).get(self.state["id"]) if auction else None
+      quest = patrol(self.world, self.state, self.rng, to)
       self.state["taken"].append(f"{self.today.isoformat()}-patrol")  # 旅もこの行動で受けた 1 回に数える
       self.log(f"{name}の口入れ屋には受けられる依頼がない。{places[quest['place']]['name']}へ旅に出る")
     self.state["quest"] = quest
@@ -2104,7 +2187,7 @@ def advance(
     day.visit_town(state["place"])  # 旅立ちの日は最初の町で支度する
   period = auction_period(world)
   for slot in range(state["slots"], upto):
-    # 張り出しの回の高札にする（済んでいれば何もしない。前の回の達成・失敗は、ここで入れ替わる・受付中に戻る）
+    # 張り出しの回の高札にする（済んでいれば何もしない。前の回の達成は、ここで入れ替わる）
     if guild is not None:
       refresh_guild(world, guild, today, None, slot // period)
     state["taken"] = []  # 依頼は行動ごとに受けられる（#612）

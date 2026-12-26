@@ -266,7 +266,7 @@ class ValidateTest(unittest.TestCase):
       r["map"]["starts"] = ["kumano"]
 
     self.assertError(change, ["starts", "kumano"])
-    self.assertError(lambda r: r["map"].update(starts=["kyoto"]), ["starts", "kyoto", "開放"])
+    self.assertError(lambda r: r["map"].update(starts=["hiroshima"]), ["starts", "hiroshima", "開放"])
 
   def test_bad_areas_are_reported_not_crashed(self):
     self.assertError(lambda r: r["map"].update(areas=None), ["areas"])
@@ -314,7 +314,7 @@ class ValidateTest(unittest.TestCase):
     for p in world["places"].values():  # どの町・霊場にも地方と英語名がある（島の町は海域。#669）
       self.assertIn(p["area"], {**world["areas"], **world["seas"]} if p["type"] == "town" else world["areas"])
       self.assertTrue(p["en"])
-    self.assertEqual({world["places"][t]["area"] for t in world["towns"]}, {"bando", "tokai", "pacific"})
+    self.assertEqual({world["places"][t]["area"] for t in world["towns"]}, {"bando", "tokai", "kinai", "pacific"})
     self.assertEqual(world["places"]["oshima"]["area"], "pacific")
     # 霊場は海域を地方にもてない。町でも、ない海域は書けない
     dungeon = next(i for i, p in enumerate(RAW["map"]["places"]) if p["type"] == "dungeon")
@@ -990,8 +990,13 @@ class BattleDataTest(unittest.TestCase):
       "kainan_hoshi": (50, 35, 103, 172, 73, 65, 190, 12),
       "yahirowani": (195, 71, 73, 19, 76, 52, 126, 88),
       "shichinin_bozu": (169, 66, 81, 62, 188, 36, 14, 84),
+      "hyakki_yako": (88, 22, 74, 168, 84, 96, 152, 16),  # 畿内の 4 体と多娥丸は #809
+      "kuma_doji": (46, 198, 104, 40, 96, 38, 34, 144),
+      "ibaraki_doji": (40, 62, 186, 150, 90, 92, 46, 34),
+      "katsuragi_tsuchigumo": (58, 36, 76, 92, 60, 142, 78, 158),
       "den_lord": (19, 227, 112, 93, 127, 22, 61, 189),
       "akiba_sanjakubo": (219, 89, 73, 58, 165, 66, 61, 119),
+      "tagamaru": (130, 165, 275, 20, 60, 20, 45, 135),
     }
     got = {mid: tuple(m["stats"][k] for k in battle.STATS) for mid, m in (WORLD["elites"] | WORLD["bosses"]).items()}
     self.assertEqual(got, expected)

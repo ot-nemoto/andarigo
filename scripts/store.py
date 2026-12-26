@@ -22,7 +22,7 @@ GUILD_PATH = common.ROOT / ".state" / "guild.json"
 # 加わったもののふと、これまでの名前（ID → 名前の一覧。最後が今の名前）。状態のファイルが消えたもののふを
 # 新しく加わったと取り違えないためと、名前を変えたあとも日誌に残る前の名前を今の名前で出すため
 MEMBERS_PATH = common.ROOT / ".state" / "members.json"
-MAX_HEROES = 40  # 同時に冒険できるもののふの数（名簿の行の数）
+MAX_HEROES = 60  # 同時に冒険できるもののふの数（名簿の行の数）
 NAME_WIDTH_MAX = 8  # 名前の表示幅（全角 = 2）
 TITLE_WIDTH_MAX = W.TITLE_WIDTH_MAX  # 二つ名の表示幅（「〜の」まで含める）
 HERO_ID = re.compile(r"h[1-9][0-9]*")
@@ -269,6 +269,7 @@ def auction_ok(auction) -> bool:
     type(auction.get("slot")) is int
     and isinstance(auction.get("bidders"), list)
     and all(isinstance(auction.get(k), dict) for k in ("won", "notes", "parties"))
+    and isinstance(auction.get("trips", {}), dict)  # #806 より前の糶にはない
     and all(isinstance(v, list) for v in auction["notes"].values())
     and all(
       isinstance(p, dict) and isinstance(p.get("members"), list) and isinstance(p.get("names"), dict)

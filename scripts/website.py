@@ -4,7 +4,7 @@
 ページ:
   index.html          諸国絵図（拡大・移動ができる。町や霊場にマウスを乗せると説明が出る）
   ranking.html        総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順。その日と通算の勝敗・勝率も並べる）、依頼達成数・大物と主の討伐数・型ごとと地方ごとの討伐数の番付
-  heroes.html         旅をしているもののふの一覧（居場所・能力・スキル・番付・今日の出来事）
+  heroes.html         旅をしているもののふの一覧（居場所・生命・お金と丸薬・能力）
   towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店。指南所・護摩堂・祠のない町は「なし」、開放していない町には道場を出さない）
   monsters.html       物の怪（地方・海域ごとのタブ。街道の地形の割合・生息地・型・能力。地形で絞り込める）
   training.html       調練（型どうしの勝率と、物の怪と戦ったあとの残り生命。training.py）
@@ -111,6 +111,16 @@ td.easy{background:#e2f1e4}
 .por-l{width:176px;height:264px}
 .hcard{display:flex;gap:12px;align-items:flex-start}
 .hcard>.txt{min-width:0;flex:1}
+.hc-life{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
+.hc-bar{flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.hc-bar i{display:block;height:100%;border-radius:4px;background:var(--accent)}
+.hc-life .high{background:var(--plus)}
+.hc-life .mid{background:#d98a1f}
+.hc-life .low{background:var(--minus)}
+.hc-stats{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;margin-top:4px;font-size:11px;line-height:1.55;color:var(--sub)}
+.hc-stats>div{display:flex;align-items:center;gap:6px}
+.hc-stats .hc-bar{height:6px}
+.hc-stats b{min-width:21px;font-weight:normal;text-align:right;font-variant-numeric:tabular-nums}
 #pz{padding:0;border:0;background:none;overflow:visible;max-width:none;max-height:none}
 #pz:not([open]){display:none}
 #pz::backdrop{background:rgba(0,0,0,.7)}
@@ -200,7 +210,6 @@ border:solid;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
 .dojo{display:inline-flex;flex-wrap:wrap;gap:4px 6px;align-items:center;vertical-align:middle;margin-right:6px}
 .nowrap{white-space:nowrap}
 .sks{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
-.sks .slot{font-size:12px;color:var(--sub);margin-right:4px}
 .tag{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid #e8833a;border-radius:4px;color:#c2621c;font-size:11px;white-space:nowrap}
 .chip{font:inherit;font-size:14px;font-weight:bold;color:var(--ink);background:var(--card);border:1.5px solid #f0a868;
 border-radius:999px;padding:4px 14px;cursor:pointer;box-shadow:0 0 0 2px rgba(240,168,104,.15)}
@@ -595,25 +604,43 @@ def ranking_cards(entries: list[tuple[dict, dict]], rankings, hide_zero: bool = 
 
 
 # ---- もののふ ---------------------------------------------------------------------------------
+def card_life(hp: int, hp_max: int) -> str:
+  """一覧のカードの生命（横棒と数値）。6 割以上は緑、3 割以上は橙、それより下は赤。1 でも残っていれば、棒が見えるだけの幅（2%）を付ける（#813）。"""
+  rate = hp / hp_max
+  color = "high" if rate >= 0.6 else "mid" if rate >= 0.3 else "low"
+  return (
+    f'<div class="hc-life" title="生命"><span class="hc-bar"><i class="{color}" style="width:{max(rate, 0.02 if hp else 0):.1%}"></i></span>'
+    f"{hp}/{hp_max}</div>"
+  )
+
+
+def card_stats(world: dict, st: dict) -> str:
+  """一覧のカードの 8 つの能力（スキルの分も入れた値。2 列の横棒と数値。棒は、もとの能力の上限（200）でいっぱい。#813）。"""
+  full = world["season"]["hero"]["stat_max"]
+  return (
+    '<div class="hc-stats">'
+    + "".join(
+      f'<div>{name}<span class="hc-bar"><i style="width:{min(1, st[k] / full):.1%}"></i></span><b>{W.half_up(st[k])}</b></div>'
+      for k, name in view.STAT_SHORT.items()
+    )
+    + "</div>"
+  )
+
+
 def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> str:
-  """旅をしているもののふの一覧（居場所・能力・スキル・番付・今日の出来事。名前から詳細のページへ）。"""
+  """旅をしているもののふの一覧（居場所・生命・お金と丸薬・能力。名前から詳細のページへ。番付・スキル・出来事は詳細のページだけ。#813）。"""
   body = [acted("もののふたち", entries, today)]
   heroes = []
   for h, s in entries:
     hero, st = s["hero"], game.stats(world, s)
-    last_ = s["last"]
-    events = (
-      view.highlights(last_["events"]) if last_ and last_["date"] == today.isoformat() and last_["events"] else []
-    )
     por = portrait(h, "s")
     heroes.append(
       (f'<div class="card hcard">{por}<div class="txt">' if por else '<div class="card">')
       + f'<h3><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a></h3>'
       f"<div>{escape(view.location(world, s))}</div>"
-      f"<div>生命 {hero['hp']}/{st['max_hp']}　{hero['gold']}文　💊{hero['potions']}　{escape(view.duel_text(s))}</div>"
-      f'<div class="note">{escape(view.stat_line(st))}</div>'
-      f'<div class="sks"><span class="slot">スキル</span>{skill_badges(world, s)}</div>'
-      f'<div class="note">今日: {escape("、".join(events) or "—")}</div></div>' + ("</div>" if por else "")
+      f"{card_life(hero['hp'], st['max_hp'])}"
+      f"<div>{hero['gold']}文　{'💊' * hero['potions']}</div>"
+      f"{card_stats(world, st)}</div>" + ("</div>" if por else "")
     )
   body.append('<div class="grid">' + ("".join(heroes) or '<p class="note">まだもののふがいません。</p>') + "</div>")
   html, script = with_zoom("".join(body))
@@ -736,9 +763,9 @@ def guild_status(world: dict, e: dict, today: date, period: int | None = None) -
   now = game.tick(world, today, game.postings_per_day(world) - 1 if period is None else period)
   last = game.last_open_tick(world, e)
   if e["status"] in ("held", "done", "failed"):
-    note = {"done": "次の張り出しで入れ替え", "failed": "次の張り出しでまた受付"}.get(e["status"])
-    if e["status"] == "failed" and last <= now:  # 主は、受付の終わりを過ぎれば眠る（次の張り出しで、はがす）
-      note = "受付終了（次の張り出しではがす）" if e.get("type") == "boss" else note
+    note = {"done": "次の張り出しで入れ替え", "failed": "次の行動でまた受付"}.get(e["status"])
+    if e["status"] == "failed" and e.get("type") == "boss" and last <= now:  # 主は、負けても受付が延びない（#806）
+      note = "受付終了（次の張り出しではがす）" if last < now else "次の張り出しまでなら、次の行動でまた受付"
     return '<span class="taken">引受済</span>' + (f'<div class="note">{note}</div>' if note else "")
   if last < now:
     return '<span class="free">受付終了</span>'
@@ -1388,10 +1415,10 @@ def guide_quests(world: dict) -> str:
     (
       "糶",
       f"高札は 1 日 {game.postings_per_day(world)} 回（{hours_text(posting_hours(world))}）張り出す"
-      "（はがす・失敗した依頼を戻す・空いた枠に貼る）。"
+      "（はがす・空いた枠に貼る）。"
       "依頼は、行動のたびに、その前の糶で、町にいて依頼を持たないもののふが一斉に選ぶ（町に戻ったら、次の行動で受けられる。その行動で旅籠か野宿で休むもののふは、糶に出ない）。"
       "どのもののふも高札から 1 つ希望を出し、"
-      "重なった依頼はくじで決める。外れたもののふは、残りの依頼から選び直す。最後まで外れたもののふは、となりの町へ旅に出る",
+      "重なった依頼はくじで決める。外れたもののふは、残りの依頼から選び直す。最後まで外れたもののふは、となりの町のうち、依頼の余っている町へ旅に出る",
     ),
     (
       "討伐",
@@ -1419,7 +1446,7 @@ def guide_quests(world: dict) -> str:
       f"お金（文）。討伐は {qr['action']:g} × 行動回数 ＋ {qr['kill']:g} × 倒す数、"
       f"配達は {qr['action']:g} × 行動回数（距離）× 危なさの倍率、護衛は {qr['escort']:g} × 行動回数（距離）",
     ),
-    ("依頼の失敗", "報酬はもらえない。高札の依頼は次の張り出しで、受付中に戻る（主は受付の期限までなら）"),
+    ("依頼の失敗", "報酬はもらえない。高札の依頼は次の行動の糶の前に、受付中に戻る（主は受付の期限までなら）"),
     (
       "長くいた町",
       f"すぐ覚えられる戦法/禁呪・加護がほかの町にあれば、待たずに旅に出る。なければ、町に着いてから、高札が {cfg['stay_periods']} 回張り出されたら、依頼を受けず、となりの町へ旅に出る"
@@ -1428,7 +1455,9 @@ def guide_quests(world: dict) -> str:
     ("依頼の選び方", "行動指針のとおり（勝てそうな大物・主 → 集めたい型の討伐 → 1 行動あたりのお金のよい依頼）"),
     (
       "旅の行き先",
-      "すぐ覚えられる戦法/禁呪・加護があれば、その町にいちばん近づくとなりの町へ向かう。なければ、まだ覚えていない目標の戦法を"
+      "すぐ覚えられる戦法/禁呪・加護があれば、その町にいちばん近づくとなりの町へ向かう。なければ、受けられる依頼がなくて出る旅では、"
+      "となりの町のうち、依頼の余り（受付中の依頼の数から、いる人・向かっている人の数を引いたもの）がいちばん多い町へ向かう。"
+      "余りが同じときと、長くいた町を出る旅では、まだ覚えていない目標の戦法を"
       f"覚えられる町（{game.SHINANJO}）を、みな覚えていれば、枠の空いている戦法/禁呪の町（{game.SHINANJO}・{game.GOMADO}）を、同じように目指す"
       "（それもなければ、また、その町にいれば、となりの町のどれか）",
     ),
@@ -1452,7 +1481,7 @@ def guide_quests(world: dict) -> str:
         "同じ町に大物と主が両方貼られていて、どちらにも勝てそうなら、勝つ割合の高いほうを望む。"
         f"{steps_text(pc['steps'])}{trail_text(world) if kind == 'boss' else ''}。行き帰りは、ほかの道と同じく 1 行動ごとに道の出来事が起きる"
         f"（{'霊場への山道' if kind == 'boss' else '町から出る道の 1 つ'}の物の怪）。"
-        f"戦いは、そのときの生命で挑む（{who}の生命は、挑むたびに満タン）。負けたら依頼は失敗で、{who}は次の張り出しで受付中に戻る。"
+        f"戦いは、そのときの生命で挑む（{who}の生命は、挑むたびに満タン）。負けたら依頼は失敗で、{who}は次の行動の糶の前に受付中に戻る。"
         f"報酬は {pc['reward']['gold']}文（勝った時点で受け取る。帰り道で力尽きても失わない）",
       )
     )

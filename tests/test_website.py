@@ -188,20 +188,16 @@ class SiteTest(unittest.TestCase):
     self.assertNotIn("★", html.split("<main")[1].split("</main>")[0])
 
   def test_failed_boss_on_its_last_day(self):
-    """主が受付の最後の日に負けたら、「次の張り出しでまた受付」ではなく、受付が終わると出す。"""
+    """主が受付の最後の日に負けたら、「次の行動でまた受付」に、次の張り出しまでと添える。過ぎたら、受付が終わると出す（#806）。"""
     guild = game.new_guild()
     guild["areas"] = {"bando": {"elites": 3}}
     game.refresh_guild(WORLD, guild, DAY)
     boss = next(e for e in guild["towns"]["kofu"] if e.get("type") == "boss")
     boss.update(status="failed", holder=["h1", "h2", "h3"])
-    last = game.tick_date(WORLD, game.last_open_tick(WORLD, boss))[0]
-    self.assertIn("次の張り出しでまた受付", website.guild_status(WORLD, boss, last - timedelta(days=1)))
-    self.assertIn("受付終了", website.guild_status(WORLD, boss, last))
-    # 受付の最後が今日のあとの回なら、次の張り出しで受付中に戻る（日付ではなく、張り出しの回で比べる。#612）
-    end, p = game.tick_date(WORLD, game.last_open_tick(WORLD, boss))
-    if p > 0:
-      self.assertIn("次の張り出しでまた受付", website.guild_status(WORLD, boss, end, p - 1))
-    self.assertIn("受付終了", website.guild_status(WORLD, boss, end, p))
+    # 日付ではなく、張り出しの回で比べる（#612）
+    end = game.last_open_tick(WORLD, boss)
+    for k, note in ((-1, ">次の行動でまた受付"), (0, "次の張り出しまでなら、次の行動でまた受付"), (1, "受付終了")):
+      self.assertIn(note, website.guild_status(WORLD, boss, *game.tick_date(WORLD, end + k)))
 
   def test_guild_shows_who_took_todays_quests(self):
     entries, guild, today = party(4, 3)
@@ -220,7 +216,7 @@ class SiteTest(unittest.TestCase):
     self.assertIn('class="chip" data-f="party"', html)
     self.assertIn('data-tab="bando" aria-selected="true" tabindex="0">坂東</button>', html)  # 地方のタブ
     self.assertIn('id="panel-bando"', html)
-    self.assertNotIn('id="panel-kinai"', html)  # 開放した町のない地方のタブは出さない
+    self.assertNotIn('id="panel-saigoku"', html)  # 開放した町のない地方のタブは出さない
     for town in WORLD["towns"]:  # 町の名前に英語名を添える
       p = WORLD["places"][town]
       self.assertIn(f'{p["name"]} <span class="en">{p["en"]}</span>', html)
@@ -691,10 +687,31 @@ class PagesTest(unittest.TestCase):
 
   def test_heroes_page(self):
     entries, _, today = party(2, 1)
-    entries[0][1]["skills"] = [{"stat": "wit", "kind": "flat", "value": 20}]
+    state = entries[0][1]
+    state["skills"] = [{"stat": "wit", "kind": "flat", "value": 20}]
+    state["hero"] |= {"hp": 1, "gold": 47, "potions": 2}
     html = website.build_heroes(WORLD, entries, today)
-    self.assertIn('<span><span class="sk"><b>軍略</b><s> </s><i>+20</i></span></span>', html)  # バッジ
-    self.assertIn(escape(view.stat_line(game.stats(WORLD, entries[0][1]))), html)
+    card = html.split('<div class="card')[1]
+    st = game.stats(WORLD, state)
+    self.assertIn(f"1/{st['max_hp']}</div><div>47文　💊💊</div>", card)  # 丸薬は、持っている数だけ並べる
+    for k, name in view.STAT_SHORT.items():  # 能力はスキルの分も入れた値。棒は 200 でいっぱい（#813）
+      v = round(st[k])
+      self.assertIn(
+        f'<div>{name}<span class="hc-bar"><i style="width:{st[k] / 200:.1%}"></i></span><b>{v}</b></div>', card
+      )
+    for word in ("番付", "スキル", "今日:", 'class="sk"'):  # 詳細のページだけに出す（#813）
+      self.assertNotIn(word, card)
+    page = website.build_hero(WORLD, *entries[0])
+    self.assertIn("番付", page)
+    self.assertIn('<span class="sk"><b>軍略</b><s> </s><i>+20</i></span>', page)
+
+  def test_hero_card_bars(self):
+    """一覧の生命の色は 6 割・3 割が境目。200 を超えた能力は、棒はいっぱいで、数値はそのまま（#813）。"""
+    for hp, color in ((100, "high"), (60, "high"), (59, "mid"), (30, "mid"), (29, "low"), (0, "low")):
+      self.assertIn(f'<i class="{color}" style="width:{hp:.1f}%">', website.card_life(hp, 100))
+    self.assertIn('<i class="low" style="width:2.0%"></i></span>1/800', website.card_life(1, 800))  # 残っていれば見える
+    html = website.card_stats(WORLD, dict.fromkeys(view.STAT_SHORT, 235.0))
+    self.assertEqual(html.count('style="width:100.0%"></i></span><b>235</b>'), 8)
 
   def test_monsters_page_lists_every_type_per_habitat(self):
     html = website.build_monsters(WORLD)
@@ -789,13 +806,13 @@ class PagesTest(unittest.TestCase):
       one = html.split(f'id="{town}"')[1].split('<div class="card')[0]
       self.assertEqual([one.count(f"<th>{k}</th>") for k in rows], [1] * 6, town)
     # 開いていない町にも、道場のほかの行を出す（#705）
-    closed = html.split('id="kyoto"')[1].split('<div class="card')[0]
+    closed = html.split('id="hiroshima"')[1].split('<div class="card')[0]
     self.assertEqual([closed.count(f"<th>{k}</th>") for k in rows], [0, 1, 1, 1, 1, 1])
     self.assertIn('<th>祠</th><td><span class="sk bless"', html.split('id="oshima"')[1].split('<div class="card')[0])
     # 大島は大海（海域）の町なので、東海ではなく「大海」のタブに出る（#669）。
     # タブの並びは物の怪のページと同じ: 陸の地方（開いた町のある地方が先）のあとに海域（#671）
     tabs = re.findall(r'role="tab"[^>]*>([^<]+)', html)
-    self.assertEqual(tabs, ["坂東", "東海", "奥羽", "北陸", "畿内", "西国", "九州", "蝦夷", "琉球", "大海"])
+    self.assertEqual(tabs, ["坂東", "東海", "畿内", "奥羽", "北陸", "西国", "九州", "蝦夷", "琉球", "大海"])
     monster_tabs = re.findall(r'role="tab"[^>]*>([^<]+)', website.build_monsters(WORLD))
     self.assertEqual(tabs, [t for t in monster_tabs if t in tabs])
     pacific = html.split('id="panel-pacific"')[1].split("</section>")[0]
@@ -919,7 +936,7 @@ class PagesTest(unittest.TestCase):
       f"{cfg['fall_rest']} 回ぶん休んでから、また行動する",
       html,
     )
-    self.assertIn("高札の依頼は次の張り出しで、受付中に戻る（主は受付の期限までなら）", html)
+    self.assertIn("高札の依頼は次の行動の糶の前に、受付中に戻る（主は受付の期限までなら）", html)
     self.assertIn(f"町に着いてから、高札が {cfg['stay_periods']} 回張り出されたら", html)
     for word in ("翌朝", "日数", "その日はもう行動しない", "1 日 1 つ", "依頼が終わって行動が残ったら"):
       self.assertNotIn(word, html)
@@ -980,7 +997,9 @@ class PagesTest(unittest.TestCase):
     self.assertIn("行き 1・戦い 1・帰り 1 行動", website.steps_text([["go", 1], ["fight", 1], ["back", 1]]))  # 表示の形
     trail = website.steps_text([["go", "trail"], ["fight", 1], ["back", "trail"]])  # 主の行き帰りは山道の道のり（#686）
     self.assertEqual(trail, "行きは霊場への山道の道のりぶん・戦い 1 行動・帰りは霊場への山道の道のりぶん")
-    roads = [f"{WORLD['places'][f['dungeon']]['name']} 4" for f in WORLD["bosses"].values()]  # 今の山道はどれも 4
+    roads = [
+      f"{WORLD['places'][f['dungeon']]['name']} {n}" for f, n in zip(WORLD["bosses"].values(), (4, 4, 9), strict=True)
+    ]
     self.assertIn(f"{trail}（{'・'.join(roads)}）。行き帰りは", html)
     self.assertIn(
       f"張り出しのたびに {party['elite']['post_chance']:.0%} の割合で貼る（受付は張り出し {cfg['quest_open_days']} 回まで）",

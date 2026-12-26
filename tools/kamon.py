@@ -24,6 +24,10 @@ MARKS = {
     "天狗火",
     '<g transform="translate(32 32) scale(0.91) translate(-32 -32)"><path fill-rule="evenodd" d="M32 10Q42 18 40 29L46 22Q57 49 32 53Q8 49 18 25L23 33Q22 24 32 10ZM32 28Q28 36 25 39Q22 46 32 50Q43 46 39 39Z"/></g>',
   ),
+  "tagamaru": (
+    "岩屋と金棒",
+    '<path fill-rule="evenodd" d="M13 45Q12 27 21 19Q32 9 43 19Q52 27 51 45H43Q44 31 38 25Q32 20 26 25Q20 31 21 45Z"/><path d="M29 27H35L37 43H27ZM30 45H34V52H30Z"/>',
+  ),
   "sea_monk": (
     "波間の影",
     '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><path fill-rule="evenodd" d="M17 34V29A15 15 0 0 1 47 29V34Q40 37 32 31Q24 37 17 34ZM22 24L29 26V29L22 27ZM42 24L35 26V29L42 27Z"/><path d="M10 34Q20 42 32 35Q44 42 54 34L52 40Q44 46 32 40Q20 46 12 40ZM16 44Q23 48 32 44Q41 48 48 44Q45 53 32 49Q19 53 16 44"/></g>',

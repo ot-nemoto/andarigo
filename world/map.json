@@ -28,7 +28,11 @@
   "oshima",
   "kozushima",
   "miyakejima",
-  "hachijojima"
+  "hachijojima",
+  "kyoto",
+  "azuchi",
+  "osaka",
+  "imaicho"
  ],
  "starts": [
   "edo",
@@ -125,7 +129,7 @@
    "emoji": "🏯",
    "text": "相模の城下町。町ごと堀と土塁で囲む総構えは、箱根の峠を越えてくる物の怪への備えでもある",
    "pos": [1107,714],
-   "quests_per_day": 4,
+   "quests_per_day": 5,
    "label": "down"
   },
   {
@@ -139,7 +143,7 @@
    "emoji": "🏯",
    "text": "甲斐の盆地の城下町。四方の山から街道が集まる。南の富士山の奥には、鬼の頭領が棲むという",
    "pos": [1068,650],
-   "quests_per_day": 3
+   "quests_per_day": 4
   },
   {
    "id": "nagano",
@@ -165,7 +169,7 @@
    "emoji": "🏯",
    "text": "駿河の城下町。京の文化が伝わった東国の都で、富士の峰を仰ぐ。東海道を行く旅人で、いつもにぎわう",
    "pos": [1024,723],
-   "quests_per_day": 4
+   "quests_per_day": 5
   },
   {
    "id": "hamamatsu",

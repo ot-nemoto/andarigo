@@ -231,6 +231,11 @@ ART_OWNER = {
   "guile": "兵法者",
   "bind": "軍師",
   "aegis": "僧兵",
+  "daze": "兵法者",
+  "grit": "名将",
+  "bleed": "剣豪",
+  "swift": "忍び",
+  "leech": "侍大将",
 }
 
 
@@ -509,6 +514,95 @@ class ArtTest(unittest.TestCase):
     self.assertAlmostEqual(B.aura([(me, {"bind": 0.006}), (op, {})])["bind"], x)
     self.assertEqual(B.fighter(me, arts={"bind": 1.0})["fx"]["bind"], B.BIND_MAX)
 
+  def test_daze_turns_guards_into_plain_hits(self):
+    """幻惑（#809）: ガードされる割合が (1 − value×(武芸＋軍略)÷2) 倍。減った分は読み打ちにならず、ふつうに当たる。"""
+    st = TYPES["兵法者"]
+    x = 0.005 * (st["art"] + st["wit"]) / 2
+    make = lambda: B.fighter(st, arts={"daze": 0.005})  # noqa: E731
+    self.assertAlmostEqual(make()["fx"]["daze"], x)
+    ev, gd, rd = self.rates(make(), B.fighter(TYPES["名将"]))[:3]
+    guarded = self.hit(B.fighter(st), B.fighter(TYPES["名将"]), FixedRng(ev + gd * 0.999))[0]
+    plain = self.hit(B.fighter(st), B.fighter(TYPES["名将"]), FixedRng(0.999))[0]
+    self.assertLess(guarded, plain)
+    last = FixedRng(ev + gd * (1 - x) + rd + 0.001)  # 読み打ちの割合は増えない
+    self.assertAlmostEqual(self.hit(make(), B.fighter(TYPES["名将"]), last)[0], plain)
+    self.assertEqual(B.resolve({"daze": 1.0}, st)["daze"], B.DAZE_MAX)
+
+  def test_grit_makes_the_next_strike_heavy(self):
+    """反骨（#809）: ガードしたら、次の一撃が (1 + value×(防御＋見切)÷2) 倍。1 回だけで、重ねて貯めない。"""
+    st = TYPES["名将"]
+    x = 0.009 * (st["guard"] + st["sight"]) / 2
+    me, op = B.fighter(st, arts={"grit": 0.009}), B.fighter(TYPES["剣豪"])
+    ev = self.rates(op, me)[0]
+    for _ in range(2):
+      self.hit(op, me, FixedRng(ev + 0.001))  # ガードする
+    self.assertAlmostEqual(me["ready"]["grit"], 1 + x)
+    base = self.hit(B.fighter(st), B.fighter(TYPES["剣豪"]), FixedRng(0.999))[0]
+    self.assertAlmostEqual(self.hit(me, B.fighter(TYPES["剣豪"]), FixedRng(0.999))[0], base * (1 + x))
+    self.assertAlmostEqual(self.hit(me, B.fighter(TYPES["剣豪"]), FixedRng(0.999))[0], base)
+
+  def test_bleed_hurts_for_a_while(self):
+    """裂傷（#809）: 当たった一撃の value×(武芸＋武力)÷2 の割合を、BLEED_TIME 秒かけて与える。倒れたら、もう攻めない。"""
+    st = TYPES["剣豪"]
+    x = 0.0035 * (st["art"] + st["might"]) / 2
+    me, op = B.fighter(st, arts={"bleed": 0.0035}), B.fighter(TYPES["忍び"])
+    op["cm"] = 0.0
+    dealt = self.hit(me, op, FixedRng(0.999))[0]
+    self.assertAlmostEqual(op["wound"], dealt * x)
+    before = op["hp"]
+    for _ in range(round(B.BLEED_TIME / 0.1) + 5):
+      B._tick(op, 0.1, random.Random(0))
+    self.assertAlmostEqual(before - op["hp"], dealt * x)  # ふさがれば、もう減らない
+    self.hit(me, op, FixedRng(0.999))
+    op["hp"] = 0.001
+    B._tick(op, 0.1, random.Random(0))
+    self.assertLessEqual(op["hp"], 0)
+    self.assertEqual(self.hit(op, B.fighter(st), FixedRng(0.999)), (0, 0))
+    B._clear(op)
+    self.assertFalse({"wound", "wound_rate"} & set(op))  # 次の戦いに持ち越さない
+
+  def test_bleed_can_decide_a_fight(self):
+    """傷だけで倒れても、勝ち負けが正しく決まる（一騎打ちでも、大物・主との戦いでも）。"""
+    arts, weak = {"bleed": B.ART_CAPS["bleed"]}, {k: 1 for k in B.STATS}
+    for seed in range(20):
+      a, b = B.fighter(TYPES["剣豪"], arts=arts), B.fighter(weak)
+      self.assertEqual(B.fight(a, b, random.Random(seed))["winner"], 0)
+      self.assertEqual(B.fight(B.fighter(weak), B.fighter(TYPES["剣豪"], arts=arts), random.Random(seed))["winner"], 1)
+      foe = B.fighter(weak)
+      self.assertTrue(B.fight_party([B.fighter(TYPES["剣豪"], arts=arts)], foe, random.Random(seed))["win"])
+      self.assertEqual(foe["hp"], 0)
+
+  def test_swift_answers_a_dodge(self):
+    """空蝉（#809）: かわしたら、次の一撃までの待ちと、その一撃がかわされる割合が (1 − value×(見切＋機動)÷2) 倍。1 回だけ。"""
+    st = TYPES["忍び"]
+    x = 0.008 * (st["sight"] + st["mob"]) / 2
+    me, op = B.fighter(st, arts={"swift": 0.008}), B.fighter(TYPES["忍び"])
+    self.assertAlmostEqual(me["fx"]["swift"], x)
+    me["cm"], op["cm"] = 1.0, 0.0
+    B._strike(op, me, FixedRng(0.0), B.DEFAULT_COEF)  # かわす
+    self.assertAlmostEqual(me["cm"], 1 - x)
+    ev = self.rates(me, op)[0]
+    near = FixedRng(ev * (1 - x / 2))
+    self.assertGreater(self.hit(me, op, near)[0], 0)  # 空蝉のあとの一撃は当たる
+    self.assertEqual(self.hit(me, op, near)[0], 0)  # その次は、かわされる
+    self.assertEqual(B.resolve({"swift": 1.0}, st)["swift"], B.SWIFT_MAX)
+
+  def test_leech_heals_by_the_damage_dealt(self):
+    """禁呪・吸命（#809）: 減らした相手の HP の value×(武力＋防御)÷2 の割合だけ戻る。余ったダメージと、守りが引き受けた分は数えない。"""
+    st = TYPES["侍大将"]
+    x = 0.005 * (st["might"] + st["guard"]) / 2
+    me = B.fighter(st, arts={"leech": 0.005})
+    self.assertAlmostEqual(me["fx"]["leech"], x)
+    for hp, ward, lost in ((600.0, 0.0, 100.0), (30.0, 0.0, 30.0), (600.0, 40.0, 60.0)):
+      op = B.fighter(TYPES["忍び"], hp=hp)
+      op["aegis"], me["hp"] = ward, 100.0
+      B._land(me, op, 100.0, random.Random(0))
+      self.assertAlmostEqual(me["hp"], 100 + lost * x)
+    me["hp"] = me["hp_max"]
+    B._land(me, B.fighter(TYPES["忍び"]), 100.0, random.Random(0))
+    self.assertEqual(me["hp"], me["hp_max"])
+    self.assertEqual(B.resolve({"leech": 1.0}, st)["leech"], B.LEECH_MAX)
+
   def test_aegis_takes_the_damage_first(self):
     """護法（#767）: 戦いの初めに、最大 HP の value×(気力＋機動)÷2 の守りが付き、ダメージを先に引き受ける。戦いごとに付け直す。"""
     me = TYPES["僧兵"]
@@ -540,7 +634,7 @@ class ArtTest(unittest.TestCase):
     f["cm"] = 0.0
     f["hp"] = f["hp_max"] - 1
     for _ in range(100):
-      B._tick(f, 0.1)
+      B._tick(f, 0.1, random.Random(0))
     self.assertEqual(f["hp"], f["hp_max"])
 
 

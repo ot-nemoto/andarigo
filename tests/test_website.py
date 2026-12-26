@@ -188,20 +188,16 @@ class SiteTest(unittest.TestCase):
     self.assertNotIn("★", html.split("<main")[1].split("</main>")[0])
 
   def test_failed_boss_on_its_last_day(self):
-    """主が受付の最後の日に負けたら、「次の張り出しでまた受付」ではなく、受付が終わると出す。"""
+    """主が受付の最後の日に負けたら、「次の行動でまた受付」に、次の張り出しまでと添える。過ぎたら、受付が終わると出す（#806）。"""
     guild = game.new_guild()
     guild["areas"] = {"bando": {"elites": 3}}
     game.refresh_guild(WORLD, guild, DAY)
     boss = next(e for e in guild["towns"]["kofu"] if e.get("type") == "boss")
     boss.update(status="failed", holder=["h1", "h2", "h3"])
-    last = game.tick_date(WORLD, game.last_open_tick(WORLD, boss))[0]
-    self.assertIn("次の張り出しでまた受付", website.guild_status(WORLD, boss, last - timedelta(days=1)))
-    self.assertIn("受付終了", website.guild_status(WORLD, boss, last))
-    # 受付の最後が今日のあとの回なら、次の張り出しで受付中に戻る（日付ではなく、張り出しの回で比べる。#612）
-    end, p = game.tick_date(WORLD, game.last_open_tick(WORLD, boss))
-    if p > 0:
-      self.assertIn("次の張り出しでまた受付", website.guild_status(WORLD, boss, end, p - 1))
-    self.assertIn("受付終了", website.guild_status(WORLD, boss, end, p))
+    # 日付ではなく、張り出しの回で比べる（#612）
+    end = game.last_open_tick(WORLD, boss)
+    for k, note in ((-1, ">次の行動でまた受付"), (0, "次の張り出しまでなら、次の行動でまた受付"), (1, "受付終了")):
+      self.assertIn(note, website.guild_status(WORLD, boss, *game.tick_date(WORLD, end + k)))
 
   def test_guild_shows_who_took_todays_quests(self):
     entries, guild, today = party(4, 3)
@@ -919,7 +915,7 @@ class PagesTest(unittest.TestCase):
       f"{cfg['fall_rest']} 回ぶん休んでから、また行動する",
       html,
     )
-    self.assertIn("高札の依頼は次の張り出しで、受付中に戻る（主は受付の期限までなら）", html)
+    self.assertIn("高札の依頼は次の行動の糶の前に、受付中に戻る（主は受付の期限までなら）", html)
     self.assertIn(f"町に着いてから、高札が {cfg['stay_periods']} 回張り出されたら", html)
     for word in ("翌朝", "日数", "その日はもう行動しない", "1 日 1 つ", "依頼が終わって行動が残ったら"):
       self.assertNotIn(word, html)

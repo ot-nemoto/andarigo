@@ -4,7 +4,7 @@
 ページ:
   index.html          諸国絵図（拡大・移動ができる。町や霊場にマウスを乗せると説明が出る）
   ranking.html        総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順。その日と通算の勝敗・勝率も並べる）、依頼達成数・大物と主の討伐数・型ごとと地方ごとの討伐数の番付
-  heroes.html         旅をしているもののふの一覧（居場所・能力・スキル・番付・今日の出来事）
+  heroes.html         旅をしているもののふの一覧（居場所・生命・お金と丸薬・能力）
   towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店。指南所・護摩堂・祠のない町は「なし」、開放していない町には道場を出さない）
   monsters.html       物の怪（地方・海域ごとのタブ。街道の地形の割合・生息地・型・能力。地形で絞り込める）
   training.html       調練（型どうしの勝率と、物の怪と戦ったあとの残り生命。training.py）
@@ -111,6 +111,16 @@ td.easy{background:#e2f1e4}
 .por-l{width:176px;height:264px}
 .hcard{display:flex;gap:12px;align-items:flex-start}
 .hcard>.txt{min-width:0;flex:1}
+.hc-life{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
+.hc-bar{flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.hc-bar i{display:block;height:100%;border-radius:4px;background:var(--accent)}
+.hc-life .high{background:var(--plus)}
+.hc-life .mid{background:#d98a1f}
+.hc-life .low{background:var(--minus)}
+.hc-stats{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;margin-top:4px;font-size:11px;line-height:1.55;color:var(--sub)}
+.hc-stats>div{display:flex;align-items:center;gap:6px}
+.hc-stats .hc-bar{height:6px}
+.hc-stats b{min-width:21px;font-weight:normal;text-align:right;font-variant-numeric:tabular-nums}
 #pz{padding:0;border:0;background:none;overflow:visible;max-width:none;max-height:none}
 #pz:not([open]){display:none}
 #pz::backdrop{background:rgba(0,0,0,.7)}
@@ -200,7 +210,6 @@ border:solid;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
 .dojo{display:inline-flex;flex-wrap:wrap;gap:4px 6px;align-items:center;vertical-align:middle;margin-right:6px}
 .nowrap{white-space:nowrap}
 .sks{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
-.sks .slot{font-size:12px;color:var(--sub);margin-right:4px}
 .tag{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid #e8833a;border-radius:4px;color:#c2621c;font-size:11px;white-space:nowrap}
 .chip{font:inherit;font-size:14px;font-weight:bold;color:var(--ink);background:var(--card);border:1.5px solid #f0a868;
 border-radius:999px;padding:4px 14px;cursor:pointer;box-shadow:0 0 0 2px rgba(240,168,104,.15)}
@@ -595,25 +604,43 @@ def ranking_cards(entries: list[tuple[dict, dict]], rankings, hide_zero: bool = 
 
 
 # ---- もののふ ---------------------------------------------------------------------------------
+def card_life(hp: int, hp_max: int) -> str:
+  """一覧のカードの生命（横棒と数値）。6 割以上は緑、3 割以上は橙、それより下は赤。1 でも残っていれば、棒が見えるだけの幅（2%）を付ける（#813）。"""
+  rate = hp / hp_max
+  color = "high" if rate >= 0.6 else "mid" if rate >= 0.3 else "low"
+  return (
+    f'<div class="hc-life" title="生命"><span class="hc-bar"><i class="{color}" style="width:{max(rate, 0.02 if hp else 0):.1%}"></i></span>'
+    f"{hp}/{hp_max}</div>"
+  )
+
+
+def card_stats(world: dict, st: dict) -> str:
+  """一覧のカードの 8 つの能力（スキルの分も入れた値。2 列の横棒と数値。棒は、もとの能力の上限（200）でいっぱい。#813）。"""
+  full = world["season"]["hero"]["stat_max"]
+  return (
+    '<div class="hc-stats">'
+    + "".join(
+      f'<div>{name}<span class="hc-bar"><i style="width:{min(1, st[k] / full):.1%}"></i></span><b>{W.half_up(st[k])}</b></div>'
+      for k, name in view.STAT_SHORT.items()
+    )
+    + "</div>"
+  )
+
+
 def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> str:
-  """旅をしているもののふの一覧（居場所・能力・スキル・番付・今日の出来事。名前から詳細のページへ）。"""
+  """旅をしているもののふの一覧（居場所・生命・お金と丸薬・能力。名前から詳細のページへ。番付・スキル・出来事は詳細のページだけ。#813）。"""
   body = [acted("もののふたち", entries, today)]
   heroes = []
   for h, s in entries:
     hero, st = s["hero"], game.stats(world, s)
-    last_ = s["last"]
-    events = (
-      view.highlights(last_["events"]) if last_ and last_["date"] == today.isoformat() and last_["events"] else []
-    )
     por = portrait(h, "s")
     heroes.append(
       (f'<div class="card hcard">{por}<div class="txt">' if por else '<div class="card">')
       + f'<h3><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a></h3>'
       f"<div>{escape(view.location(world, s))}</div>"
-      f"<div>生命 {hero['hp']}/{st['max_hp']}　{hero['gold']}文　💊{hero['potions']}　{escape(view.duel_text(s))}</div>"
-      f'<div class="note">{escape(view.stat_line(st))}</div>'
-      f'<div class="sks"><span class="slot">スキル</span>{skill_badges(world, s)}</div>'
-      f'<div class="note">今日: {escape("、".join(events) or "—")}</div></div>' + ("</div>" if por else "")
+      f"{card_life(hero['hp'], st['max_hp'])}"
+      f"<div>{hero['gold']}文　{'💊' * hero['potions']}</div>"
+      f"{card_stats(world, st)}</div>" + ("</div>" if por else "")
     )
   body.append('<div class="grid">' + ("".join(heroes) or '<p class="note">まだもののふがいません。</p>') + "</div>")
   html, script = with_zoom("".join(body))

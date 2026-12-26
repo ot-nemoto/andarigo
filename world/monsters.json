@@ -245,11 +245,16 @@
   {"id": "isonade", "name": "磯撫", "type": "general", "town": "oshima", "quest": "大島沖の磯撫", "text": "大きな尾びれで、舟の上の人を海へさらう", "stats": {"spi": 14, "guard": 151, "might": 240, "art": 39, "vit": 63, "mob": 82, "wit": 81, "sight": 30}},
   {"id": "kainan_hoshi", "name": "海難法師", "type": "tactician", "town": "kozushima", "quest": "神津島の浜の海難法師", "text": "海で命を落とした者の怨みが、法師の姿で浜へ上がる。姿を見誤れば、もう斬られている", "stats": {"spi": 50, "guard": 35, "might": 103, "art": 172, "vit": 73, "mob": 65, "wit": 190, "sight": 12}},
   {"id": "yahirowani", "name": "八尋鰐", "type": "strategist", "town": "miyakejima", "quest": "三宅島沖の八尋鰐", "text": "神が化けたとも伝わる、途方もなく大きな鰐。にらまれた者は、影を縫われたように動けない", "stats": {"spi": 195, "guard": 71, "might": 73, "art": 19, "vit": 76, "mob": 52, "wit": 126, "sight": 88}},
-  {"id": "shichinin_bozu", "name": "七人坊主", "type": "monk", "town": "hachijojima", "quest": "八丈島の峠の七人坊主", "text": "島に流れ着いて果てた七人の僧。経を唱えて峠を巡り、斬っても斬っても起き上がる", "stats": {"spi": 169, "guard": 66, "might": 81, "art": 62, "vit": 188, "mob": 36, "wit": 14, "sight": 84}}
+  {"id": "shichinin_bozu", "name": "七人坊主", "type": "monk", "town": "hachijojima", "quest": "八丈島の峠の七人坊主", "text": "島に流れ着いて果てた七人の僧。経を唱えて峠を巡り、斬っても斬っても起き上がる", "stats": {"spi": 169, "guard": 66, "might": 81, "art": 62, "vit": 188, "mob": 36, "wit": 14, "sight": 84}},
+  {"id": "hyakki_yako", "name": "百鬼夜行", "type": "tactician", "town": "kyoto", "quest": "都大路の百鬼夜行", "text": "夜の都大路を練り歩く、あやかしの行列。どれが本物か見分けられず、守りの構えを惑わされる", "stats": {"spi": 88, "guard": 22, "might": 74, "art": 168, "vit": 84, "mob": 96, "wit": 152, "sight": 16}},
+  {"id": "kuma_doji", "name": "熊童子", "type": "commander", "town": "azuchi", "quest": "伊吹の山の熊童子", "text": "酒呑童子の手下と伝わる鬼。打たれるほど腹を立て、受け止めた分を返してくる", "stats": {"spi": 46, "guard": 198, "might": 104, "art": 40, "vit": 96, "mob": 38, "wit": 34, "sight": 144}},
+  {"id": "ibaraki_doji", "name": "茨木童子", "type": "swordsman", "town": "osaka", "quest": "摂津の野の茨木童子", "text": "斬り落とされた腕を取り返したと伝わる鬼。鋭い爪の傷は、いつまでも血が止まらない", "stats": {"spi": 40, "guard": 62, "might": 186, "art": 150, "vit": 90, "mob": 92, "wit": 46, "sight": 34}},
+  {"id": "katsuragi_tsuchigumo", "name": "葛城の土蜘蛛", "type": "ninja", "town": "imaicho", "quest": "葛城山の土蜘蛛", "text": "葛城の山の岩屋に潜む。斬りつけても、もうそこにはおらず、横から爪が来る", "stats": {"spi": 58, "guard": 36, "might": 76, "art": 92, "vit": 60, "mob": 142, "wit": 78, "sight": 158}}
  ],
  "bosses": [
   {"id": "den_lord", "name": "酒呑童子", "type": "commander", "dungeon": "fuji", "town": "kofu", "quest": "富士山の酒呑童子", "text": "鬼の頭領。坂東の大物が討たれると、山の奥で目を覚ます", "stats": {"spi": 19, "guard": 227, "might": 112, "art": 93, "vit": 127, "mob": 22, "wit": 61, "sight": 189}},
-  {"id": "akiba_sanjakubo", "name": "秋葉三尺坊", "type": "monk", "dungeon": "akiba", "town": "hamamatsu", "quest": "秋葉山の秋葉三尺坊", "text": "火をまとう大天狗。東海の大物が討たれると、火をまとって山から駆け下りる", "stats": {"spi": 219, "guard": 89, "might": 73, "art": 58, "vit": 165, "mob": 66, "wit": 61, "sight": 119}}
+  {"id": "akiba_sanjakubo", "name": "秋葉三尺坊", "type": "monk", "dungeon": "akiba", "town": "hamamatsu", "quest": "秋葉山の秋葉三尺坊", "text": "火をまとう大天狗。東海の大物が討たれると、火をまとって山から駆け下りる", "stats": {"spi": 219, "guard": 89, "might": 73, "art": 58, "vit": 165, "mob": 66, "wit": 61, "sight": 119}},
+  {"id": "tagamaru", "name": "多娥丸", "type": "general", "dungeon": "kumano", "town": "imaicho", "quest": "熊野の多娥丸", "text": "熊野の海辺の岩屋に立てこもる鬼の大将。畿内の大物が討たれると、血に飢えて目を覚ます", "stats": {"spi": 130, "guard": 165, "might": 275, "art": 20, "vit": 60, "mob": 20, "wit": 45, "sight": 135}}
  ],
  "drafts": [
   {"id": "ryomen_sukuna", "name": "両面宿儺", "kind": "boss", "home": "hokuriku", "terrain": "mountain"},
@@ -259,11 +264,7 @@
   {"id": "inugami_gyobu", "name": "隠神刑部", "kind": "boss", "home": "saigoku", "dungeon": "tsurugi", "terrain": "forest"},
   {"id": "suzuka_oni", "name": "鈴鹿の鬼", "kind": "elite", "home": "tokai", "terrain": "mountain"},
   {"id": "inosasao", "name": "猪笹王", "kind": "elite", "home": "bando", "terrain": "plain"},
-  {"id": "ibaraki_doji", "name": "茨木童子", "kind": "elite", "home": "kinai", "terrain": "mountain"},
-  {"id": "kuma_doji", "name": "熊童子", "kind": "elite", "home": "kinai", "terrain": "mountain"},
   {"id": "rashomon_oni", "name": "羅生門の鬼", "kind": "elite", "home": "kinai", "terrain": "plain"},
-  {"id": "katsuragi_tsuchigumo", "name": "葛城の土蜘蛛", "kind": "elite", "home": "kinai", "terrain": "forest"},
-  {"id": "hyakki_yako", "name": "百鬼夜行", "kind": "elite", "home": "kinai", "terrain": "plain"},
   {"id": "kurohime_orochi", "name": "黒姫の大蛇", "kind": "elite", "home": "hokuriku", "terrain": "mountain"},
   {"id": "hachiro_taro", "name": "八郎太郎", "kind": "elite", "home": "ou", "terrain": "mountain"},
   {"id": "adachigahara_onibaba", "name": "安達ヶ原の鬼婆", "kind": "elite", "home": "ou", "terrain": "plain"},

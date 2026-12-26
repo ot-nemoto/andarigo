@@ -120,7 +120,11 @@ td.easy{background:#e2f1e4}
 .hc-stats{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;margin-top:4px;font-size:11px;line-height:1.55;color:var(--sub)}
 .hc-stats>div{display:flex;align-items:center;gap:6px}
 .hc-stats .hc-bar{height:6px}
-.hc-stats b{min-width:21px;font-weight:normal;text-align:right;font-variant-numeric:tabular-nums}
+.hc-stats .hc-bar{display:flex}
+.hc-stats .hc-bar i{flex:none;border-radius:0}
+.hc-stats .hc-bar i.up{background:var(--plus)}
+.hc-stats b{width:21px;font-weight:normal;text-align:right;font-variant-numeric:tabular-nums}
+.hc-stats small{width:20px;margin-left:-4px;font-size:10px;color:var(--plus);font-variant-numeric:tabular-nums}
 #pz{padding:0;border:0;background:none;overflow:visible;max-width:none;max-height:none}
 #pz:not([open]){display:none}
 #pz::backdrop{background:rgba(0,0,0,.7)}
@@ -614,17 +618,31 @@ def card_life(hp: int, hp_max: int) -> str:
   )
 
 
-def card_stats(world: dict, st: dict) -> str:
-  """一覧のカードの 8 つの能力（スキルの分も入れた値。2 列の横棒と数値。棒は、もとの能力の上限（200）でいっぱい。#813）。"""
+def stat_parts(world: dict, state: dict) -> dict[str, tuple[int, int]]:
+  """8 つの能力の {能力: (もとの値, はじめて討った大物・主とスキルで上がった分)}（サイトでは分けて見せる。#819）。"""
+  st = game.stats(world, state)
+  return {k: (state["stats"][k], max(0, W.half_up(st[k]) - state["stats"][k])) for k in B.STATS}
+
+
+def stat_bar(base: int, plus: int, full: int) -> str:
+  """能力の棒の中身（もとの分と、上がった分を色で分ける。full でいっぱい。超えた分は止める）。"""
+  low = min(base, full)
+  up = min(plus, full - low)
+  return f'<i style="width:{low / full:.1%}"></i>' + (f'<i class="up" style="width:{up / full:.1%}"></i>' if up else "")
+
+
+def card_stats(world: dict, state: dict) -> str:
+  """一覧のカードの 8 つの能力（2 列の横棒と、もとの値・上がった分。棒は、もとの能力の上限（200）でいっぱい。#813・#819）。"""
   full = world["season"]["hero"]["stat_max"]
-  return (
-    '<div class="hc-stats">'
-    + "".join(
-      f'<div>{name}<span class="hc-bar"><i style="width:{min(1, st[k] / full):.1%}"></i></span><b>{W.half_up(st[k])}</b></div>'
-      for k, name in view.STAT_SHORT.items()
+  parts = stat_parts(world, state)
+  rows = []
+  for k, name in view.STAT_SHORT.items():
+    base, plus = parts[k]
+    up = f"+{plus}" if plus else ""  # 上がっていなくても欄は残し、棒の長さをそろえる
+    rows.append(
+      f'<div>{name}<span class="hc-bar">{stat_bar(base, plus, full)}</span><b>{base}</b><small>{up}</small></div>'
     )
-    + "</div>"
-  )
+  return '<div class="hc-stats">' + "".join(rows) + "</div>"
 
 
 def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> str:
@@ -640,7 +658,7 @@ def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> 
       f"<div>{escape(view.location(world, s))}</div>"
       f"{card_life(hero['hp'], st['max_hp'])}"
       f"<div>{hero['gold']}文　{'💊' * hero['potions']}</div>"
-      f"{card_stats(world, st)}</div>" + ("</div>" if por else "")
+      f"{card_stats(world, s)}</div>" + ("</div>" if por else "")
     )
   body.append('<div class="grid">' + ("".join(heroes) or '<p class="note">まだもののふがいません。</p>') + "</div>")
   html, script = with_zoom("".join(body))
@@ -1866,26 +1884,14 @@ STAT_BAR_MAX = 300  # 能力の棒グラフの目盛り（もののふどうし�
 
 
 def hero_stats(world: dict, state: dict) -> str:
-  """能力の棒グラフ（もとの値と、はじめて討った大物・主とスキルで上がった分を色で分ける。目盛りは STAT_BAR_MAX。超えた分は棒を満杯で止める）。"""
-  st = game.stats(world, state)
-  now = {k: W.half_up(st[k]) for k in B.STATS}
-
-  def pct(v: int) -> str:
-    return f"{v * 100 / STAT_BAR_MAX:.1f}"
-
-  rows = []
-  for key in B.STATS:
-    base = min(state["stats"][key], now[key], STAT_BAR_MAX)  # 棒のもとの分
-    up = min(max(0, now[key] - state["stats"][key]), STAT_BAR_MAX - base)  # 棒のスキルの分（満杯まで）
-    plus = max(0, now[key] - state["stats"][key])
-    rows.append(
-      f'<div class="hp-meter stat"><span>{B.STAT_NAMES[key]}</span>'
-      f'<div class="bar"><i style="width:{pct(base)}%"></i>'
-      + (f'<i class="up" style="width:{pct(up)}%"></i>' if up else "")
-      + f"</div><b>{now[key]}"
-      + (f'<small class="up">+{plus}</small>' if plus else "")
-      + "</b></div>"
-    )
+  """能力の棒グラフ（もとの値と、はじめて討った大物・主とスキルで上がった分を、棒の色と数値で分ける。目盛りは STAT_BAR_MAX。超えた分は棒を満杯で止める）。"""
+  rows = [
+    f'<div class="hp-meter stat"><span>{B.STAT_NAMES[key]}</span>'
+    f'<div class="bar">{stat_bar(base, plus, STAT_BAR_MAX)}</div><b>{base}'
+    + (f'<small class="up">+{plus}</small>' if plus else "")
+    + "</b></div>"
+    for key, (base, plus) in stat_parts(world, state).items()
+  ]
   return '<section class="hp-sec"><h3>能力</h3><div class="hp-stats">' + "".join(rows) + "</div></section>"
 
 

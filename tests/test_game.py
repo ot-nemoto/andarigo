@@ -2293,6 +2293,81 @@ class GoalTravelTest(unittest.TestCase):
     day_of(s, guild=guild).take_quest(s["place"])
     self.assertEqual(s["quest"]["type"], "patrol")
 
+  def board(self, **opens) -> dict:
+    """受付中のふつうの依頼を、町ごとに opens の数だけにした高札（ほかの町は、みな受注中）。"""
+    guild = game.new_guild()
+    game.refresh_guild(WORLD, guild, DAY)
+    for town, entries in guild["towns"].items():
+      guild["towns"][town] = usual = [e for e in entries if e.get("type") not in game.PARTY_TYPES]
+      for i, e in enumerate(usual):
+        e["status"] = "open" if i < opens.get(town, 0) else "held"
+    return guild
+
+  def test_trip_goes_where_quests_are_left(self):
+    """依頼がなければ、となりの町のうち、依頼の余りがいちばん多い町へ向かう。続けて出る人の分も引く（#806）。"""
+    # 甲府のとなりは江戸・長野・駿府。目指す町（駿府の呪縛）より、余りの多い町を選ぶ
+    states = {h: hero(h, place="kofu", goals=["hex"]) for h in ("h1", "h2", "h3")}
+    guild = self.board(nagano=3, edo=1)
+    game.auction_for_slot(WORLD, guild, DAY, states, list(states))
+    trips = guild["auction"]["trips"]
+    self.assertEqual((trips["h1"], trips["h2"]), ("nagano", "nagano"))  # 余りは 3 → 2 → 1
+    self.assertIn(trips["h3"], ("nagano", "edo"))  # どちらも余りは 1
+    for s in states.values():
+      day_of(s, guild=guild).take_quest("kofu")
+      self.assertEqual((s["quest"]["type"], s["quest"]["place"]), ("patrol", trips[s["id"]]))
+
+  def test_trip_counts_people_there_and_on_the_way(self):
+    """その町にいる人・向かっている人の数を、依頼の余りから引く（#806）。"""
+    guild = self.board(nagano=2, edo=2)
+    there = hero("h2", place="nagano")
+    coming = hero("h3", place="edo")
+    coming["quest"] = game.patrol(WORLD, hero("h3", place="kofu"), random.Random(0), "nagano")
+    states = {"h1": hero("h1", place="kofu"), "h2": there, "h3": coming}
+    spare = game.spare_quests(WORLD, guild, states, {})
+    self.assertEqual((spare["nagano"], spare["edo"], spare["kofu"]), (0, 2, -1))
+    self.assertEqual(game.trip_town(WORLD, states["h1"], spare, random.Random(0)), "edo")
+
+  def test_trip_breaks_ties_by_the_goal_and_yields_to_ready_towns(self):
+    s = hero(place="kofu", goals=["hex"])
+    flat_spare = dict.fromkeys(WORLD["towns"], 0)
+    self.assertEqual({game.trip_town(WORLD, s, flat_spare, random.Random(i)) for i in range(20)}, {"sumpu"})
+    with mock.patch.object(game, "ready_towns", return_value=["edo"]):
+      self.assertIsNone(game.trip_town(WORLD, s, flat_spare | {"nagano": 5}, random.Random(0)))
+
+  def test_failed_quest_is_open_again_at_the_next_action(self):
+    """失敗した依頼は、張り出しを待たず、次の行動の糶で受けられる。達成した依頼の枠は、次の張り出しまで変わらない（#806）。"""
+    guild = self.board()
+    failed, done = guild["towns"]["kofu"][:2]
+    failed.update(status="failed", holder="h9", progress=1)
+    done.update(status="done", holder="h8")
+    before = [e["id"] for e in guild["towns"]["kofu"]]
+    states = {"h1": hero("h1", place="kofu", last_date=DAY.isoformat(), slots=1)}
+    game.auction_for_slot(WORLD, guild, DAY, states, ["h1"], 1)
+    self.assertEqual([e["id"] for e in guild["towns"]["kofu"]], before)
+    self.assertEqual(
+      (failed["status"], failed["holder"], failed["returned"], failed["progress"]), ("open", None, True, 0)
+    )
+    self.assertEqual(done["status"], "done")
+    self.assertEqual(guild["auction"]["won"], {"h1": failed["id"]})
+
+  def test_failed_boss_does_not_come_back_after_its_last_posting(self):
+    guild = game.new_guild()
+    guild["areas"] = {"bando": {"elites": WORLD["season"]["combat"]["party"]["boss"]["wake_after"]}}
+    game.refresh_guild(WORLD, guild, DAY)
+    (boss,) = board_of(guild, "boss")
+    n = WORLD["season"]["combat"]["party"]["boss"]["open_days"]
+    for k, status in ((n - 1, "open"), (n, "failed")):
+      boss.update(status="failed", holder=["h1"])
+      game.reopen_failed(WORLD, guild, *at(k))
+      self.assertEqual(boss["status"], status)
+
+  def test_failed_quest_on_a_newer_board_is_left_alone(self):
+    """遅れているもののふがさかのぼって進めるとき、先の回の高札の失敗は戻さない。"""
+    guild = self.board()
+    guild["towns"]["kofu"][0].update(status="failed", holder="h9")
+    game.reopen_failed(WORLD, guild, DAY - timedelta(days=1), 0)
+    self.assertEqual(guild["towns"]["kofu"][0]["status"], "failed")
+
 
 class DuelTest(unittest.TestCase):
   def test_duel_uses_full_hp_and_leaves_state_alone(self):

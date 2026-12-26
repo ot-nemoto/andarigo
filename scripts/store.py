@@ -269,6 +269,7 @@ def auction_ok(auction) -> bool:
     type(auction.get("slot")) is int
     and isinstance(auction.get("bidders"), list)
     and all(isinstance(auction.get(k), dict) for k in ("won", "notes", "parties"))
+    and isinstance(auction.get("trips", {}), dict)  # #806 より前の糶にはない
     and all(isinstance(v, list) for v in auction["notes"].values())
     and all(
       isinstance(p, dict) and isinstance(p.get("members"), list) and isinstance(p.get("names"), dict)

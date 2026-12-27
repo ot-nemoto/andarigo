@@ -16,6 +16,7 @@ runs:
         artifact-ids: ${{ inputs.artifact-id }}
         path: ${{ runner.temp }}/state-input
 
+    # アーティファクトに skill-power.json（スキルの強さの結果。#821）が入っていれば、state-input に置いたままにする
     - shell: bash
       run: |
         rm -rf .state

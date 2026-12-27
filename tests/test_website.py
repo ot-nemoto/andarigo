@@ -128,6 +128,21 @@ class SiteTest(unittest.TestCase):
         website.main()
       load.assert_not_called()
 
+  def test_site_is_written_without_a_skill_power_file(self):
+    """スキルの強さの結果がない・壊れているときも、公開は止めない（#821）。"""
+    broken = self.out.parent / "skill-power.json"
+    broken.write_text("{")
+    for path in (self.out.parent / "none.json", broken):
+      argv = ["website.py", str(self.out), "--skill-power", str(path)]
+      with (
+        self.subTest(path=path),
+        mock.patch.object(sys, "argv", argv),
+        mock.patch.object(training, "cached_report", return_value=None),
+        mock.patch.object(website.store, "current_entries", return_value=[]),
+      ):
+        self.assertEqual(website.main(), 0)
+      self.assertIn("まだ測っていません", (self.out / "training.html").read_text(encoding="utf-8"))
+
   def test_out_dir_is_rebuilt(self):
     website.write_site(WORLD, [], DAY, {}, self.out)
     (self.out / "old.html").write_text("x")

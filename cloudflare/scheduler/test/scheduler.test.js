@@ -37,11 +37,11 @@ describe("daysLeft", () => {
 });
 
 describe("jobsAt", () => {
-  it("JST の時刻ごとに、本番と開発の同じバッチを動かす", () => {
+  it("JST の時刻ごとに、本番と開発の同じものを動かす", () => {
     const jst = {};
     for (let utc = 0; utc < 24; utc++) {
       const jobs = jobsAt(utc);
-      const batches = [...new Set(jobs.map((j) => j.inputs.batch))];
+      const batches = [...new Set(jobs.map((j) => j.inputs?.batch ?? j.workflow))];
       if (jobs.length) assert.deepEqual(jobs.map((j) => j.ref), ["master", "develop"]);
       jst[(utc + 9) % 24] = batches;
     }
@@ -50,7 +50,7 @@ describe("jobsAt", () => {
       1: ["act"],
       2: ["duel"],
       3: ["act"],
-      4: [],
+      4: ["skill-power.yml"],
       5: ["act"],
       6: ["board"],
       7: ["act"],
@@ -87,6 +87,13 @@ describe("jobsAt のジョブ", () => {
     assert.deepEqual(jobsAt(17), [
       { workflow: "adventure.yml", ref: "master", inputs: { batch: "duel" } },
       { workflow: "adventure.yml", ref: "develop", inputs: { batch: "duel" } },
+    ]);
+  });
+
+  it("スキルの強さは、別のワークフローを入力なしで動かす", () => {
+    assert.deepEqual(jobsAt(19), [
+      { workflow: "skill-power.yml", ref: "master" },
+      { workflow: "skill-power.yml", ref: "develop" },
     ]);
   });
 

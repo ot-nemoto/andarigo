@@ -9,6 +9,9 @@ export const WORKFLOW = "adventure.yml";
 export const GAMES = ["master", "develop"];
 // token-expiry.yml を動かすブランチ（デフォルトブランチ）
 export const DEFAULT_REF = "develop";
+// スキルの強さを測るワークフロー（#821）と、動かす時（UTC 19 時 = JST 4:17。番付と次の行動の間）
+export const SKILL_WORKFLOW = "skill-power.yml";
+export const SKILL_HOUR = 19;
 // Cron は 1 つ（毎時 17 分。wrangler.toml）。動かすものは、時刻（UTC の時）で決める（#610・#611）。JST は UTC+9
 export const CRON = "17 * * * *";
 // トークンの期限を確かめる時（UTC 22 時 = JST 7:17。1 日の 1 回目の行動）
@@ -16,6 +19,7 @@ export const DAILY_HOUR = 22;
 
 /** UTC の hour 時に動かすジョブ（{ workflow, ref, inputs }）の一覧（ない時は空）。 */
 export function jobsAt(hour) {
+  if (hour === SKILL_HOUR) return GAMES.map((ref) => ({ workflow: SKILL_WORKFLOW, ref }));
   const batch =
     hour % 2 === 0
       ? "act" // JST の奇数時（7・9・…・5 時）: 行動

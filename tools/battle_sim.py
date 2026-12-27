@@ -10,24 +10,30 @@ docs/BALANCE.md の「強さの作り方」）。
   target、大物・主は敵の型ごとのいちばん勝てる型の値の平均が best）。大物・主の合計は変えない（700・850）
   ので、大物・主の結果は参考（大物・主の強さは合わせない）
 - --stats: 能力を直に書いたもののふ（「気力,防御,武力,武芸,体力,機動,軍略,見切」の 8 つの数）と、型ごとの勝率
+- --skills: 戦法・禁呪・加護を、名簿のもののふ（もとの能力）に 1 つずつ付けたときの勝率の上がり幅
+  （サイトの調練ページの「スキルの強さ」と同じ測定。値を直す前と後を比べる。scripts/skill_power.py）
 
 使い方:
   python tools/battle_sim.py
   python tools/battle_sim.py --enemy boss
   python tools/battle_sim.py --calibrate elite -j 4
   python tools/battle_sim.py --stats 40,60,70,50,60,40,40,40
+  python tools/battle_sim.py --skills -j 4
 """
 
 from __future__ import annotations
 
 import argparse
 import contextlib
+import math
 import sys
 from multiprocessing import Pool
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import battle as B  # noqa: E402
+import skill_power  # noqa: E402
+import store  # noqa: E402
 import training  # noqa: E402
 import world as W  # noqa: E402
 
@@ -118,6 +124,25 @@ def run_calibrate(world: dict, kind: str, n: int, jobs: int) -> None:
   print_rows(world, result["table"])
 
 
+def print_skills(world: dict, duels: int, jobs: int) -> None:
+  """スキルの強さ（一騎打ちの平均の高い順）。"""
+  people = skill_power.base_subjects(world, store.load_roster(world))
+  foes = math.ceil(duels * skill_power.FOES / skill_power.DUELS)
+  result = skill_power.measure(world, people, duels, foes, jobs)
+  names, plain = skill_power.skills(world), result["plain"]
+  print(
+    f"名簿の {len(people)} 人（もとの能力）に 1 つずつ付けたときの、勝率の上がり幅（ポイント。型ごとに {duels} 戦、大物・主は 1 体ごとに {foes} 戦）。"
+    f"付けないとき: 一騎打ち {plain['duel']:.1f}%・大物 {plain['elite']:.1f}%・主 {plain['boss']:.1f}%"
+  )
+  types = list(world["season"]["types"])
+  for kind, label in (("elite", "戦法"), ("boss", "禁呪"), ("blessing", "加護")):
+    print(f"\n{label}\t平均\t合わない人\t合う人\t大物\t主\t" + "\t".join(f"対{short(world, t)}" for t in types))
+    rows = [(names[sid]["name"], x) for sid, x in result["skills"].items() if names[sid]["kind"] == kind]
+    for name, x in sorted(rows, key=lambda row: -row[1]["duel"]["mean"]):
+      values = [*(x["duel"][k] for k in ("mean", "low", "high")), x["elite"]["mean"], x["boss"]["mean"]]
+      print(name + "\t" + "\t".join(f"{v:+.1f}" for v in [*values, *(x["types"][t] for t in types)]))
+
+
 def main() -> int:
   ap = argparse.ArgumentParser(description="戦いを何度も試して、強さを測る")
   mode = ap.add_mutually_exclusive_group()
@@ -128,13 +153,18 @@ def main() -> int:
     help="敵の一律の能力の合計（standards の total）を探す（大物・主は参考。合計は変えない）",
   )
   mode.add_argument("--stats", help="能力を直に書いたもののふと、型ごとの勝率")
+  mode.add_argument("--skills", action="store_true", help="戦法・禁呪・加護を 1 つずつ付けたときの、勝率の上がり幅")
   ap.add_argument(
     "-n",
     type=int,
     default=None,
-    help=(f"組み合わせごとに戦う回数（既定: 型どうしは {training.TRIALS}、敵は standard_fights を割った数）"),
+    help=(
+      f"組み合わせごとに戦う回数（既定: 型どうしは {training.TRIALS}、敵は standard_fights を割った数、--skills は {skill_power.DUELS}）"
+    ),
   )
-  ap.add_argument("-j", type=int, default=1, help="--enemy・--calibrate で、並べて動かすプロセスの数（既定 1）")
+  ap.add_argument(
+    "-j", type=int, default=1, help="--enemy・--calibrate・--skills で、並べて動かすプロセスの数（既定 1）"
+  )
   a = ap.parse_args()
   if (a.n is not None and a.n < 1) or a.j < 1:
     ap.error("-n・-j は 1 以上にしてください")
@@ -144,6 +174,8 @@ def main() -> int:
     print_enemy(world, a.enemy, a.n or training.per_combo(world, a.enemy), a.j)
   elif a.calibrate:
     run_calibrate(world, a.calibrate, a.n or training.per_combo(world, a.calibrate), a.j)
+  elif a.skills:
+    print_skills(world, a.n or skill_power.DUELS, a.j)
   elif a.stats:
     me = parse_stats(a.stats)
     coef = world["season"]["combat"]["coef"]

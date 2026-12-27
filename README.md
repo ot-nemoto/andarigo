@@ -135,6 +135,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 | `scripts/world.py` | `world/` の読み込みと検証、最短経路の計算、物の怪の能力 |
 | `scripts/game.py` | 1 日分の進行（依頼・戦い・道場）、総当たりの番付、もののふの状態の読み書き |
 | `scripts/training.py` | 調練（型どうしの勝率、物の怪と戦ったあとの残り生命、大物・主に 1 人で勝つ割合）。サイトの調練ページと `tools/battle_sim.py` が使う |
+| `scripts/skill_power.py` | スキル（戦法・禁呪・加護）の強さの測定。1 日 1 回のバッチと `tools/battle_sim.py --skills` が使い、結果をサイトの調練ページに出す |
 | `scripts/mapsvg.py` | 地図の画像（SVG）を描く。ベースの地図（`layout.background`）があれば一番下に敷く。作り方は [docs/BASE_MAP.md](docs/BASE_MAP.md) |
 | `scripts/website.py` | サイト（絵図・番付・もののふ・町・口入れ屋・物の怪・手引き・調練・もののふの詳細の HTML）を書き出す（冒険は進めない） |
 | `scripts/rpg.py` | 名簿のもののふを 1 日分ずつ進めて（名簿に足したもののふは加える）、総当たりの番付をして、状態を保存する（`--batch` で高札の張り出し・行動（糶を含む）・番付を別々に動かせる） |
@@ -144,6 +145,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 | `.state/guild.json`（R2） | 町ごとの口入れ屋の高札（日をまたいで残る。受付中・受注中・達成・失敗） |
 | `.state/heroes/<id>.json`（R2） | もののふごとの状態・スキル・日誌・番付（形式は [docs/STATE_FORMAT.md](docs/STATE_FORMAT.md)） |
 | `.github/workflows/adventure.yml` | rpg.py を動かし、起動したブランチ（develop・master）のゲームを進めて状態を R2 に保存する。Worker が、本番は master、開発は develop で、バッチごとに動かす |
+| `.github/workflows/skill-power.yml` | skill_power.py を動かし、起動したブランチのスキルの強さを測って、結果を R2 に置く（毎日 4:17。ゲームは進めない） |
 | `cloudflare/scheduler/` | 本番と開発の毎日の実行を `workflow_dispatch` で動かす Cloudflare の Worker（Cron ごとに動かすバッチを決める）。GitHub のトークンの期限が近いと `token-expiry.yml` を動かす |
 | `.github/workflows/deploy-scheduler.yml` | develop に `cloudflare/scheduler/` の変更が入ると、Worker をテストしてデプロイする |
 | `.github/workflows/token-expiry.yml` | Worker の GitHub のトークンの期限が近いと、作り直す Issue を作る |
@@ -161,5 +163,6 @@ python scripts/website.py /tmp/site               # サイトを書き出す（�
 python tools/battle_sim.py                        # 型どうしの勝率の表（強さの調整に使う）
 python tools/battle_sim.py --enemy monster      # 型のもののふ（の組み合わせ）が、各型の敵に挑んだときの値（elite・boss も）
 python tools/battle_sim.py --calibrate monster -j 4  # 目安ちょうどになる、敵の一律の能力の合計を探す（elite・boss も。大物・主は参考）
+python tools/battle_sim.py --skills -j 4        # 戦法・禁呪・加護を 1 つずつ付けたときの、勝率の上がり幅
 python tools/battle_sim.py --stats 40,60,70,50,60,40,40,40   # 能力を直に書いたもののふと、型ごとの勝率
 ```

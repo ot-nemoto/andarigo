@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import copy
 import functools
+import json
 import math
 import os
 import shutil
@@ -38,6 +39,7 @@ import battle as B  # noqa: E402
 import common  # noqa: E402
 import game  # noqa: E402
 import mapsvg  # noqa: E402
+import skill_power  # noqa: E402
 import store  # noqa: E402
 import training  # noqa: E402
 import view  # noqa: E402
@@ -147,6 +149,27 @@ th{color:var(--sub);font-weight:normal;font-size:13px;white-space:nowrap}
 .nw{white-space:nowrap}
 .p-text{display:block;min-width:24em}
 .scroll{overflow-x:auto}
+#skills .f-row{margin:8px 0}
+.sp-row,.sp-axis{display:grid;grid-template-columns:44px minmax(0,1fr) 48px;gap:10px;align-items:center;font-size:14px}
+.sp-row{height:26px}
+.sp-row:hover{background:color-mix(in srgb,var(--c1) 10%,transparent)}
+.sp-row b+div,.sp-axis div{position:relative;height:100%}
+.sp-row i{position:absolute;top:0;bottom:0;width:1px;background:var(--line)}
+.sp-row i.zero{background:var(--sub)}
+.sp-row s{position:absolute;top:11px;height:4px;border-radius:2px;background:var(--c1);opacity:.35}
+.sp-row u{position:absolute;top:7px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--c1);
+border:2px solid var(--card)}
+.sp-axis{height:18px;font-size:11px;color:var(--sub)}
+.sp-axis span{position:absolute;transform:translateX(-50%)}
+.sp-types{min-width:560px;border-collapse:separate;border-spacing:2px;font-size:13px}
+.sp-types th,.sp-types td{text-align:center;border:0;padding:3px;white-space:nowrap}
+.sp-types td{border-radius:4px}
+.sp-types th:first-child{position:sticky;left:0;background:var(--card)}
+#sp-dots{display:block;width:100%;height:300px}
+#sp-dots text{fill:var(--sub);font-size:11px}
+#skills select{font:inherit;font-size:14px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 6px}
+#sp-tip{position:fixed;z-index:20;pointer-events:none;background:var(--ink);color:var(--card);padding:4px 10px;border-radius:6px;
+font-size:12px;line-height:1.6;white-space:pre}
 .taken{color:var(--hero);white-space:nowrap}
 .free{color:var(--sub);white-space:nowrap}
 .open{color:#15803d;white-space:nowrap}
@@ -1671,11 +1694,149 @@ def standards_text(world: dict) -> str:
   )
 
 
-def build_training(world: dict, report: dict | None) -> str:
-  """調練: 型どうしの勝率と、敵（物の怪・大物・主）の強さ（training.py。どの敵も同じ作り方で測る）。"""
+SKILL_KINDS = {"elite": "戦法", "boss": "禁呪", "blessing": "加護"}
+SKILL_VIEWS = {"base": "はじめの能力", "now": "今のもののふ"}
+SKILL_FIGHTS = {"duel": "一騎打ち", "elite": "大物", "boss": "主"}
+# スキルの強さの図。押したボタン（data-k・data-v・data-f）で描き直す。文字は esc を通して入れる
+SKILL_JS = """
+(()=>{const X=JSON.parse(document.getElementById('sp-data').textContent),$=id=>document.getElementById(id),
+esc=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),
+num=v=>(v<0?'−':'+')+Math.abs(v).toFixed(1),mean=r=>r[on.f].mean,
+on={v:Object.keys(X.views)[0],k:'elite',f:'duel'},tip=$('sp-tip');let pick='';
+const hint=e=>{const t=e.target.closest&&e.target.closest('[data-tip]');tip.hidden=!t;if(!t)return;
+tip.textContent=t.dataset.tip;tip.style.left=Math.max(4,Math.min(e.clientX+12,innerWidth-tip.offsetWidth-8))+'px';
+tip.style.top=Math.min(e.clientY+14,innerHeight-tip.offsetHeight-4)+'px';};
+addEventListener('pointermove',hint);addEventListener('pointerdown',hint);addEventListener('scroll',()=>{tip.hidden=true;});
+const rows=()=>X.views[on.v].skills.filter(r=>r.kind===on.k);
+function rank(){const R=rows().sort((a,b)=>mean(b)-mean(a)),V=X.views[on.v],
+lo=Math.min(-5,5*Math.floor(Math.min(...R.map(r=>r[on.f].low))/5)),hi=Math.max(20,5*Math.ceil(Math.max(...R.map(r=>r[on.f].high))/5)),
+step=hi-lo>30?10:5,at=v=>((v-lo)/(hi-lo)*100).toFixed(2)+'%',ticks=[];
+for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step)ticks.push(v);
+$('sp-plain').textContent=V.plain[on.f].toFixed(1)+'%';
+$('sp-rank').innerHTML=R.map(r=>{const g=r[on.f];return `<div class="sp-row" data-tip="${esc(r.name)}（${esc(r.by)}）\n平均 ${num(g.mean)}\n合う人 ${num(g.high)}・合わない人 ${num(g.low)}\n測った人 ${r.people} 人">`+
+`<b>${esc(r.name)}</b><div>${ticks.map(v=>`<i${v?'':' class="zero"'} style="left:${at(v)}"></i>`).join('')}`+
+`<s style="left:${at(g.low)};right:calc(100% - ${at(g.high)})"></s><u style="left:${at(g.mean)}"></u></div><span class="num">${num(g.mean)}</span></div>`;}).join('')+
+`<div class="sp-axis"><b></b><div>${ticks.map(v=>`<span style="left:${at(v)}">${v>0?'+':v<0?'−':''}${Math.abs(v)}</span>`).join('')}</div></div>`;}
+function types(){const R=rows().sort((a,b)=>b.duel.mean-a.duel.mean),T=X.types.filter(t=>R.every(r=>t.id in r.types)),
+top=Math.max(12,...R.flatMap(r=>T.map(t=>r.types[t.id])));
+$('sp-types').innerHTML='<tr><th></th>'+T.map(t=>`<th>${esc(t.name)}</th>`).join('')+'</tr>'+R.map(r=>`<tr><th scope="row">${esc(r.name)}</th>`+
+T.map(t=>{const v=r.types[t.id];return `<td data-tip="${esc(r.name)} → ${esc(t.name)} ${num(v)}" style="background:color-mix(in srgb,var(--c1) ${(Math.max(0,v/top)*55).toFixed(0)}%,transparent)">${num(v)}</td>`;}).join('')+'</tr>').join('');}
+function dots(){const r=rows().find(r=>r.id===pick),svg=$('sp-dots'),w=svg.clientWidth||600,P=X.views[on.v].people,
+D=r.gains.map((g,i)=>[r.stats[i],g,P[i]]).filter(d=>d[1]!==null),mx=20*Math.ceil(Math.max(100,...D.map(d=>d[0]))/20),
+hi=Math.max(20,...D.map(d=>d[1]))+2,lo=Math.min(-6,...D.map(d=>d[1]))-2,x=v=>44+v/mx*(w-60),y=v=>10+(hi-v)/(hi-lo)*250;
+let h='';for(let v=Math.ceil(lo/10)*10;v<=hi;v+=10)h+=`<line x1="44" x2="${w-16}" y1="${y(v)}" y2="${y(v)}" stroke="var(${v?'--line':'--sub'})"/><text x="38" y="${y(v)+4}" text-anchor="end">${v>0?'+':v<0?'−':''}${Math.abs(v)}</text>`;
+for(let v=0;v<=mx;v+=mx>160?40:20)h+=`<text x="${x(v)}" y="277" text-anchor="middle">${v}</text>`;
+h+=`<text x="${w/2+14}" y="294" text-anchor="middle">${esc(r.by)}${r.by.includes('・')?'の平均':''}</text>`;
+h+=D.map(d=>`<circle cx="${x(d[0])}" cy="${y(d[1])}" r="5" fill="var(--c1)" stroke="var(--card)" stroke-width="2"/>`).join('')+
+D.map(d=>`<circle data-tip="${esc(d[2])}\n${esc(r.by)} ${Math.round(d[0])}\n${num(d[1])}" cx="${x(d[0])}" cy="${y(d[1])}" r="11" fill="transparent"/>`).join('');
+svg.setAttribute('viewBox',`0 0 ${w} 300`);svg.innerHTML=h;}
+function draw(){document.querySelectorAll('#skills [data-set]').forEach(b=>b.setAttribute('aria-pressed',String(on[b.dataset.set]===b.dataset.to)));
+document.querySelectorAll('#skills [data-view]').forEach(e=>{e.hidden=e.dataset.view!==on.v;});
+const R=rows();$('sp-body').hidden=!R.length;$('sp-none').hidden=!!R.length;if(!R.length)return;
+if(!R.some(r=>r.id===pick))pick=R[0].id;
+$('sp-pick').innerHTML=R.map(r=>`<option value="${esc(r.id)}"${r.id===pick?' selected':''}>${esc(r.name)}（${esc(r.by)}）</option>`).join('');
+rank();types();dots();}
+document.querySelectorAll('#skills [data-set]').forEach(b=>b.addEventListener('click',()=>{on[b.dataset.set]=b.dataset.to;draw();}));
+$('sp-pick').addEventListener('change',e=>{pick=e.target.value;dots();});
+addEventListener('resize',()=>{if(rows().length)dots();});
+$('sp-app').hidden=false;draw();})();
+"""
+
+
+def skill_section(world: dict, views: dict[str, dict], rules: str) -> tuple[str, str]:
+  """調練ページの「スキルの強さ」（HTML と script）。views は skill_power.load の戻り値（1 日 1 回のバッチが測ったもの）、
+  rules は今の決まりの印（測ったときと違えば、そう書く）。"""
+  known = skill_power.skills(world)
+  shown = {v: x for v, x in views.items() if any(sid in known for sid in x["skills"])}
+  head = '<h2 id="skills-title">スキルの強さ</h2>'
+  if not shown:
+    return head + '<section class="card" id="skills"><p>まだ測っていません（1 日 1 回測ります）。</p></section>', ""
+  data = {
+    "types": [{"id": t, "name": x["name"]} for t, x in world["season"]["types"].items()],
+    "views": {
+      v: {
+        "people": x["people"],
+        "plain": x["plain"],
+        "skills": [
+          {
+            "id": sid,
+            **known[sid],
+            "by": "・".join(B.STAT_NAMES[k] for k in skill_power.skill_stats(world, sid)),
+            **row,
+          }
+          for sid, row in x["skills"].items()
+          if sid in known
+        ],
+      }
+      for v, x in shown.items()
+    },
+  }
+
+  def buttons(key: str, label: str, items: dict[str, str]) -> str:
+    return (
+      f'<div class="f-row"><span class="f-label">{label}</span>'
+      + "".join(
+        f'<button type="button" class="chip" data-set="{key}" data-to="{k}" aria-pressed="false">{name}</button>'
+        for k, name in items.items()
+      )
+      + "</div>"
+    )
+
+  about = {
+    "base": "名簿の {n} 人の、もとの能力だけ（特性・はじめて討った分・戦法・加護は入れない）。日によって変わらない基準。",
+    "now": "今のもののふ {n} 人（特性・はじめて討った分・覚えている戦法なども込み）。もう持っている人は、そのスキルでは測らない。",
+  }
+  notes = "".join(
+    f'<p class="note" data-view="{v}" hidden>{about[v].format(n=len(x["people"]))}'
+    f"{date_time(x['measured'])}に測定。"
+    + ("<b>測ったあとに決まりが変わっている（次に測るまで、前の決まりの値）。</b>" if x["rules"] != rules else "")
+    + "</p>"
+    for v, x in shown.items()
+  )
+  kinds = {k: f"{name} {sum(x['kind'] == k for x in known.values())}" for k, name in SKILL_KINDS.items()}
+  grown = f"{skill_power.GROWN * world['season']['hero']['total']:g}"
+  blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
+  html = (
+    head + "<p>もののふに 1 つずつ付けて戦わせ、付けないときより勝率が何ポイント上がるかを測ったもの"
+    "（同じ乱数で比べる。1 日 1 回測る）。</p>"
+    '<noscript><p class="card">図を見るには JavaScript が要ります。</p></noscript>'
+    '<div id="skills"><div id="sp-app" hidden>'
+    + buttons("v", "測る人", {v: SKILL_VIEWS[v] for v in shown})
+    + notes
+    + buttons("k", "スキル", kinds)
+    + '<p id="sp-none" class="card" hidden>測れる人がいません。</p><div id="sp-body">'
+    '<section class="card"><h3>どれくらい強いか</h3>'
+    + buttons("f", "相手", SKILL_FIGHTS)
+    + '<div id="sp-rank"></div><p class="note">点は全員の平均、帯は合わない人から合う人まで（下と上の 6 分の 1 ずつの平均。'
+    '1 人ごとの揺れの分、少し広めに出る）。付けないときの勝率は <span id="sp-plain"></span>。一騎打ちの相手は 8 つの型。'
+    f"大物・主には、能力の合計が {grown} になるまで伸ばして挑む（育ったつもり）。平均は、一騎打ちで ±1 ほど揺れる（戦う数の少ない主は、もっと揺れる）。</p></section>"
+    '<section class="card"><h3>どの型の相手に効くか</h3><div class="scroll"><table class="sp-types" id="sp-types"></table></div>'
+    '<p class="note">一騎打ちの上がり幅（全員の平均）。色が濃いほど効く。±3 ほどは揺れ。</p></section>'
+    '<section class="card"><h3>だれに合うか</h3><div class="f-row"><select id="sp-pick" aria-label="スキル"></select></div>'
+    '<svg id="sp-dots" role="img" aria-label="もののふごとの、元になる能力と一騎打ちの上がり幅"></svg>'
+    '<p class="note">点は 1 人。右ほど、スキルの元になる能力が高い。上ほど、一騎打ちの勝率が上がる。1 人の値は ±5 ほど揺れる。</p></section>'
+    '</div></div><div id="sp-tip" hidden></div></div>'
+    f'<script type="application/json" id="sp-data">{blob}</script>'
+  )
+  return html, SKILL_JS
+
+
+def date_time(text: str) -> str:
+  """日時（ISO 形式）の表示（例: 12/27 4:19）。"""
+  t = datetime.fromisoformat(text)
+  return f"{t.month}/{t.day} {t.hour}:{t.minute:02d}"
+
+
+def build_training(
+  world: dict, report: dict | None, skill_views: dict[str, dict] | None = None, skill_rules: str = ""
+) -> str:
+  """調練: 型どうしの勝率と、敵（物の怪・大物・主）の強さ（training.py。どの敵も同じ作り方で測る）、スキルの強さ（skill_power.py）。"""
+  skills, script = skill_section(world, skill_views or {}, skill_rules)
   title = "<h2>調練</h2>"
   if report is None:
-    return page("調練", title + "<p>調練結果はサイトの公開時に生成されます。</p>", "training.html")
+    return page(
+      "調練", title + "<p>調練結果はサイトの公開時に生成されます。</p>" + skills, "training.html", script=script
+    )
   types = world["season"]["types"]
   name = {t: escape(x["name"]) for t, x in types.items()}  # もののふの型名（組み合わせ・型どうし）
   foe_name = {t: escape(x["monster_name"]) for t, x in types.items()}  # 物の怪・大物・主の型名
@@ -1771,15 +1932,17 @@ def build_training(world: dict, report: dict | None) -> str:
     f"<p>型の配分そのままのもののふ（スキルなし・生命が満タン）で戦わせた結果。型どうしは組み合わせごとに {report['trials']:,} 回。"
     f"物の怪・大物・主の能力の合計は、種類ごとに一律（{totals_text(world)}）。どれも同じ測り方で確かめている"
     f"（型どおりのもののふが 1 人で挑み、物の怪は全体の平均、大物・主はいちばん勝てる型の値を目安と比べる。敵は同じ型でも能力が違うので、型ごとに、物の怪はその型の物の怪すべて、大物・主は、物の怪と同じ作り方で合計と条件をそろえた見本 {training.SAMPLES} 体と戦ってならす。{standards_text(world)}）。"
-    '型の説明は<a href="guide.html">手引き</a>。</p>'
+    '型の説明は<a href="guide.html">手引き</a>。戦法・禁呪・加護の強さは<a href="#skills-title">スキルの強さ</a>。</p>'
   )
   return page(
     "調練",
     title
     + intro
     + type_matrix(report["types"])
-    + "".join(enemy_card(kind, std) for kind, std in standards.items() if isinstance(std, dict) and "table" in std),
+    + "".join(enemy_card(kind, std) for kind, std in standards.items() if isinstance(std, dict) and "table" in std)
+    + skills,
     "training.html",
+    script=script,
   )
 
 
@@ -2110,6 +2273,8 @@ def write_site(
   out: Path,
   *,
   training_report: dict | None = None,
+  skill_views: dict[str, dict] | None = None,
+  skill_rules: str = "",
 ) -> list[Path]:
   """サイトを out に書き出す（out の中身は作り直す）。書き出したファイルの一覧を返す。"""
   check_out(out)
@@ -2128,7 +2293,7 @@ def write_site(
     "guild.html": build_guild(world, entries, today, guild),
     "monsters.html": build_monsters(world),
     "guide.html": build_guide(world),
-    "training.html": build_training(world, training_report),
+    "training.html": build_training(world, training_report, skill_views, skill_rules),
     "towns.html": build_towns(world),
   }
   for i, (hero, state) in enumerate(entries):  # 前後は一覧と同じ順。端は最初・最後につなぐ（#388）
@@ -2154,6 +2319,11 @@ def main() -> int:
   ap.add_argument("out", help="書き出す先のディレクトリ（中身は作り直す）")
   ap.add_argument("--date", help="表示する日付（既定はもののふを最後に進めた日。まだ誰も進めていなければ今日の JST）")
   ap.add_argument("--training-cache", type=Path, help="調練結果を再利用するファイル")
+  ap.add_argument(
+    "--skill-power",
+    type=Path,
+    help="スキルの強さの結果（skill_power.py が書いたもの。なければ、まだ測っていないと出す）",
+  )
   ap.add_argument("--version", default="dev", help="表示する版（例: v0.1.5、v0.1.5-dev。既定は dev）")
   a = ap.parse_args()
   global VERSION
@@ -2172,7 +2342,11 @@ def main() -> int:
   report = training.cached_report(world, a.training_cache)
   guild = store.load_guild()
   game.prune_guild(world, guild)  # もう受けられない依頼は出さない（#714）
-  written = write_site(world, entries, today, guild, out, training_report=report)
+  skill_views = skill_power.load(a.skill_power)
+  skill_rules = skill_power.rules(world, store.load_roster(world)) if skill_views else ""
+  written = write_site(
+    world, entries, today, guild, out, training_report=report, skill_views=skill_views, skill_rules=skill_rules
+  )
   print(f"{a.out} に {len(written)} ファイルを書き出しました")
   return 0
 

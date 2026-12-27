@@ -803,45 +803,32 @@ class PagesTest(unittest.TestCase):
     ]
     html = website.build_towns(WORLD, entries)
 
-    def where(town: str) -> list[tuple[str, list[tuple[str, str, str]]]]:
+    def where(town: str) -> list[tuple[str, str, str]]:
       cell = html.split(f'id="{town}"')[1].split("<th>もののふ</th><td>")[1].split("</td>")[0]
-      if cell == "なし":
-        return []
-      return [
-        (label, re.findall(r'<a href="heroes/(\w+)\.html" title="([^"]+)" aria-label="[^"]+">([^<]+)</a>', icons))
-        for label, icons in re.findall(r'<div class="where"><span>([^<]+)</span><div>(.*?)</div></div>', cell)
-      ]
+      icon = r'<a href="heroes/(\w+)\.html" title="([^"]+)" aria-label="[^"]+">([^<]+)</a>'
+      self.assertEqual(re.sub(icon, "", cell), "なし" if cell == "なし" else '<div class="where"></div>')  # 記号だけ
+      return re.findall(icon, cell)
 
     name = {i: website.escape(website.store.full_name({"id": i, "name": n})) for i, n in zip(ids, names, strict=True)}
     foe = WORLD["monsters"][monster]["name"]
     self.assertEqual(
-      where("edo"),
-      [
-        ("滞在 2", [("h1", name["h1"], "👤"), ("h5", name["h5"], "👤")]),
-        ("討伐中 1", [("h2", f"{name['h2']}（{foe} 1/3）", "⚔️")]),
-      ],
+      where("edo"), [("h1", name["h1"], "👤"), ("h5", name["h5"], "👤"), ("h2", f"{name['h2']}（{foe} 1/3）", "⚔️")]
     )
     self.assertEqual(
       where("odawara"),
       [
-        (
-          "向かっている 2",
-          [
-            ("h4", f"{name['h4']}（あと 1 行動で着く）", "🚶"),
-            ("h3", f"{name['h3']}（駿府へ配達・あと 3 行動で着く）", "📦"),
-          ],
-        )
+        ("h4", f"{name['h4']}（あと 1 行動で着く）", "🚶"),
+        ("h3", f"{name['h3']}（駿府へ配達・あと 3 行動で着く）", "📦"),
       ],
     )
     self.assertEqual(
       where("kofu"),
       [
-        ("滞在 1", [("h6", f"{name['h6']}（駿府へ配達）", "👤")]),
-        ("討伐中 1", [("h8", f"{name['h8']}（{lord['name']}討伐（向かう））", "👹")]),
+        ("h6", f"{name['h6']}（駿府へ配達）", "👤"),
+        ("h8", f"{name['h8']}（{lord['name']}討伐（向かう））", "👹"),
       ],
     )
-    coming = ("h7", f"{name['h7']}（駿府へ配達・あと 2 行動で着く）", "🚶")
-    self.assertEqual(where("sumpu"), [("向かっている 1", [coming])])
+    self.assertEqual(where("sumpu"), [("h7", f"{name['h7']}（駿府へ配達・あと 2 行動で着く）", "🚶")])
     self.assertEqual(where("nagano"), [])
     self.assertEqual(html.count('<a href="heroes/'), len(entries))
 

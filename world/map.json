@@ -43,7 +43,11 @@
  "starts": [
   "edo",
   "odawara",
-  "nagano"
+  "nagano",
+  "kyoto",
+  "osaka",
+  "utsunomiya",
+  "fukashi"
  ],
  "layout": {
   "size": [

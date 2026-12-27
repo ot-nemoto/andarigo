@@ -59,6 +59,16 @@
   {"id": "h57", "name": "藤次", "portrait": "male-90-karamatsu", "background": "05-iris-bridge"},
   {"id": "h58", "name": "主水", "portrait": "male-88-sumire", "background": "06-peony-butterflies"},
   {"id": "h59", "name": "文左", "portrait": "male-80-oguruma", "background": "07-clover-boar"},
-  {"id": "h60", "name": "仁兵衛", "portrait": "male-47-suzu", "background": "09-chrysanthemum-cup"}
+  {"id": "h60", "name": "仁兵衛", "portrait": "male-47-suzu", "background": "09-chrysanthemum-cup"},
+  {"id": "h61", "name": "重蔵", "portrait": "male-113-tetsuma", "background": "08-pampas-moon"},
+  {"id": "h62", "name": "嘉平", "portrait": "male-108-takamori", "background": "10-maple-deer"},
+  {"id": "h63", "name": "伝七", "portrait": "male-46-mikage", "background": "03-cherry-curtain"},
+  {"id": "h64", "name": "仙太", "portrait": "male-96-wakaba", "background": "02-plum-warbler"},
+  {"id": "h65", "name": "庄助", "portrait": "male-53-kokeishi", "background": "04-wisteria-cuckoo"},
+  {"id": "h66", "name": "辰之丞", "portrait": "male-109-yukimaro", "background": "12-paulownia-phoenix"},
+  {"id": "h67", "name": "音吉", "portrait": "male-78-kaorigi", "background": "11-willow-swallow"},
+  {"id": "h68", "name": "久兵衛", "portrait": "male-99-zenkai", "background": "10-maple-deer"},
+  {"id": "h69", "name": "弥太郎", "portrait": "male-115-minekage", "background": "06-peony-butterflies"},
+  {"id": "h70", "name": "鹿之助", "portrait": "male-91-shishimaru", "background": "01-pine-crane"}
  ]
 }

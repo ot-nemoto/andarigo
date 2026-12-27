@@ -5,7 +5,7 @@
   index.html          諸国絵図（拡大・移動ができる。町や霊場にマウスを乗せると説明が出る）
   ranking.html        総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順。その日と通算の勝敗・勝率も並べる）、依頼達成数・大物と主の討伐数・型ごとと地方ごとの討伐数の番付
   heroes.html         旅をしているもののふの一覧（居場所・生命・お金と丸薬・能力）
-  towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店。指南所・護摩堂・祠のない町は「なし」、開放していない町には道場を出さない）
+  towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店と、町にいる・向かっているもののふ。指南所・護摩堂・祠のない町は「なし」、開放していない町には道場を出さない）
   monsters.html       物の怪（地方・海域ごとのタブ。街道の地形の割合・生息地・型・能力。地形で絞り込める）
   skills.html         スキル（特性・戦法/禁呪・加護の説明と一覧、強さのシミュレーション。skill_power.py）
   training.html       調練（型どうしの勝率と、物の怪と戦ったあとの残り生命。training.py）
@@ -181,6 +181,8 @@ font-size:12px;line-height:1.6;white-space:pre}
 .filters{display:flex;flex-direction:column;gap:10px}
 .f-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .f-label{font-size:13px;color:var(--sub);width:5.5em}
+.where{display:flex;flex-wrap:wrap;gap:0 4px}
+.where a{font-size:18px;line-height:28px;text-decoration:none}
 .info th{width:11em;vertical-align:top;padding-top:6px}
 .closed{opacity:.75}
 .en{font-weight:normal;font-style:italic;color:var(--sub);font-size:.85em;letter-spacing:.02em}
@@ -874,8 +876,43 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
 
 
 # ---- 町 ---------------------------------------------------------------------------------
-def build_towns(world: dict) -> str:
-  """町の情報（説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店。#705 で道の行と説明の文をやめた）。全部の町を地方ごとに出す
+WHERE_MARKS = {  # 町にいる・これから着くもののふの記号（並べる順）
+  "stay": "👤",  # 滞在
+  "hunt": "⚔️",  # 討伐中（普通の討伐・大物）
+  "boss": "👹",  # 主の討伐中（霊場への行き帰りも含む）
+  "coming": "🚶",  # この町へ向かっている
+  "pass": "📦",  # 配達・護衛の通り道（届け先はもっと先の町）
+}
+
+
+def where_rows(world: dict, entries: list[tuple[dict, dict]]) -> dict[str, str]:
+  """町ごとの「もののふ」の行（#825）: 1 人 1 つの記号（その人のページへのリンク）を並べる。説明の文は出さず、名前と用事は
+  記号に乗せると出る。いる人（滞在 → 討伐中）が先で、道の途中の人を、次に着く町に、着くのが近い順に続ける（1 人は 1 か所に
+  だけ出る）。大物・主の討伐は、霊場への行き帰りも、依頼を受けた町に出す。だれもいない町は入れない。"""
+  found: dict[str, list] = {}
+  order = list(WHERE_MARKS)
+  for hero, state in entries:
+    road, quest = state["road"], state["quest"]
+    kind = quest["type"] if quest else ""
+    town = road["to"] if road else state["place"]
+    if road:
+      mark = "pass" if kind in game.CARRY_TYPES and quest["place"] != town else "coming"
+    else:
+      mark = "boss" if kind == "boss" else "hunt" if kind in ("hunt", "elite") else "stay"
+    # 旅の行き先に着いている人の「（いる町）へ旅」は書かない
+    aim = "" if mark == "stay" and quest and quest["place"] == town else view.goal(world, state)
+    notes = [x for x in (aim, f"あと {road['left']} 行動で着く" if road else "") if x]
+    text = escape(store.full_name(hero) + (f"（{'・'.join(notes)}）" if notes else ""))
+    icon = f'<a href="{hero_href(hero["id"])}" title="{text}" aria-label="{text}">{WHERE_MARKS[mark]}</a>'
+    found.setdefault(town, []).append(((1, road["left"]) if road else (0, order.index(mark)), icon))
+  return {
+    t: f'<div class="where">{"".join(icon for _, icon in sorted(people, key=lambda x: x[0]))}</div>'
+    for t, people in found.items()
+  }
+
+
+def build_towns(world: dict, entries: list[tuple[dict, dict]] = ()) -> str:
+  """町の情報（説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店・いるもののふ。#705 で道の行と説明の文をやめた）。全部の町を地方ごとに出す
   （陸の地方（開放した町のある地方が先）→ 海域 → その他。area_groups）。指南所・護摩堂・祠はどの町にも行を出し、ない町は「なし」。
   開放していない町には道場を出さない。"""
   cfg = world["season"]
@@ -912,6 +949,7 @@ def build_towns(world: dict) -> str:
     f"最大生命の {cfg['rest_heal_rate']:.0%} 回復）</span>"
   )
   shop = f"💊丸薬 {cfg['potion']['price']}文"
+  where = where_rows(world, entries)
 
   def rows_of(town: str) -> list[tuple[str, str]]:
     slots = game.quests_per_day(world, town)
@@ -926,6 +964,7 @@ def build_towns(world: dict) -> str:
       ("祠", "<br>".join(shrine(town)) or "なし"),
       ("旅籠", inn),
       ("店", shop),
+      ("もののふ", where.get(town, "なし")),
     ]
 
   def card(town: str) -> str:
@@ -2377,7 +2416,7 @@ def write_site(
     "skills.html": build_skills(world, skill_views, skill_rules),
     "guide.html": build_guide(world),
     "training.html": build_training(world, training_report),
-    "towns.html": build_towns(world),
+    "towns.html": build_towns(world, entries),
   }
   for i, (hero, state) in enumerate(entries):  # 前後は一覧と同じ順。端は最初・最後につなぐ（#388）
     others = len(entries) > 1

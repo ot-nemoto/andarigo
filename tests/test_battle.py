@@ -747,6 +747,15 @@ class ArtTest(unittest.TestCase):
     op["cm"] = 0.5
     self.hit(me, op, FixedRng(0.999))
     self.assertAlmostEqual(op["cm"], 0.5 + B.DREAM_DELAY)
+    waits = []
+    for asleep in (False, True):  # 近間に入る前（縮地で先に攻めたとき）に眠らせても、最初の一撃が遅れる
+      foe = B.fighter(TYPES["剣豪"])
+      B._ready(foe, [me])
+      if asleep:
+        self.hit(me, foe, FixedRng(0.999))
+      B._close_in(foe, me, B.DEFAULT_COEF["approach"], B.DEFAULT_COEF)
+      waits.append(foe["cm"])
+    self.assertAlmostEqual(waits[1], waits[0] + B.DREAM_DELAY)
     B._clear(op)
     self.assertNotIn("asleep", op)
 

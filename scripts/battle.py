@@ -454,6 +454,8 @@ def _close_in(me: dict, op: dict, t: float, c: dict) -> None:
   if not me.get("near") and t >= c["approach"] - me["fx"].get("blitz", 0.0) - 1e-9:
     me["near"] = True
     me["cm"] = _first_wait(me, op, c)
+    if me.get("asleep"):  # 近間に入る前に、縮地の相手の夢幻で眠っていた
+      me["cm"] += DREAM_DELAY
 
 
 def _attack(s: dict, c: dict) -> float:

@@ -47,7 +47,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 もののふは名簿（`world/roster.json`）に書いて投入し、あとは眺めるだけです（最大 60 人）。見る場所は次のとおりです。
 
 - **サイト「Andarigo」**（Cloudflare Pages。本番 https://andarigo.pages.dev/ 、開発 https://develop.andarigo.pages.dev/ ）: 最初のページは絵図（拡大・移動ができ、右上のボタンで道の上の行動回数と町・霊場の名前を出したり消したりできる。町や霊場の印にマウスを乗せると説明が出る）。ほかに
-  番付（総当たりの番付と、その日と通算の勝敗・勝率、依頼達成数（討伐・配達・護衛）、大物・主の討伐数、物の怪の型ごと・地方と海域ごとの討伐数の番付（数え方は討伐の内訳と同じ。0 体の人と、だれも倒していない地方は出さない））、もののふの一覧、町の情報（地方ごとのタブ。島の町は海域のタブ。説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店。地方のあとに海域のタブ）、町ごとの口入れ屋の高札（地方ごとのタブ。島の町は海域のタブ。依頼の種類で絞り込める）、物の怪の一覧（地方と海域ごとのタブ。街道の地形の割合の円グラフと、生息地・型・能力。地形で絞り込める）、手引き（プレイヤー向けの決まり。能力・型・特性・戦法・戦いの決まり・依頼・旅）、調練（型どうしの勝率と、物の怪と戦ったあとの残り生命。`scripts/training.py`）、もののふごとの詳細。
+  番付（総当たりの番付と、その日と通算の勝敗・勝率、依頼達成数（討伐・配達・護衛）、大物・主の討伐数、物の怪の型ごと・地方と海域ごとの討伐数の番付（数え方は討伐の内訳と同じ。0 体の人と、だれも倒していない地方は出さない））、もののふの一覧、町の情報（地方ごとのタブ。島の町は海域のタブ。説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店と、町にいる・向かっているもののふ。地方のあとに海域のタブ）、町ごとの口入れ屋の高札（地方ごとのタブ。島の町は海域のタブ。依頼の種類で絞り込める）、物の怪の一覧（地方と海域ごとのタブ。街道の地形の割合の円グラフと、生息地・型・能力。地形で絞り込める）、スキル（特性・戦法/禁呪・加護の説明と一覧と、強さのシミュレーション）、手引き（プレイヤー向けの決まり。能力・型・戦いの決まり・依頼・旅）、調練（型どうしの勝率と、物の怪と戦ったあとの残り生命。`scripts/training.py`）、もののふごとの詳細。
   `scripts/website.py` が状態（R2 から取得した `.state/`）と `world/` から書き出し、`pages.yml` が実行のあとと、master への push のあとに公開する（書き出したファイルはコミットしない）
 
 サイトのもののふごとの詳細のページ（`heroes/<id>.html`）は、上から次のように並びます（狭い画面では縦に並ぶ）。
@@ -135,8 +135,9 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 | `scripts/world.py` | `world/` の読み込みと検証、最短経路の計算、物の怪の能力 |
 | `scripts/game.py` | 1 日分の進行（依頼・戦い・道場）、総当たりの番付、もののふの状態の読み書き |
 | `scripts/training.py` | 調練（型どうしの勝率、物の怪と戦ったあとの残り生命、大物・主に 1 人で勝つ割合）。サイトの調練ページと `tools/battle_sim.py` が使う |
+| `scripts/skill_power.py` | スキル（戦法・禁呪・加護）の強さの測定。1 日 1 回のバッチと `tools/battle_sim.py --skills` が使い、結果をサイトのスキルのページに出す |
 | `scripts/mapsvg.py` | 地図の画像（SVG）を描く。ベースの地図（`layout.background`）があれば一番下に敷く。作り方は [docs/BASE_MAP.md](docs/BASE_MAP.md) |
-| `scripts/website.py` | サイト（絵図・番付・もののふ・町・口入れ屋・物の怪・手引き・調練・もののふの詳細の HTML）を書き出す（冒険は進めない） |
+| `scripts/website.py` | サイト（絵図・番付・もののふ・町・口入れ屋・物の怪・スキル・手引き・調練・もののふの詳細の HTML）を書き出す（冒険は進めない） |
 | `scripts/rpg.py` | 名簿のもののふを 1 日分ずつ進めて（名簿に足したもののふは加える）、総当たりの番付をして、状態を保存する（`--batch` で高札の張り出し・行動（糶を含む）・番付を別々に動かせる） |
 | `scripts/view.py` | もののふの見た目（カードやページに出す文章・番付の並べ方）。状態を読むだけで、ファイルも API も触らない。`rpg.py` と `website.py` の両方から使う |
 | `scripts/store.py` | 名簿（`world/roster.json`）の読み込みと検証、もののふの状態・口入れ屋の高札（`.state/`）の読み書き。`rpg.py` と `website.py` の両方から使う |
@@ -144,6 +145,7 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 | `.state/guild.json`（R2） | 町ごとの口入れ屋の高札（日をまたいで残る。受付中・受注中・達成・失敗） |
 | `.state/heroes/<id>.json`（R2） | もののふごとの状態・スキル・日誌・番付（形式は [docs/STATE_FORMAT.md](docs/STATE_FORMAT.md)） |
 | `.github/workflows/adventure.yml` | rpg.py を動かし、起動したブランチ（develop・master）のゲームを進めて状態を R2 に保存する。Worker が、本番は master、開発は develop で、バッチごとに動かす |
+| `.github/workflows/skill-power.yml` | skill_power.py を動かし、起動したブランチのスキルの強さを測って、結果を R2 に置く（毎日 4:17。ゲームは進めない） |
 | `cloudflare/scheduler/` | 本番と開発の毎日の実行を `workflow_dispatch` で動かす Cloudflare の Worker（Cron ごとに動かすバッチを決める）。GitHub のトークンの期限が近いと `token-expiry.yml` を動かす |
 | `.github/workflows/deploy-scheduler.yml` | develop に `cloudflare/scheduler/` の変更が入ると、Worker をテストしてデプロイする |
 | `.github/workflows/token-expiry.yml` | Worker の GitHub のトークンの期限が近いと、作り直す Issue を作る |
@@ -161,5 +163,6 @@ python scripts/website.py /tmp/site               # サイトを書き出す（�
 python tools/battle_sim.py                        # 型どうしの勝率の表（強さの調整に使う）
 python tools/battle_sim.py --enemy monster      # 型のもののふ（の組み合わせ）が、各型の敵に挑んだときの値（elite・boss も）
 python tools/battle_sim.py --calibrate monster -j 4  # 目安ちょうどになる、敵の一律の能力の合計を探す（elite・boss も。大物・主は参考）
+python tools/battle_sim.py --skills -j 4        # 戦法・禁呪・加護を 1 つずつ付けたときの、勝率の上がり幅
 python tools/battle_sim.py --stats 40,60,70,50,60,40,40,40   # 能力を直に書いたもののふと、型ごとの勝率
 ```

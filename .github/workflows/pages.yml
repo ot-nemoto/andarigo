@@ -174,11 +174,24 @@ jobs:
           api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
 
+      # スキルの強さの結果（skill-power.yml が測って置く。#821）。公開では測らない。取得できなくても公開は止めない
+      # （スキルのページに「まだ測っていない」と出る。get-skills のない版の action が動くときも、ここは失敗して先に進む）
+      - uses: ./.github/actions/r2-state
+        continue-on-error: true
+        with:
+          mode: get-skills
+          branch: ${{ steps.game.outputs.game }}
+          file: ${{ runner.temp }}/skill-power.json
+          api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+
       - id: upload
         uses: actions/upload-artifact@v7
         with:
           name: game-state-${{ needs.resolve.outputs.branch }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/state.tar.gz
+          path: |
+            ${{ runner.temp }}/state.tar.gz
+            ${{ runner.temp }}/skill-power.json
           if-no-files-found: error
           retention-days: 1
 
@@ -345,7 +358,7 @@ jobs:
       - name: Generate pages
         env:
           VERSION: ${{ needs.version.outputs.version }}
-        run: python scripts/website.py _site --training-cache "$RUNNER_TEMP/cryepis-training.json" --version "$VERSION"
+        run: python scripts/website.py _site --training-cache "$RUNNER_TEMP/cryepis-training.json" --skill-power "$RUNNER_TEMP/state-input/skill-power.json" --version "$VERSION"
 
       - id: upload
         uses: actions/upload-artifact@v7

@@ -5,10 +5,11 @@
   index.html          諸国絵図（拡大・移動ができる。町や霊場にマウスを乗せると説明が出る）
   ranking.html        総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順。その日と通算の勝敗・勝率も並べる）、依頼達成数・大物と主の討伐数・型ごとと地方ごとの討伐数の番付
   heroes.html         旅をしているもののふの一覧（居場所・生命・お金と丸薬・能力）
-  towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店。指南所・護摩堂・祠のない町は「なし」、開放していない町には道場を出さない）
+  towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店と、町にいる・向かっているもののふ。指南所・護摩堂・祠のない町は「なし」、開放していない町には道場を出さない）
   monsters.html       物の怪（地方・海域ごとのタブ。街道の地形の割合・生息地・型・能力。地形で絞り込める）
+  skills.html         スキル（特性・戦法/禁呪・加護の説明と一覧、強さのシミュレーション。skill_power.py）
   training.html       調練（型どうしの勝率と、物の怪と戦ったあとの残り生命。training.py）
-  guide.html          手引き（能力・型・スキル・戦いの決まり・依頼・旅の説明）
+  guide.html          手引き（能力・型・戦いの決まり・依頼・旅の説明）
   guild.html          町ごとの口入れ屋の高札（地方ごとのタブ。大物・主が先で、依頼の種類で絞り込める。受けられた依頼は 引受済）
   heroes/<id>.html    もののふごとの詳細（能力・スキル・依頼・成績・冒険の記録）
 
@@ -24,6 +25,7 @@ from __future__ import annotations
 import argparse
 import copy
 import functools
+import json
 import math
 import os
 import shutil
@@ -38,6 +40,7 @@ import battle as B  # noqa: E402
 import common  # noqa: E402
 import game  # noqa: E402
 import mapsvg  # noqa: E402
+import skill_power  # noqa: E402
 import store  # noqa: E402
 import training  # noqa: E402
 import view  # noqa: E402
@@ -60,6 +63,7 @@ PAGES = (
   ("towns.html", "町"),
   ("guild.html", "口入れ屋"),
   ("monsters.html", "物の怪"),
+  ("skills.html", "スキル"),
   ("guide.html", "手引き"),
   ("training.html", "調練"),
 )
@@ -69,13 +73,13 @@ CSS = """
 --minus:#c0262d;color-scheme:light;
 --t-plain:#a9c25d;--t-forest:#2f6b3a;--t-jungle:#3f8f4f;--t-desert:#d9b36c;--t-wetland:#4f9a8c;--t-snow:#8fc3e0;
 --t-mountain:#8a7462;--t-volcano:#c4553a;--t-sea:#3f74b5;
---plus:#15803d;
+--plus:#15803d;--over:#8a5cc2;
 --c1:#257de0;--c2:#f47230;--c3:#00b894;--c4:#f2a600;--c5:#ee7fac;--c6:#008a17}
 @media (prefers-color-scheme:dark){:root{--bg:#1f1a14;--card:#2a231b;--ink:#efe4cf;--sub:#bfae92;--line:#4a3d2c;
 --accent:#e0b878;--hero:#f87171;--minus:#f87171;color-scheme:dark;
 --t-plain:#b8d16a;--t-forest:#4f9a5c;--t-jungle:#5fb06e;--t-desert:#e3c483;--t-wetland:#62b5a6;--t-snow:#a8d4ee;
 --t-mountain:#a68d79;--t-volcano:#e07258;--t-sea:#6a9ad6;
---plus:#6ee08a;
+--plus:#6ee08a;--over:#b894ee;
 --c1:#338ced;--c2:#e76624;--c3:#00a888;--c4:#d28e05;--c5:#e24d8b;--c6:#0aac23}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 'Hiragino Sans','Hiragino Kaku Gothic ProN',
@@ -120,7 +124,12 @@ td.easy{background:#e2f1e4}
 .hc-stats{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;margin-top:4px;font-size:11px;line-height:1.55;color:var(--sub)}
 .hc-stats>div{display:flex;align-items:center;gap:6px}
 .hc-stats .hc-bar{height:6px}
-.hc-stats b{min-width:21px;font-weight:normal;text-align:right;font-variant-numeric:tabular-nums}
+.hc-stats .hc-bar{display:flex}
+.hc-stats .hc-bar i{flex:none;border-radius:0}
+.hc-stats .hc-bar i.up{background:var(--plus)}
+.hc-stats .hc-bar i.over{background:var(--over)}
+.hc-stats b{width:21px;font-weight:normal;text-align:right;font-variant-numeric:tabular-nums}
+.hc-stats small{width:20px;margin-left:-4px;font-size:10px;color:var(--plus);font-variant-numeric:tabular-nums}
 #pz{padding:0;border:0;background:none;overflow:visible;max-width:none;max-height:none}
 #pz:not([open]){display:none}
 #pz::backdrop{background:rgba(0,0,0,.7)}
@@ -142,12 +151,38 @@ th{color:var(--sub);font-weight:normal;font-size:13px;white-space:nowrap}
 .nw{white-space:nowrap}
 .p-text{display:block;min-width:24em}
 .scroll{overflow-x:auto}
+#skills .f-row{margin:8px 0}
+.sp-row,.sp-axis{display:grid;grid-template-columns:44px minmax(0,1fr) 48px;gap:10px;align-items:center;font-size:14px}
+.sp-row{height:26px}
+.sp-row:hover{background:color-mix(in srgb,var(--c1) 10%,transparent)}
+.sp-row b+div,.sp-axis div{position:relative;height:100%}
+.sp-row i{position:absolute;top:0;bottom:0;width:1px;background:var(--line)}
+.sp-row i.zero{background:var(--sub)}
+.sp-row s{position:absolute;top:11px;height:4px;border-radius:2px;background:var(--c1);opacity:.35}
+.sp-row u{position:absolute;top:7px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--c1);
+border:2px solid var(--card)}
+.sp-row em{position:absolute;top:6px;left:0;height:14px;border-radius:0 4px 4px 0;background:var(--c1)}
+.sp-how{margin:8px 0;font-size:14px}
+.sp-how b{margin-right:8px;padding:1px 8px;border-radius:4px;background:var(--line);font-size:12px}
+.sp-axis{height:18px;font-size:11px;color:var(--sub)}
+.sp-axis span{position:absolute;transform:translateX(-50%)}
+.sp-types{min-width:560px;border-collapse:separate;border-spacing:2px;font-size:13px}
+.sp-types th,.sp-types td{text-align:center;border:0;padding:3px;white-space:nowrap}
+.sp-types td{border-radius:4px}
+.sp-types th:first-child{position:sticky;left:0;background:var(--card)}
+#sp-dots{display:block;width:100%;height:300px}
+#sp-dots text{fill:var(--sub);font-size:11px}
+#skills select{font:inherit;font-size:14px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 6px}
+#sp-tip{position:fixed;z-index:20;pointer-events:none;background:var(--ink);color:var(--card);padding:4px 10px;border-radius:6px;
+font-size:12px;line-height:1.6;white-space:pre}
 .taken{color:var(--hero);white-space:nowrap}
 .free{color:var(--sub);white-space:nowrap}
 .open{color:#15803d;white-space:nowrap}
 .filters{display:flex;flex-direction:column;gap:10px}
 .f-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .f-label{font-size:13px;color:var(--sub);width:5.5em}
+.where{display:flex;flex-wrap:wrap;gap:0 4px}
+.where a{font-size:18px;line-height:28px;text-decoration:none}
 .info th{width:11em;vertical-align:top;padding-top:6px}
 .closed{opacity:.75}
 .en{font-weight:normal;font-style:italic;color:var(--sub);font-size:.85em;letter-spacing:.02em}
@@ -286,6 +321,7 @@ h2.hp-name{font-size:30px;line-height:1.2;margin:0 0 8px;border:0;padding:0;font
 .hp-meter.stat .bar{display:flex}
 .hp-meter.stat .bar i{border-radius:0;background:var(--accent)}
 .hp-meter.stat .bar i.up{background:var(--plus)}
+.hp-meter.stat .bar i.over{background:var(--over)}
 .hp-meter.stat b{text-align:right}
 .hp-meter.stat b small{font-weight:normal;color:var(--plus);margin-left:3px;font-size:11px}
 .hp-about{font-size:13px;color:var(--sub)}
@@ -614,17 +650,33 @@ def card_life(hp: int, hp_max: int) -> str:
   )
 
 
-def card_stats(world: dict, st: dict) -> str:
-  """一覧のカードの 8 つの能力（スキルの分も入れた値。2 列の横棒と数値。棒は、もとの能力の上限（200）でいっぱい。#813）。"""
-  full = world["season"]["hero"]["stat_max"]
-  return (
-    '<div class="hc-stats">'
-    + "".join(
-      f'<div>{name}<span class="hc-bar"><i style="width:{min(1, st[k] / full):.1%}"></i></span><b>{W.half_up(st[k])}</b></div>'
-      for k, name in view.STAT_SHORT.items()
-    )
-    + "</div>"
+def stat_parts(world: dict, state: dict) -> dict[str, tuple[int, int]]:
+  """8 つの能力の {能力: (もとの値, はじめて討った大物・主とスキルで上がった分)}（サイトでは分けて見せる。#819）。"""
+  st = game.stats(world, state)
+  return {k: (state["stats"][k], max(0, W.half_up(st[k]) - state["stats"][k])) for k in B.STATS}
+
+
+def stat_bar(base: int, plus: int, full: int) -> str:
+  """能力の棒の中身（もとの分と、上がった分を色で分ける。full でいっぱい。合わせて full を超えたら、棒全体を別の色にする）。"""
+  if base + plus > full:
+    return '<i class="over" style="width:100.0%"></i>'
+  return f'<i style="width:{base / full:.1%}"></i>' + (
+    f'<i class="up" style="width:{plus / full:.1%}"></i>' if plus else ""
   )
+
+
+def card_stats(world: dict, state: dict) -> str:
+  """一覧のカードの 8 つの能力（2 列の横棒と、もとの値・上がった分。棒は、もとの能力の上限（200）でいっぱいで、超えたら色を変える。#813・#819）。"""
+  full = world["season"]["hero"]["stat_max"]
+  parts = stat_parts(world, state)
+  rows = []
+  for k, name in view.STAT_SHORT.items():
+    base, plus = parts[k]
+    up = f"+{plus}" if plus else ""  # 上がっていなくても欄は残し、棒の長さをそろえる
+    rows.append(
+      f'<div>{name}<span class="hc-bar">{stat_bar(base, plus, full)}</span><b>{base}</b><small>{up}</small></div>'
+    )
+  return '<div class="hc-stats">' + "".join(rows) + "</div>"
 
 
 def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> str:
@@ -640,7 +692,7 @@ def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> 
       f"<div>{escape(view.location(world, s))}</div>"
       f"{card_life(hero['hp'], st['max_hp'])}"
       f"<div>{hero['gold']}文　{'💊' * hero['potions']}</div>"
-      f"{card_stats(world, st)}</div>" + ("</div>" if por else "")
+      f"{card_stats(world, s)}</div>" + ("</div>" if por else "")
     )
   body.append('<div class="grid">' + ("".join(heroes) or '<p class="note">まだもののふがいません。</p>') + "</div>")
   html, script = with_zoom("".join(body))
@@ -824,8 +876,43 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
 
 
 # ---- 町 ---------------------------------------------------------------------------------
-def build_towns(world: dict) -> str:
-  """町の情報（説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店。#705 で道の行と説明の文をやめた）。全部の町を地方ごとに出す
+WHERE_MARKS = {  # 町にいる・これから着くもののふの記号（並べる順）
+  "stay": "👤",  # 滞在
+  "hunt": "⚔️",  # 討伐中（普通の討伐・大物）
+  "boss": "👹",  # 主の討伐中（霊場への行き帰りも含む）
+  "coming": "🚶",  # この町へ向かっている
+  "pass": "📦",  # 配達・護衛の通り道（届け先はもっと先の町）
+}
+
+
+def where_rows(world: dict, entries: list[tuple[dict, dict]]) -> dict[str, str]:
+  """町ごとの「もののふ」の行（#825）: 1 人 1 つの記号（その人のページへのリンク）を並べる。説明の文は出さず、名前と用事は
+  記号に乗せると出る。いる人（滞在 → 討伐中）が先で、道の途中の人を、次に着く町に、着くのが近い順に続ける（1 人は 1 か所に
+  だけ出る）。大物・主の討伐は、霊場への行き帰りも、依頼を受けた町に出す。だれもいない町は入れない。"""
+  found: dict[str, list] = {}
+  order = list(WHERE_MARKS)
+  for hero, state in entries:
+    road, quest = state["road"], state["quest"]
+    kind = quest["type"] if quest else ""
+    town = road["to"] if road else state["place"]
+    if road:
+      mark = "pass" if kind in game.CARRY_TYPES and quest["place"] != town else "coming"
+    else:
+      mark = "boss" if kind == "boss" else "hunt" if kind in ("hunt", "elite") else "stay"
+    # 旅の行き先に着いている人の「（いる町）へ旅」は書かない
+    aim = "" if mark == "stay" and quest and quest["place"] == town else view.goal(world, state)
+    notes = [x for x in (aim, f"あと {road['left']} 行動で着く" if road else "") if x]
+    text = escape(store.full_name(hero) + (f"（{'・'.join(notes)}）" if notes else ""))
+    icon = f'<a href="{hero_href(hero["id"])}" title="{text}" aria-label="{text}">{WHERE_MARKS[mark]}</a>'
+    found.setdefault(town, []).append(((1, road["left"]) if road else (0, order.index(mark)), icon))
+  return {
+    t: f'<div class="where">{"".join(icon for _, icon in sorted(people, key=lambda x: x[0]))}</div>'
+    for t, people in found.items()
+  }
+
+
+def build_towns(world: dict, entries: list[tuple[dict, dict]] = ()) -> str:
+  """町の情報（説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店・いるもののふ。#705 で道の行と説明の文をやめた）。全部の町を地方ごとに出す
   （陸の地方（開放した町のある地方が先）→ 海域 → その他。area_groups）。指南所・護摩堂・祠はどの町にも行を出し、ない町は「なし」。
   開放していない町には道場を出さない。"""
   cfg = world["season"]
@@ -862,6 +949,7 @@ def build_towns(world: dict) -> str:
     f"最大生命の {cfg['rest_heal_rate']:.0%} 回復）</span>"
   )
   shop = f"💊丸薬 {cfg['potion']['price']}文"
+  where = where_rows(world, entries)
 
   def rows_of(town: str) -> list[tuple[str, str]]:
     slots = game.quests_per_day(world, town)
@@ -876,6 +964,7 @@ def build_towns(world: dict) -> str:
       ("祠", "<br>".join(shrine(town)) or "なし"),
       ("旅籠", inn),
       ("店", shop),
+      ("もののふ", where.get(town, "なし")),
     ]
 
   def card(town: str) -> str:
@@ -908,7 +997,7 @@ FOE_KINDS = {"elite": "大物", "boss": "主"}  # 物の怪の表の、道では
 FOE_NOTE = (
   "大物・主は道では出会わず、口入れ屋の高札に出る依頼を 1 人で受けて戦う（相手の生命は、挑むたびに満タン）。"
   "生息地は、大物は依頼の出る町、主は霊場（主の依頼は、霊場の近くの町に出る）。"
-  "はじめて討った相手なら、その型の要の能力 2 つが上がる（大物 +{elite_up}・主 +{boss_up}。同じ相手は何度討っても 1 回。手引きの戦法/禁呪）。"
+  "はじめて討った相手なら、その型の要の能力 2 つが上がる（大物 +{elite_up}・主 +{boss_up}。同じ相手は何度討っても 1 回。スキルのページの戦法/禁呪）。"
 )
 
 
@@ -1268,8 +1357,8 @@ def skill_odds(world: dict) -> str:
   )
 
 
-def guide_skills(world: dict) -> str:
-  """手引きの「特性」。"""
+def skills_traits(world: dict) -> str:
+  """スキルのページの「特性」。"""
   cfg = world["season"]
   sk = cfg["skills"]
   return (
@@ -1284,8 +1373,8 @@ def guide_skills(world: dict) -> str:
   )
 
 
-def guide_tactics(world: dict) -> str:
-  """手引きの「戦法/禁呪」。"""
+def skills_tactics(world: dict) -> str:
+  """スキルのページの「戦法/禁呪」。"""
   cfg = world["season"]
   tac = cfg["tactics"]
   return (
@@ -1322,8 +1411,8 @@ def guide_tactics(world: dict) -> str:
   )
 
 
-def guide_blessings(world: dict) -> str:
-  """手引きの「加護」。"""
+def skills_blessings(world: dict) -> str:
+  """スキルのページの「加護」。"""
   cfg = world["season"]
   bl = cfg["blessings"]
   return (
@@ -1566,6 +1655,43 @@ def guide_travel(world: dict) -> str:
   )
 
 
+def guide_skills(world: dict) -> str:
+  """手引きの「スキル」: 種類ごとのあらまし（説明と一覧はスキルのページ。#823）。"""
+  cfg = world["season"]
+  sk, tac, bl = cfg["skills"], cfg["tactics"], cfg["blessings"]
+  return (
+    '<p>もののふが身につけるもの。4 種類ある。説明と一覧、強さのシミュレーションは<a href="skills.html">スキル</a>のページ。</p>'
+    + guide_table(
+      ("種類", "中身", "身につける場所", "条件", "持てる数"),
+      [
+        ("特性", "能力を底上げする", "町の道場", f"{sk['price']:,}文", f"{sk['size']}"),
+        (
+          "戦法",
+          "戦い方を変える",
+          f"大物のいる町の{game.SHINANJO}",
+          f"同じ型の物の怪を {tac['kills']['elite']} 体倒す",
+          f"{tac['size']['elite']}",
+        ),
+        (
+          game.FORBIDDEN,
+          "戦い方を変える（戦法より強い）",
+          f"主の依頼を貼る町の{game.GOMADO}",
+          f"同じ型の物の怪を {tac['kills']['boss']} 体倒す",
+          f"{tac['size']['boss']}",
+        ),
+        (
+          "加護",
+          f"戦いの間、{B.BOON_PERIOD:g} 秒ごとに発動する",
+          "町の祠",
+          f"その地方・海域の物の怪を {bl['kills']} 体倒す",
+          f"{bl['size']}",
+        ),
+      ],
+      num=1,
+    )
+  )
+
+
 def guide_flow(world: dict) -> str:
   """手引きの「流れ」。"""
   cfg = world["season"]
@@ -1611,9 +1737,7 @@ GUIDE_CARDS = (  # 手引きの項目（出す順）と、中身を作る関数
   ("行動指針", guide_policy),
   ("能力", guide_stats),
   ("型", guide_types),
-  ("特性", guide_skills),
-  ("戦法/禁呪", guide_tactics),
-  ("加護", guide_blessings),
+  ("スキル", guide_skills),
   ("戦いの決まり", guide_rules),
   ("依頼", guide_quests),
   ("旅", guide_travel),
@@ -1621,7 +1745,7 @@ GUIDE_CARDS = (  # 手引きの項目（出す順）と、中身を作る関数
 
 
 def build_guide(world: dict) -> str:
-  """手引き: 能力・型・スキル・戦いの決まり・旅の決まりの説明（値は world/ から）。"""
+  """手引き: 能力・型・スキルのあらまし・戦いの決まり・旅の決まりの説明（値は world/ から）。"""
   cards = [(title, make(world)) for title, make in GUIDE_CARDS]
   nav = page_nav([(f"g{i}", h) for i, (h, _) in enumerate(cards)])
   body = (
@@ -1630,6 +1754,188 @@ def build_guide(world: dict) -> str:
     + "".join(f'<div class="card" id="g{i}"><h3>{escape(h)}</h3>{inner}</div>' for i, (h, inner) in enumerate(cards))
   )
   return page("手引き", body, "guide.html")
+
+
+# ---- スキル ---------------------------------------------------------------------------------
+SKILL_KINDS = {"elite": "戦法", "boss": "禁呪", "blessing": "加護"}
+SKILL_VIEWS = {"base": "はじめの能力", "now": "今のもののふ"}
+SKILL_FIGHTS = {"duel": "一騎打ち", "elite": "大物", "boss": "主"}
+# スキルの強さの図。押したボタン（data-k・data-v・data-f）で描き直す。文字は esc を通して入れる
+SKILL_JS = """
+(()=>{const X=JSON.parse(document.getElementById('sp-data').textContent),$=id=>document.getElementById(id),
+esc=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),
+num=v=>(v<0?'−':'+')+Math.abs(v).toFixed(1),mean=r=>r[on.f].mean,
+on={v:Object.keys(X.views)[0],k:'elite',f:'duel'},tip=$('sp-tip');let pick='';
+const hint=e=>{const t=e.target.closest&&e.target.closest('[data-tip]');tip.hidden=!t;if(!t)return;
+tip.textContent=t.dataset.tip;tip.style.left=Math.max(4,Math.min(e.clientX+12,innerWidth-tip.offsetWidth-8))+'px';
+tip.style.top=Math.min(e.clientY+14,innerHeight-tip.offsetHeight-4)+'px';};
+addEventListener('pointermove',hint);addEventListener('pointerdown',hint);addEventListener('scroll',()=>{tip.hidden=true;});
+const rows=()=>X.views[on.v].skills.filter(r=>r.kind===on.k);
+function rank(){const R=rows().sort((a,b)=>mean(b)-mean(a)),V=X.views[on.v],
+lo=Math.min(-5,5*Math.floor(Math.min(...R.map(r=>r[on.f].low))/5)),hi=Math.max(20,5*Math.ceil(Math.max(...R.map(r=>r[on.f].high))/5)),
+step=hi-lo>30?10:5,at=v=>((v-lo)/(hi-lo)*100).toFixed(2)+'%',ticks=[];
+for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step)ticks.push(v);
+$('sp-plain').textContent=V.plain[on.f].toFixed(1)+'%';
+$('sp-rank').innerHTML=R.map(r=>{const g=r[on.f];return `<div class="sp-row" data-tip="${esc(r.name)}（${esc(r.by)}）\n平均 ${num(g.mean)}\n合う人 ${num(g.high)}・合わない人 ${num(g.low)}\n測った人 ${r.people} 人">`+
+`<b>${esc(r.name)}</b><div>${ticks.map(v=>`<i${v?'':' class="zero"'} style="left:${at(v)}"></i>`).join('')}`+
+`<s style="left:${at(g.low)};right:calc(100% - ${at(g.high)})"></s><u style="left:${at(g.mean)}"></u></div><span class="num">${num(g.mean)}</span></div>`;}).join('')+
+`<div class="sp-axis"><b></b><div>${ticks.map(v=>`<span style="left:${at(v)}">${v>0?'+':v<0?'−':''}${Math.abs(v)}</span>`).join('')}</div></div>`;}
+function picks(){const P=X.views[on.v].picks,box=$('sp-picks').closest('section');box.hidden=!P;if(!P)return;
+const R=rows().sort((a,b)=>P[b.id]-P[a.id]),all=X.views[on.v].people.length,even=R.reduce((n,r)=>n+P[r.id],0)/R.length,at=v=>(v/all*100).toFixed(2)+'%';
+$('sp-even').textContent=even.toFixed(0);
+$('sp-picks').innerHTML=R.map(r=>`<div class="sp-row" data-tip="${esc(r.name)}（${esc(r.by)}）\n${all} 人のうち ${P[r.id]} 人"><b>${esc(r.name)}</b>`+
+`<div><em style="width:${at(P[r.id])}"></em><i class="zero" style="left:${at(even)}"></i></div><span class="num">${P[r.id]} 人</span></div>`).join('');}
+function types(){const R=rows().sort((a,b)=>b.duel.mean-a.duel.mean),T=X.types.filter(t=>R.every(r=>t.id in r.types)),
+top=Math.max(12,...R.flatMap(r=>T.map(t=>r.types[t.id])));
+$('sp-types').innerHTML='<tr><th></th>'+T.map(t=>`<th>${esc(t.name)}</th>`).join('')+'</tr>'+R.map(r=>`<tr><th scope="row">${esc(r.name)}</th>`+
+T.map(t=>{const v=r.types[t.id];return `<td data-tip="${esc(r.name)} → ${esc(t.name)} ${num(v)}" style="background:color-mix(in srgb,var(--c1) ${(Math.max(0,v/top)*55).toFixed(0)}%,transparent)">${num(v)}</td>`;}).join('')+'</tr>').join('');}
+function dots(){const r=rows().find(r=>r.id===pick),svg=$('sp-dots'),w=svg.clientWidth||600,P=X.views[on.v].people,
+D=r.gains.map((g,i)=>[r.stats[i],g,P[i]]).filter(d=>d[1]!==null),mx=20*Math.ceil(Math.max(100,...D.map(d=>d[0]))/20),
+hi=Math.max(20,...D.map(d=>d[1]))+2,lo=Math.min(-6,...D.map(d=>d[1]))-2,x=v=>44+v/mx*(w-60),y=v=>10+(hi-v)/(hi-lo)*250;
+let h='';for(let v=Math.ceil(lo/10)*10;v<=hi;v+=10)h+=`<line x1="44" x2="${w-16}" y1="${y(v)}" y2="${y(v)}" stroke="var(${v?'--line':'--sub'})"/><text x="38" y="${y(v)+4}" text-anchor="end">${v>0?'+':v<0?'−':''}${Math.abs(v)}</text>`;
+for(let v=0;v<=mx;v+=mx>160?40:20)h+=`<text x="${x(v)}" y="277" text-anchor="middle">${v}</text>`;
+h+=`<text x="${w/2+14}" y="294" text-anchor="middle">${esc(r.by)}${r.by.includes('・')?'の平均':''}</text>`;
+h+=D.map(d=>`<circle cx="${x(d[0])}" cy="${y(d[1])}" r="5" fill="var(--c1)" stroke="var(--card)" stroke-width="2"/>`).join('')+
+D.map(d=>`<circle data-tip="${esc(d[2])}\n${esc(r.by)} ${Math.round(d[0])}\n${num(d[1])}" cx="${x(d[0])}" cy="${y(d[1])}" r="11" fill="transparent"/>`).join('');
+svg.setAttribute('viewBox',`0 0 ${w} 300`);svg.innerHTML=h;}
+function draw(){document.querySelectorAll('#skills [data-set]').forEach(b=>b.setAttribute('aria-pressed',String(on[b.dataset.set]===b.dataset.to)));
+document.querySelectorAll('#skills [data-view]').forEach(e=>{e.hidden=e.dataset.view!==on.v;});
+const R=rows();$('sp-body').hidden=!R.length;$('sp-none').hidden=!!R.length;if(!R.length)return;
+if(!R.some(r=>r.id===pick))pick=R[0].id;
+$('sp-pick').innerHTML=R.map(r=>`<option value="${esc(r.id)}"${r.id===pick?' selected':''}>${esc(r.name)}（${esc(r.by)}）</option>`).join('');
+rank();picks();types();dots();}
+document.querySelectorAll('#skills [data-set]').forEach(b=>b.addEventListener('click',()=>{on[b.dataset.set]=b.dataset.to;draw();}));
+$('sp-pick').addEventListener('change',e=>{pick=e.target.value;dots();});
+addEventListener('resize',()=>{if(rows().length)dots();});
+$('sp-app').hidden=false;draw();})();
+"""
+
+
+def skill_section(world: dict, views: dict[str, dict], rules: str) -> tuple[str, str]:
+  """スキルのページの「スキルの強さ」（HTML と script）。views は skill_power.load の戻り値（1 日 1 回のバッチが測ったもの）、
+  rules は今の決まりの印（測ったときと違えば、そう書く）。"""
+  known = skill_power.skills(world)
+  shown = {v: x for v, x in views.items() if any(sid in known for sid in x["skills"])}
+  head = '<h2 id="power">スキルの強さ</h2>'
+  if not shown:
+    return head + '<section class="card" id="skills"><p>まだ測っていません（1 日 1 回測ります）。</p></section>', ""
+  data = {
+    "types": [{"id": t, "name": x["name"]} for t, x in world["season"]["types"].items()],
+    "views": {
+      v: {
+        "people": x["people"],
+        "plain": x["plain"],
+        # 今のもののふは、もう持っているスキルを測らないので、人数は数えられない
+        "picks": skill_power.picks(world, x) if v == "base" else None,
+        "skills": [
+          {
+            "id": sid,
+            **known[sid],
+            "by": "・".join(B.STAT_NAMES[k] for k in skill_power.skill_stats(world, sid)),
+            **row,
+          }
+          for sid, row in x["skills"].items()
+          if sid in known
+        ],
+      }
+      for v, x in shown.items()
+    },
+  }
+
+  def buttons(key: str, label: str, items: dict[str, str]) -> str:
+    return (
+      f'<div class="f-row"><span class="f-label">{label}</span>'
+      + "".join(
+        f'<button type="button" class="chip" data-set="{key}" data-to="{k}" aria-pressed="false">{name}</button>'
+        for k, name in items.items()
+      )
+      + "</div>"
+    )
+
+  about = {
+    "base": "名簿の {n} 人の、もとの能力だけ（特性・はじめて討った分・戦法・加護は入れない）。日によって変わらない基準。",
+    "now": "今のもののふ {n} 人（特性・はじめて討った分・覚えている戦法なども込み）。もう持っている人は、そのスキルでは測らない。",
+  }
+  notes = "".join(
+    f'<p class="note" data-view="{v}" hidden>{about[v].format(n=len(x["people"]))}'
+    f"{date_time(x['measured'])}に測定。"
+    + ("<b>測ったあとに決まりが変わっている（次に測るまで、前の決まりの値）。</b>" if x["rules"] != rules else "")
+    + "</p>"
+    for v, x in shown.items()
+  )
+  kinds = {k: f"{name} {sum(x['kind'] == k for x in known.values())}" for k, name in SKILL_KINDS.items()}
+  grown = f"{skill_power.GROWN * world['season']['hero']['total']:g}"
+  blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
+  how = '<p class="sp-how"><b>こう読む</b>'
+  sizes = {
+    "戦法": game.tactic_size(world, "elite"),
+    "禁呪": game.tactic_size(world, "boss"),
+    "加護": game.blessing_size(world),
+  }
+  html = (
+    head + '<section class="card"><h3>何を測ったか</h3>'
+    "<p>同じもののふが、スキルを <b>1 つ付けたとき</b>と<b>付けないとき</b>で、同じ相手と何度も戦い、勝つ割合がどれだけ変わるかを比べたもの。"
+    "数字は、その差（ポイント）。<b>+7 なら、100 回戦って勝つ数が 7 回増える</b>。0 なら、付けても変わらない。</p>"
+    "<p>相手は、一騎打ちが調練の 8 つの型、大物・主はゲームに出る全員。1 日 1 回測り直す。</p>"
+    "<details><summary>読むときの注意</summary><ul>"
+    "<li>何度も戦わせた平均なので、少し揺れる。一騎打ちの全員の平均は ±1、型ごとの値は ±3、1 人ごとの値は ±5 ほど。戦う数の少ない主は、もっと揺れる。それより小さい差は、同じと見てよい</li>"
+    "<li>1 つだけ付けた値。いくつか組み合わせたときの強さは、足し算にはならない</li>"
+    f"<li>大物・主には、旅立ったばかりではほとんど勝てないので、能力の合計を {grown} まで伸ばして（育ったつもりで）戦わせる</li>"
+    "<li>「合う人」「合わない人」は、上がり幅の大きいほう・小さいほうから 6 分の 1 ずつ（60 人なら 10 人）の平均。たまたま高く出た人も入るので、幅は少し広めに出る</li>"
+    "</ul></details></section>"
+    '<noscript><p class="card">図を見るには JavaScript が要ります。</p></noscript>'
+    '<div id="skills"><div id="sp-app" hidden>'
+    + buttons("v", "測る人", {v: SKILL_VIEWS[v] for v in shown})
+    + notes
+    + buttons("k", "スキル", kinds)
+    + '<p id="sp-none" class="card" hidden>測れる人がいません。</p><div id="sp-body">'
+    f'<section class="card"><h3>どれくらい強いか</h3>{how}点は全員の平均。右にあるほど強い。帯は、左の端が合わない人、右の端が合う人。'
+    "平均が低くても、帯が右に長ければ「合う人には強い」スキル。</p>"
+    + buttons("f", "相手", SKILL_FIGHTS)
+    + '<div id="sp-rank"></div><p class="note">付けないときの勝率は <span id="sp-plain"></span>。</p></section>'
+    f'<section class="card"><h3>何人に合うか</h3>{how}棒が長いほど、多くの人に合う。縦の線は、どのスキルも同じだけ選ばれたときの人数（<span id="sp-even"></span> 人）。'
+    "線より大きく長ければ、だれもが選びたくなる強いスキル。とても短ければ、出番の少ないスキル。</p>"
+    '<div id="sp-picks"></div><p class="note">1 人ずつ、一騎打ちの上がり幅の大きい順に、持てる数だけ選んだとしたときの人数（'
+    + "・".join(f"{k} {n} つ" for k, n in sizes.items())
+    + "。効かないものは選ばない）。ゲームでは、覚えられる町や倒した物の怪の数でも決まるので、実際に持っている人数とは違う。</p></section>"
+    f'<section class="card"><h3>どの型の相手に効くか</h3>{how}横に見て、色の濃いところが得意な相手、薄いところが苦手な相手。</p>'
+    '<div class="scroll"><table class="sp-types" id="sp-types"></table></div>'
+    '<p class="note">一騎打ちの上がり幅（全員の平均）。</p></section>'
+    f'<section class="card"><h3>だれに合うか</h3>{how}点は 1 人。右ほど、スキルの元になる能力が高い人。上ほど、よく効いた人。'
+    "点が右上がりに並べば、その能力が高い人ほど効くスキル。平らなら、だれが付けても同じくらいのスキル。</p>"
+    '<div class="f-row"><select id="sp-pick" aria-label="スキル"></select></div>'
+    '<svg id="sp-dots" role="img" aria-label="もののふごとの、元になる能力と一騎打ちの上がり幅"></svg></section>'
+    '</div></div><div id="sp-tip" hidden></div></div>'
+    f'<script type="application/json" id="sp-data">{blob}</script>'
+  )
+  return html, SKILL_JS
+
+
+def date_time(text: str) -> str:
+  """日時（ISO 形式）の表示（例: 12/27 4:19）。"""
+  t = datetime.fromisoformat(text)
+  return f"{t.month}/{t.day} {t.hour}:{t.minute:02d}"
+
+
+SKILL_CARDS = (  # スキルのページの説明と一覧（出す順）と、中身を作る関数
+  ("特性", skills_traits),
+  ("戦法/禁呪", skills_tactics),
+  ("加護", skills_blessings),
+)
+
+
+def build_skills(world: dict, views: dict[str, dict] | None = None, rules: str = "") -> str:
+  """スキル（#823）: 特性・戦法/禁呪・加護の説明と一覧と、強さのシミュレーション（skill_section）。"""
+  power, script = skill_section(world, views or {}, rules)
+  body = (
+    "<h2>スキル</h2>"
+    + page_nav([*((f"s{i}", h) for i, (h, _) in enumerate(SKILL_CARDS)), ("power", "スキルの強さ")])
+    + "".join(
+      f'<div class="card" id="s{i}"><h3>{escape(h)}</h3>{make(world)}</div>' for i, (h, make) in enumerate(SKILL_CARDS)
+    )
+    + power
+  )
+  return page("スキル", body, "skills.html", script=script)
 
 
 # ---- 調練 ------------------------------------------------------------------------------------
@@ -1749,7 +2055,7 @@ def build_training(world: dict, report: dict | None) -> str:
     f"<p>型の配分そのままのもののふ（スキルなし・生命が満タン）で戦わせた結果。型どうしは組み合わせごとに {report['trials']:,} 回。"
     f"物の怪・大物・主の能力の合計は、種類ごとに一律（{totals_text(world)}）。どれも同じ測り方で確かめている"
     f"（型どおりのもののふが 1 人で挑み、物の怪は全体の平均、大物・主はいちばん勝てる型の値を目安と比べる。敵は同じ型でも能力が違うので、型ごとに、物の怪はその型の物の怪すべて、大物・主は、物の怪と同じ作り方で合計と条件をそろえた見本 {training.SAMPLES} 体と戦ってならす。{standards_text(world)}）。"
-    '型の説明は<a href="guide.html">手引き</a>。</p>'
+    '型の説明は<a href="guide.html">手引き</a>。戦法・禁呪・加護の強さは<a href="skills.html#power">スキル</a>のページ。</p>'
   )
   return page(
     "調練",
@@ -1866,26 +2172,14 @@ STAT_BAR_MAX = 300  # 能力の棒グラフの目盛り（もののふどうし�
 
 
 def hero_stats(world: dict, state: dict) -> str:
-  """能力の棒グラフ（もとの値と、はじめて討った大物・主とスキルで上がった分を色で分ける。目盛りは STAT_BAR_MAX。超えた分は棒を満杯で止める）。"""
-  st = game.stats(world, state)
-  now = {k: W.half_up(st[k]) for k in B.STATS}
-
-  def pct(v: int) -> str:
-    return f"{v * 100 / STAT_BAR_MAX:.1f}"
-
-  rows = []
-  for key in B.STATS:
-    base = min(state["stats"][key], now[key], STAT_BAR_MAX)  # 棒のもとの分
-    up = min(max(0, now[key] - state["stats"][key]), STAT_BAR_MAX - base)  # 棒のスキルの分（満杯まで）
-    plus = max(0, now[key] - state["stats"][key])
-    rows.append(
-      f'<div class="hp-meter stat"><span>{B.STAT_NAMES[key]}</span>'
-      f'<div class="bar"><i style="width:{pct(base)}%"></i>'
-      + (f'<i class="up" style="width:{pct(up)}%"></i>' if up else "")
-      + f"</div><b>{now[key]}"
-      + (f'<small class="up">+{plus}</small>' if plus else "")
-      + "</b></div>"
-    )
+  """能力の棒グラフ（もとの値と、はじめて討った大物・主とスキルで上がった分を、棒の色と数値で分ける。目盛りは STAT_BAR_MAX。超えたら棒を満杯にして色を変える）。"""
+  rows = [
+    f'<div class="hp-meter stat"><span>{B.STAT_NAMES[key]}</span>'
+    f'<div class="bar">{stat_bar(base, plus, STAT_BAR_MAX)}</div><b>{base}'
+    + (f'<small class="up">+{plus}</small>' if plus else "")
+    + "</b></div>"
+    for key, (base, plus) in stat_parts(world, state).items()
+  ]
   return '<section class="hp-sec"><h3>能力</h3><div class="hp-stats">' + "".join(rows) + "</div></section>"
 
 
@@ -2100,6 +2394,8 @@ def write_site(
   out: Path,
   *,
   training_report: dict | None = None,
+  skill_views: dict[str, dict] | None = None,
+  skill_rules: str = "",
 ) -> list[Path]:
   """サイトを out に書き出す（out の中身は作り直す）。書き出したファイルの一覧を返す。"""
   check_out(out)
@@ -2117,9 +2413,10 @@ def write_site(
     "heroes.html": build_heroes(world, entries, today),
     "guild.html": build_guild(world, entries, today, guild),
     "monsters.html": build_monsters(world),
+    "skills.html": build_skills(world, skill_views, skill_rules),
     "guide.html": build_guide(world),
     "training.html": build_training(world, training_report),
-    "towns.html": build_towns(world),
+    "towns.html": build_towns(world, entries),
   }
   for i, (hero, state) in enumerate(entries):  # 前後は一覧と同じ順。端は最初・最後につなぐ（#388）
     others = len(entries) > 1
@@ -2144,6 +2441,11 @@ def main() -> int:
   ap.add_argument("out", help="書き出す先のディレクトリ（中身は作り直す）")
   ap.add_argument("--date", help="表示する日付（既定はもののふを最後に進めた日。まだ誰も進めていなければ今日の JST）")
   ap.add_argument("--training-cache", type=Path, help="調練結果を再利用するファイル")
+  ap.add_argument(
+    "--skill-power",
+    type=Path,
+    help="スキルの強さの結果（skill_power.py が書いたもの。なければ、まだ測っていないと出す）",
+  )
   ap.add_argument("--version", default="dev", help="表示する版（例: v0.1.5、v0.1.5-dev。既定は dev）")
   a = ap.parse_args()
   global VERSION
@@ -2162,7 +2464,11 @@ def main() -> int:
   report = training.cached_report(world, a.training_cache)
   guild = store.load_guild()
   game.prune_guild(world, guild)  # もう受けられない依頼は出さない（#714）
-  written = write_site(world, entries, today, guild, out, training_report=report)
+  skill_views = skill_power.load(a.skill_power)
+  skill_rules = skill_power.rules(world, store.load_roster(world)) if skill_views else ""
+  written = write_site(
+    world, entries, today, guild, out, training_report=report, skill_views=skill_views, skill_rules=skill_rules
+  )
   print(f"{a.out} に {len(written)} ファイルを書き出しました")
   return 0
 

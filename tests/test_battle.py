@@ -656,7 +656,7 @@ class ArtTest(unittest.TestCase):
       self.assertNotIn("near", me)  # 次の戦いに持ち越さない
 
   def test_foxfire_tires_the_foe(self):
-    """禁呪・狐火（#828）: 当たるたびに、相手の疲れ方が value×(気力＋軍略)÷2 ずつ速くなる。ガードされたら増えない。"""
+    """禁呪・瘴気（#828）: 当たるたびに、相手の疲れ方が value×(気力＋軍略)÷2 ずつ速くなる。ガードされたら増えない。"""
     st = TYPES["軍師"]
     x = 0.0045 * (st["spi"] + st["wit"]) / 2
     me, op = B.fighter(st, arts={"foxfire": 0.0045}), B.fighter(TYPES["剣豪"])

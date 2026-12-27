@@ -86,7 +86,7 @@
    "barrier": {"name": "結界", "foe": "den_lord", "effect": "barrier", "value": 0.006, "text": "受ける一撃のダメージ（返刃の斬り返しも）が (防御＋見切)÷2 × 0.6% 減る（50% まで。反撃で受ける分は変わらない）"},
    "nectar": {"name": "甘露", "foe": "akiba_sanjakubo", "effect": "nectar", "value": 0.006, "text": "疲れ方が (気力＋体力)÷2 × 0.6% ゆるく（80% まで）、1 秒ごとに最大 HP の (気力＋体力)÷2 × 0.008% が戻る"},
    "leech": {"name": "吸命", "foe": "tagamaru", "effect": "leech", "value": 0.005, "text": "自分の一撃で減らした相手の生命の (武力＋防御)÷2 × 0.5% だけ、自分の生命が戻る（50% まで）"},
-   "foxfire": {"name": "狐火", "foe": "kyubi", "effect": "foxfire", "value": 0.0045, "text": "一撃が当たるたびに、相手の疲れ方が (気力＋軍略)÷2 × 0.45% ずつ速くなる（足して 300% まで。その戦いの間だけ）"}
+   "foxfire": {"name": "瘴気", "foe": "kyubi", "effect": "foxfire", "value": 0.0045, "text": "一撃が当たるたびに、相手の疲れ方が (気力＋軍略)÷2 × 0.45% ずつ速くなる（足して 300% まで。その戦いの間だけ）"}
   }
  },
  "blessings": {

@@ -1088,7 +1088,8 @@ class PagesTest(unittest.TestCase):
     trail = website.steps_text([["go", "trail"], ["fight", 1], ["back", "trail"]])  # 主の行き帰りは山道の道のり（#686）
     self.assertEqual(trail, "行きは霊場への山道の道のりぶん・戦い 1 行動・帰りは霊場への山道の道のりぶん")
     roads = [
-      f"{WORLD['places'][f['dungeon']]['name']} {n}" for f, n in zip(WORLD["bosses"].values(), (4, 4, 9), strict=True)
+      f"{WORLD['places'][f['dungeon']]['name']} {n}"
+      for f, n in zip(WORLD["bosses"].values(), (4, 4, 4, 9), strict=True)
     ]
     self.assertIn(f"{trail}（{'・'.join(roads)}）。行き帰りは", html)
     self.assertIn(

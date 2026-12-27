@@ -81,9 +81,12 @@
    "grit": {"name": "反骨", "foe": "kuma_doji", "effect": "grit", "value": 0.009, "text": "相手の一撃をガードしたら、次の自分の一撃が (防御＋見切)÷2 × 0.9% 重い"},
    "bleed": {"name": "裂傷", "foe": "ibaraki_doji", "effect": "bleed", "value": 0.0035, "text": "一撃が当たったら、そのダメージの (武芸＋武力)÷2 × 0.35% を、傷から 3 秒かけて与える"},
    "swift": {"name": "空蝉", "foe": "katsuragi_tsuchigumo", "effect": "swift", "value": 0.008, "text": "相手の一撃をかわしたら、自分の次の一撃が早まり（待ちが (見切＋機動)÷2 × 0.8% 縮む。80% まで）、同じ割合だけかわされにくい"},
+   "dread": {"name": "威圧", "foe": "domeki", "effect": "dread", "value": 0.0035, "text": "相手の初めの 3 撃が (気力＋見切)÷2 × 0.35% 軽い（80% まで。かわしたもの・ガードしたものも数える。反撃は変わらない）"},
+   "blitz": {"name": "縮地", "foe": "yatsukahagi", "effect": "blitz", "value": 0.02, "text": "間合いを (機動＋武芸)÷2 × 0.02 秒早く詰めて（3 秒まで）、相手が構える前に斬り込む"},
    "barrier": {"name": "結界", "foe": "den_lord", "effect": "barrier", "value": 0.006, "text": "受ける一撃のダメージ（返刃の斬り返しも）が (防御＋見切)÷2 × 0.6% 減る（50% まで。反撃で受ける分は変わらない）"},
    "nectar": {"name": "甘露", "foe": "akiba_sanjakubo", "effect": "nectar", "value": 0.006, "text": "疲れ方が (気力＋体力)÷2 × 0.6% ゆるく（80% まで）、1 秒ごとに最大 HP の (気力＋体力)÷2 × 0.008% が戻る"},
-   "leech": {"name": "吸命", "foe": "tagamaru", "effect": "leech", "value": 0.005, "text": "自分の一撃で減らした相手の生命の (武力＋防御)÷2 × 0.5% だけ、自分の生命が戻る（50% まで）"}
+   "leech": {"name": "吸命", "foe": "tagamaru", "effect": "leech", "value": 0.005, "text": "自分の一撃で減らした相手の生命の (武力＋防御)÷2 × 0.5% だけ、自分の生命が戻る（50% まで）"},
+   "foxfire": {"name": "狐火", "foe": "kyubi", "effect": "foxfire", "value": 0.0045, "text": "一撃が当たるたびに、相手の疲れ方が (気力＋軍略)÷2 × 0.45% ずつ速くなる（足して 300% まで。その戦いの間だけ）"}
   }
  },
  "blessings": {

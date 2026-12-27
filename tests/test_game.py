@@ -644,6 +644,7 @@ class TacticTest(unittest.TestCase):
   """戦法を、その大物・主の町の指南所（禁呪は護摩堂）で、同じ型の物の怪の討伐数で覚える（#574・#578）。
   その大物・主を討っていなくてもよい（#659）。枠は戦法 4・禁呪 2 で、最初から空いている（#703）。"""
 
+  FORBIDDEN = {"barrier", "nectar", "leech", "foxfire"}
   ELITE, BOSS = WORLD["season"]["tactics"]["kills"]["elite"], WORLD["season"]["tactics"]["kills"]["boss"]
 
   def trained(self, slain: dict) -> dict:
@@ -660,8 +661,8 @@ class TacticTest(unittest.TestCase):
     # どの町でも覚えられる（大島は #693 で磯撫の仁王を足した）
     self.assertEqual(set(towns), set(WORLD["towns"]))
     self.assertEqual(
-      {t for t, n in towns.items() if n == 2}, {"kofu", "hamamatsu", "imaicho"}
-    )  # 主の依頼を貼る町は 3 つ
+      {t for t, n in towns.items() if n == 2}, {"kofu", "utsunomiya", "hamamatsu", "imaicho"}
+    )  # 主の依頼を貼る町は 4 つ
 
   def test_learn_by_kills_of_the_type_anywhere(self):
     state = self.trained({"wild_boar": self.ELITE - 2, "jungle_serpent": 1})  # 剛力（坂東と奥羽）
@@ -695,8 +696,8 @@ class TacticTest(unittest.TestCase):
   def test_boss_tactics_are_forbidden(self):
     """主の戦法は禁呪、大物の戦法は戦法と呼ぶ（#582）。"""
     labels = {tid: game.tactic_label(WORLD, tid) for tid in game.tactics(WORLD)}
-    self.assertEqual({t for t, x in labels.items() if x == game.FORBIDDEN}, {"barrier", "nectar", "leech"})
-    self.assertEqual({x for t, x in labels.items() if t not in ("barrier", "nectar", "leech")}, {"戦法"})
+    self.assertEqual({t for t, x in labels.items() if x == game.FORBIDDEN}, self.FORBIDDEN)
+    self.assertEqual({x for t, x in labels.items() if t not in self.FORBIDDEN}, {"戦法"})
 
   def test_one_per_auction_period(self):
     state = hero()
@@ -796,7 +797,7 @@ class TacticTest(unittest.TestCase):
     with mock.patch.object(game, "type_duels", side_effect=duels) as calls:
       got = game.choose_goals(WORLD, state)
     self.assertEqual(got[:3], ["wall", "combo", "hex"])
-    self.assertEqual(calls.call_count, 16 + 15 + 14 + 13)
+    self.assertEqual(calls.call_count, 18 + 17 + 16 + 15)
     self.assertTrue(game.goals_ok(WORLD, got))  # 4 つ。禁呪は入らない
     self.assertEqual(state, before)  # 状態は変えない
 
@@ -869,7 +870,7 @@ class TacticTest(unittest.TestCase):
     state["tactics"] = ["rally", "wall", "parry"]
     self.assertEqual(game.goal_towns(WORLD, state), order("hex", "bind"))
     state["tactics"] = ["rally", "hex", "bind", "wall"]
-    self.assertEqual(game.goal_towns(WORLD, state), order("barrier", "nectar", "leech"))
+    self.assertEqual(game.goal_towns(WORLD, state), order("barrier", "nectar", "leech", "foxfire"))
     state["tactics"] += ["barrier", "nectar"]
     self.assertEqual(game.goal_towns(WORLD, state), [])
     state["tactics"] = ["rally", "hex", "parry", "wall", "barrier", "nectar"]  # 枠が埋まっていても、目標は目指す
@@ -1458,7 +1459,7 @@ class QuestTest(unittest.TestCase):
     state["tactics"] = ["rally", "hex", "nectar"]
     self.assertEqual(game.wanted_tactics(WORLD, state), ["bind", "aegis"])
     state["tactics"] += ["bind", "aegis"]  # 目標がそろえば、空いている枠（禁呪は 2 つまで）のもの
-    self.assertEqual(game.wanted_tactics(WORLD, state), ["barrier", "leech"])
+    self.assertEqual(game.wanted_tactics(WORLD, state), ["barrier", "leech", "foxfire"])
     state["tactics"].append("barrier")  # 戦法 4・禁呪 2 が埋まった
     self.assertEqual(game.wanted_tactics(WORLD, state), [])
     self.assertEqual(game.wanted_tactics(WORLD, hero()), list(game.tactics(WORLD)))  # 目標を決める前は、どれでも
@@ -1640,7 +1641,9 @@ class PartyTest(unittest.TestCase):
     (boss,) = board_of(guild, "boss")
     self.assertEqual(boss["foe"], "den_lord")
     self.assertTrue(game.quest_text(WORLD, boss).startswith("【主】 "))
-    self.assertEqual(guild["areas"]["bando"], {"elites": 0, "woke": DAY.isoformat()})
+    self.assertEqual(
+      guild["areas"]["bando"], {"elites": 0, "woke": DAY.isoformat(), "bosses": {"den_lord": DAY.isoformat()}}
+    )
     n = WORLD["season"]["combat"]["party"]["boss"]["open_days"]  # 張り出しの回で数える（#612）
     self.assertEqual(game.last_open_tick(WORLD, boss), game.tick(WORLD, DAY) + n - 1)
     boss.update(status="failed", holder=["h1", "h2", "h3"])  # 負けても、受付の終わりは延びない
@@ -1651,6 +1654,24 @@ class PartyTest(unittest.TestCase):
     game.refresh_guild(WORLD, guild, at(n)[0], None, at(n)[1])
     self.assertEqual(board_of(guild, "boss"), [])  # 討たれないまま眠った
     self.assertEqual(guild["areas"]["bando"]["elites"], 0)
+
+  def test_two_bosses_of_an_area_take_turns(self):
+    """主が 2 体いる地方では、大物が wake_after 体討たれるたびに、長く眠っているほうが 1 体だけ目覚める（#828）。"""
+    need = WORLD["season"]["combat"]["party"]["boss"]["wake_after"]
+    towns = {b["id"]: b["town"] for b in WORLD["bosses"].values() if b["area"] == "bando"}
+    self.assertEqual(set(towns), {"den_lord", "kyubi"})
+    guild, got = game.new_guild(), []
+    guild["areas"] = {"bando": {"elites": need, "woke": "2026-12-01"}}  # 前の形式（主ごとの日がない）
+    for k in range(4):
+      day = DAY + timedelta(days=10 * k)
+      game.refresh_guild(WORLD, guild, day)
+      now = [e["foe"] for t in towns.values() for e in board_of(guild, "boss", t)]
+      self.assertEqual(len(now), 1)
+      got += now
+      self.assertEqual(guild["areas"]["bando"]["elites"], 0)
+      self.assertEqual(guild["areas"]["bando"]["bosses"][now[0]], day.isoformat())
+      guild["areas"]["bando"]["elites"] = need
+    self.assertEqual(got, ["den_lord", "kyubi", "den_lord", "kyubi"])
 
   def test_auction_gives_a_party_quest_to_one_by_lot(self):
     """何人かが大物を望んだら、くじで 1 人に決まる。外れた人は、ほかの依頼を選び直す（#726）。"""

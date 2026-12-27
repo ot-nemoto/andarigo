@@ -59,6 +59,11 @@ FADE = ("guard", "might", "art", "mob", "wit", "sight")  # 疲れで落ちる能
 #   swift      空蝉   相手の一撃をかわしたら、自分の次の一撃までの待ちと、その一撃がかわされる割合が
 #                     (1 − value×(見切＋機動)÷2) 倍（#809）
 #   leech      吸命   自分の一撃で減らした相手の HP の value×(武力＋防御)÷2 の割合だけ、HP が戻る（禁呪。持ち主だけ。#809）
+#   dread      威圧   相手の初めの DREAD_HITS 撃（かわしたもの・ガードしたものも数える）が (1 − value×(気力＋見切)÷2) 倍
+#                     （反撃は変わらない。組では一番大きいものだけ。#828）
+#   blitz      縮地   間合いを value×(機動＋武芸)÷2 秒早く詰め、相手が近間に入る（approach）前から攻める（#828）
+#   foxfire    狐火   一撃が当たる（ガードされずに）たびに、相手の疲れ方が value×(気力＋軍略)÷2 ずつ速くなる
+#                     （足し合わせて TIRE_MAX まで。その戦いの間だけ。禁呪。持ち主だけ。#828）
 # 禁呪（barrier・nectar）と、組に効く戦法（hex・rally・bind・aegis）は、大物・主との戦いでは組の全員にも効く。持ち主の能力で数に直し、
 # 組の中で一番大きい効きだけ（重ならない）。1 対 1 では持ち主にだけ効く（呪縛は相手を弱める）。
 ARTS = (
@@ -81,6 +86,9 @@ ARTS = (
   "bleed",
   "swift",
   "leech",
+  "dread",
+  "blitz",
+  "foxfire",
 )
 # 同じ効き方の戦法を 2 つ以上持つときは足し合わせ、この上限で止める（#574）
 ART_CAPS = {
@@ -103,6 +111,9 @@ ART_CAPS = {
   "bleed": 0.00875,
   "swift": 0.02,
   "leech": 0.0125,
+  "dread": 0.00875,
+  "blitz": 0.05,
+  "foxfire": 0.01125,
 }
 # 数に直した効きの上限
 GUTS_HP = 0.3  # 不屈で踏みとどまる HP（最大 HP の割合。一撃を受ける前の HP を超えない）
@@ -121,6 +132,10 @@ DAZE_MAX = 0.8  # 幻惑で、ガードされる割合が減る割合
 BLEED_TIME = 3.0  # 裂傷の傷がふさがるまでの秒
 SWIFT_MAX = 0.8  # 空蝉で、次の一撃までの待ちと、かわされる割合が減る割合
 LEECH_MAX = 0.5  # 吸命で戻る割合
+DREAD_HITS = 3  # 威圧で軽くなる、相手の初めの一撃の数
+DREAD_MAX = 0.8  # 威圧で軽くなる割合
+BLITZ_MAX = 3.0  # 縮地で早く詰める秒（approach の 4 秒を超えない）
+TIRE_MAX = 3.0  # 狐火で疲れ方が速くなる分（1 なら 2 倍の速さ）
 LINE = 40  # 猛進・鉄壁が効き始める能力（要の能力の平均）
 
 # 加護の効き方（#684）。戦いの初めから数えて BOON_PERIOD 秒ごとに 1 度発動する（回数の上限なし）。効きは、持ち主の
@@ -184,7 +199,7 @@ def _avg(stats: dict, *keys: str) -> float:
 
 def resolve(arts: dict, stats: dict) -> dict:
   """自分だけに効く戦法（arts）を、持ち主の能力 stats で数に直す（{guts, dmg_mul, parry, ctr_mul, combo, wall, cover, guile,
-  daze, grit, bleed, swift, leech}。効かないものは入れない）。"""
+  daze, grit, bleed, swift, leech, dread, blitz, foxfire}。効かないものは入れない）。"""
   fx: dict = {}
   if v := arts.get("undying"):
     fx["guts"] = min(1.0, v * _avg(stats, "vit", "mob"))
@@ -212,6 +227,12 @@ def resolve(arts: dict, stats: dict) -> dict:
     fx["swift"] = min(SWIFT_MAX, v * _avg(stats, "sight", "mob"))
   if v := arts.get("leech"):
     fx["leech"] = min(LEECH_MAX, v * _avg(stats, "might", "guard"))
+  if v := arts.get("dread"):
+    fx["dread"] = min(DREAD_MAX, v * _avg(stats, "spi", "sight"))
+  if v := arts.get("blitz"):
+    fx["blitz"] = min(BLITZ_MAX, v * _avg(stats, "mob", "art"))
+  if v := arts.get("foxfire"):
+    fx["foxfire"] = v * _avg(stats, "spi", "wit")
   return fx
 
 
@@ -350,8 +371,8 @@ def fighter(
 
 
 def _refresh(f: dict, t: float, c: dict, k: float = 1.0) -> None:
-  """t 秒たったときの能力（疲れ）と攻撃間隔を決め直す。k は疲れ方の倍率（甘露でさらにゆるくなる）。"""
-  m = fade(f["s0"]["spi"], t, c, k * (1 - f["fx"].get("tenacity", 0)))
+  """t 秒たったときの能力（疲れ）と攻撃間隔を決め直す。k は疲れ方の倍率（甘露でゆるく、相手の狐火で速くなる）。"""
+  m = fade(f["s0"]["spi"], t, c, k * (1 - f["fx"].get("tenacity", 0)) * (1 + f.get("tire", 0.0)))
   for key in FADE:
     f["s"][key] = f["s0"][key] * m
   if w := f.get("weak"):  # 相手の呪縛で、武力・武芸が下がっている（その戦いの間だけ）
@@ -401,6 +422,14 @@ def _first_wait(me: dict, op: dict, c: dict) -> float:
   return me["itv"] * min(1.0, max(0.0, 0.5 - c["first_k"] * (me["s"]["mob"] - op["s"]["mob"])))
 
 
+def _close_in(me: dict, op: dict, t: float, c: dict) -> None:
+  """間合いを詰める: approach 秒（縮地なら、その分だけ早く）たったら近間に入り、最初の一撃までの待ちを決める。
+  片方だけが近間に入っている間は、入ったほうだけが攻める（攻められた側は、いつもどおりかわし、ガードし、反撃する）。"""
+  if not me.get("near") and t >= c["approach"] - me["fx"].get("blitz", 0.0) - 1e-9:
+    me["near"] = True
+    me["cm"] = _first_wait(me, op, c)
+
+
 def _attack(s: dict, c: dict) -> float:
   """攻め（武力と武芸を art_share で合わせたもの）。"""
   return s["might"] * (1 - c["art_share"]) + s["art"] * c["art_share"]
@@ -437,7 +466,7 @@ def _boons_due(t: float, c: dict) -> bool:
 
 def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   """me が op を攻める（攻撃の時が来ていれば）。回避 → ガード → 読み打ち → 命中。HP を書き換える。
-  戦法（#584）: 猛進・返刃・残影・連撃・鉄壁・結界・仁王・虚実・不屈と、幻惑・反骨・裂傷・空蝉・吸命（#809）もここで効かせる。
+  戦法（#584）: 猛進・返刃・残影・連撃・鉄壁・結界・仁王・虚実・不屈と、幻惑・反骨・裂傷・空蝉・吸命（#809）、威圧・狐火（#828）もここで効かせる。
   加護（#684）: 剛撃・連閃・奇策（自分の次の一撃）と、流水・金剛（相手が次に受ける一撃）、気合（積み重なった重さ）もここで使う。"""
   if me["cm"] > 0 or me["hp"] <= 0:  # 裂傷の傷で倒れたら、もう攻めない
     return
@@ -456,6 +485,9 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   gd *= 1 - mx.get("daze", 0)  # 幻惑: ガードが減った分は、ふつうに当たる（読み打ちは増えない）
   dmg = (c["dmg0"] + c["dmg"] * _attack(s, c)) * max(c["guard_min"], 1 - c["mel_guard"] * o["guard"])
   dmg *= _shield(op) * mx.get("dmg_mul", 1) * power * (1 + me.get("spirit", 0.0))
+  if me.get("cowed"):  # 相手の威圧: 初めの何撃かが軽い（かわされても、ガードされても数える）
+    me["cowed"] -= 1
+    dmg *= 1 - me["dread"]
   r = rng.random()
   sure = bool(feint) and rng.random() < feint  # 奇策: かわされず、ガードされず、読み打ち
   if sure:
@@ -486,6 +518,8 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
     if x := mx.get("bleed"):  # 裂傷: 当てた傷から、しばらく血が流れる
       op["wound"] = op.get("wound", 0.0) + hit * x
       op["wound_rate"] = op["wound"] / BLEED_TIME
+    if x := mx.get("foxfire"):  # 狐火: 相手が疲れやすくなる
+      op["tire"] = min(TIRE_MAX, op.get("tire", 0.0) + x)
     if (k := mx.get("combo")) and op["hp"] > 0 and rng.random() < k:  # 連撃: もう一撃
       _land(me, op, dmg, rng)
 
@@ -499,16 +533,32 @@ def _weaken(f: dict, hex_: float) -> None:
 
 
 def _ready(f: dict, foes: list[dict]) -> None:
-  """戦いの初めの用意: 攻撃の待ちを 0 にし、相手（foes）の呪縛・影縫（一番大きいものだけ）を受け、護法の守りを付ける。"""
+  """戦いの初めの用意: 攻撃の待ちを 0 にし、相手（foes）の呪縛・影縫（一番大きいものだけ）と威圧を受け、護法の守りを付ける。"""
   f["cm"] = 0.0
   _weaken(f, max((o["fx"].get("hex", 0) for o in foes), default=0))
   f["slow"] = max((o["fx"].get("bind", 0) for o in foes), default=0)
   f["aegis"] = f["fx"].get("aegis", 0) * f["hp_max"]
+  f["near"] = False
+  f["dread"] = max((o["fx"].get("dread", 0) for o in foes), default=0)
+  f["cowed"] = DREAD_HITS if f["dread"] else 0
 
 
 def _clear(f: dict) -> None:
   """戦いの終わり: その戦いの間だけの印を外す（次の戦いに持ち越さない）。"""
-  for key in ("cm", "weak", "slow", "aegis", "ready", "wound", "wound_rate", *TEAM_BOONS):
+  for key in (
+    "cm",
+    "weak",
+    "slow",
+    "aegis",
+    "ready",
+    "wound",
+    "wound_rate",
+    "near",
+    "dread",
+    "cowed",
+    "tire",
+    *TEAM_BOONS,
+  ):
     f.pop(key, None)
   f["hp"] = max(0.0, f["hp"])
 
@@ -520,7 +570,7 @@ def fight(a: dict, b: dict, rng: random.Random, coef: dict | None = None) -> dic
   c = coef or DEFAULT_COEF
   F = [a, b]
   dt = c["dt"]
-  near, t = False, 0.0
+  t = 0.0
 
   def done(i: int, timeout: bool = False) -> dict:
     for f in F:
@@ -532,17 +582,15 @@ def fight(a: dict, b: dict, rng: random.Random, coef: dict | None = None) -> dic
   while t < c["time_limit"]:
     for f in F:
       _refresh(f, t, c)
-    if not near and t >= c["approach"] - 1e-9:
-      near = True
-      for i in (0, 1):
-        F[i]["cm"] = _first_wait(F[i], F[1 - i], c)
+    for i in (0, 1):
+      _close_in(F[i], F[1 - i], t, c)
     if _boons_due(t, c):
       for i in (0, 1):
         _boon(F[i])
     for i in (0, 1):
       me, op = F[i], F[1 - i]
       _tick(me, dt, rng)
-      if near:
+      if me["near"]:
         _strike(me, op, rng, c)
       if op["hp"] <= 0 and me["hp"] > 0:
         return done(i)
@@ -568,7 +616,7 @@ def _aim(party: list[dict], left: list[int], rng: random.Random, c: dict) -> int
 
 def fight_party(party: list[dict], foe: dict, rng: random.Random, coef: dict | None = None) -> dict:
   """何人か（party。fighter の一覧）が、大物・主（foe）と同時に戦う。HP は書き換える。
-  大物・主の HP は foe_hp 倍（満タンから）、全員の疲れ方は party_fade 倍。approach 秒で全員が近間に入る。
+  大物・主の HP は foe_hp 倍（満タンから）、全員の疲れ方は party_fade 倍。approach 秒で全員が近間に入る（縮地なら、その人だけ早い）。
   大物は 1 人（狙い）だけを攻める。狙いは e^(taunt×(防御 + 体力)/100) の重みの抽選で決め（taunt 0 ならランダム）、
   retarget 秒ごと（#693）と、狙いが倒れたときに、倒れていない人から引き直す（同じ人に当たることもある）。
   同じ 0.1 秒の中では、party の順に動き、大物が最後に動く。party_time_limit 秒で決着がつかなければ、大物が逃げる（負け）。
@@ -582,7 +630,7 @@ def fight_party(party: list[dict], foe: dict, rng: random.Random, coef: dict | N
   for h in party:
     _ready(h, [foe])
   target = _aim(party, list(range(len(party))), rng, c)
-  near, t, aim_at = False, 0.0, c["retarget"]
+  t, aim_at = 0.0, c["retarget"]
 
   def done(win: bool, timeout: bool = False) -> dict:
     for f in everyone:
@@ -592,11 +640,9 @@ def fight_party(party: list[dict], foe: dict, rng: random.Random, coef: dict | N
   while t < c["party_time_limit"]:
     for f in everyone:
       _refresh(f, t, c, k)
-    if not near and t >= c["approach"] - 1e-9:
-      near = True
-      for h in party:
-        h["cm"] = _first_wait(h, foe, c)
-      foe["cm"] = _first_wait(foe, party[target], c)
+    for h in party:
+      _close_in(h, foe, t, c)
+    _close_in(foe, party[target], t, c)
     if _boons_due(t, c):
       for h in party:
         if h["hp"] > 0:
@@ -606,7 +652,7 @@ def fight_party(party: list[dict], foe: dict, rng: random.Random, coef: dict | N
       if h["hp"] <= 0:
         continue
       _tick(h, dt, rng)
-      if near:
+      if h["near"]:
         _strike(h, foe, rng, c)
       if foe["hp"] <= 0:
         return done(True)
@@ -618,7 +664,7 @@ def fight_party(party: list[dict], foe: dict, rng: random.Random, coef: dict | N
       while aim_at <= t + 1e-9:  # 次に引き直す時（倒れて引き直したときも、間隔は戦いの初めから数える）
         aim_at += c["retarget"]
     _tick(foe, dt, rng)
-    if near:
+    if foe["near"]:
       _strike(foe, party[target], rng, c)
     if foe["hp"] <= 0:  # 反撃か、裂傷の傷で倒れた
       return done(True)

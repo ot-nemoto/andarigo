@@ -1254,13 +1254,16 @@ def _check_party(c: _Check, party) -> None:
 
 
 def _check_party_foes(c: _Check):
-  """monsters.json の elites（大物。町ごとに 1 体まで）と bosses（主。霊場ごとに 1 体、地方ごとに 1 体まで）。"""
+  """monsters.json の elites（大物。町ごとに 1 体まで）と bosses（主。霊場ごとに 1 体、地方ごとに BOSSES_PER_AREA 体まで。
+  依頼を貼る町も主ごとに分ける）。"""
   err, places, monsters = c.err, c.places, c.monsters
   types = c.season.get("types") if isinstance(c.season.get("types"), dict) else {}
   names = {m.get("name") for m in monsters.values()}
   ids: set = set(monsters)
   towns: set = set()
-  areas: set = set()
+  dungeons: set = set()
+  boss_towns: set = set()
+  areas: dict = {}
   for key in ("elites", "bosses"):
     for i, m in enumerate(c.raw.get(key) or []):
       mid = m.get("id")
@@ -1294,9 +1297,15 @@ def _check_party_foes(c: _Check):
           area = places[dungeon].get("area")
           if places.get(town, {}).get("area") != area:
             err(f"{where}: town は、霊場と同じ地方の町にしてください")
-          if area in areas:
-            err(f"{where}: 主は 1 つの地方に 1 体までです（{area}）")
-          areas.add(area)
+          areas[area] = areas.get(area, 0) + 1
+          if areas[area] > BOSSES_PER_AREA:
+            err(f"{where}: 主は 1 つの地方に {BOSSES_PER_AREA} 体までです（{area}）")
+          if dungeon in dungeons:
+            err(f"{where}: 主は 1 つの霊場に 1 体までです（{dungeon}）")
+          if town in boss_towns:  # 主の依頼は、1 つの高札に 1 枚まで
+            err(f"{where}: 主の依頼を貼る町は、主ごとに分けてください（{town}）")
+          dungeons.add(dungeon)
+          boss_towns.add(town)
           if not any(
             r.get("kind") == "trail" and r.get("closed") is not True and {r.get("from"), r.get("to")} == {town, dungeon}
             for r in c.roads
@@ -1304,6 +1313,9 @@ def _check_party_foes(c: _Check):
             err(
               f"{where}: town と dungeon は、閉じていない霊場への山道（map.json の roads の kind が trail）でつないでください"
             )
+
+
+BOSSES_PER_AREA = 2  # 1 つの地方に置ける主の数（#828。game.next_boss が 1 体ずつ目覚めさせる）
 
 
 def _check_foe_stats(c: _Check, where: str, m: dict, kind: str) -> None:

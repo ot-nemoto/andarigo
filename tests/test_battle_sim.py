@@ -219,6 +219,15 @@ class BattleSimTest(unittest.TestCase):
     with self.assertRaises(SystemExit):
       run("--stats", "1,2,3")
 
+  def test_skills(self):
+    people = S.skill_power.base_subjects(WORLD, S.store.load_roster(WORLD)[:1])
+    with mock.patch.object(S.skill_power, "base_subjects", return_value=people):
+      code, out = run("--skills", "-n", "1")
+    self.assertEqual(code, 0)
+    self.assertIn("名簿の 1 人（もとの能力）に 1 つずつ付けたとき", out)
+    for x in S.skill_power.skills(WORLD).values():
+      self.assertIn(f"\n{x['name']}\t", out)
+
   def test_bad_arguments(self):
     for argv in (("-n", "0"), ("-j", "0"), ("--calibrate", "dragon"), ("--enemy", "boss", "--calibrate", "boss")):
       with self.subTest(argv=argv), self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):

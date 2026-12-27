@@ -85,12 +85,13 @@
    "blitz": {"name": "縮地", "foe": "yatsukahagi", "effect": "blitz", "value": 0.02, "text": "間合いを (機動＋武芸)÷2 × 0.02 秒早く詰めて（3 秒まで）、相手が構える前に斬り込む"},
    "discern": {"name": "看破", "foe": "hachimen_daio", "effect": "discern", "value": 0.005, "text": "自分の一撃がガードされる割合のうち、(武芸＋軍略)÷2 × 0.5%（80% まで）が、読み打ちに変わる"},
    "torrent": {"name": "奔流", "foe": "januke", "effect": "torrent", "value": 0.005, "text": "一撃が続けて当たるたびに、次の一撃までの待ちが (体力＋機動)÷2 × 0.5% ずつ縮む（足して 60% まで。かわされるかガードされると、元に戻る）"},
-   "pursuit": {"name": "追討", "foe": "ryomen_sukuna", "effect": "pursuit", "value": 0.006, "text": "相手の生命が減っているほど、一撃が重い（「減った割合」×「(武力＋武芸)÷2 × 0.6%」）"},
+   "pursuit": {"name": "追討", "foe": "hida_sarugami", "effect": "pursuit", "value": 0.006, "text": "相手の生命が減っているほど、一撃が重い（「減った割合」×「(武力＋武芸)÷2 × 0.6%」）"},
    "barrier": {"name": "結界", "foe": "den_lord", "effect": "barrier", "value": 0.006, "text": "受ける一撃のダメージ（返刃の斬り返しも）が (防御＋見切)÷2 × 0.6% 減る（50% まで。反撃で受ける分は変わらない）"},
    "nectar": {"name": "甘露", "foe": "akiba_sanjakubo", "effect": "nectar", "value": 0.006, "text": "疲れ方が (気力＋体力)÷2 × 0.6% ゆるく（80% まで）、1 秒ごとに最大 HP の (気力＋体力)÷2 × 0.008% が戻る"},
    "leech": {"name": "吸命", "foe": "tagamaru", "effect": "leech", "value": 0.005, "text": "自分の一撃で減らした相手の生命の (武力＋防御)÷2 × 0.5% だけ、自分の生命が戻る（50% まで）"},
    "foxfire": {"name": "瘴気", "foe": "kyubi", "effect": "foxfire", "value": 0.0045, "text": "一撃が当たるたびに、相手の疲れ方が (気力＋軍略)÷2 × 0.45% ずつ速くなる（足して 300% まで。その戦いの間だけ）"},
-   "dream": {"name": "夢幻", "foe": "momiji", "effect": "dream", "value": 0.01, "text": "一撃が当たると、(見切＋機動)÷2 × 1%（80% まで）の割合で相手が眠り、相手の次の一撃までの待ちが 2 秒のびる（眠った相手は、次に攻めるまで、もう眠らない）"}
+   "dream": {"name": "夢幻", "foe": "momiji", "effect": "dream", "value": 0.01, "text": "一撃が当たると、(見切＋機動)÷2 × 1%（80% まで）の割合で相手が眠り、相手の次の一撃までの待ちが 2 秒のびる（眠った相手は、次に攻めるまで、もう眠らない）"},
+   "twin": {"name": "双腕", "foe": "ryomen_sukuna", "effect": "twin", "value": 0.005, "text": "一撃がかわされるかガードされると、(武力＋武芸)÷2 × 0.5%（90% まで）の割合で、すぐに打ち直す（打ち直しは、かわされず、ガードもされない）"}
   }
  },
  "blessings": {

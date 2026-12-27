@@ -671,6 +671,16 @@
    "label": "up"
   },
   {
+   "id": "kuraiyama",
+   "type": "dungeon",
+   "name": "位山",
+   "en": "Mount Kurai",
+   "area": "tosan",
+   "region": "飛騨",
+   "pos": [924,566],
+   "label": "left"
+  },
+  {
    "id": "akiba",
    "type": "dungeon",
    "name": "秋葉山",
@@ -1053,6 +1063,14 @@
    "kind": "trail",
    "terrain": [["forest",38],["snow",31],["mountain",24]],
    "path": [[1037,501],[1051,503],[1071,523]]
+  },
+  {
+   "from": "kuraiyama",
+   "to": "hida_takayama",
+   "distance": 4,
+   "kind": "trail",
+   "terrain": [["forest",54],["mountain",31]],
+   "path": [[925,567],[953,567],[965,555]]
   },
   {
    "from": "akiba",

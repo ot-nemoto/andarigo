@@ -51,8 +51,9 @@ def skill_stats(world: dict, sid: str) -> list[str]:
     f = _fighter(world, {"stats": stats, "tactics": tactics, "blessings": blessings}, stats)
     return f["fx"], f["boons"]
 
-  even = dict.fromkeys(B.STATS, 80.0)
-  return [k for k in B.STATS if effect({**even, k: 90.0}) != effect(even)]
+  # 効きは、能力が低いと 0 のまま、高いと上限で止まることがあるので、いくつかの高さで比べる
+  levels = [dict.fromkeys(B.STATS, float(x)) for x in range(0, 201, 10)]
+  return [k for k in B.STATS if any(effect({**even, k: even[k] + 10}) != effect(even) for even in levels)]
 
 
 # ---- 測る ------------------------------------------------------------------------------------

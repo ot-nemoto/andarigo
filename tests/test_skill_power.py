@@ -52,6 +52,13 @@ class SkillsTest(unittest.TestCase):
     }.items():
       self.assertEqual(by_name[name], keys, name)
     self.assertTrue(all(by_name.values()))
+    # 値を大きく変えて、効きがすぐ上限で止まるようになっても、元になる能力は同じ
+    world = copy.deepcopy(WORLD)
+    for table in (world["season"]["tactics"], world["season"]["blessings"]):
+      for x in table["list"].values():
+        x["value"] *= 3
+    for sid in P.skills(WORLD):
+      self.assertEqual(P.skill_stats(world, sid), P.skill_stats(WORLD, sid), sid)
 
 
 class MeasureTest(unittest.TestCase):

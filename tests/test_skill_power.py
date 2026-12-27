@@ -1,4 +1,4 @@
-"""スキルの強さの測定（scripts/skill_power.py）と、調練ページでの表示のテスト（戦う回数は少なくして、数秒で終わらせる）。"""
+"""スキルの強さの測定（scripts/skill_power.py）と、スキルのページでの表示のテスト（戦う回数は少なくして、数秒で終わらせる）。"""
 
 import copy
 import json
@@ -103,6 +103,21 @@ class MeasureTest(unittest.TestCase):
     self.assertEqual(P.base_subjects(WORLD, ROSTER)[0]["stats"], before["stats"])
 
 
+class PicksTest(unittest.TestCase):
+  def test_everyone_picks_the_best_up_to_the_slots(self):
+    """1 人ずつ、上がり幅の大きい順に枠の数まで。0 以下（効かない）と、測っていないものは選ばない。"""
+    ids = {k: [sid for sid, x in P.skills(WORLD).items() if x["kind"] == k] for k in website.SKILL_KINDS}
+    tactics, forbidden, blessings = ids["elite"][:6], ids["boss"], ids["blessing"][:3]
+    gains = {sid: [float(i), 5.0] for i, sid in enumerate(tactics)}  # 1 人目は後ろほど効く。2 人目は同じ
+    gains |= {sid: [-1.0, 3.0 - i] for i, sid in enumerate(forbidden)}
+    gains |= dict(zip(blessings, ([0.0, 1.0], [2.0, None], [0.0, 0.0]), strict=True))
+    view = {"people": ["a", "b"], "skills": {sid: {"gains": g} for sid, g in gains.items()}}
+    got = P.picks(WORLD, view)
+    self.assertEqual([got[x] for x in tactics], [1, 1, 2, 2, 1, 1])
+    self.assertEqual([got[x] for x in forbidden], [1, 1, 0])
+    self.assertEqual([got[x] for x in blessings], [1, 1, 0])
+
+
 class FileTest(unittest.TestCase):
   def setUp(self):
     tmp = tempfile.TemporaryDirectory()
@@ -171,18 +186,28 @@ class PageTest(unittest.TestCase):
     return json.loads(re.search(r'id="sp-data">(.*?)</script>', html, re.S)[1])
 
   def test_section(self):
-    html = website.build_training(self.world, None, self.views, self.rules)
+    html = website.build_skills(self.world, self.views, self.rules)
     for text in ("スキルの強さ", "はじめの能力", "今のもののふ", "12/27 4:19に測定", "どの型の相手に効くか"):
+      self.assertIn(text, html)
+    for text in (
+      "何を測ったか",
+      "+7 なら、100 回戦って勝つ数が 7 回増える",
+      "読むときの注意",
+      "何人に合うか",
+      "こう読む",
+    ):
       self.assertIn(text, html)
     self.assertNotIn("決まりが変わっている", html)
     data = self.data(html)
     self.assertEqual(list(data["views"]), ["base", "now"])
+    self.assertEqual(data["views"]["base"]["picks"], P.picks(self.world, self.views["base"]))
+    self.assertIsNone(data["views"]["now"]["picks"])  # 持っている人を測らないので、数えられない
     self.assertEqual({x["id"] for x in data["views"]["base"]["skills"]}, set(P.skills(self.world)))
-    self.assertIn("決まりが変わっている", website.build_training(self.world, None, self.views, "ほかの印"))
+    self.assertIn("決まりが変わっている", website.build_skills(self.world, self.views, "ほかの印"))
 
   def test_not_measured_yet(self):
     for views in (None, {}, {"base": {**self.views["base"], "skills": {}}}):
-      html = website.build_training(self.world, None, views)
+      html = website.build_skills(self.world, views)
       self.assertIn("まだ測っていません", html)
       self.assertNotIn("sp-data", html)
 
@@ -190,7 +215,7 @@ class PageTest(unittest.TestCase):
     views = copy.deepcopy(self.views)
     views["base"]["skills"]["gone"] = next(iter(views["base"]["skills"].values()))
     views["base"]["people"][0] = "</script><b>"
-    html = website.build_training(self.world, None, views, self.rules)
+    html = website.build_skills(self.world, views, self.rules)
     data = self.data(html)
     self.assertNotIn("gone", {x["id"] for x in data["views"]["base"]["skills"]})
     self.assertEqual(data["views"]["base"]["people"][0], "</script><b>")

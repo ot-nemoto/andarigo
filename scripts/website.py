@@ -7,8 +7,9 @@
   heroes.html         旅をしているもののふの一覧（居場所・生命・お金と丸薬・能力）
   towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店。指南所・護摩堂・祠のない町は「なし」、開放していない町には道場を出さない）
   monsters.html       物の怪（地方・海域ごとのタブ。街道の地形の割合・生息地・型・能力。地形で絞り込める）
+  skills.html         スキル（特性・戦法/禁呪・加護の説明と一覧、強さのシミュレーション。skill_power.py）
   training.html       調練（型どうしの勝率と、物の怪と戦ったあとの残り生命。training.py）
-  guide.html          手引き（能力・型・スキル・戦いの決まり・依頼・旅の説明）
+  guide.html          手引き（能力・型・戦いの決まり・依頼・旅の説明）
   guild.html          町ごとの口入れ屋の高札（地方ごとのタブ。大物・主が先で、依頼の種類で絞り込める。受けられた依頼は 引受済）
   heroes/<id>.html    もののふごとの詳細（能力・スキル・依頼・成績・冒険の記録）
 
@@ -62,6 +63,7 @@ PAGES = (
   ("towns.html", "町"),
   ("guild.html", "口入れ屋"),
   ("monsters.html", "物の怪"),
+  ("skills.html", "スキル"),
   ("guide.html", "手引き"),
   ("training.html", "調練"),
 )
@@ -159,6 +161,9 @@ th{color:var(--sub);font-weight:normal;font-size:13px;white-space:nowrap}
 .sp-row s{position:absolute;top:11px;height:4px;border-radius:2px;background:var(--c1);opacity:.35}
 .sp-row u{position:absolute;top:7px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--c1);
 border:2px solid var(--card)}
+.sp-row em{position:absolute;top:6px;left:0;height:14px;border-radius:0 4px 4px 0;background:var(--c1)}
+.sp-how{margin:8px 0;font-size:14px}
+.sp-how b{margin-right:8px;padding:1px 8px;border-radius:4px;background:var(--line);font-size:12px}
 .sp-axis{height:18px;font-size:11px;color:var(--sub)}
 .sp-axis span{position:absolute;transform:translateX(-50%)}
 .sp-types{min-width:560px;border-collapse:separate;border-spacing:2px;font-size:13px}
@@ -1313,8 +1318,8 @@ def skill_odds(world: dict) -> str:
   )
 
 
-def guide_skills(world: dict) -> str:
-  """手引きの「特性」。"""
+def skills_traits(world: dict) -> str:
+  """スキルのページの「特性」。"""
   cfg = world["season"]
   sk = cfg["skills"]
   return (
@@ -1329,8 +1334,8 @@ def guide_skills(world: dict) -> str:
   )
 
 
-def guide_tactics(world: dict) -> str:
-  """手引きの「戦法/禁呪」。"""
+def skills_tactics(world: dict) -> str:
+  """スキルのページの「戦法/禁呪」。"""
   cfg = world["season"]
   tac = cfg["tactics"]
   return (
@@ -1367,8 +1372,8 @@ def guide_tactics(world: dict) -> str:
   )
 
 
-def guide_blessings(world: dict) -> str:
-  """手引きの「加護」。"""
+def skills_blessings(world: dict) -> str:
+  """スキルのページの「加護」。"""
   cfg = world["season"]
   bl = cfg["blessings"]
   return (
@@ -1611,6 +1616,43 @@ def guide_travel(world: dict) -> str:
   )
 
 
+def guide_skills(world: dict) -> str:
+  """手引きの「スキル」: 種類ごとのあらまし（説明と一覧はスキルのページ。#823）。"""
+  cfg = world["season"]
+  sk, tac, bl = cfg["skills"], cfg["tactics"], cfg["blessings"]
+  return (
+    '<p>もののふが身につけるもの。4 種類ある。説明と一覧、強さのシミュレーションは<a href="skills.html">スキル</a>のページ。</p>'
+    + guide_table(
+      ("種類", "中身", "身につける場所", "条件", "持てる数"),
+      [
+        ("特性", "能力を底上げする", "町の道場", f"{sk['price']:,}文", f"{sk['size']}"),
+        (
+          "戦法",
+          "戦い方を変える",
+          f"大物のいる町の{game.SHINANJO}",
+          f"同じ型の物の怪を {tac['kills']['elite']} 体倒す",
+          f"{tac['size']['elite']}",
+        ),
+        (
+          game.FORBIDDEN,
+          "戦い方を変える（戦法より強い）",
+          f"主の依頼を貼る町の{game.GOMADO}",
+          f"同じ型の物の怪を {tac['kills']['boss']} 体倒す",
+          f"{tac['size']['boss']}",
+        ),
+        (
+          "加護",
+          f"戦いの間、{B.BOON_PERIOD:g} 秒ごとに発動する",
+          "町の祠",
+          f"その地方・海域の物の怪を {bl['kills']} 体倒す",
+          f"{bl['size']}",
+        ),
+      ],
+      num=1,
+    )
+  )
+
+
 def guide_flow(world: dict) -> str:
   """手引きの「流れ」。"""
   cfg = world["season"]
@@ -1656,9 +1698,7 @@ GUIDE_CARDS = (  # 手引きの項目（出す順）と、中身を作る関数
   ("行動指針", guide_policy),
   ("能力", guide_stats),
   ("型", guide_types),
-  ("特性", guide_skills),
-  ("戦法/禁呪", guide_tactics),
-  ("加護", guide_blessings),
+  ("スキル", guide_skills),
   ("戦いの決まり", guide_rules),
   ("依頼", guide_quests),
   ("旅", guide_travel),
@@ -1666,7 +1706,7 @@ GUIDE_CARDS = (  # 手引きの項目（出す順）と、中身を作る関数
 
 
 def build_guide(world: dict) -> str:
-  """手引き: 能力・型・スキル・戦いの決まり・旅の決まりの説明（値は world/ から）。"""
+  """手引き: 能力・型・スキルのあらまし・戦いの決まり・旅の決まりの説明（値は world/ から）。"""
   cards = [(title, make(world)) for title, make in GUIDE_CARDS]
   nav = page_nav([(f"g{i}", h) for i, (h, _) in enumerate(cards)])
   body = (
@@ -1677,23 +1717,7 @@ def build_guide(world: dict) -> str:
   return page("手引き", body, "guide.html")
 
 
-# ---- 調練 ------------------------------------------------------------------------------------
-def totals_text(world: dict) -> str:
-  """敵の能力の合計の文（「物の怪 合計・大物 合計・主 合計」。値は season.json の combat.standards の total）。"""
-  return "・".join(f"{escape(std['name'])} {std['total']:g}" for std in world["season"]["combat"]["standards"].values())
-
-
-def standards_text(world: dict) -> str:
-  """敵の強さの目安の文（例: 物の怪は 1 人で全体の平均の残り生命 80.0%、大物は 1 人でいちばん勝てる型の勝つ割合 7.1%）。"""
-  words = {"hp": "残り生命", "win": "勝つ割合"}
-  return "、".join(
-    f"{escape(std['name'])}は {std['size']} 人で"
-    + (f"全体の平均の{words[std['measure']]}" if "best" not in std else f"いちばん勝てる型の{words[std['measure']]}")
-    + f" {training.goal(world, kind):.1%}"
-    for kind, std in world["season"]["combat"]["standards"].items()
-  )
-
-
+# ---- スキル ---------------------------------------------------------------------------------
 SKILL_KINDS = {"elite": "戦法", "boss": "禁呪", "blessing": "加護"}
 SKILL_VIEWS = {"base": "はじめの能力", "now": "今のもののふ"}
 SKILL_FIGHTS = {"duel": "一騎打ち", "elite": "大物", "boss": "主"}
@@ -1717,6 +1741,11 @@ $('sp-rank').innerHTML=R.map(r=>{const g=r[on.f];return `<div class="sp-row" dat
 `<b>${esc(r.name)}</b><div>${ticks.map(v=>`<i${v?'':' class="zero"'} style="left:${at(v)}"></i>`).join('')}`+
 `<s style="left:${at(g.low)};right:calc(100% - ${at(g.high)})"></s><u style="left:${at(g.mean)}"></u></div><span class="num">${num(g.mean)}</span></div>`;}).join('')+
 `<div class="sp-axis"><b></b><div>${ticks.map(v=>`<span style="left:${at(v)}">${v>0?'+':v<0?'−':''}${Math.abs(v)}</span>`).join('')}</div></div>`;}
+function picks(){const P=X.views[on.v].picks,box=$('sp-picks').closest('section');box.hidden=!P;if(!P)return;
+const R=rows().sort((a,b)=>P[b.id]-P[a.id]),all=X.views[on.v].people.length,even=R.reduce((n,r)=>n+P[r.id],0)/R.length,at=v=>(v/all*100).toFixed(2)+'%';
+$('sp-even').textContent=even.toFixed(0);
+$('sp-picks').innerHTML=R.map(r=>`<div class="sp-row" data-tip="${esc(r.name)}（${esc(r.by)}）\n${all} 人のうち ${P[r.id]} 人"><b>${esc(r.name)}</b>`+
+`<div><em style="width:${at(P[r.id])}"></em><i class="zero" style="left:${at(even)}"></i></div><span class="num">${P[r.id]} 人</span></div>`).join('');}
 function types(){const R=rows().sort((a,b)=>b.duel.mean-a.duel.mean),T=X.types.filter(t=>R.every(r=>t.id in r.types)),
 top=Math.max(12,...R.flatMap(r=>T.map(t=>r.types[t.id])));
 $('sp-types').innerHTML='<tr><th></th>'+T.map(t=>`<th>${esc(t.name)}</th>`).join('')+'</tr>'+R.map(r=>`<tr><th scope="row">${esc(r.name)}</th>`+
@@ -1735,7 +1764,7 @@ document.querySelectorAll('#skills [data-view]').forEach(e=>{e.hidden=e.dataset.
 const R=rows();$('sp-body').hidden=!R.length;$('sp-none').hidden=!!R.length;if(!R.length)return;
 if(!R.some(r=>r.id===pick))pick=R[0].id;
 $('sp-pick').innerHTML=R.map(r=>`<option value="${esc(r.id)}"${r.id===pick?' selected':''}>${esc(r.name)}（${esc(r.by)}）</option>`).join('');
-rank();types();dots();}
+rank();picks();types();dots();}
 document.querySelectorAll('#skills [data-set]').forEach(b=>b.addEventListener('click',()=>{on[b.dataset.set]=b.dataset.to;draw();}));
 $('sp-pick').addEventListener('change',e=>{pick=e.target.value;dots();});
 addEventListener('resize',()=>{if(rows().length)dots();});
@@ -1744,11 +1773,11 @@ $('sp-app').hidden=false;draw();})();
 
 
 def skill_section(world: dict, views: dict[str, dict], rules: str) -> tuple[str, str]:
-  """調練ページの「スキルの強さ」（HTML と script）。views は skill_power.load の戻り値（1 日 1 回のバッチが測ったもの）、
+  """スキルのページの「スキルの強さ」（HTML と script）。views は skill_power.load の戻り値（1 日 1 回のバッチが測ったもの）、
   rules は今の決まりの印（測ったときと違えば、そう書く）。"""
   known = skill_power.skills(world)
   shown = {v: x for v, x in views.items() if any(sid in known for sid in x["skills"])}
-  head = '<h2 id="skills-title">スキルの強さ</h2>'
+  head = '<h2 id="power">スキルの強さ</h2>'
   if not shown:
     return head + '<section class="card" id="skills"><p>まだ測っていません（1 日 1 回測ります）。</p></section>', ""
   data = {
@@ -1757,6 +1786,8 @@ def skill_section(world: dict, views: dict[str, dict], rules: str) -> tuple[str,
       v: {
         "people": x["people"],
         "plain": x["plain"],
+        # 今のもののふは、もう持っているスキルを測らないので、人数は数えられない
+        "picks": skill_power.picks(world, x) if v == "base" else None,
         "skills": [
           {
             "id": sid,
@@ -1796,25 +1827,45 @@ def skill_section(world: dict, views: dict[str, dict], rules: str) -> tuple[str,
   kinds = {k: f"{name} {sum(x['kind'] == k for x in known.values())}" for k, name in SKILL_KINDS.items()}
   grown = f"{skill_power.GROWN * world['season']['hero']['total']:g}"
   blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
+  how = '<p class="sp-how"><b>こう読む</b>'
+  sizes = {
+    "戦法": game.tactic_size(world, "elite"),
+    "禁呪": game.tactic_size(world, "boss"),
+    "加護": game.blessing_size(world),
+  }
   html = (
-    head + "<p>もののふに 1 つずつ付けて戦わせ、付けないときより勝率が何ポイント上がるかを測ったもの"
-    "（同じ乱数で比べる。1 日 1 回測る）。</p>"
+    head + '<section class="card"><h3>何を測ったか</h3>'
+    "<p>同じもののふが、スキルを <b>1 つ付けたとき</b>と<b>付けないとき</b>で、同じ相手と何度も戦い、勝つ割合がどれだけ変わるかを比べたもの。"
+    "数字は、その差（ポイント）。<b>+7 なら、100 回戦って勝つ数が 7 回増える</b>。0 なら、付けても変わらない。</p>"
+    "<p>相手は、一騎打ちが調練の 8 つの型、大物・主はゲームに出る全員。1 日 1 回測り直す。</p>"
+    "<details><summary>読むときの注意</summary><ul>"
+    "<li>何度も戦わせた平均なので、少し揺れる。一騎打ちの全員の平均は ±1、型ごとの値は ±3、1 人ごとの値は ±5 ほど。戦う数の少ない主は、もっと揺れる。それより小さい差は、同じと見てよい</li>"
+    "<li>1 つだけ付けた値。いくつか組み合わせたときの強さは、足し算にはならない</li>"
+    f"<li>大物・主には、旅立ったばかりではほとんど勝てないので、能力の合計を {grown} まで伸ばして（育ったつもりで）戦わせる</li>"
+    "<li>「合う人」「合わない人」は、上がり幅の大きいほう・小さいほうから 6 分の 1 ずつ（60 人なら 10 人）の平均。たまたま高く出た人も入るので、幅は少し広めに出る</li>"
+    "</ul></details></section>"
     '<noscript><p class="card">図を見るには JavaScript が要ります。</p></noscript>'
     '<div id="skills"><div id="sp-app" hidden>'
     + buttons("v", "測る人", {v: SKILL_VIEWS[v] for v in shown})
     + notes
     + buttons("k", "スキル", kinds)
     + '<p id="sp-none" class="card" hidden>測れる人がいません。</p><div id="sp-body">'
-    '<section class="card"><h3>どれくらい強いか</h3>'
+    f'<section class="card"><h3>どれくらい強いか</h3>{how}点は全員の平均。右にあるほど強い。帯は、左の端が合わない人、右の端が合う人。'
+    "平均が低くても、帯が右に長ければ「合う人には強い」スキル。</p>"
     + buttons("f", "相手", SKILL_FIGHTS)
-    + '<div id="sp-rank"></div><p class="note">点は全員の平均、帯は合わない人から合う人まで（下と上の 6 分の 1 ずつの平均。'
-    '1 人ごとの揺れの分、少し広めに出る）。付けないときの勝率は <span id="sp-plain"></span>。一騎打ちの相手は 8 つの型。'
-    f"大物・主には、能力の合計が {grown} になるまで伸ばして挑む（育ったつもり）。平均は、一騎打ちで ±1 ほど揺れる（戦う数の少ない主は、もっと揺れる）。</p></section>"
-    '<section class="card"><h3>どの型の相手に効くか</h3><div class="scroll"><table class="sp-types" id="sp-types"></table></div>'
-    '<p class="note">一騎打ちの上がり幅（全員の平均）。色が濃いほど効く。±3 ほどは揺れ。</p></section>'
-    '<section class="card"><h3>だれに合うか</h3><div class="f-row"><select id="sp-pick" aria-label="スキル"></select></div>'
-    '<svg id="sp-dots" role="img" aria-label="もののふごとの、元になる能力と一騎打ちの上がり幅"></svg>'
-    '<p class="note">点は 1 人。右ほど、スキルの元になる能力が高い。上ほど、一騎打ちの勝率が上がる。1 人の値は ±5 ほど揺れる。</p></section>'
+    + '<div id="sp-rank"></div><p class="note">付けないときの勝率は <span id="sp-plain"></span>。</p></section>'
+    f'<section class="card"><h3>何人に合うか</h3>{how}棒が長いほど、多くの人に合う。縦の線は、どのスキルも同じだけ選ばれたときの人数（<span id="sp-even"></span> 人）。'
+    "線より大きく長ければ、だれもが選びたくなる強いスキル。とても短ければ、出番の少ないスキル。</p>"
+    '<div id="sp-picks"></div><p class="note">1 人ずつ、一騎打ちの上がり幅の大きい順に、持てる数だけ選んだとしたときの人数（'
+    + "・".join(f"{k} {n} つ" for k, n in sizes.items())
+    + "。効かないものは選ばない）。ゲームでは、覚えられる町や倒した物の怪の数でも決まるので、実際に持っている人数とは違う。</p></section>"
+    f'<section class="card"><h3>どの型の相手に効くか</h3>{how}横に見て、色の濃いところが得意な相手、薄いところが苦手な相手。</p>'
+    '<div class="scroll"><table class="sp-types" id="sp-types"></table></div>'
+    '<p class="note">一騎打ちの上がり幅（全員の平均）。</p></section>'
+    f'<section class="card"><h3>だれに合うか</h3>{how}点は 1 人。右ほど、スキルの元になる能力が高い人。上ほど、よく効いた人。'
+    "点が右上がりに並べば、その能力が高い人ほど効くスキル。平らなら、だれが付けても同じくらいのスキル。</p>"
+    '<div class="f-row"><select id="sp-pick" aria-label="スキル"></select></div>'
+    '<svg id="sp-dots" role="img" aria-label="もののふごとの、元になる能力と一騎打ちの上がり幅"></svg></section>'
     '</div></div><div id="sp-tip" hidden></div></div>'
     f'<script type="application/json" id="sp-data">{blob}</script>'
   )
@@ -1827,16 +1878,49 @@ def date_time(text: str) -> str:
   return f"{t.month}/{t.day} {t.hour}:{t.minute:02d}"
 
 
-def build_training(
-  world: dict, report: dict | None, skill_views: dict[str, dict] | None = None, skill_rules: str = ""
-) -> str:
-  """調練: 型どうしの勝率と、敵（物の怪・大物・主）の強さ（training.py。どの敵も同じ作り方で測る）、スキルの強さ（skill_power.py）。"""
-  skills, script = skill_section(world, skill_views or {}, skill_rules)
+SKILL_CARDS = (  # スキルのページの説明と一覧（出す順）と、中身を作る関数
+  ("特性", skills_traits),
+  ("戦法/禁呪", skills_tactics),
+  ("加護", skills_blessings),
+)
+
+
+def build_skills(world: dict, views: dict[str, dict] | None = None, rules: str = "") -> str:
+  """スキル（#823）: 特性・戦法/禁呪・加護の説明と一覧と、強さのシミュレーション（skill_section）。"""
+  power, script = skill_section(world, views or {}, rules)
+  body = (
+    "<h2>スキル</h2>"
+    + page_nav([*((f"s{i}", h) for i, (h, _) in enumerate(SKILL_CARDS)), ("power", "スキルの強さ")])
+    + "".join(
+      f'<div class="card" id="s{i}"><h3>{escape(h)}</h3>{make(world)}</div>' for i, (h, make) in enumerate(SKILL_CARDS)
+    )
+    + power
+  )
+  return page("スキル", body, "skills.html", script=script)
+
+
+# ---- 調練 ------------------------------------------------------------------------------------
+def totals_text(world: dict) -> str:
+  """敵の能力の合計の文（「物の怪 合計・大物 合計・主 合計」。値は season.json の combat.standards の total）。"""
+  return "・".join(f"{escape(std['name'])} {std['total']:g}" for std in world["season"]["combat"]["standards"].values())
+
+
+def standards_text(world: dict) -> str:
+  """敵の強さの目安の文（例: 物の怪は 1 人で全体の平均の残り生命 80.0%、大物は 1 人でいちばん勝てる型の勝つ割合 7.1%）。"""
+  words = {"hp": "残り生命", "win": "勝つ割合"}
+  return "、".join(
+    f"{escape(std['name'])}は {std['size']} 人で"
+    + (f"全体の平均の{words[std['measure']]}" if "best" not in std else f"いちばん勝てる型の{words[std['measure']]}")
+    + f" {training.goal(world, kind):.1%}"
+    for kind, std in world["season"]["combat"]["standards"].items()
+  )
+
+
+def build_training(world: dict, report: dict | None) -> str:
+  """調練: 型どうしの勝率と、敵（物の怪・大物・主）の強さ（training.py。どの敵も同じ作り方で測る）。"""
   title = "<h2>調練</h2>"
   if report is None:
-    return page(
-      "調練", title + "<p>調練結果はサイトの公開時に生成されます。</p>" + skills, "training.html", script=script
-    )
+    return page("調練", title + "<p>調練結果はサイトの公開時に生成されます。</p>", "training.html")
   types = world["season"]["types"]
   name = {t: escape(x["name"]) for t, x in types.items()}  # もののふの型名（組み合わせ・型どうし）
   foe_name = {t: escape(x["monster_name"]) for t, x in types.items()}  # 物の怪・大物・主の型名
@@ -1932,17 +2016,15 @@ def build_training(
     f"<p>型の配分そのままのもののふ（スキルなし・生命が満タン）で戦わせた結果。型どうしは組み合わせごとに {report['trials']:,} 回。"
     f"物の怪・大物・主の能力の合計は、種類ごとに一律（{totals_text(world)}）。どれも同じ測り方で確かめている"
     f"（型どおりのもののふが 1 人で挑み、物の怪は全体の平均、大物・主はいちばん勝てる型の値を目安と比べる。敵は同じ型でも能力が違うので、型ごとに、物の怪はその型の物の怪すべて、大物・主は、物の怪と同じ作り方で合計と条件をそろえた見本 {training.SAMPLES} 体と戦ってならす。{standards_text(world)}）。"
-    '型の説明は<a href="guide.html">手引き</a>。戦法・禁呪・加護の強さは<a href="#skills-title">スキルの強さ</a>。</p>'
+    '型の説明は<a href="guide.html">手引き</a>。戦法・禁呪・加護の強さは<a href="skills.html#power">スキル</a>のページ。</p>'
   )
   return page(
     "調練",
     title
     + intro
     + type_matrix(report["types"])
-    + "".join(enemy_card(kind, std) for kind, std in standards.items() if isinstance(std, dict) and "table" in std)
-    + skills,
+    + "".join(enemy_card(kind, std) for kind, std in standards.items() if isinstance(std, dict) and "table" in std),
     "training.html",
-    script=script,
   )
 
 
@@ -2292,8 +2374,9 @@ def write_site(
     "heroes.html": build_heroes(world, entries, today),
     "guild.html": build_guild(world, entries, today, guild),
     "monsters.html": build_monsters(world),
+    "skills.html": build_skills(world, skill_views, skill_rules),
     "guide.html": build_guide(world),
-    "training.html": build_training(world, training_report, skill_views, skill_rules),
+    "training.html": build_training(world, training_report),
     "towns.html": build_towns(world),
   }
   for i, (hero, state) in enumerate(entries):  # 前後は一覧と同じ順。端は最初・最後につなぐ（#388）

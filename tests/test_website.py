@@ -67,6 +67,7 @@ class SiteTest(unittest.TestCase):
         "heroes.html",
         "guild.html",
         "monsters.html",
+        "skills.html",
         "guide.html",
         "training.html",
         "towns.html",
@@ -141,7 +142,7 @@ class SiteTest(unittest.TestCase):
         mock.patch.object(website.store, "current_entries", return_value=[]),
       ):
         self.assertEqual(website.main(), 0)
-      self.assertIn("まだ測っていません", (self.out / "training.html").read_text(encoding="utf-8"))
+      self.assertIn("まだ測っていません", (self.out / "skills.html").read_text(encoding="utf-8"))
 
   def test_out_dir_is_rebuilt(self):
     website.write_site(WORLD, [], DAY, {}, self.out)
@@ -445,7 +446,7 @@ class PagesTest(unittest.TestCase):
     self.assertEqual(re.findall(r'<h4 class="sub">([^<]+)</h4>', foes), ["大物", "主"])
     # 役割はなくした（#776）。スキルは出さない（#744）
     self.assertIn('<th>もののふ</th><th class="num">勝敗</th>', html)
-    self.assertNotIn("スキル", html)
+    self.assertNotIn("スキル", html.split("<main")[1])  # 上のメニューの「スキル」は除く
     for h, _ in entries:
       self.assertIn(f'{escape(store.full_name(h))}</a></td><td class="num">', html)
     for gone in ("これまでの記録", "物の怪討伐数", "学んだ特性"):
@@ -627,7 +628,7 @@ class PagesTest(unittest.TestCase):
     self.assertNotIn("目標の戦法", html)
     self.assertEqual(re.findall(r'<span class="hp-skill-k">([^<]+)</span>', html), ["特性", "加護", "戦法", "禁呪"])
     self.assertIn("目標の戦法: 鉄壁・鼓舞・連撃・呪縛", text)
-    guide = website.build_guide(WORLD)
+    guide = website.build_guide(WORLD) + website.build_skills(WORLD)
     dojo = WORLD["season"]["dojo"]
     self.assertIn(f"もとの能力の高いほうから {dojo['top']} つのどれかで、1 : {dojo['top_weight']} の割合", guide)
     self.assertIn("目標の戦法は、もののふごとに 4 つ", guide)
@@ -861,8 +862,25 @@ class PagesTest(unittest.TestCase):
     got = [g[0] for g in website.area_groups(world, ["t1", "t2", "t3", "t4", "t5"])]
     self.assertEqual(got, ["a2", "a1", "s1", "s2", website.OTHER_AREA])
 
+  def test_skills_page(self):
+    """特性・戦法/禁呪・加護の説明と一覧は、スキルのページにある。手引きには、あらましとリンクだけ（#823）。"""
+    skills, guide = website.build_skills(WORLD), website.build_guide(WORLD)
+    for title, _ in website.SKILL_CARDS:
+      self.assertIn(f"<h3>{title}</h3>", skills)
+      self.assertNotIn(f"<h3>{title}</h3>", guide)
+    self.assertIn("<h3>スキル</h3>", guide)
+    self.assertIn('<a href="skills.html">スキル</a>', guide)
+    size = WORLD["season"]["tactics"]["size"]
+    self.assertIn(f'体倒す</td><td class="num">{size["elite"]}</td>', guide)
+    self.assertIn('<a href="skills.html" class="on">スキル</a>', skills)
+    for sid in re.findall(r'href="#([^"]+)"', skills):  # 上のボタンの行き先がある
+      self.assertIn(f'id="{sid}"', skills)
+    text = [t["text"] for t in WORLD["season"]["tactics"]["list"].values()]
+    self.assertTrue(all(escape(t) in skills and escape(t) not in guide for t in text))
+    self.assertIn("まだ測っていません", skills)  # 測った結果がなくても、一覧は出る
+
   def test_guide_page(self):
-    html = website.build_guide(WORLD)
+    html = website.build_guide(WORLD) + website.build_skills(WORLD)
     for t in WORLD["season"]["types"].values():  # もののふの型と、物の怪の型の対応
       self.assertIn(f"<td>{escape(t['name'])}</td><td>{escape(t['monster_name'])}</td>", html)
       cells = "".join(
@@ -934,7 +952,7 @@ class PagesTest(unittest.TestCase):
 
   def test_guide_follows_the_schedule(self):
     """手引きの時刻・回数は、game.py と season.json の値から出す（張り出しの回で数える。#612・#628）。"""
-    html = website.build_guide(WORLD)
+    html = website.build_guide(WORLD) + website.build_skills(WORLD)
     cfg, coef, period = WORLD["season"], WORLD["season"]["combat"]["coef"], game.auction_period(WORLD)
     posts = game.postings_per_day(WORLD)
     hours = website.posting_hours(WORLD)
@@ -961,7 +979,7 @@ class PagesTest(unittest.TestCase):
 
   def test_guide_explains_the_flow(self):
     """手引きの先頭に、1 回の行動の順番と育ち方を、依頼の表に大物・主の行を出す（値は world/ から。#649）。"""
-    html = website.build_guide(WORLD)
+    html = website.build_guide(WORLD) + website.build_skills(WORLD)
     cfg, party = WORLD["season"], WORLD["season"]["combat"]["party"]
     flow = html[html.index('id="g0"') : html.index('id="g1"')]
     self.assertIn("<h3>流れ</h3>", flow)
@@ -1061,6 +1079,7 @@ class PagesTest(unittest.TestCase):
     old = {"trials": 4, "types": report["types"]}  # 敵の強さを入れる前のキャッシュ
     self.assertNotIn("挑む）", website.build_training(WORLD, old))
     self.assertIn("公開時に生成", website.build_training(WORLD, None))
+    self.assertIn('href="skills.html#power"', html)  # スキルの強さは、スキルのページ（#823）
 
 
 class HeadingDateTest(unittest.TestCase):

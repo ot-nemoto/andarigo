@@ -1,5 +1,5 @@
 """スキル（戦法・禁呪・加護）の強さを測る（#821）。もののふに 1 つずつ付けて、付けないときより勝率が何ポイント上がるかを見る。
-毎日 1 回のバッチ（.github/workflows/skill-power.yml）が測って R2 に置き、サイトの調練ページ（website.py）は読むだけ。
+毎日 1 回のバッチ（.github/workflows/skill-power.yml）が測って R2 に置き、サイトのスキルのページ（website.py）は読むだけ。
 tools/battle_sim.py --skills も使う。ゲームの状態は変えない。測り方の理由は docs/BALANCE.md の「スキルの強さの測り方」。
 
 - 測る人（2 通り。結果の views）
@@ -177,6 +177,21 @@ def measure(world: dict, people: list[dict], duels: int = DUELS, foes: int = FOE
     "plain": {f: round(100 * _mean(r[x] for r in plain for x in ids), 1) for f, ids in foe_ids.items()},
     "skills": out,
   }
+
+
+def picks(world: dict, view: dict) -> dict[str, int]:
+  """全員が、自分の一騎打ちの上がり幅の大きい順に、枠の数（戦法・禁呪・加護ごと）まで選んだときの、スキルごとの人数。
+  上がり幅が 0 以下のもの（効かないもの）は選ばない。同じ幅なら season.json の並びで先のもの。"""
+  known = skills(world)
+  size = {k: game.tactic_size(world, k) for k in ("elite", "boss")} | {"blessing": game.blessing_size(world)}
+  out = {sid: 0 for sid in known if sid in view["skills"]}
+  for i in range(len(view["people"])):
+    gain = {sid: view["skills"][sid]["gains"][i] or 0 for sid in out}
+    for kind, n in size.items():
+      own = [sid for sid in out if known[sid]["kind"] == kind and gain[sid] > 0]
+      for sid in sorted(own, key=gain.get, reverse=True)[:n]:
+        out[sid] += 1
+  return out
 
 
 # ---- 結果のファイル ----------------------------------------------------------------------------

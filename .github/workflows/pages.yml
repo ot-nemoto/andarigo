@@ -175,7 +175,7 @@ jobs:
           account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
 
       # スキルの強さの結果（skill-power.yml が測って置く。#821）。公開では測らない。取得できなくても公開は止めない
-      # （調練ページに「まだ測っていない」と出る。get-skills のない版の action が動くときも、ここは失敗して先に進む）
+      # （スキルのページに「まだ測っていない」と出る。get-skills のない版の action が動くときも、ここは失敗して先に進む）
       - uses: ./.github/actions/r2-state
         continue-on-error: true
         with:

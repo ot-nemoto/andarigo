@@ -2,6 +2,7 @@
  "areas": [
   {"id": "ou", "name": "奥羽", "en": "Ou"},
   {"id": "bando", "name": "坂東", "en": "Bando"},
+  {"id": "tosan", "name": "東山", "en": "Tosan"},
   {"id": "tokai", "name": "東海", "en": "Tokai"},
   {"id": "hokuriku", "name": "北陸", "en": "Hokuriku"},
   {"id": "kinai", "name": "畿内", "en": "Kinai"},
@@ -34,7 +35,10 @@
   "osaka",
   "imaicho",
   "utsunomiya",
-  "mayabashi"
+  "mayabashi",
+  "fukashi",
+  "kiso_fukushima",
+  "hida_takayama"
  ],
  "starts": [
   "edo",
@@ -148,19 +152,6 @@
    "quests_per_day": 4
   },
   {
-   "id": "nagano",
-   "type": "town",
-   "name": "長野",
-   "en": "Nagano",
-   "alias": "門前町",
-   "area": "bando",
-   "region": "信濃",
-   "emoji": "⛩️",
-   "text": "善光寺の門前町。参拝の人が絶えないが、雪の深い夜には、山から雪女が下りてくると恐れられている",
-   "pos": [1070,523],
-   "quests_per_day": 3
-  },
-  {
    "id": "utsunomiya",
    "type": "town",
    "name": "宇都宮",
@@ -185,6 +176,60 @@
    "emoji": "🏯",
    "text": "上野の城下町。利根川の崖の上に城が立ち、赤城おろしが吹きつける。西の碓氷峠を越えれば、信濃の長野へ出る",
    "pos": [1141,581],
+   "quests_per_day": 3
+  },
+  {
+   "id": "nagano",
+   "type": "town",
+   "name": "長野",
+   "en": "Nagano",
+   "alias": "門前町",
+   "area": "tosan",
+   "region": "信濃",
+   "emoji": "⛩️",
+   "text": "善光寺の門前町。参拝の人が絶えないが、雪の深い夜には、山から雪女が下りてくると恐れられている",
+   "pos": [1070,523],
+   "quests_per_day": 3,
+   "label": "right"
+  },
+  {
+   "id": "fukashi",
+   "type": "town",
+   "name": "深志",
+   "en": "Fukashi",
+   "alias": "城下町",
+   "area": "tosan",
+   "region": "信濃",
+   "emoji": "🏯",
+   "text": "信濃の真ん中の城下町。善光寺へ、木曽へ、飛騨の山へと道が分かれる。有明山の岩屋には、雲を呼び雨を降らせる鬼の王が棲むという",
+   "pos": [1034,565],
+   "quests_per_day": 4
+  },
+  {
+   "id": "kiso_fukushima",
+   "type": "town",
+   "name": "木曽福島",
+   "en": "Kiso Fukushima",
+   "alias": "城下町",
+   "area": "tosan",
+   "region": "信濃",
+   "emoji": "🏯",
+   "text": "木曽谷の城下町。檜の深い山にはさまれ、川沿いに一筋の街道が通る。長雨の夜には、山を崩して大蛇が抜けると恐れられている",
+   "pos": [993,603],
+   "quests_per_day": 3,
+   "label": "down"
+  },
+  {
+   "id": "hida_takayama",
+   "type": "town",
+   "name": "飛騨高山",
+   "en": "Hida Takayama",
+   "alias": "城下町",
+   "area": "tosan",
+   "region": "飛騨",
+   "emoji": "🏯",
+   "text": "飛騨の山あいの城下町。腕のよい大工が都へ召された匠の里で、二つの顔と四本の手を持つ鬼神の言い伝えが残る",
+   "pos": [964,555],
    "quests_per_day": 3
   },
   {
@@ -612,6 +657,16 @@
    "label": "up"
   },
   {
+   "id": "togakushi",
+   "type": "dungeon",
+   "name": "戸隠山",
+   "en": "Mount Togakushi",
+   "area": "tosan",
+   "region": "信濃",
+   "pos": [1036,500],
+   "label": "up"
+  },
+  {
    "id": "akiba",
    "type": "dungeon",
    "name": "秋葉山",
@@ -804,6 +859,46 @@
    "path": [[1141,581],[1135,577],[1121,577],[1071,527],[1071,523]]
   },
   {
+   "from": "nagano",
+   "to": "fukashi",
+   "distance": 3,
+   "kind": "land",
+   "terrain": [["forest",34],["mountain",30],["snow",26]],
+   "path": [[1071,523],[1067,533],[1035,565]]
+  },
+  {
+   "from": "fukashi",
+   "to": "kiso_fukushima",
+   "distance": 3,
+   "kind": "land",
+   "terrain": [["mountain",52],["forest",26],["snow",12]],
+   "path": [[1035,565],[1019,571],[993,603]]
+  },
+  {
+   "from": "kiso_fukushima",
+   "to": "kiyosu",
+   "distance": 6,
+   "kind": "land",
+   "terrain": [["forest",56],["plain",22],["mountain",17]],
+   "path": [[993,603],[987,607],[959,609],[927,641],[905,647],[895,645],[891,649]]
+  },
+  {
+   "from": "kiso_fukushima",
+   "to": "hida_takayama",
+   "distance": 4,
+   "kind": "land",
+   "terrain": [["forest",59],["mountain",28]],
+   "path": [[993,603],[971,605],[965,595],[961,587],[961,561],[965,555]]
+  },
+  {
+   "from": "hida_takayama",
+   "to": "kiyosu",
+   "distance": 6,
+   "kind": "land",
+   "terrain": [["forest",60],["plain",21],["mountain",15]],
+   "path": [[965,555],[909,613],[903,623],[903,637],[891,649]]
+  },
+  {
    "from": "utsunomiya",
    "to": "kurokawa",
    "distance": 7,
@@ -946,6 +1041,14 @@
    "kind": "trail",
    "terrain": [["plain",41],["mountain",30],["forest",14],["volcano",10]],
    "path": [[1071,689],[1059,677],[1059,661],[1069,651]]
+  },
+  {
+   "from": "togakushi",
+   "to": "nagano",
+   "distance": 4,
+   "kind": "trail",
+   "terrain": [["forest",38],["snow",31],["mountain",24]],
+   "path": [[1037,501],[1051,503],[1071,523]]
   },
   {
    "from": "akiba",

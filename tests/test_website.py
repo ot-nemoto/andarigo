@@ -389,9 +389,9 @@ class SiteTest(unittest.TestCase):
     self.assertGreaterEqual(found, len(entries) * 13)
 
   def test_pie_and_terrain_shares(self):
-    shares = website.terrain_shares(WORLD["monsters"], WORLD["road_info"][("nagano", "kofu")]["monsters"])
+    shares = website.terrain_shares(WORLD["monsters"], WORLD["road_info"][("fukashi", "nagano")]["monsters"])
     # map.json の道の地形の重みの割合を、多い順に出す
-    road = next(r for r in website.W.load_raw()["map"]["roads"] if {r["from"], r["to"]} == {"kofu", "nagano"})
+    road = next(r for r in website.W.load_raw()["map"]["roads"] if {r["from"], r["to"]} == {"fukashi", "nagano"})
     total = sum(w for _, w in road["terrain"])
     want = sorted(((t, w / total) for t, w in road["terrain"]), key=lambda x: -x[1])
     self.assertEqual([t for t, _ in shares], [t for t, _ in want])
@@ -401,7 +401,7 @@ class SiteTest(unittest.TestCase):
     self.assertEqual(svg.count("<path"), len(shares))
     for t, x in shares:  # 地形の名前と割合を title に出す
       self.assertIn(f"<title>{website.W.TERRAIN_NAMES[t]} {website.share_text(x)}</title>", svg)
-    self.assertIn("<title>森 39%</title>", svg)  # 表示の形（名前・空白・整数の %）
+    self.assertIn("<title>森 38%</title>", svg)  # 表示の形（名前・空白・整数の %）
     one = website.pie_svg([("plain", 1.0)])  # 1 つだけなら円
     self.assertIn("<circle", one)
     self.assertNotIn("<path", one)
@@ -885,7 +885,7 @@ class PagesTest(unittest.TestCase):
     # 大島は大海（海域）の町なので、東海ではなく「大海」のタブに出る（#669）。
     # タブの並びは物の怪のページと同じ: 陸の地方（開いた町のある地方が先）のあとに海域（#671）
     tabs = re.findall(r'role="tab"[^>]*>([^<]+)', html)
-    self.assertEqual(tabs, ["坂東", "東海", "畿内", "奥羽", "北陸", "西国", "九州", "蝦夷", "琉球", "大海"])
+    self.assertEqual(tabs, ["坂東", "東山", "東海", "畿内", "奥羽", "北陸", "西国", "九州", "蝦夷", "琉球", "大海"])
     monster_tabs = re.findall(r'role="tab"[^>]*>([^<]+)', website.build_monsters(WORLD))
     self.assertEqual(tabs, [t for t in monster_tabs if t in tabs])
     pacific = html.split('id="panel-pacific"')[1].split("</section>")[0]
@@ -981,10 +981,10 @@ class PagesTest(unittest.TestCase):
     for b, x in bl["list"].items():  # 加護の表: 道場の能力・効き
       stat = website.B.STAT_NAMES[WORLD["season"]["dojo"]["stats"][b]]
       self.assertIn(f"<td>{stat}</td><td>{escape(x['text'])}</td>", html)
-    self.assertIn("蝦夷・琉球・北海・内海・南海の加護は、その地方・海域を開くときに決める", html)
+    self.assertIn("奥羽・蝦夷・琉球・北海・内海・南海の加護は、その地方・海域を開くときに決める", html)
     self.assertIn("その加護の祠のある町に着いたときに受ける", html)  # #665
     self.assertIn("<th>祠のある町</th>", html)
-    for b, want in (("bando", "小田原"), ("tokai", "宇治山田"), ("pacific", "大島"), ("ou", "—")):
+    for b, want in (("bando", "小田原"), ("tokai", "宇治山田"), ("pacific", "大島"), ("tosan", "長野")):
       name = escape(game.blessing_name(WORLD, b))
       region = escape(game.region_name(WORLD, b))
       self.assertRegex(html, rf'<span class="nowrap">{region}</span></td>(<td>[^<]*</td>){{2}}<td>{want}</td>')
@@ -1089,7 +1089,7 @@ class PagesTest(unittest.TestCase):
     self.assertEqual(trail, "行きは霊場への山道の道のりぶん・戦い 1 行動・帰りは霊場への山道の道のりぶん")
     roads = [
       f"{WORLD['places'][f['dungeon']]['name']} {n}"
-      for f, n in zip(WORLD["bosses"].values(), (4, 4, 4, 9), strict=True)
+      for f, n in zip(WORLD["bosses"].values(), (4, 4, 4, 4, 9), strict=True)
     ]
     self.assertIn(f"{trail}（{'・'.join(roads)}）。行き帰りは", html)
     self.assertIn(

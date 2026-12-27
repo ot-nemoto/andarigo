@@ -93,8 +93,8 @@ class DataTest(unittest.TestCase):
 
   def test_road_weights_follow_the_terrain_shares(self):
     world = W.load_world()
-    info = world["road_info"][("kofu", "nagano")]  # 坂東の中の道。地形の割合 = その地形の物の怪の重みの合計
-    road = next(r for r in RAW["map"]["roads"] if {r["from"], r["to"]} == {"kofu", "nagano"})
+    info = world["road_info"][("fukashi", "nagano")]  # 東山の中の道。地形の割合 = その地形の物の怪の重みの合計
+    road = next(r for r in RAW["map"]["roads"] if {r["from"], r["to"]} == {"fukashi", "nagano"})
     total = sum(w for _, w in road["terrain"])
     for t, w in road["terrain"]:
       got = sum(x for m, x in info["monsters"] if world["monsters"][m]["terrain"] == t)
@@ -318,11 +318,13 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: r["map"]["areas"].append({"id": "kinai", "name": "x"}), ["areas", "重複"])
     self.assertError(lambda r: r["map"]["places"][0].update(en=""), ["en"])
     world = W.load_world()
-    self.assertEqual(len(world["areas"]), 9)
+    self.assertEqual(len(world["areas"]), 10)
     for p in world["places"].values():  # どの町・霊場にも地方と英語名がある（島の町は海域。#669）
       self.assertIn(p["area"], {**world["areas"], **world["seas"]} if p["type"] == "town" else world["areas"])
       self.assertTrue(p["en"])
-    self.assertEqual({world["places"][t]["area"] for t in world["towns"]}, {"bando", "tokai", "kinai", "pacific"})
+    self.assertEqual(
+      {world["places"][t]["area"] for t in world["towns"]}, {"bando", "tosan", "tokai", "kinai", "pacific"}
+    )
     self.assertEqual(world["places"]["oshima"]["area"], "pacific")
     # 霊場は海域を地方にもてない。町でも、ない海域は書けない
     dungeon = next(i for i, p in enumerate(RAW["map"]["places"]) if p["type"] == "dungeon")
@@ -533,18 +535,20 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: bl(r).update(rate=8), ["blessings"])  # 型が合えば倍（rate・top）はやめた（#684）
     self.assertError(lambda r: bl(r).update(kills=0), ["blessings の kills"])
     self.assertError(lambda r: bl(r).update(size=1.5), ["blessings の size"])
-    one = lambda r: bl(r)["list"]["ou"]  # noqa: E731
+    one = lambda r: bl(r)["list"]["tosan"]  # noqa: E731
     self.assertError(lambda r: bl(r)["list"].update(moon=dict(one(r), name="月", effect="power")), ["list の moon"])
-    self.assertError(lambda r: bl(r)["list"].update(ou="berserker"), ["list の ou", "name・effect・value・text"])
-    self.assertError(lambda r: one(r).update(effect="fly"), ["ou.effect"])
-    self.assertError(lambda r: one(r).update(effect="power"), ["bando.effect は ou と重なって"])  # 坂東の剛撃と重なる
-    self.assertError(lambda r: one(r).update(name="剛撃"), ["bando.name", "重ならない"])
+    self.assertError(lambda r: bl(r)["list"].update(tosan="berserker"), ["list の tosan", "name・effect・value・text"])
+    self.assertError(lambda r: one(r).update(effect="fly"), ["tosan.effect"])
+    self.assertError(
+      lambda r: one(r).update(effect="power"), ["tosan.effect は bando と重なって"]
+    )  # 坂東の剛撃と重なる
+    self.assertError(lambda r: one(r).update(name="剛撃"), ["tosan.name", "重ならない"])
     swap = lambda r: (bl(r)["list"]["pacific"].update(effect="haste"), bl(r)["list"]["tokai"].update(effect="flow"))  # noqa: E731
     self.assertError(swap, ["tokai.effect は、その地方・海域の道場の能力（mob）"])  # 戦いの効きと道場の能力をそろえる
-    self.assertError(lambda r: one(r).update(value=0), ["ou.value"])
-    self.assertError(lambda r: one(r).update(value="1"), ["ou.value"])
-    self.assertError(lambda r: one(r).update(text=""), ["ou.text"])
-    self.assertError(lambda r: r["season"]["dojo"]["stats"].pop("ou"), ["dojo の stats にも ou"])
+    self.assertError(lambda r: one(r).update(value=0), ["tosan.value"])
+    self.assertError(lambda r: one(r).update(value="1"), ["tosan.value"])
+    self.assertError(lambda r: one(r).update(text=""), ["tosan.text"])
+    self.assertError(lambda r: r["season"]["dojo"]["stats"].pop("tosan"), ["dojo の stats にも tosan"])
     self.assertError(lambda r: bl(r).update(list={}), ["blessings の list"])
     # 祠（#665）: 地方の祠はその地方の町、海域の祠はその海域の航路のある町
     self.assertError(lambda r: bl(r).pop("shrines"), ["blessings"])
@@ -553,7 +557,9 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: bl(r)["shrines"].update(bando="fuji"), ["shrines の bando は、map.json の町"])
     self.assertError(lambda r: bl(r)["shrines"].update(bando="sumpu"), ["その地方の町"])
     self.assertError(lambda r: bl(r)["shrines"].update(pacific="kofu"), ["その海域の開いた航路のある町"])
-    self.assertError(lambda r: bl(r)["shrines"].update(ou="sakata"), ["shrines の ou の sakata は、開放した町"])
+    self.assertError(
+      lambda r: bl(r)["shrines"].update(hokuriku="kanazawa"), ["shrines の hokuriku の kanazawa は、開放した町"]
+    )
 
     def closed_sea(r):  # 祠の町への大海の航路が、どちらも閉じている
       for x in r["map"]["roads"]:
@@ -901,7 +907,7 @@ class BattleDataTest(unittest.TestCase):
     )
 
     def third(r):  # 1 つの地方に置けるのは 2 体まで（#828）
-      r["bosses"].append({**copy.deepcopy(r["bosses"][0]), "id": "x", "name": "三体目", "town": "nagano"})
+      r["bosses"].append({**copy.deepcopy(r["bosses"][0]), "id": "x", "name": "三体目", "town": "edo"})
 
     self.assertError(third, ["bosses", "1 つの地方に 2 体"])
 
@@ -995,6 +1001,10 @@ class BattleDataTest(unittest.TestCase):
       "great_eagle": (150, 46, 87, 53, 178, 54, 92, 40),
       "rock_golem": (12, 157, 240, 26, 69, 83, 36, 77),
       "yeti": (20, 44, 83, 40, 31, 181, 61, 240),
+      "hachimen_daio": (50, 60, 92, 165, 80, 55, 158, 40),  # 東山の 4 体は #834
+      "januke": (45, 65, 105, 50, 150, 165, 80, 40),
+      "ryomen_sukuna": (45, 65, 165, 178, 80, 72, 50, 45),
+      "momiji": (100, 55, 85, 75, 75, 195, 70, 195),
       "domeki": (80, 165, 88, 36, 60, 48, 63, 160),  # 関東の北の 3 体は #828
       "yatsukahagi": (40, 50, 95, 85, 45, 178, 40, 167),
       "kyubi": (190, 100, 100, 40, 105, 60, 195, 60),

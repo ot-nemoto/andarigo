@@ -65,10 +65,22 @@ class StoreTest(unittest.TestCase):
     self.assertEqual(store.load_guild()["auction"], ok)
 
   def test_broken_guild_areas_count_again(self):
-    areas = {"bando": {"elites": "x", "woke": "2026-12-01"}, "tokai": [1], "kinai": {"elites": 2}}
+    areas = {
+      "bando": {"elites": "x", "woke": "2026-12-01"},
+      "tokai": [1],
+      "kinai": {"elites": 2, "bosses": {"tagamaru": "2026-12-02", "x": 3}},
+    }
+    areas["pacific"] = {"elites": 1, "bosses": 5}
     store.GUILD_PATH.write_text(json.dumps({"towns": {}, "areas": areas}), encoding="utf-8")
     got = store.load_guild()["areas"]
-    self.assertEqual(got, {"bando": {"elites": 0, "woke": "2026-12-01"}, "kinai": {"elites": 2}})
+    self.assertEqual(
+      got,
+      {
+        "bando": {"elites": 0, "woke": "2026-12-01"},
+        "kinai": {"elites": 2, "bosses": {"tagamaru": "2026-12-02"}},
+        "pacific": {"elites": 1, "bosses": {}},
+      },
+    )
     store.GUILD_PATH.write_text(json.dumps({"towns": {}, "areas": 3}), encoding="utf-8")
     self.assertEqual(store.load_guild()["areas"], {})
 

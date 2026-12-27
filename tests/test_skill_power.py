@@ -107,7 +107,7 @@ class PicksTest(unittest.TestCase):
   def test_everyone_picks_the_best_up_to_the_slots(self):
     """1 人ずつ、上がり幅の大きい順に枠の数まで。0 以下（効かない）と、測っていないものは選ばない。"""
     ids = {k: [sid for sid, x in P.skills(WORLD).items() if x["kind"] == k] for k in website.SKILL_KINDS}
-    tactics, forbidden, blessings = ids["elite"][:6], ids["boss"], ids["blessing"][:3]
+    tactics, forbidden, blessings = ids["elite"][:6], ids["boss"][:3], ids["blessing"][:3]
     gains = {sid: [float(i), 5.0] for i, sid in enumerate(tactics)}  # 1 人目は後ろほど効く。2 人目は同じ
     gains |= {sid: [-1.0, 3.0 - i] for i, sid in enumerate(forbidden)}
     gains |= dict(zip(blessings, ([0.0, 1.0], [2.0, None], [0.0, 0.0]), strict=True))

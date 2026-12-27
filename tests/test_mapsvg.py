@@ -55,9 +55,10 @@ class RenderTest(unittest.TestCase):
   def test_trail_is_a_straight_line_from_the_town(self):
     """霊場への道は、地形をたどらず町から霊場へまっすぐ引く（街道と並んで隠れないように。#340）。"""
     trails = sorted((r["pts"] for r in mapsvg.road_lines(WORLD) if r["kind"] == "trail"), key=str)
-    pos = {pid: WORLD["places"][pid]["pos"] for pid in ("kofu", "fuji", "hamamatsu", "akiba", "imaicho", "kumano")}
+    pos = {pid: WORLD["places"][pid]["pos"] for pid in WORLD["places"] if "pos" in WORLD["places"][pid]}
     expected = [[pos["kofu"], pos["fuji"]], [pos["hamamatsu"], pos["akiba"]], [pos["imaicho"], pos["kumano"]]]
-    # 秋葉山は #345、熊野は #809
+    expected.append([pos["utsunomiya"], pos["nikko"]])
+    # 秋葉山は #345、熊野は #809、日光は #828
     self.assertEqual(trails, sorted(expected, key=str))
 
   def test_dungeon_title_tells_the_way(self):
@@ -71,7 +72,9 @@ class RenderTest(unittest.TestCase):
       p = places[trail["from"]]
       way = f"{places[trail['to']]['name']}から山道 {trail['distance']}"
       self.assertEqual(title(p["id"]), f"{p['name']}（霊場）{p['region']}。{way}")
-    self.assertLessEqual({"fuji", "akiba", "kumano"}, {t["from"] for t in WORLD["trails"]})  # 主のいる霊場は山道がある
+    self.assertLessEqual(
+      {"fuji", "akiba", "kumano", "nikko"}, {t["from"] for t in WORLD["trails"]}
+    )  # 主のいる霊場は山道がある
     aso = places["aso"]
     self.assertEqual(title("aso"), f"{aso['name']}（霊場）{aso['region']}")  # 山道が通れない霊場は、行き方を出さない
 

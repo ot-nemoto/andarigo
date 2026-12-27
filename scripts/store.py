@@ -309,6 +309,10 @@ def load_guild(path: Path | None = None) -> dict:
     for k, v in areas.items()
     if isinstance(v, dict)
   }
+  for v in guild["areas"].values():  # 主ごとの、最後に目覚めた日（#828。前の形式にはない）
+    if "bosses" in v:
+      woke = v["bosses"] if isinstance(v["bosses"], dict) else {}
+      v["bosses"] = {b: x for b, x in woke.items() if isinstance(x, str)}
   return guild
 
 

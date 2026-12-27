@@ -875,9 +875,18 @@ def party_entry(world: dict, kind: str, foe: dict, d: date, period: int = 0) -> 
   return entry
 
 
+def next_boss(world: dict, guild: dict, area: str) -> str | None:
+  """地方 area で次に目覚める主の ID（いちばん長く眠っている主。まだ目覚めたことがなければ先、同じなら monsters.json の並びで先。#828）。"""
+  woke = guild.get("areas", {}).get(area, {}).get("bosses", {})
+  return min(
+    (b["id"] for b in world["bosses"].values() if b["area"] == area), key=lambda x: woke.get(x, ""), default=None
+  )
+
+
 def post_party_quests(world: dict, guild: dict, town: str, kept: list[dict], d: date, period: int = 0) -> list[dict]:
   """町 town の張り出し（日付 d の period 回目）で貼る大物・主の依頼。大物は、その町の大物が貼られていなければ、張り出しごとに post_chance の割合で貼る。
-  主は、霊場の地方で討たれた大物の数（guild の areas）が wake_after に届いていれば目覚めて貼り、数え直す。"""
+  主は、霊場の地方で討たれた大物の数（guild の areas）が wake_after に届いていれば目覚めて貼り、数え直す。
+  主が 2 体いる地方では、長く眠っているほうから 1 体ずつ目覚める（next_boss）。"""
   new = []
   kinds = {e.get("type") for e in kept}
   elite = next((m for m in world["elites"].values() if m["town"] == town), None)
@@ -886,9 +895,11 @@ def post_party_quests(world: dict, guild: dict, town: str, kept: list[dict], d: 
     new.append(party_entry(world, "elite", elite, d, period))
   areas = guild.setdefault("areas", {})
   for boss in world["bosses"].values():
-    count = areas.get(boss["area"], {}).get("elites", 0)
-    if boss["town"] == town and "boss" not in kinds and count >= party_cfg(world, "boss")["wake_after"]:
-      areas[boss["area"]] = {"elites": 0, "woke": d.isoformat()}
+    area = areas.get(boss["area"], {})
+    ready = area.get("elites", 0) >= party_cfg(world, "boss")["wake_after"]
+    if boss["town"] == town and "boss" not in kinds and ready and next_boss(world, guild, boss["area"]) == boss["id"]:
+      bosses = {**area.get("bosses", {}), boss["id"]: d.isoformat()}
+      areas[boss["area"]] = {"elites": 0, "woke": d.isoformat(), "bosses": bosses}
       new.append(party_entry(world, "boss", boss, d, period))
   return new
 

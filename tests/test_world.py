@@ -131,7 +131,7 @@ class DataTest(unittest.TestCase):
     raw = copy.deepcopy(RAW)
     raw["map"].pop("open", None)  # 開放していない道も含めて
     world = W.build(raw)
-    info = world["road_info"][("edo", "kurokawa")]  # 坂東と奥羽をまたぐ道
+    info = world["road_info"][("utsunomiya", "kurokawa")]  # 坂東と奥羽をまたぐ道
     share: dict = {}
     for mid, w in info["monsters"]:
       share[world["monsters"][mid]["area"]] = share.get(world["monsters"][mid]["area"], 0) + w
@@ -889,8 +889,13 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: r["bosses"][0].update(town="hamamatsu"), ["bosses", "同じ地方"])
     self.assertError(
       lambda r: r["bosses"][1].update(dungeon=r["bosses"][0]["dungeon"], town=r["bosses"][0]["town"]),
-      ["bosses", "1 つの地方に 1 体"],
+      ["bosses", "1 つの霊場に 1 体"],
     )
+
+    def third(r):  # 1 つの地方に置けるのは 2 体まで（#828）
+      r["bosses"].append({**copy.deepcopy(r["bosses"][0]), "id": "x", "name": "三体目", "town": "nagano"})
+
+    self.assertError(third, ["bosses", "1 つの地方に 2 体"])
 
   def test_elites_and_bosses_are_built(self):
     """大物・主は、開いた町の分だけ入り、能力は種類ごとに一律の合計（大物 730・主 920）。"""
@@ -982,6 +987,9 @@ class BattleDataTest(unittest.TestCase):
       "great_eagle": (150, 46, 87, 53, 178, 54, 92, 40),
       "rock_golem": (12, 157, 240, 26, 69, 83, 36, 77),
       "yeti": (20, 44, 83, 40, 31, 181, 61, 240),
+      "domeki": (80, 165, 88, 36, 60, 48, 63, 160),  # 関東の北の 3 体は #828
+      "yatsukahagi": (40, 50, 95, 85, 45, 178, 40, 167),
+      "kyubi": (190, 100, 100, 40, 105, 60, 195, 60),
       "nue": (170, 27, 34, 95, 65, 101, 176, 32),
       "tenryu_serpent": (52, 75, 101, 37, 125, 181, 95, 34),
       "giant_centipede": (34, 45, 152, 159, 68, 80, 53, 109),

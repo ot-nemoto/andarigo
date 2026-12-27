@@ -32,7 +32,9 @@
   "kyoto",
   "azuchi",
   "osaka",
-  "imaicho"
+  "imaicho",
+  "utsunomiya",
+  "mayabashi"
  ],
  "starts": [
   "edo",
@@ -156,6 +158,33 @@
    "emoji": "⛩️",
    "text": "善光寺の門前町。参拝の人が絶えないが、雪の深い夜には、山から雪女が下りてくると恐れられている",
    "pos": [1070,523],
+   "quests_per_day": 3
+  },
+  {
+   "id": "utsunomiya",
+   "type": "town",
+   "name": "宇都宮",
+   "en": "Utsunomiya",
+   "alias": "城下町",
+   "area": "bando",
+   "region": "下野",
+   "emoji": "🏯",
+   "text": "下野の城下町。二荒山神社の門前に市が立ち、奥州への道が北へ伸びる。日暮れの荒れ野には、百の目を光らせる鬼が出るという",
+   "pos": [1222,585],
+   "quests_per_day": 4,
+   "label": "right"
+  },
+  {
+   "id": "mayabashi",
+   "type": "town",
+   "name": "厩橋",
+   "en": "Mayabashi",
+   "alias": "城下町",
+   "area": "bando",
+   "region": "上野",
+   "emoji": "🏯",
+   "text": "上野の城下町。利根川の崖の上に城が立ち、赤城おろしが吹きつける。西の碓氷峠を越えれば、信濃の長野へ出る",
+   "pos": [1141,581],
    "quests_per_day": 3
   },
   {
@@ -573,6 +602,16 @@
    "label": "right"
   },
   {
+   "id": "nikko",
+   "type": "dungeon",
+   "name": "日光",
+   "en": "Nikko",
+   "area": "bando",
+   "region": "下野",
+   "pos": [1194,549],
+   "label": "up"
+  },
+  {
    "id": "akiba",
    "type": "dungeon",
    "name": "秋葉山",
@@ -734,11 +773,43 @@
   },
   {
    "from": "edo",
-   "to": "kurokawa",
-   "distance": 12,
+   "to": "utsunomiya",
+   "distance": 6,
    "kind": "land",
-   "terrain": [["plain",47],["forest",26],["mountain",19]],
-   "path": [[1179,683],[1203,659],[1205,609],[1217,597],[1217,515],[1255,477],[1263,479]]
+   "terrain": [["plain",70],["forest",30]],
+   "path": [[1179,683],[1203,659],[1205,617],[1223,599],[1223,585]]
+  },
+  {
+   "from": "edo",
+   "to": "mayabashi",
+   "distance": 6,
+   "kind": "land",
+   "terrain": [["plain",57],["forest",31]],
+   "path": [[1179,683],[1155,659],[1155,629],[1153,621],[1141,609],[1141,581]]
+  },
+  {
+   "from": "utsunomiya",
+   "to": "mayabashi",
+   "distance": 5,
+   "kind": "land",
+   "terrain": [["forest",60],["plain",38]],
+   "path": [[1223,585],[1207,601],[1177,601],[1159,585],[1141,581]]
+  },
+  {
+   "from": "mayabashi",
+   "to": "nagano",
+   "distance": 5,
+   "kind": "land",
+   "terrain": [["forest",60],["snow",16],["plain",13],["mountain",11]],
+   "path": [[1141,581],[1135,577],[1121,577],[1071,527],[1071,523]]
+  },
+  {
+   "from": "utsunomiya",
+   "to": "kurokawa",
+   "distance": 7,
+   "kind": "land",
+   "terrain": [["forest",37],["mountain",29],["plain",23],["snow",10]],
+   "path": [[1223,585],[1223,509],[1255,477],[1263,479]]
   },
   {
    "from": "kurokawa",
@@ -859,6 +930,14 @@
    "kind": "trail",
    "terrain": [["plain",44],["mountain",34],["snow",13]],
    "path": [[1429,343],[1405,367],[1405,389],[1349,445],[1315,445],[1309,439],[1295,435]]
+  },
+  {
+   "from": "nikko",
+   "to": "utsunomiya",
+   "distance": 4,
+   "kind": "trail",
+   "terrain": [["forest",69],["plain",19],["mountain",10]],
+   "path": [[1195,549],[1199,561],[1223,585]]
   },
   {
    "from": "fuji",

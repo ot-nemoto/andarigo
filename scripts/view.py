@@ -106,29 +106,31 @@ def duel_text(state: dict) -> str:
   return f"番付 {d['rank']}/{d['of']} 位（{d['wins']} 勝 {d['losses']} 敗）"
 
 
+def goal(world: dict, state: dict) -> str:
+  """今の目当て（依頼か旅。例: 狐火 2/2（帰り道）、駿府へ配達）。なければ空。"""
+  quest = state["quest"]
+  if not quest:
+    return ""
+  if quest["type"] == "hunt":
+    phase = {"go": "（狩り場へ）", "hunt": "", "back": "（帰り道）"}[quest["steps"][0][0]] if quest["steps"] else ""
+    text = f"{world['monsters'][quest['monster']]['name']} {quest['progress']}/{quest['count']}{phase}"
+  elif quest["type"] in game.PARTY_TYPES:
+    phase = {"go": "（向かう）", "fight": "", "back": "（帰り道）"}[quest["steps"][0][0]] if quest["steps"] else ""
+    text = f"{game.foe_of(world, quest)['name']}討伐{phase}"
+  else:
+    what = {"deliver": "配達", "escort": "護衛"}.get(quest["type"], "旅")
+    text = f"{world['places'][quest['place']]['name']}へ{what}"
+  # 倒した時点で達成になった討伐・大物・主（credited）は、帰るだけで報告はしない（#606・#732）
+  done = quest["report"] and quest["progress"] >= quest["count"] and not quest.get("credited")
+  return text + ("（報告へ）" if done else "")
+
+
 def location(world: dict, state: dict) -> str:
-  place = world["places"][state["place"]]
-  text = f"📍 {place['name']}"
+  text = f"📍 {world['places'][state['place']]['name']}"
   if state["road"]:
     text += f"→{world['places'][state['road']['to']]['name']}"
-  quest = state["quest"]
-  if quest:
-    if quest["type"] == "hunt":
-      phase = {"go": "（狩り場へ）", "hunt": "", "back": "（帰り道）"}[quest["steps"][0][0]] if quest["steps"] else ""
-      goal = f"{world['monsters'][quest['monster']]['name']} {quest['progress']}/{quest['count']}{phase}"
-    elif quest["type"] in game.PARTY_TYPES:
-      phase = {"go": "（向かう）", "fight": "", "back": "（帰り道）"}[quest["steps"][0][0]] if quest["steps"] else ""
-      goal = f"{game.foe_of(world, quest)['name']}討伐{phase}"
-    elif quest["type"] == "deliver":
-      goal = f"{world['places'][quest['place']]['name']}へ配達"
-    elif quest["type"] == "escort":
-      goal = f"{world['places'][quest['place']]['name']}へ護衛"
-    else:
-      goal = f"{world['places'][quest['place']]['name']}へ旅"
-    # 倒した時点で達成になった討伐・大物・主（credited）は、帰るだけで報告はしない（#606・#732）
-    done = quest["report"] and quest["progress"] >= quest["count"] and not quest.get("credited")
-    text += f" 🎯 {goal}" + ("（報告へ）" if done else "")
-  return text
+  aim = goal(world, state)
+  return text + (f" 🎯 {aim}" if aim else "")
 
 
 def slain_text(world: dict, state: dict) -> str:

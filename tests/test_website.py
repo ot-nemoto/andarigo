@@ -778,6 +778,73 @@ class PagesTest(unittest.TestCase):
     rows = set(re.findall(r'<tr data-f="(\w+)"', html))
     self.assertEqual(chips, rows)  # 絞り込みのボタンは、表に出した地形だけ
 
+  def test_towns_page_shows_who_is_there(self):
+    """町にいる人（滞在・討伐中）と、向かっている人（次に着く町。近い順）を、1 人 1 か所だけに出す（#825）。"""
+    ids, names = [f"h{i}" for i in range(1, 9)], ["甲", "乙", "丙", "丁", "戊", "己", "庚", "辛"]
+    monster = next(iter(WORLD["monsters"]))
+    hunt = {"type": "hunt", "monster": monster, "count": 3, "progress": 1, "report": "edo", "steps": [["hunt", 1]]}
+    carry = {"type": "deliver", "place": "sumpu", "report": "sumpu", "monster": None, "count": 1, "progress": 0}
+    lord = next(b for b in WORLD["bosses"].values() if b["town"] == "kofu")
+    boss = {"type": "boss", "foe": lord["id"], "count": 1, "progress": 0, "report": "kofu", "steps": [["go", 4]]}
+    trip = {"type": "travel", "place": "edo", "report": None, "monster": None, "count": 1, "progress": 0}
+    at = [  # いる町・道・依頼
+      ("edo", None, None),
+      ("edo", None, hunt),
+      ("edo", {"to": "odawara", "left": 3}, carry),  # 途中の町（小田原）に出す。行き先（駿府）は添える
+      ("kofu", {"to": "odawara", "left": 1}, None),
+      ("edo", None, trip),  # 旅の行き先に着いたところ
+      ("kofu", None, carry),
+      ("odawara", {"to": "sumpu", "left": 2}, carry),  # 次が届け先
+      ("kofu", None, boss),  # 主の討伐は、霊場へ向かっていても、依頼を受けた町に出す
+    ]
+    entries = [
+      ({"id": i, "name": n}, {"place": p, "road": r, "quest": q})
+      for i, n, (p, r, q) in zip(ids, names, at, strict=True)
+    ]
+    html = website.build_towns(WORLD, entries)
+
+    def where(town: str) -> list[tuple[str, list[tuple[str, str, str]]]]:
+      cell = html.split(f'id="{town}"')[1].split("<th>もののふ</th><td>")[1].split("</td>")[0]
+      if cell == "なし":
+        return []
+      return [
+        (label, re.findall(r'<a href="heroes/(\w+)\.html" title="([^"]+)" aria-label="[^"]+">([^<]+)</a>', icons))
+        for label, icons in re.findall(r'<div class="where"><span>([^<]+)</span><div>(.*?)</div></div>', cell)
+      ]
+
+    name = {i: website.escape(website.store.full_name({"id": i, "name": n})) for i, n in zip(ids, names, strict=True)}
+    foe = WORLD["monsters"][monster]["name"]
+    self.assertEqual(
+      where("edo"),
+      [
+        ("滞在 2", [("h1", name["h1"], "👤"), ("h5", name["h5"], "👤")]),
+        ("討伐中 1", [("h2", f"{name['h2']}（{foe} 1/3）", "⚔️")]),
+      ],
+    )
+    self.assertEqual(
+      where("odawara"),
+      [
+        (
+          "向かっている 2",
+          [
+            ("h4", f"{name['h4']}（あと 1 行動で着く）", "🚶"),
+            ("h3", f"{name['h3']}（駿府へ配達・あと 3 行動で着く）", "📦"),
+          ],
+        )
+      ],
+    )
+    self.assertEqual(
+      where("kofu"),
+      [
+        ("滞在 1", [("h6", f"{name['h6']}（駿府へ配達）", "👤")]),
+        ("討伐中 1", [("h8", f"{name['h8']}（{lord['name']}討伐（向かう））", "👹")]),
+      ],
+    )
+    coming = ("h7", f"{name['h7']}（駿府へ配達・あと 2 行動で着く）", "🚶")
+    self.assertEqual(where("sumpu"), [("向かっている 1", [coming])])
+    self.assertEqual(where("nagano"), [])
+    self.assertEqual(html.count('<a href="heroes/'), len(entries))
+
   def test_towns_page_has_the_dojo(self):
     html = website.build_towns(WORLD)
     self.assertIn("道場", html)
@@ -820,13 +887,13 @@ class PagesTest(unittest.TestCase):
     oshima = html.split('id="oshima"')[1].split('<div class="card')[0]
     self.assertIn("<th>指南所</th><td><span", oshima)  # 大島の指南所は磯撫の仁王（#693）
     self.assertIn("<th>祠</th><td>なし</td>", card)
-    rows = ("道場", "指南所", "護摩堂", "祠", "旅籠", "店")
+    rows = ("道場", "指南所", "護摩堂", "祠", "旅籠", "店", "もののふ")
     for town in WORLD["towns"]:
       one = html.split(f'id="{town}"')[1].split('<div class="card')[0]
-      self.assertEqual([one.count(f"<th>{k}</th>") for k in rows], [1] * 6, town)
+      self.assertEqual([one.count(f"<th>{k}</th>") for k in rows], [1] * 7, town)
     # 開いていない町にも、道場のほかの行を出す（#705）
     closed = html.split('id="hiroshima"')[1].split('<div class="card')[0]
-    self.assertEqual([closed.count(f"<th>{k}</th>") for k in rows], [0, 1, 1, 1, 1, 1])
+    self.assertEqual([closed.count(f"<th>{k}</th>") for k in rows], [0, 1, 1, 1, 1, 1, 1])
     self.assertIn('<th>祠</th><td><span class="sk bless"', html.split('id="oshima"')[1].split('<div class="card')[0])
     # 大島は大海（海域）の町なので、東海ではなく「大海」のタブに出る（#669）。
     # タブの並びは物の怪のページと同じ: 陸の地方（開いた町のある地方が先）のあとに海域（#671）

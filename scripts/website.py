@@ -5,7 +5,7 @@
   index.html          諸国絵図（拡大・移動ができる。町や霊場にマウスを乗せると説明が出る）
   ranking.html        総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順。その日と通算の勝敗・勝率も並べる）、依頼達成数・大物と主の討伐数・型ごとと地方ごとの討伐数の番付
   heroes.html         旅をしているもののふの一覧（居場所・生命・お金と丸薬・能力）
-  towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店。指南所・護摩堂・祠のない町は「なし」、開放していない町には道場を出さない）
+  towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店と、町にいる・向かっているもののふ。指南所・護摩堂・祠のない町は「なし」、開放していない町には道場を出さない）
   monsters.html       物の怪（地方・海域ごとのタブ。街道の地形の割合・生息地・型・能力。地形で絞り込める）
   skills.html         スキル（特性・戦法/禁呪・加護の説明と一覧、強さのシミュレーション。skill_power.py）
   training.html       調練（型どうしの勝率と、物の怪と戦ったあとの残り生命。training.py）
@@ -181,6 +181,11 @@ font-size:12px;line-height:1.6;white-space:pre}
 .filters{display:flex;flex-direction:column;gap:10px}
 .f-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .f-label{font-size:13px;color:var(--sub);width:5.5em}
+.where{display:flex;gap:4px 10px}
+.where span{flex:none;width:7.5em;color:var(--sub);font-size:13px;line-height:28px}
+.where div{display:flex;flex-wrap:wrap;gap:0 4px}
+.where a{font-size:18px;line-height:28px;text-decoration:none}
+@media(max-width:560px){.where{flex-direction:column;gap:0}.where span{line-height:22px}}
 .info th{width:11em;vertical-align:top;padding-top:6px}
 .closed{opacity:.75}
 .en{font-weight:normal;font-style:italic;color:var(--sub);font-size:.85em;letter-spacing:.02em}
@@ -874,8 +879,46 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
 
 
 # ---- 町 ---------------------------------------------------------------------------------
-def build_towns(world: dict) -> str:
-  """町の情報（説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店。#705 で道の行と説明の文をやめた）。全部の町を地方ごとに出す
+WHERE = {"stay": "滞在", "hunt": "討伐中", "coming": "向かっている"}  # 町にいる・これから着くもののふの区分
+WHERE_MARKS = {  # 記号と、その意味（町のページの上に出す）
+  "stay": ("👤", "滞在"),
+  "hunt": ("⚔️", "討伐中"),
+  "boss": ("👹", "主の討伐中（霊場への行き帰りも含む）"),
+  "coming": ("🚶", "この町へ向かっている"),
+  "pass": ("📦", "配達・護衛の通り道（届け先はもっと先の町）"),
+}
+
+
+def where_rows(world: dict, entries: list[tuple[dict, dict]]) -> dict[str, str]:
+  """町ごとの「もののふ」の行（#825）: 滞在・討伐中・向かっているの人数と、1 人 1 つの記号（その人のページへのリンク）。
+  道の途中なら、次に着く町の「向かっている」に、着くのが近い順に出す（1 人は 1 か所にだけ出る）。配達・護衛で、届け先が
+  もっと先なら記号を変える。大物・主の討伐は、霊場への行き帰りも、依頼を受けた町に出す。だれもいない町は入れない。"""
+  found: dict[str, dict[str, list]] = {}
+  for hero, state in entries:
+    road, quest = state["road"], state["quest"]
+    kind = "coming" if road else "hunt" if quest and quest["type"] in ("hunt", *game.PARTY_TYPES) else "stay"
+    town = road["to"] if road else state["place"]
+    # 旅の行き先に着いている人の「（いる町）へ旅」は書かない
+    aim = "" if quest and not road and quest.get("place") == town and kind == "stay" else view.goal(world, state)
+    notes = [x for x in (aim, f"あと {road['left']} 行動で着く" if road else "") if x]
+    mark = "boss" if kind == "hunt" and quest["type"] == "boss" else kind
+    if road and quest and quest["type"] in game.CARRY_TYPES and quest["place"] != town:
+      mark = "pass"
+    text = store.full_name(hero) + (f"（{'・'.join(notes)}）" if notes else "")
+    found.setdefault(town, {k: [] for k in WHERE})[kind].append((road["left"] if road else 0, hero["id"], mark, text))
+
+  def marks(kind: str, people: list) -> str:
+    icons = "".join(
+      f'<a href="{hero_href(hid)}" title="{escape(text)}" aria-label="{escape(text)}">{WHERE_MARKS[mark][0]}</a>'
+      for _, hid, mark, text in sorted(people, key=lambda x: x[0])
+    )
+    return f'<div class="where"><span>{WHERE[kind]} {len(people)}</span><div>{icons}</div></div>'
+
+  return {t: "".join(marks(k, people) for k, people in kinds.items() if people) for t, kinds in found.items()}
+
+
+def build_towns(world: dict, entries: list[tuple[dict, dict]] = ()) -> str:
+  """町の情報（説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店・いるもののふ。#705 で道の行と説明の文をやめた）。全部の町を地方ごとに出す
   （陸の地方（開放した町のある地方が先）→ 海域 → その他。area_groups）。指南所・護摩堂・祠はどの町にも行を出し、ない町は「なし」。
   開放していない町には道場を出さない。"""
   cfg = world["season"]
@@ -912,6 +955,7 @@ def build_towns(world: dict) -> str:
     f"最大生命の {cfg['rest_heal_rate']:.0%} 回復）</span>"
   )
   shop = f"💊丸薬 {cfg['potion']['price']}文"
+  where = where_rows(world, entries)
 
   def rows_of(town: str) -> list[tuple[str, str]]:
     slots = game.quests_per_day(world, town)
@@ -926,6 +970,7 @@ def build_towns(world: dict) -> str:
       ("祠", "<br>".join(shrine(town)) or "なし"),
       ("旅籠", inn),
       ("店", shop),
+      ("もののふ", where.get(town, "なし")),
     ]
 
   def card(town: str) -> str:
@@ -942,7 +987,9 @@ def build_towns(world: dict) -> str:
     )
 
   groups = area_groups(world, towns)
-  body = ["<h2>町の情報</h2>", tab_bar([(aid, a["name"]) for aid, a, _ in groups])]
+  legend = "・".join(f'<span class="nowrap">{mark} {escape(text)}</span>' for mark, text in WHERE_MARKS.values())
+  note = f'<p class="note">もののふの記号: {legend}。記号から、その人のページへ飛べます。</p>'
+  body = ["<h2>町の情報</h2>", note, tab_bar([(aid, a["name"]) for aid, a, _ in groups])]
   for aid, area, members in groups:
     body.append(tab_panel(aid, name_html(area["name"], area.get("en")), "".join(card(t) for t in members)))
   return page("町", "".join(body), "towns.html", script=TABS_JS)
@@ -2377,7 +2424,7 @@ def write_site(
     "skills.html": build_skills(world, skill_views, skill_rules),
     "guide.html": build_guide(world),
     "training.html": build_training(world, training_report),
-    "towns.html": build_towns(world),
+    "towns.html": build_towns(world, entries),
   }
   for i, (hero, state) in enumerate(entries):  # 前後は一覧と同じ順。端は最初・最後につなぐ（#388）
     others = len(entries) > 1

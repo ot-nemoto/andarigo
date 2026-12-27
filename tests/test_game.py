@@ -644,7 +644,7 @@ class TacticTest(unittest.TestCase):
   """戦法を、その大物・主の町の指南所（禁呪は護摩堂）で、同じ型の物の怪の討伐数で覚える（#574・#578）。
   その大物・主を討っていなくてもよい（#659）。枠は戦法 4・禁呪 2 で、最初から空いている（#703）。"""
 
-  FORBIDDEN = {"barrier", "nectar", "leech", "foxfire", "dream"}
+  FORBIDDEN = {"barrier", "nectar", "leech", "foxfire", "dream", "twin"}
   ELITE, BOSS = WORLD["season"]["tactics"]["kills"]["elite"], WORLD["season"]["tactics"]["kills"]["boss"]
 
   def trained(self, slain: dict) -> dict:
@@ -661,8 +661,9 @@ class TacticTest(unittest.TestCase):
     # どの町でも覚えられる（大島は #693 で磯撫の仁王を足した）
     self.assertEqual(set(towns), set(WORLD["towns"]))
     self.assertEqual(
-      {t for t, n in towns.items() if n == 2}, {"kofu", "utsunomiya", "nagano", "hamamatsu", "imaicho"}
-    )  # 主の依頼を貼る町は 5 つ
+      {t for t, n in towns.items() if n == 2},
+      {"kofu", "utsunomiya", "nagano", "hida_takayama", "hamamatsu", "imaicho"},
+    )  # 主の依頼を貼る町は 6 つ
 
   def test_learn_by_kills_of_the_type_anywhere(self):
     state = self.trained({"wild_boar": self.ELITE - 2, "jungle_serpent": 1})  # 剛力（坂東と奥羽）
@@ -870,7 +871,7 @@ class TacticTest(unittest.TestCase):
     state["tactics"] = ["rally", "wall", "parry"]
     self.assertEqual(game.goal_towns(WORLD, state), order("hex", "bind"))
     state["tactics"] = ["rally", "hex", "bind", "wall"]
-    self.assertEqual(game.goal_towns(WORLD, state), order("barrier", "nectar", "leech", "foxfire", "dream"))
+    self.assertEqual(game.goal_towns(WORLD, state), order("barrier", "nectar", "leech", "foxfire", "dream", "twin"))
     state["tactics"] += ["barrier", "nectar"]
     self.assertEqual(game.goal_towns(WORLD, state), [])
     state["tactics"] = ["rally", "hex", "parry", "wall", "barrier", "nectar"]  # 枠が埋まっていても、目標は目指す
@@ -1462,7 +1463,7 @@ class QuestTest(unittest.TestCase):
     state["tactics"] = ["rally", "hex", "nectar"]
     self.assertEqual(game.wanted_tactics(WORLD, state), ["bind", "aegis"])
     state["tactics"] += ["bind", "aegis"]  # 目標がそろえば、空いている枠（禁呪は 2 つまで）のもの
-    self.assertEqual(game.wanted_tactics(WORLD, state), ["barrier", "leech", "foxfire", "dream"])
+    self.assertEqual(game.wanted_tactics(WORLD, state), ["barrier", "leech", "foxfire", "dream", "twin"])
     state["tactics"].append("barrier")  # 戦法 4・禁呪 2 が埋まった
     self.assertEqual(game.wanted_tactics(WORLD, state), [])
     self.assertEqual(game.wanted_tactics(WORLD, hero()), list(game.tactics(WORLD)))  # 目標を決める前は、どれでも

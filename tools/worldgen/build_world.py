@@ -134,6 +134,7 @@ DUNGEON_INFO = {
   "平泉": ("hiraizumi", "陸奥"),
   "日光": ("nikko", "下野"),
   "戸隠山": ("togakushi", "信濃"),
+  "位山": ("kuraiyama", "飛騨"),
   "富士山": ("fuji", "駿河・甲斐"),
   "秋葉山": ("akiba", "遠江"),
   "熊野": ("kumano", "紀伊"),

@@ -243,6 +243,7 @@ ART_OWNER = {
   "torrent": "猛将",
   "pursuit": "剣豪",
   "dream": "忍び",
+  "twin": "剣豪",
 }
 
 
@@ -758,6 +759,37 @@ class ArtTest(unittest.TestCase):
     self.assertAlmostEqual(waits[1], waits[0] + B.DREAM_DELAY)
     B._clear(op)
     self.assertNotIn("asleep", op)
+
+  def test_twin_strikes_again_when_missed(self):
+    """禁呪・双腕（#838）: かわされるかガードされると、すぐに打ち直す。打ち直しは、かわされず、ガードされない。"""
+    st = TYPES["剣豪"]
+    self.assertAlmostEqual(B.resolve({"twin": 0.005}, st)["twin"], 0.005 * (st["might"] + st["art"]) / 2)
+    self.assertEqual(B.resolve({"twin": 1.0}, st)["twin"], B.TWIN_MAX)
+    me = B.fighter(st, arts={"twin": 1.0})
+    foe = lambda: B.fighter(TYPES["侍大将"])  # noqa: E731
+    ev, gd, _ = self.rates(me, foe())
+    hit = self.hit(B.fighter(st), foe(), FixedRng(0.999))[0]
+    for r in (ev - 0.001, ev + gd / 2):  # かわされる・ガードされる
+      me["fx"]["twin"] = 1.0  # 必ず打ち直す
+      op = foe()
+      self.hit(me, op, FixedRng(r))
+      self.assertEqual(me["cm"], 0.0)
+      left = op["hp"]
+      B._strike(me, op, FixedRng(0.999), B.DEFAULT_COEF)
+      self.assertAlmostEqual(left - op["hp"], hit)
+      self.assertEqual(me["cm"], me["itv"])  # 打ち直しのあとは、いつもの待ちに戻る
+      self.hit(me, foe(), FixedRng(r))
+      self.assertGreater(self.hit(me, foe(), FixedRng(0.0))[0], 0)  # かわされるはずの乱数でも、当たる
+      self.assertEqual(me["cm"], me["itv"])
+      me["fx"]["twin"] = 0.0
+      self.hit(me, foe(), FixedRng(r))
+      self.assertEqual(me["cm"], me["itv"])
+    me["fx"]["twin"] = 1.0
+    self.hit(me, foe(), FixedRng(0.999))
+    self.assertEqual(me["cm"], me["itv"])  # 当たれば、打ち直さない
+    me["again"] = True
+    B._clear(me)
+    self.assertNotIn("again", me)
 
   def test_aegis_takes_the_damage_first(self):
     """護法（#767）: 戦いの初めに、最大 HP の value×(気力＋機動)÷2 の守りが付き、ダメージを先に引き受ける。戦いごとに付け直す。"""

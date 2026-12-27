@@ -28,6 +28,10 @@ MARKS = {
     "紅葉の一葉",
     '<path transform="translate(32 33.5) scale(0.88)" d="M0 -25L5 -12 15 -18 13 -6 24 -4 13 4 16 14 3 10V20H-3V10L-16 14 -13 4 -24 -4 -13 -6 -15 -18 -5 -12Z"/>',
   ),
+  "ryomen_sukuna": (
+    "背中合わせの二面",
+    '<g transform="translate(32 32) scale(0.84) translate(-32 -32)"><path fill-rule="evenodd" d="M30 11Q15 14 15 26L9 35H16L19 43H25V50L30 53ZM16 24L26 22V29Z"/><g transform="translate(64 0) scale(-1 1)"><path fill-rule="evenodd" d="M30 11Q15 14 15 26L9 35H16L19 43H25V50L30 53ZM16 24L26 22V29Z"/></g></g>',
+  ),
   "akiba_sanjakubo": (
     "天狗火",
     '<g transform="translate(32 32) scale(0.91) translate(-32 -32)"><path fill-rule="evenodd" d="M32 10Q42 18 40 29L46 22Q57 49 32 53Q8 49 18 25L23 33Q22 24 32 10ZM32 28Q28 36 25 39Q22 46 32 50Q43 46 39 39Z"/></g>',
@@ -68,9 +72,9 @@ MARKS = {
     "崩れる山と岩",
     '<path d="M10 48L27 14 37 30 31 34 39 40 34 48Z"/><circle cx="46" cy="29" r="4.5"/><circle cx="50" cy="40" r="3.5"/><circle cx="43" cy="46" r="4.5"/>',
   ),
-  "ryomen_sukuna": (
-    "背中合わせの二面",
-    '<g transform="translate(32 32) scale(0.84) translate(-32 -32)"><path fill-rule="evenodd" d="M30 11Q15 14 15 26L9 35H16L19 43H25V50L30 53ZM16 24L26 22V29Z"/><g transform="translate(64 0) scale(-1 1)"><path fill-rule="evenodd" d="M30 11Q15 14 15 26L9 35H16L19 43H25V50L30 53ZM16 24L26 22V29Z"/></g></g>',
+  "hida_sarugami": (
+    "猿の面",
+    '<path fill-rule="evenodd" d="M32 11Q44 11 48 22A7 7 0 0 1 49 36Q45 52 32 53Q19 52 15 36A7 7 0 0 1 16 22Q20 11 32 11ZM32 25Q26 19 21 24Q17 31 24 37Q20 47 32 48Q44 47 40 37Q47 31 43 24Q38 19 32 25Z"/><circle cx="26.5" cy="30" r="2.6"/><circle cx="37.5" cy="30" r="2.6"/><path d="M26 41H38Q36 46 32 46T26 41Z"/>',
   ),
   "nue": (
     "雷雲",

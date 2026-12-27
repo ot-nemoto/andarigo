@@ -239,6 +239,10 @@ ART_OWNER = {
   "dread": "名将",
   "blitz": "剣豪",
   "foxfire": "軍師",
+  "discern": "兵法者",
+  "torrent": "猛将",
+  "pursuit": "剣豪",
+  "dream": "忍び",
 }
 
 
@@ -675,6 +679,85 @@ class ArtTest(unittest.TestCase):
     self.assertEqual(op["tire"], B.TIRE_MAX)
     B._clear(op)
     self.assertNotIn("tire", op)
+
+  def test_discern_turns_guards_into_reads(self):
+    """看破（#834）: ガードされる割合のうち value×(武芸＋軍略)÷2 が読み打ちに変わる。かわされる割合は変わらない。"""
+    st = TYPES["兵法者"]
+    x = 0.005 * (st["art"] + st["wit"]) / 2
+    plain, me = B.fighter(st), B.fighter(st, arts={"discern": 0.005})
+    foe = lambda: B.fighter(TYPES["剣豪"])  # noqa: E731
+    self.assertAlmostEqual(me["fx"]["discern"], x)
+    ev, gd, _ = self.rates(me, foe())
+    just = ev + gd * (1 - x / 2)  # 看破がなければガードされるところ
+    hit = self.hit(plain, foe(), FixedRng(0.999))[0]
+    self.assertAlmostEqual(self.hit(plain, foe(), FixedRng(just))[0], hit * B.DEFAULT_COEF["gd_through"])
+    self.assertAlmostEqual(self.hit(me, foe(), FixedRng(just))[0], hit * B.DEFAULT_COEF["read_mul"] * 2)  # 会心も出る
+    self.assertAlmostEqual(self.hit(me, foe(), FixedRng(0.999))[0], hit)  # 読み打ちでない命中は、そのまま
+    self.assertEqual(self.hit(me, foe(), FixedRng(ev - 0.001))[0], 0)
+    self.assertEqual(B.resolve({"discern": 1.0}, st)["discern"], B.DISCERN_MAX)
+
+  def test_torrent_speeds_up_while_hitting(self):
+    """奔流（#834）: 続けて当たるほど次の一撃が早い。ガードされるか、かわされると、数え直す。"""
+    st = TYPES["猛将"]
+    x = 0.002 * (st["vit"] + st["mob"]) / 2
+    me, op = B.fighter(st, arts={"torrent": 0.002}), B.fighter(TYPES["剣豪"])
+    ev, gd, _ = self.rates(me, op)
+    for miss in (ev - 0.001, ev + gd / 2):  # かわされる・ガードされる
+      for n in (1, 2, 3):
+        op["hp"] = op["hp_max"]
+        self.hit(me, op, FixedRng(0.999))
+        self.assertAlmostEqual(me["cm"], me["itv"] * (1 - n * x))
+      self.hit(me, op, FixedRng(miss))
+      self.assertAlmostEqual(me["cm"], me["itv"])
+    for _ in range(40):
+      op["hp"] = op["hp_max"]
+      self.hit(me, op, FixedRng(0.999))
+    self.assertAlmostEqual(me["cm"], me["itv"] * (1 - B.TORRENT_MAX))
+    B._clear(me)
+    self.assertNotIn("streak", me)
+
+  def test_pursuit_hits_the_weakened_harder(self):
+    """追討（#834）: 相手の減った HP の割合 × value×(武力＋武芸)÷2 だけ、一撃が重い。"""
+    st = TYPES["剣豪"]
+    x = 0.006 * (st["might"] + st["art"]) / 2
+    plain, me = B.fighter(st), B.fighter(st, arts={"pursuit": 0.006})
+    for left in (1.0, 0.5):
+      got = []
+      for f in (plain, me):
+        op = B.fighter(TYPES["僧兵"])
+        op["hp"] = op["hp_max"] * left
+        got.append(self.hit(f, op, FixedRng(0.999))[0])
+      self.assertAlmostEqual(got[1], got[0] * (1 + (1 - left) * x))
+
+  def test_dream_delays_the_foe_once_per_strike(self):
+    """禁呪・夢幻（#834）: 当たると相手の待ちがのびる。眠った相手は、次に攻めるまで重ねて眠らない。ガードされたら眠らない。"""
+    st = TYPES["忍び"]
+    me, op = B.fighter(st, arts={"dream": 1.0}), B.fighter(TYPES["剣豪"])
+    self.assertEqual(me["fx"]["dream"], B.DREAM_MAX)
+    self.assertAlmostEqual(B.resolve({"dream": 0.01}, st)["dream"], 0.01 * (st["sight"] + st["mob"]) / 2)
+    me["fx"]["dream"] = 1.0  # 必ず眠らせる
+    ev, gd, _ = self.rates(me, op)
+    op["cm"] = 0.5
+    self.hit(me, op, FixedRng(ev + gd / 2))
+    self.assertAlmostEqual(op["cm"], 0.5)
+    for _ in range(2):
+      self.hit(me, op, FixedRng(0.999))
+      self.assertAlmostEqual(op["cm"], 0.5 + B.DREAM_DELAY)
+    self.hit(op, me, FixedRng(0.0))  # 相手が攻めたので、また眠る
+    op["cm"] = 0.5
+    self.hit(me, op, FixedRng(0.999))
+    self.assertAlmostEqual(op["cm"], 0.5 + B.DREAM_DELAY)
+    waits = []
+    for asleep in (False, True):  # 近間に入る前（縮地で先に攻めたとき）に眠らせても、最初の一撃が遅れる
+      foe = B.fighter(TYPES["剣豪"])
+      B._ready(foe, [me])
+      if asleep:
+        self.hit(me, foe, FixedRng(0.999))
+      B._close_in(foe, me, B.DEFAULT_COEF["approach"], B.DEFAULT_COEF)
+      waits.append(foe["cm"])
+    self.assertAlmostEqual(waits[1], waits[0] + B.DREAM_DELAY)
+    B._clear(op)
+    self.assertNotIn("asleep", op)
 
   def test_aegis_takes_the_damage_first(self):
     """護法（#767）: 戦いの初めに、最大 HP の value×(気力＋機動)÷2 の守りが付き、ダメージを先に引き受ける。戦いごとに付け直す。"""

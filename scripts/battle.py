@@ -64,6 +64,12 @@ FADE = ("guard", "might", "art", "mob", "wit", "sight")  # 疲れで落ちる能
 #   blitz      縮地   間合いを value×(機動＋武芸)÷2 秒早く詰め、相手が近間に入る（approach）前から攻める（#828）
 #   foxfire    瘴気   一撃が当たる（ガードされずに）たびに、相手の疲れ方が value×(気力＋軍略)÷2 ずつ速くなる
 #                     （足し合わせて TIRE_MAX まで。その戦いの間だけ。禁呪。持ち主だけ。#828）
+#   discern    看破   自分の一撃がガードされる割合のうち、value×(武芸＋軍略)÷2 の割合が、読み打ちに変わる（#834）
+#   torrent    奔流   一撃が続けて当たる（ガードされずに）たびに、次の一撃までの待ちが value×(体力＋機動)÷2 ずつ縮む
+#                     （TORRENT_MAX まで。かわされるかガードされると、数え直し。#834）
+#   pursuit    追討   相手の HP が減っているほど、一撃が重い（減った割合 × value×(武力＋武芸)÷2。#834）
+#   dream      夢幻   一撃が当たる（ガードされずに）と、value×(見切＋機動)÷2 の割合で相手が眠り、次の一撃までの待ちが
+#                     DREAM_DELAY 秒のびる（次に攻めるまで、重ねて眠らない。禁呪。持ち主だけ。#834）
 # 禁呪（barrier・nectar）と、組に効く戦法（hex・rally・bind・aegis）は、大物・主との戦いでは組の全員にも効く。持ち主の能力で数に直し、
 # 組の中で一番大きい効きだけ（重ならない）。1 対 1 では持ち主にだけ効く（呪縛は相手を弱める）。
 ARTS = (
@@ -89,6 +95,10 @@ ARTS = (
   "dread",
   "blitz",
   "foxfire",
+  "discern",
+  "torrent",
+  "pursuit",
+  "dream",
 )
 # 同じ効き方の戦法を 2 つ以上持つときは足し合わせ、この上限で止める（#574）
 ART_CAPS = {
@@ -114,6 +124,10 @@ ART_CAPS = {
   "dread": 0.00875,
   "blitz": 0.05,
   "foxfire": 0.01125,
+  "discern": 0.0125,
+  "torrent": 0.0125,
+  "pursuit": 0.0125,
+  "dream": 0.025,
 }
 # 数に直した効きの上限
 GUTS_HP = 0.3  # 不屈で踏みとどまる HP（最大 HP の割合。一撃を受ける前の HP を超えない）
@@ -136,6 +150,10 @@ DREAD_HITS = 3  # 威圧で軽くなる、相手の初めの一撃の数
 DREAD_MAX = 0.8  # 威圧で軽くなる割合
 BLITZ_MAX = 3.0  # 縮地で早く詰める秒（approach の 4 秒を超えない）
 TIRE_MAX = 3.0  # 瘴気で疲れ方が速くなる分（1 なら 2 倍の速さ）
+DISCERN_MAX = 0.8  # 看破で、ガードが読み打ちに変わる割合
+TORRENT_MAX = 0.6  # 奔流で、次の一撃までの待ちが縮む割合
+DREAM_MAX = 0.8  # 夢幻で、相手が眠る割合
+DREAM_DELAY = 2.0  # 夢幻で、相手の攻撃の待ちがのびる秒（眠った相手は、次に攻めるまで、もう眠らない）
 LINE = 40  # 猛進・鉄壁が効き始める能力（要の能力の平均）
 
 # 加護の効き方（#684）。戦いの初めから数えて BOON_PERIOD 秒ごとに 1 度発動する（回数の上限なし）。効きは、持ち主の
@@ -199,7 +217,7 @@ def _avg(stats: dict, *keys: str) -> float:
 
 def resolve(arts: dict, stats: dict) -> dict:
   """自分だけに効く戦法（arts）を、持ち主の能力 stats で数に直す（{guts, dmg_mul, parry, ctr_mul, combo, wall, cover, guile,
-  daze, grit, bleed, swift, leech, dread, blitz, foxfire}。効かないものは入れない）。"""
+  daze, grit, bleed, swift, leech, dread, blitz, foxfire, discern, torrent, pursuit, dream}。効かないものは入れない）。"""
   fx: dict = {}
   if v := arts.get("undying"):
     fx["guts"] = min(1.0, v * _avg(stats, "vit", "mob"))
@@ -233,6 +251,14 @@ def resolve(arts: dict, stats: dict) -> dict:
     fx["blitz"] = min(BLITZ_MAX, v * _avg(stats, "mob", "art"))
   if v := arts.get("foxfire"):
     fx["foxfire"] = v * _avg(stats, "spi", "wit")
+  if v := arts.get("discern"):
+    fx["discern"] = min(DISCERN_MAX, v * _avg(stats, "art", "wit"))
+  if v := arts.get("torrent"):
+    fx["torrent"] = v * _avg(stats, "vit", "mob")
+  if v := arts.get("pursuit"):
+    fx["pursuit"] = v * _avg(stats, "might", "art")
+  if v := arts.get("dream"):
+    fx["dream"] = min(DREAM_MAX, v * _avg(stats, "sight", "mob"))
   return fx
 
 
@@ -428,6 +454,8 @@ def _close_in(me: dict, op: dict, t: float, c: dict) -> None:
   if not me.get("near") and t >= c["approach"] - me["fx"].get("blitz", 0.0) - 1e-9:
     me["near"] = True
     me["cm"] = _first_wait(me, op, c)
+    if me.get("asleep"):  # 近間に入る前に、縮地の相手の夢幻で眠っていた
+      me["cm"] += DREAM_DELAY
 
 
 def _attack(s: dict, c: dict) -> float:
@@ -466,11 +494,14 @@ def _boons_due(t: float, c: dict) -> bool:
 
 def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   """me が op を攻める（攻撃の時が来ていれば）。回避 → ガード → 読み打ち → 命中。HP を書き換える。
-  戦法（#584）: 猛進・返刃・残影・連撃・鉄壁・結界・仁王・虚実・不屈と、幻惑・反骨・裂傷・空蝉・吸命（#809）、威圧・瘴気（#828）もここで効かせる。
+  戦法（#584）: 猛進・返刃・残影・連撃・鉄壁・結界・仁王・虚実・不屈と、幻惑・反骨・裂傷・空蝉・吸命（#809）、威圧・瘴気（#828）、
+  看破・奔流・追討・夢幻（#834）もここで効かせる。
   加護（#684）: 剛撃・連閃・奇策（自分の次の一撃）と、流水・金剛（相手が次に受ける一撃）、気合（積み重なった重さ）もここで使う。"""
   if me["cm"] > 0 or me["hp"] <= 0:  # 裂傷の傷で倒れたら、もう攻めない
     return
   me["cm"] = me["itv"]
+  me.pop("asleep", None)  # 夢幻: 攻めたら、また眠ることがある
+  streak = me.pop("streak", 0)  # 奔流: 当たらなければ、ここで途切れる
   ready, oready = me.get("ready", {}), op.get("ready", {})
   power, feint = ready.pop("power", 1.0) * ready.pop("grit", 1.0), ready.pop("feint", 0.0)
   if (flurry := ready.pop("flurry", 0.0)) and rng.random() < flurry:  # 連閃: この一撃のあと、すぐにもう一撃
@@ -482,12 +513,17 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   gd0 = c["gd_max"] * (1 - math.exp(-o["guard"] / c["gd_tau"]))
   gd = gd0 * math.exp(-s["wit"] / c["gd_pt"])
   rd = gd0 - gd
+  if x := mx.get("discern"):  # 看破: ガードの一部が、読み打ちに変わる
+    rd += gd * x
+    gd *= 1 - x
   gd *= 1 - mx.get("daze", 0)  # 幻惑: ガードが減った分は、ふつうに当たる（読み打ちは増えない）
   dmg = (c["dmg0"] + c["dmg"] * _attack(s, c)) * max(c["guard_min"], 1 - c["mel_guard"] * o["guard"])
   dmg *= _shield(op) * mx.get("dmg_mul", 1) * power * (1 + me.get("spirit", 0.0))
   if me.get("cowed"):  # 相手の威圧: 初めの何撃かが軽い（かわされても、ガードされても数える）
     me["cowed"] -= 1
     dmg *= 1 - me["dread"]
+  if x := mx.get("pursuit"):  # 追討: 弱った相手ほど、一撃が重い
+    dmg *= 1 + x * min(1.0, max(0.0, 1 - op["hp"] / op["hp_max"]))
   r = rng.random()
   sure = bool(feint) and rng.random() < feint  # 奇策: かわされず、ガードされず、読み打ち
   if sure:
@@ -520,6 +556,12 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
       op["wound_rate"] = op["wound"] / BLEED_TIME
     if x := mx.get("foxfire"):  # 瘴気: 相手が疲れやすくなる
       op["tire"] = min(TIRE_MAX, op.get("tire", 0.0) + x)
+    if x := mx.get("torrent"):  # 奔流: 続けて当てるほど、次の一撃が早い
+      me["streak"] = streak + 1
+      me["cm"] *= 1 - min(TORRENT_MAX, x * me["streak"])
+    if (x := mx.get("dream")) and not op.get("asleep") and rng.random() < x:  # 夢幻: 相手が眠り、次の一撃が遅れる
+      op["cm"] += DREAM_DELAY
+      op["asleep"] = True
     if (k := mx.get("combo")) and op["hp"] > 0 and rng.random() < k:  # 連撃: もう一撃
       _land(me, op, dmg, rng)
 
@@ -557,6 +599,8 @@ def _clear(f: dict) -> None:
     "dread",
     "cowed",
     "tire",
+    "streak",
+    "asleep",
     *TEAM_BOONS,
   ):
     f.pop(key, None)

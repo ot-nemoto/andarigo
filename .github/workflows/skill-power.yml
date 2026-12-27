@@ -1,0 +1,117 @@
+name: Measure skill power
+
+# スキル（戦法・禁呪・加護）の強さを測って、結果（skill-power.json）を R2 に置く（#821）。測り方は scripts/skill_power.py。
+# 本番と開発のどちらの決まりと状態で測るかは、起動したブランチ（master・develop）で決める。
+# Cloudflare の Worker（cloudflare/scheduler）が毎日 4:17（JST）に動かす。急ぐときは手で動かせる。
+# ゲームの状態は読むだけで、書き換えない。このあとは公開しない（次の行動のバッチのあとの公開で、サイトに出る）。
+# 失敗しても、前の結果が残る。
+on:
+  workflow_dispatch:
+
+run-name: Measure skill power (${{ github.ref_name }})
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skill-power-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  # R2 から状態と前の結果を取得する（トークンは、コードを動かす measure には渡さない）
+  load:
+    # 作業ブランチからは動かさない（Secret を渡すため）
+    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+
+      - uses: ./.github/actions/r2-state
+        with:
+          mode: get
+          branch: ${{ github.ref_name }}
+          file: ${{ runner.temp }}/state.tar.gz
+          api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+
+      # 前の結果がなくても測れる（はじめの能力の分も測り直すだけ）
+      - uses: ./.github/actions/r2-state
+        continue-on-error: true
+        with:
+          mode: get-skills
+          branch: ${{ github.ref_name }}
+          file: ${{ runner.temp }}/skill-power.json
+          api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+
+      - id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: skill-power-in-${{ github.ref_name }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/state.tar.gz
+            ${{ runner.temp }}/skill-power.json
+          if-no-files-found: error
+          retention-days: 1
+
+  measure:
+    needs: load
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/restore-state
+        with:
+          artifact-id: ${{ needs.load.outputs.artifact }}
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Measure
+        run: >-
+          python scripts/skill_power.py "$RUNNER_TEMP/skill-power.json"
+          --previous "$RUNNER_TEMP/state-input/skill-power.json" -j "$(nproc)"
+
+      - id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: skill-power-${{ github.ref_name }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/skill-power.json
+          if-no-files-found: error
+          retention-days: 1
+
+  save:
+    needs: measure
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # 測ったコードは動かさない。結果のファイルだけを R2 に置く
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.measure.outputs.artifact }}
+          path: ${{ runner.temp }}/skill-output
+
+      - uses: ./.github/actions/r2-state
+        with:
+          mode: put-skills
+          branch: ${{ github.ref_name }}
+          file: ${{ runner.temp }}/skill-output/skill-power.json
+          api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}

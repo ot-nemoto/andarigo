@@ -1,17 +1,18 @@
 name: Game state on R2
 description: >-
   ゲームの状態（.state/ をまとめた tar.gz）を Cloudflare R2 から取得する・R2 に保存する（#301）。
+  スキルの強さの結果（skill-power.json。#821）も、ゲームごとに置く。
   S3 互換 API のキーは Cloudflare の API トークンから作る（Access Key ID はトークンの ID、Secret Access Key はトークンの値の SHA-256）。
 
 inputs:
   mode:
-    description: "get（最新を取得する）、etag（最新の ETag だけを調べる）、put（スナップショットを残してから最新を置き換える）"
+    description: "get（最新を取得する）、etag（最新の ETag だけを調べる）、put（スナップショットを残してから最新を置き換える）、get-skills・put-skills（スキルの強さの結果を取得する・置き換える。状態には触らない）"
     required: true
   branch:
     description: "ゲーム（master または develop）"
     required: true
   file:
-    description: "get は保存先、put は保存する tar.gz（etag では使わない）"
+    description: "get は保存先、put は保存する tar.gz（etag では使わない）。get-skills・put-skills は JSON"
     default: ""
   operation:
     description: "put のとき、スナップショットの名前に付ける操作（advance。#328 より前は new-game・retire もあった）"
@@ -120,8 +121,25 @@ runs:
             [ "$code" = 200 ] || fail "最新の状態を保存できませんでした" "$code"
             echo "R2 に保存しました: $BRANCH/latest.tar.gz、$BRANCH/${snapshot/\%2B/+}"
             ;;
+          get-skills)
+            # まだ測っていなければ、ファイルを作らずに終える
+            code=$(s3 -H "x-amz-content-sha256: $empty" "$base/skill-power.json")
+            if [ "$code" = 404 ]; then
+              echo "R2 に $BRANCH のスキルの強さの結果はまだありません"
+              exit 0
+            fi
+            [ "$code" = 200 ] || fail "R2 から $BRANCH のスキルの強さの結果を取得できませんでした" "$code"
+            mv "$work/body" "$FILE"
+            ;;
+          put-skills)
+            jq -e '.views | type == "object"' "$FILE" > /dev/null
+            hash=$(sha256sum "$FILE" | cut -d' ' -f1)
+            code=$(s3 -T "$FILE" -H "x-amz-content-sha256: $hash" -H 'Content-Type: application/json' "$base/skill-power.json")
+            [ "$code" = 200 ] || fail "スキルの強さの結果を保存できませんでした" "$code"
+            echo "R2 に保存しました: $BRANCH/skill-power.json"
+            ;;
           *)
-            echo "::error::mode は get・etag・put のどれかです: $MODE"
+            echo "::error::mode は get・etag・put・get-skills・put-skills のどれかです: $MODE"
             exit 1
             ;;
         esac

@@ -236,6 +236,14 @@ ART_OWNER = {
   "bleed": "剣豪",
   "swift": "忍び",
   "leech": "侍大将",
+  "dread": "名将",
+  "blitz": "剣豪",
+  "foxfire": "軍師",
+  "discern": "兵法者",
+  "torrent": "猛将",
+  "pursuit": "剣豪",
+  "dream": "忍び",
+  "twin": "剣豪",
 }
 
 
@@ -602,6 +610,186 @@ class ArtTest(unittest.TestCase):
     B._land(me, B.fighter(TYPES["忍び"]), 100.0, random.Random(0))
     self.assertEqual(me["hp"], me["hp_max"])
     self.assertEqual(B.resolve({"leech": 1.0}, st)["leech"], B.LEECH_MAX)
+
+  def test_dread_softens_the_first_strikes(self):
+    """威圧（#828）: 相手の初めの DREAD_HITS 撃が (1 − value×(気力＋見切)÷2) 倍。かわしたものも数え、戦いごとに数え直す。"""
+    st = TYPES["名将"]
+    x = 0.0035 * (st["spi"] + st["sight"]) / 2
+    me, op = B.fighter(st, arts={"dread": 0.0035}), B.fighter(TYPES["剣豪"])
+    self.assertAlmostEqual(me["fx"]["dread"], x)
+    base = self.hit(B.fighter(TYPES["剣豪"]), B.fighter(st), FixedRng(0.999))[0]
+    for _ in range(2):  # 2 回めの戦いでも、また効く
+      B._ready(op, [me])
+      op["cm"] = 0.0
+      B._strike(op, me, FixedRng(0.0), B.DEFAULT_COEF)  # かわされる
+      got = [self.hit(op, me, FixedRng(0.999))[0] for _ in range(B.DREAD_HITS)]
+      for v in got[:-1]:
+        self.assertAlmostEqual(v, base * (1 - x))
+      self.assertAlmostEqual(got[-1], base)
+      B._clear(op)
+      self.assertFalse({"dread", "cowed"} & set(op))
+    self.assertEqual(B.resolve({"dread": 1.0}, st)["dread"], B.DREAD_MAX)
+
+  def test_blitz_strikes_before_the_foe_is_near(self):
+    """縮地（#828）: 近間に入るのが value×(機動＋武芸)÷2 秒早い。相手は approach 秒まで攻めてこない。"""
+    st, c = TYPES["剣豪"], B.DEFAULT_COEF
+    x = 0.02 * (st["mob"] + st["art"]) / 2
+    self.assertAlmostEqual(B.fighter(st, arts={"blitz": 0.02})["fx"]["blitz"], x)
+    self.assertEqual(B.resolve({"blitz": 1.0}, st)["blitz"], B.BLITZ_MAX)
+    self.assertLess(B.BLITZ_MAX, c["approach"])
+    for party in (False, True):
+      first: dict = {}
+      me, op = B.fighter(st, arts={"blitz": 0.02}), B.fighter(TYPES["僧兵"])
+      clock = {"t": 0.0}
+      refresh, strike = B._refresh, B._strike
+
+      def tick(f, t, *a, clock=clock, refresh=refresh):
+        clock["t"] = t
+        refresh(f, t, *a)
+
+      def spy(a, b, rng, c, first=first, clock=clock, me=me, strike=strike):
+        first.setdefault("me" if a is me else "op", clock["t"])
+        strike(a, b, rng, c)
+
+      with mock.patch.object(B, "_refresh", tick), mock.patch.object(B, "_strike", spy):
+        if party:
+          B.fight_party([me], op, random.Random(1))
+        else:
+          B.fight(me, op, random.Random(1))
+      self.assertAlmostEqual(first["me"], c["approach"] - x, delta=0.11)
+      self.assertAlmostEqual(first["op"], c["approach"], delta=0.001)
+      self.assertNotIn("near", me)  # 次の戦いに持ち越さない
+
+  def test_foxfire_tires_the_foe(self):
+    """禁呪・瘴気（#828）: 当たるたびに、相手の疲れ方が value×(気力＋軍略)÷2 ずつ速くなる。ガードされたら増えない。"""
+    st = TYPES["軍師"]
+    x = 0.0045 * (st["spi"] + st["wit"]) / 2
+    me, op = B.fighter(st, arts={"foxfire": 0.0045}), B.fighter(TYPES["剣豪"])
+    ev = self.rates(me, op)[0]
+    self.hit(me, op, FixedRng(ev + 0.001))  # ガードされる
+    self.assertNotIn("tire", op)
+    for n in (1, 2):
+      self.hit(me, op, FixedRng(0.999))
+      self.assertAlmostEqual(op["tire"], n * x)
+    B._refresh(op, 6.0, B.DEFAULT_COEF)
+    self.assertAlmostEqual(
+      op["s"]["might"], op["s0"]["might"] * B.fade(op["s0"]["spi"], 6.0, B.DEFAULT_COEF, 1 + 2 * x)
+    )
+    op["tire"] = B.TIRE_MAX
+    self.hit(me, op, FixedRng(0.999))
+    self.assertEqual(op["tire"], B.TIRE_MAX)
+    B._clear(op)
+    self.assertNotIn("tire", op)
+
+  def test_discern_turns_guards_into_reads(self):
+    """看破（#834）: ガードされる割合のうち value×(武芸＋軍略)÷2 が読み打ちに変わる。かわされる割合は変わらない。"""
+    st = TYPES["兵法者"]
+    x = 0.005 * (st["art"] + st["wit"]) / 2
+    plain, me = B.fighter(st), B.fighter(st, arts={"discern": 0.005})
+    foe = lambda: B.fighter(TYPES["剣豪"])  # noqa: E731
+    self.assertAlmostEqual(me["fx"]["discern"], x)
+    ev, gd, _ = self.rates(me, foe())
+    just = ev + gd * (1 - x / 2)  # 看破がなければガードされるところ
+    hit = self.hit(plain, foe(), FixedRng(0.999))[0]
+    self.assertAlmostEqual(self.hit(plain, foe(), FixedRng(just))[0], hit * B.DEFAULT_COEF["gd_through"])
+    self.assertAlmostEqual(self.hit(me, foe(), FixedRng(just))[0], hit * B.DEFAULT_COEF["read_mul"] * 2)  # 会心も出る
+    self.assertAlmostEqual(self.hit(me, foe(), FixedRng(0.999))[0], hit)  # 読み打ちでない命中は、そのまま
+    self.assertEqual(self.hit(me, foe(), FixedRng(ev - 0.001))[0], 0)
+    self.assertEqual(B.resolve({"discern": 1.0}, st)["discern"], B.DISCERN_MAX)
+
+  def test_torrent_speeds_up_while_hitting(self):
+    """奔流（#834）: 続けて当たるほど次の一撃が早い。ガードされるか、かわされると、数え直す。"""
+    st = TYPES["猛将"]
+    x = 0.002 * (st["vit"] + st["mob"]) / 2
+    me, op = B.fighter(st, arts={"torrent": 0.002}), B.fighter(TYPES["剣豪"])
+    ev, gd, _ = self.rates(me, op)
+    for miss in (ev - 0.001, ev + gd / 2):  # かわされる・ガードされる
+      for n in (1, 2, 3):
+        op["hp"] = op["hp_max"]
+        self.hit(me, op, FixedRng(0.999))
+        self.assertAlmostEqual(me["cm"], me["itv"] * (1 - n * x))
+      self.hit(me, op, FixedRng(miss))
+      self.assertAlmostEqual(me["cm"], me["itv"])
+    for _ in range(40):
+      op["hp"] = op["hp_max"]
+      self.hit(me, op, FixedRng(0.999))
+    self.assertAlmostEqual(me["cm"], me["itv"] * (1 - B.TORRENT_MAX))
+    B._clear(me)
+    self.assertNotIn("streak", me)
+
+  def test_pursuit_hits_the_weakened_harder(self):
+    """追討（#834）: 相手の減った HP の割合 × value×(武力＋武芸)÷2 だけ、一撃が重い。"""
+    st = TYPES["剣豪"]
+    x = 0.006 * (st["might"] + st["art"]) / 2
+    plain, me = B.fighter(st), B.fighter(st, arts={"pursuit": 0.006})
+    for left in (1.0, 0.5):
+      got = []
+      for f in (plain, me):
+        op = B.fighter(TYPES["僧兵"])
+        op["hp"] = op["hp_max"] * left
+        got.append(self.hit(f, op, FixedRng(0.999))[0])
+      self.assertAlmostEqual(got[1], got[0] * (1 + (1 - left) * x))
+
+  def test_dream_delays_the_foe_once_per_strike(self):
+    """禁呪・夢幻（#834）: 当たると相手の待ちがのびる。眠った相手は、次に攻めるまで重ねて眠らない。ガードされたら眠らない。"""
+    st = TYPES["忍び"]
+    me, op = B.fighter(st, arts={"dream": 1.0}), B.fighter(TYPES["剣豪"])
+    self.assertEqual(me["fx"]["dream"], B.DREAM_MAX)
+    self.assertAlmostEqual(B.resolve({"dream": 0.01}, st)["dream"], 0.01 * (st["sight"] + st["mob"]) / 2)
+    me["fx"]["dream"] = 1.0  # 必ず眠らせる
+    ev, gd, _ = self.rates(me, op)
+    op["cm"] = 0.5
+    self.hit(me, op, FixedRng(ev + gd / 2))
+    self.assertAlmostEqual(op["cm"], 0.5)
+    for _ in range(2):
+      self.hit(me, op, FixedRng(0.999))
+      self.assertAlmostEqual(op["cm"], 0.5 + B.DREAM_DELAY)
+    self.hit(op, me, FixedRng(0.0))  # 相手が攻めたので、また眠る
+    op["cm"] = 0.5
+    self.hit(me, op, FixedRng(0.999))
+    self.assertAlmostEqual(op["cm"], 0.5 + B.DREAM_DELAY)
+    waits = []
+    for asleep in (False, True):  # 近間に入る前（縮地で先に攻めたとき）に眠らせても、最初の一撃が遅れる
+      foe = B.fighter(TYPES["剣豪"])
+      B._ready(foe, [me])
+      if asleep:
+        self.hit(me, foe, FixedRng(0.999))
+      B._close_in(foe, me, B.DEFAULT_COEF["approach"], B.DEFAULT_COEF)
+      waits.append(foe["cm"])
+    self.assertAlmostEqual(waits[1], waits[0] + B.DREAM_DELAY)
+    B._clear(op)
+    self.assertNotIn("asleep", op)
+
+  def test_twin_strikes_again_when_missed(self):
+    """禁呪・双腕（#838）: かわされるかガードされると、すぐに打ち直す。打ち直しは、かわされず、ガードされない。"""
+    st = TYPES["剣豪"]
+    self.assertAlmostEqual(B.resolve({"twin": 0.005}, st)["twin"], 0.005 * (st["might"] + st["art"]) / 2)
+    self.assertEqual(B.resolve({"twin": 1.0}, st)["twin"], B.TWIN_MAX)
+    me = B.fighter(st, arts={"twin": 1.0})
+    foe = lambda: B.fighter(TYPES["侍大将"])  # noqa: E731
+    ev, gd, _ = self.rates(me, foe())
+    hit = self.hit(B.fighter(st), foe(), FixedRng(0.999))[0]
+    for r in (ev - 0.001, ev + gd / 2):  # かわされる・ガードされる
+      me["fx"]["twin"] = 1.0  # 必ず打ち直す
+      op = foe()
+      self.hit(me, op, FixedRng(r))
+      self.assertEqual(me["cm"], 0.0)
+      left = op["hp"]
+      B._strike(me, op, FixedRng(0.999), B.DEFAULT_COEF)
+      self.assertAlmostEqual(left - op["hp"], hit)
+      self.assertEqual(me["cm"], me["itv"])  # 打ち直しのあとは、いつもの待ちに戻る
+      self.hit(me, foe(), FixedRng(r))
+      self.assertGreater(self.hit(me, foe(), FixedRng(0.0))[0], 0)  # かわされるはずの乱数でも、当たる
+      self.assertEqual(me["cm"], me["itv"])
+      me["fx"]["twin"] = 0.0
+      self.hit(me, foe(), FixedRng(r))
+      self.assertEqual(me["cm"], me["itv"])
+    me["fx"]["twin"] = 1.0
+    self.hit(me, foe(), FixedRng(0.999))
+    self.assertEqual(me["cm"], me["itv"])  # 当たれば、打ち直さない
+    me["again"] = True
+    B._clear(me)
+    self.assertNotIn("again", me)
 
   def test_aegis_takes_the_damage_first(self):
     """護法（#767）: 戦いの初めに、最大 HP の value×(気力＋機動)÷2 の守りが付き、ダメージを先に引き受ける。戦いごとに付け直す。"""

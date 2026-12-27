@@ -20,6 +20,18 @@ MARKS = {
     "双角と盃",
     '<g transform="translate(32 32) scale(0.84) translate(-32 -32)"><path d="M14 28Q14 16 27 11Q19 21 27 28ZM37 28Q45 21 37 11Q50 16 50 28ZM12 31H52Q49 41 35 43V46L42 49V52H22V49L29 46V43Q15 41 12 31Z"/><path d="M32 17L37 23 32 28 27 23Z"/></g>',
   ),
+  "kyubi": (
+    "狐の面",
+    '<path fill-rule="evenodd" d="M15 12L27 21Q32 19 37 21L49 12Q53 31 43 41L32 53 21 41Q11 31 15 12ZM19 28Q22 36 29 36Q26 29 19 28ZM45 28Q38 29 35 36Q42 36 45 28ZM32 42L28.5 44 32 48 35.5 44Z"/>',
+  ),
+  "momiji": (
+    "紅葉の一葉",
+    '<path transform="translate(32 33.5) scale(0.88)" d="M0 -25L5 -12 15 -18 13 -6 24 -4 13 4 16 14 3 10V20H-3V10L-16 14 -13 4 -24 -4 -13 -6 -15 -18 -5 -12Z"/>',
+  ),
+  "ryomen_sukuna": (
+    "背中合わせの二面",
+    '<g transform="translate(32 32) scale(0.84) translate(-32 -32)"><path fill-rule="evenodd" d="M30 11Q15 14 15 26L9 35H16L19 43H25V50L30 53ZM16 24L26 22V29Z"/><g transform="translate(64 0) scale(-1 1)"><path fill-rule="evenodd" d="M30 11Q15 14 15 26L9 35H16L19 43H25V50L30 53ZM16 24L26 22V29Z"/></g></g>',
+  ),
   "akiba_sanjakubo": (
     "天狗火",
     '<g transform="translate(32 32) scale(0.91) translate(-32 -32)"><path fill-rule="evenodd" d="M32 10Q42 18 40 29L46 22Q57 49 32 53Q8 49 18 25L23 33Q22 24 32 10ZM32 28Q28 36 25 39Q22 46 32 50Q43 46 39 39Z"/></g>',
@@ -43,6 +55,26 @@ MARKS = {
   "yeti": (
     "六花",
     '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><path transform="rotate(0 32 32)" d="M30 32V23L23 16 26 13 30 17V9H34V17L38 13 41 16 34 23V32Z"/><path transform="rotate(60 32 32)" d="M30 32V23L23 16 26 13 30 17V9H34V17L38 13 41 16 34 23V32Z"/><path transform="rotate(120 32 32)" d="M30 32V23L23 16 26 13 30 17V9H34V17L38 13 41 16 34 23V32Z"/><path transform="rotate(180 32 32)" d="M30 32V23L23 16 26 13 30 17V9H34V17L38 13 41 16 34 23V32Z"/><path transform="rotate(240 32 32)" d="M30 32V23L23 16 26 13 30 17V9H34V17L38 13 41 16 34 23V32Z"/><path transform="rotate(300 32 32)" d="M30 32V23L23 16 26 13 30 17V9H34V17L38 13 41 16 34 23V32Z"/></g>',
+  ),
+  "domeki": (
+    "闇に光る目",
+    '<g transform="translate(32 20) scale(1)"><path fill-rule="evenodd" d="M-13 0Q0 -14 13 0Q0 14 -13 0ZM0 -5.5A5.5 5.5 0 1 0 0 5.5A5.5 5.5 0 1 0 0 -5.5Z"/></g><g transform="translate(19 39) scale(0.92)"><path fill-rule="evenodd" d="M-13 0Q0 -14 13 0Q0 14 -13 0ZM0 -5.5A5.5 5.5 0 1 0 0 5.5A5.5 5.5 0 1 0 0 -5.5Z"/></g><g transform="translate(45 39) scale(0.92)"><path fill-rule="evenodd" d="M-13 0Q0 -14 13 0Q0 14 -13 0ZM0 -5.5A5.5 5.5 0 1 0 0 5.5A5.5 5.5 0 1 0 0 -5.5Z"/></g>',
+  ),
+  "yatsukahagi": (
+    "ひと跨ぎの長い脚",
+    '<path fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" d="M32 19L44 31 40 49H48M32 19L18 30 13 45 19 50"/><circle cx="32" cy="14" r="5"/>',
+  ),
+  "hachimen_daio": (
+    "八つの面をもつ兜の輪",
+    '<g><path transform="rotate(0 32 32)" d="M32 8L38 19H26Z"/><path transform="rotate(45 32 32)" d="M32 8L38 19H26Z"/><path transform="rotate(90 32 32)" d="M32 8L38 19H26Z"/><path transform="rotate(135 32 32)" d="M32 8L38 19H26Z"/><path transform="rotate(180 32 32)" d="M32 8L38 19H26Z"/><path transform="rotate(225 32 32)" d="M32 8L38 19H26Z"/><path transform="rotate(270 32 32)" d="M32 8L38 19H26Z"/><path transform="rotate(315 32 32)" d="M32 8L38 19H26Z"/><path fill-rule="evenodd" d="M32 19A13 13 0 1 0 32 45A13 13 0 1 0 32 19ZM23 28L31 32 25 35ZM41 28L33 32 39 35ZM27 39H37L32 42Z"/></g>',
+  ),
+  "januke": (
+    "崩れる山と岩",
+    '<path d="M10 48L27 14 37 30 31 34 39 40 34 48Z"/><circle cx="46" cy="29" r="4.5"/><circle cx="50" cy="40" r="3.5"/><circle cx="43" cy="46" r="4.5"/>',
+  ),
+  "hida_sarugami": (
+    "猿の面",
+    '<path fill-rule="evenodd" d="M32 11Q44 11 48 22A7 7 0 0 1 49 36Q45 52 32 53Q19 52 15 36A7 7 0 0 1 16 22Q20 11 32 11ZM32 25Q26 19 21 24Q17 31 24 37Q20 47 32 48Q44 47 40 37Q47 31 43 24Q38 19 32 25Z"/><circle cx="26.5" cy="30" r="2.6"/><circle cx="37.5" cy="30" r="2.6"/><path d="M26 41H38Q36 46 32 46T26 41Z"/>',
   ),
   "nue": (
     "雷雲",
@@ -75,10 +107,6 @@ MARKS = {
   "shichinin_bozu": (
     "七つの数珠玉",
     '<circle cx="32" cy="32" r="7"/><circle cx="32.0" cy="15.0" r="6.5"/><circle cx="46.7" cy="23.5" r="6.5"/><circle cx="46.7" cy="40.5" r="6.5"/><circle cx="32.0" cy="49.0" r="6.5"/><circle cx="17.3" cy="40.5" r="6.5"/><circle cx="17.3" cy="23.5" r="6.5"/>',
-  ),
-  "ryomen_sukuna": (
-    "背中合わせの二面",
-    '<g transform="translate(32 32) scale(0.84) translate(-32 -32)"><path fill-rule="evenodd" d="M30 11Q15 14 15 26L9 35H16L19 43H25V50L30 53ZM16 24L26 22V29Z"/><g transform="translate(64 0) scale(-1 1)"><path fill-rule="evenodd" d="M30 11Q15 14 15 26L9 35H16L19 43H25V50L30 53ZM16 24L26 22V29Z"/></g></g>',
   ),
   "kuzuryu": (
     "九つの竜鱗",

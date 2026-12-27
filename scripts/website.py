@@ -1558,7 +1558,7 @@ def guide_quests(world: dict) -> str:
       f"{who}のいる町に、その{who}が貼られていなければ（受けられている間も含む）、張り出しのたびに {pc['post_chance']:.0%} の割合で貼る"
       f"（受付は張り出し {cfg['quest_open_days']} 回まで）"
       if kind == "elite"
-      else f"主のいる地方で大物が {pc['wake_after']} 体討たれると、主が目覚めて、主の町に貼る"
+      else f"主のいる地方で大物が {pc['wake_after']} 体討たれると、主が目覚めて（2 体いる地方では、長く眠っているほうから）、主の町に貼る"
       f"（受付は張り出し {pc['open_days']} 回まで）"
     )
     quest_rows.append(

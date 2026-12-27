@@ -22,7 +22,7 @@ GUILD_PATH = common.ROOT / ".state" / "guild.json"
 # 加わったもののふと、これまでの名前（ID → 名前の一覧。最後が今の名前）。状態のファイルが消えたもののふを
 # 新しく加わったと取り違えないためと、名前を変えたあとも日誌に残る前の名前を今の名前で出すため
 MEMBERS_PATH = common.ROOT / ".state" / "members.json"
-MAX_HEROES = 60  # 同時に冒険できるもののふの数（名簿の行の数）
+MAX_HEROES = 70  # 同時に冒険できるもののふの数（名簿の行の数）
 NAME_WIDTH_MAX = 8  # 名前の表示幅（全角 = 2）
 TITLE_WIDTH_MAX = W.TITLE_WIDTH_MAX  # 二つ名の表示幅（「〜の」まで含める）
 HERO_ID = re.compile(r"h[1-9][0-9]*")
@@ -309,6 +309,10 @@ def load_guild(path: Path | None = None) -> dict:
     for k, v in areas.items()
     if isinstance(v, dict)
   }
+  for v in guild["areas"].values():  # 主ごとの、最後に目覚めた日（#828。前の形式にはない）
+    if "bosses" in v:
+      woke = v["bosses"] if isinstance(v["bosses"], dict) else {}
+      v["bosses"] = {b: x for b, x in woke.items() if isinstance(x, str)}
   return guild
 
 

@@ -61,6 +61,14 @@ class DataTest(unittest.TestCase):
       for word in ("シーズン", "レベル", "経験値"):
         self.assertNotIn(word, text, text)  # ゲームの用語は、作中の文に出さない
 
+  def test_skill_names_differ_from_monster_names(self):
+    """戦法・禁呪・加護の名前は、物の怪・大物・主（出番待ちも）の名前と重ならない（依頼の「狐火 2/2」などと紛らわしい。#832）。"""
+    season = json.loads((W.common.ROOT / "world" / "season.json").read_text(encoding="utf-8"))
+    monsters = json.loads((W.common.ROOT / "world" / "monsters.json").read_text(encoding="utf-8"))
+    skills = {x["name"] for k in ("tactics", "blessings") for x in season[k]["list"].values()}
+    self.assertIn("瘴気", skills)
+    self.assertEqual(skills & {m["name"] for foes in monsters.values() for m in foes}, set())
+
   def test_load_world_builds_routes(self):
     world = W.load_world()
     start = world["starts"][0]

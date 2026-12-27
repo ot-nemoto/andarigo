@@ -62,7 +62,7 @@ FADE = ("guard", "might", "art", "mob", "wit", "sight")  # 疲れで落ちる能
 #   dread      威圧   相手の初めの DREAD_HITS 撃（かわしたもの・ガードしたものも数える）が (1 − value×(気力＋見切)÷2) 倍
 #                     （反撃は変わらない。組では一番大きいものだけ。#828）
 #   blitz      縮地   間合いを value×(機動＋武芸)÷2 秒早く詰め、相手が近間に入る（approach）前から攻める（#828）
-#   foxfire    狐火   一撃が当たる（ガードされずに）たびに、相手の疲れ方が value×(気力＋軍略)÷2 ずつ速くなる
+#   foxfire    瘴気   一撃が当たる（ガードされずに）たびに、相手の疲れ方が value×(気力＋軍略)÷2 ずつ速くなる
 #                     （足し合わせて TIRE_MAX まで。その戦いの間だけ。禁呪。持ち主だけ。#828）
 # 禁呪（barrier・nectar）と、組に効く戦法（hex・rally・bind・aegis）は、大物・主との戦いでは組の全員にも効く。持ち主の能力で数に直し、
 # 組の中で一番大きい効きだけ（重ならない）。1 対 1 では持ち主にだけ効く（呪縛は相手を弱める）。
@@ -135,7 +135,7 @@ LEECH_MAX = 0.5  # 吸命で戻る割合
 DREAD_HITS = 3  # 威圧で軽くなる、相手の初めの一撃の数
 DREAD_MAX = 0.8  # 威圧で軽くなる割合
 BLITZ_MAX = 3.0  # 縮地で早く詰める秒（approach の 4 秒を超えない）
-TIRE_MAX = 3.0  # 狐火で疲れ方が速くなる分（1 なら 2 倍の速さ）
+TIRE_MAX = 3.0  # 瘴気で疲れ方が速くなる分（1 なら 2 倍の速さ）
 LINE = 40  # 猛進・鉄壁が効き始める能力（要の能力の平均）
 
 # 加護の効き方（#684）。戦いの初めから数えて BOON_PERIOD 秒ごとに 1 度発動する（回数の上限なし）。効きは、持ち主の
@@ -371,7 +371,7 @@ def fighter(
 
 
 def _refresh(f: dict, t: float, c: dict, k: float = 1.0) -> None:
-  """t 秒たったときの能力（疲れ）と攻撃間隔を決め直す。k は疲れ方の倍率（甘露でゆるく、相手の狐火で速くなる）。"""
+  """t 秒たったときの能力（疲れ）と攻撃間隔を決め直す。k は疲れ方の倍率（甘露でゆるく、相手の瘴気で速くなる）。"""
   m = fade(f["s0"]["spi"], t, c, k * (1 - f["fx"].get("tenacity", 0)) * (1 + f.get("tire", 0.0)))
   for key in FADE:
     f["s"][key] = f["s0"][key] * m
@@ -466,7 +466,7 @@ def _boons_due(t: float, c: dict) -> bool:
 
 def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   """me が op を攻める（攻撃の時が来ていれば）。回避 → ガード → 読み打ち → 命中。HP を書き換える。
-  戦法（#584）: 猛進・返刃・残影・連撃・鉄壁・結界・仁王・虚実・不屈と、幻惑・反骨・裂傷・空蝉・吸命（#809）、威圧・狐火（#828）もここで効かせる。
+  戦法（#584）: 猛進・返刃・残影・連撃・鉄壁・結界・仁王・虚実・不屈と、幻惑・反骨・裂傷・空蝉・吸命（#809）、威圧・瘴気（#828）もここで効かせる。
   加護（#684）: 剛撃・連閃・奇策（自分の次の一撃）と、流水・金剛（相手が次に受ける一撃）、気合（積み重なった重さ）もここで使う。"""
   if me["cm"] > 0 or me["hp"] <= 0:  # 裂傷の傷で倒れたら、もう攻めない
     return
@@ -518,7 +518,7 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
     if x := mx.get("bleed"):  # 裂傷: 当てた傷から、しばらく血が流れる
       op["wound"] = op.get("wound", 0.0) + hit * x
       op["wound_rate"] = op["wound"] / BLEED_TIME
-    if x := mx.get("foxfire"):  # 狐火: 相手が疲れやすくなる
+    if x := mx.get("foxfire"):  # 瘴気: 相手が疲れやすくなる
       op["tire"] = min(TIRE_MAX, op.get("tire", 0.0) + x)
     if (k := mx.get("combo")) and op["hp"] > 0 and rng.random() < k:  # 連撃: もう一撃
       _land(me, op, dmg, rng)

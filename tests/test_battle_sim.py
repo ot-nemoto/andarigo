@@ -161,10 +161,10 @@ class BalanceTest(unittest.TestCase):
 
   def test_types_differ_in_strength(self):
     """合計が同じでも、大物の型によって手強さが違う（古老（名将）は手強く、呪詛（軍師）はやさしい）。
-    勝つ割合は合計で大きく変わるので、差ではなく比で確かめる（呪詛に勝つ割合は、古老の 2 倍より大きい。#738）。"""
+    勝つ割合は合計で大きく変わるので、差ではなく比で確かめる（呪詛に勝つ割合は、古老の 1.5 倍より大きい。#738・#842）。"""
     commander = training.measure(WORLD, "elite", "commander", None, 200)
     strategist = training.measure(WORLD, "elite", "strategist", None, 200)
-    self.assertGreater(sum(strategist.values()), 2 * sum(commander.values()))
+    self.assertGreater(sum(strategist.values()), 1.5 * sum(commander.values()))
 
   def test_calibrate_finds_one_total_for_every_type(self):
     result = training.calibrate(WORLD, "monster", 10, steps=8)

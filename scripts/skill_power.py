@@ -30,7 +30,7 @@ import world as W
 
 DUELS = 40  # 一騎打ち: 型ごとに戦う回数
 FOES = 8  # 大物・主: 1 体ごとに戦う回数
-GROWN = 1.6  # 大物・主に挑むときの、能力の合計（hero.total の倍率）
+GROWN = 1.3  # 大物・主に挑むときの、能力の合計（hero.total の倍率）
 EDGE = 6  # 「合う人」「合わない人」は、上と下の 6 分の 1（60 人なら 10 人）
 VIEWS = ("base", "now")
 FIGHTS = ("duel", "elite", "boss")
@@ -107,7 +107,7 @@ def rates(world: dict, who: dict, sid: str | None, duels: int, foes: int) -> dic
   for fid, foe in (world["elites"] | world["bosses"]).items():
     rng = random.Random(f"skill-{who['id']}-{fid}")
     wins = sum(
-      B.fight_party([_fighter(world, who, grown)], B.fighter(foe["stats"], None, c), rng, c)["win"] for _ in range(foes)
+      B.fight_party([_fighter(world, who, grown)], game.foe_fighter(world, foe), rng, c)["win"] for _ in range(foes)
     )
     out[fid] = wins / foes
   return out

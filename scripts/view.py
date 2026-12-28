@@ -107,7 +107,8 @@ def duel_text(state: dict) -> str:
 
 
 def goal(world: dict, state: dict) -> str:
-  """今の目当て（依頼か旅。例: 狐火 2/2（帰り道）、駿府へ配達）。なければ空。"""
+  """今の目当て（依頼か旅。例: 狐火 0/2（狩り場へ）、駿府へ配達）。なければ空。
+  帰り道の段取りは、#842 より前に受けた依頼にだけ残っている（次の行動で町に戻る）。"""
   quest = state["quest"]
   if not quest:
     return ""

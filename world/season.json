@@ -36,13 +36,13 @@
   "duel_bouts": 1,
   "standards": {
    "monster": {"name": "物の怪", "size": 1, "total": 160, "measure": "hp", "target": 0.8},
-   "elite": {"name": "大物", "size": 1, "total": 700, "stat_max": 240, "key_min": 125, "other_max": 110, "measure": "win", "best": 0.045},
-   "boss": {"name": "主", "size": 1, "total": 850, "stat_max": 275, "key_min": 150, "other_max": 135, "measure": "win", "best": 0.012}
+   "elite": {"name": "大物", "size": 1, "total": 530, "stat_max": 180, "key_min": 90, "other_max": 85, "measure": "win", "best": 0.24},
+   "boss": {"name": "主", "size": 1, "total": 640, "stat_max": 210, "key_min": 110, "other_max": 105, "measure": "win", "best": 0.07}
   },
   "standard_fights": 8400,
   "party": {
-   "elite": {"post_chance": 0.14, "bid_win": 0.5, "steps": [["go", 1], ["fight", 1], ["back", 1]], "reward": {"gold": 120}},
-   "boss": {"wake_after": 3, "open_days": 7, "bid_win": 0.3, "steps": [["go", "trail"], ["fight", 1], ["back", "trail"]], "reward": {"gold": 360}}
+   "elite": {"post_chance": 0.14, "steps": [["go", 1], ["fight", 1]], "reward": {"gold": 120}},
+   "boss": {"wake_after": 3, "open_days": 7, "steps": [["go", "trail"], ["fight", 1]], "reward": {"gold": 360}}
   }
  },
  "types": {
@@ -114,7 +114,6 @@
  "rest_heal_rate": 0.25,
  "actions_per_day": 12,
  "actions_per_auction": 3,
- "fall_rest": 2,
  "quest_open_days": 3,
  "deliver_range": 13,
  "road_events": {

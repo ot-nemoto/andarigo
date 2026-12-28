@@ -1046,6 +1046,7 @@ class PagesTest(unittest.TestCase):
     )  # game.Day.visit_town の順
     self.assertIn(f"大物が {party['boss']['wake_after']} 体討たれると、主が目覚めて", flow)
     self.assertIn("大物の依頼に 1 人で挑む", flow)
+    self.assertNotIn("勝てそうなら", html)  # 見込みに関係なく挑む（#842）
     # 行動指針（#749）
     policy = html.split("<h3>行動指針</h3>")[1].split("<h3>")[0]
     self.assertEqual(re.findall(r"<tr><td>(挑む|集める|育てる)</td>", policy), ["挑む", "集める", "育てる"])

@@ -50,7 +50,7 @@ ENEMY_KINDS = (
 MEASURES = {"hp": "もののふの残り生命（負けは 0）", "win": "勝つ割合"}  # 強さを測る値（combat.standards の measure）
 QUEST_TYPES = ("hunt", "deliver", "escort")
 # 道を 1 行動進んだときの出来事の表（season.json の road_events。#761）: していること → 書ける出来事
-# hunt: 討伐・大物・主の行き帰り / travel: 旅と散策 / deliver: 配達 / escort: 護衛。urgent は緊急依頼（移動中だけ）
+# hunt: 討伐・大物・主の行き / travel: 旅と散策 / deliver: 配達 / escort: 護衛。urgent は緊急依頼（移動中だけ）
 ROAD_EVENTS = {
   "hunt": ("battle", "nothing"),
   "travel": ("battle", "nothing", "urgent"),
@@ -72,7 +72,6 @@ BIG = 10**9
 SEASON_KEYS = {
   "actions_per_day": (int, 1, 12),  # 1 日の行動の数（7 時から 2 時間ごと。#611）
   "actions_per_auction": (int, 1, 12),  # 糶 1 回ぶんの行動の数（依頼を受ける・道場で学ぶのは、この間に 1 回。#611）
-  "fall_rest": (int, 0, 50),  # 力尽きたあと休む行動の数（#611）
   "rest_heal_rate": (float, 0, 1),
   "quest_open_days": (int, 1, 30),
   "deliver_range": (int, 1, BIG),
@@ -869,9 +868,7 @@ def _check_roads(c: _Check):
     elif kind != "sea" and "sea" in r:
       err(f"{where}: sea（海域）は航路にだけ書いてください")
     terrain = r.get("terrain")
-    if (
-      kind == "trail" and terrain is None
-    ):  # 霊場への山道の地形は、主の依頼の行き帰りの物の怪に使う（#606）。なくてもよい
+    if kind == "trail" and terrain is None:  # 霊場への山道の地形は、主の依頼の行きの物の怪に使う（#606）。なくてもよい
       pass
     elif not _weights_ok(terrain) or any(t not in TERRAINS for t, _ in terrain):
       err(f"{where}: terrain は [地形, 正の重み] の一覧にしてください（地形は {'/'.join(TERRAINS)}）")
@@ -1215,8 +1212,8 @@ def _check_party(c: _Check, party) -> None:
     err("season.json: combat.party には elite（大物）と boss（主）の依頼の決まりを書いてください")
     return
   need = {
-    "elite": {"post_chance", "bid_win", "steps", "reward"},
-    "boss": {"wake_after", "open_days", "bid_win", "steps", "reward"},
+    "elite": {"post_chance", "steps", "reward"},
+    "boss": {"wake_after", "open_days", "steps", "reward"},
   }
   for kind, v in party.items():
     where = f"season.json: combat.party.{kind}"
@@ -1225,22 +1222,20 @@ def _check_party(c: _Check, party) -> None:
       continue
     if "post_chance" in v and not (_num(v["post_chance"]) and 0 < v["post_chance"] <= 1):
       err(f"{where}.post_chance は 0 より大きく 1 以下の数にしてください")
-    if not (_num(v["bid_win"]) and 0 <= v["bid_win"] <= 1):
-      err(f"{where}.bid_win（望むのに要る、試しに戦って勝つ割合。#749）は 0〜1 の数にしてください")
     for key in ("wake_after", "open_days"):
       if key in v and (type(v[key]) is not int or v[key] < 1):
         err(f"{where}.{key} は 1 以上の整数にしてください")
     steps = v["steps"]
-    trail = kind == "boss"  # 主の行き帰りは、霊場への山道の道のり（"trail"）にもできる（#686）
+    trail = kind == "boss"  # 主の行きは、霊場への山道の道のり（"trail"）にもできる（#686）
 
     if (
       not isinstance(steps, list)
-      or [p[0] if isinstance(p, list) and p else None for p in steps] != ["go", "fight", "back"]
+      or [p[0] if isinstance(p, list) and p else None for p in steps] != ["go", "fight"]
       or not all(len(p) == 2 and ((type(p[1]) is int and p[1] >= 1) or (trail and p[1] == "trail")) for p in steps)
       or steps[1][1] != 1
     ):
       what = '行動 か "trail"（霊場への山道の道のり）' if trail else "行動"
-      err(f'{where}.steps は [["go", {what}], ["fight", 1], ["back", {what}]] にしてください')
+      err(f'{where}.steps は [["go", {what}], ["fight", 1]] にしてください')
     reward = v["reward"]
     if (
       not isinstance(reward, dict)
@@ -1723,7 +1718,7 @@ def build(raw: dict) -> dict:
     kind = r.get("kind", "land")
     if (
       kind == "trail"
-    ):  # 霊場への山道は、主の依頼の行き帰りだけで通る（経路には入れない。物の怪はほかの道と同じ決め方。#606）
+    ):  # 霊場への山道は、主の依頼の行きだけで通る（経路には入れない。物の怪はほかの道と同じ決め方。#606）
       trails.append(r)
       pool = road_monsters(r, places, raw["monsters"])
       for a, b in ((r["from"], r["to"]), (r["to"], r["from"])):

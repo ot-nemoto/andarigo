@@ -255,7 +255,7 @@ class ValidateTest(unittest.TestCase):
     self.assertError(trail_between_towns, ["trail", "霊場"])
 
   def test_trail_terrain_gives_its_monsters(self):
-    """霊場への山道の地形は、主の依頼の行き帰りの物の怪に使う（#606）。崩れていれば誤り。なければ物の怪は出ない。"""
+    """霊場への山道の地形は、主の依頼の行きの物の怪に使う（#606）。崩れていれば誤り。なければ物の怪は出ない。"""
 
     def fuji(r):
       return next(x for x in r["map"]["roads"] if {x["from"], x["to"]} == {"fuji", "kofu"})
@@ -459,17 +459,11 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: r["season"]["road_events"]["hunt"].update(urgent=5), ["road_events の hunt"])
 
   def test_boss_trail_steps_are_checked(self):
-    """主の行き帰りは "trail"（霊場への山道の道のり）にできる。大物はできない。主の町と霊場は山道でつなぐ（#686）。"""
+    """主の行きは "trail"（霊場への山道の道のり）にできる。大物はできない。主の町と霊場は山道でつなぐ（#686）。"""
     party = lambda r: r["season"]["combat"]["party"]  # noqa: E731
-    self.assertError(
-      lambda r: party(r)["elite"].update(steps=[["go", "trail"], ["fight", 1], ["back", 1]]), ["elite.steps"]
-    )
-    self.assertError(
-      lambda r: party(r)["boss"].update(steps=[["go", "road"], ["fight", 1], ["back", 4]]), ["boss.steps"]
-    )
-    self.assertError(
-      lambda r: party(r)["boss"].update(steps=[["go", 4], ["fight", "trail"], ["back", 4]]), ["boss.steps"]
-    )
+    self.assertError(lambda r: party(r)["elite"].update(steps=[["go", "trail"], ["fight", 1]]), ["elite.steps"])
+    self.assertError(lambda r: party(r)["boss"].update(steps=[["go", "road"], ["fight", 1]]), ["boss.steps"])
+    self.assertError(lambda r: party(r)["boss"].update(steps=[["go", 4], ["fight", "trail"]]), ["boss.steps"])
 
     def cut_trail(r):
       r["map"]["roads"] = [
@@ -880,14 +874,15 @@ class BattleDataTest(unittest.TestCase):
   def test_party_rules_are_checked(self):
     party = lambda r: r["season"]["combat"]["party"]  # noqa: E731
     self.assertError(lambda r: r["season"]["combat"].pop("party"), ["combat.party"])
-    self.assertError(lambda r: party(r)["elite"].pop("bid_win"), ["combat.party.elite"])
-    self.assertError(lambda r: party(r)["boss"].update(bid_win=1.1), ["combat.party.boss", "bid_win"])
+    self.assertError(lambda r: party(r)["elite"].pop("post_chance"), ["combat.party.elite"])
+    self.assertError(lambda r: party(r)["boss"].update(bid_win=0.3), ["combat.party.boss"])
     self.assertError(lambda r: r["season"]["prep"].update(hunt_count=0), ["prep", "hunt_count"])
     self.assertError(lambda r: party(r)["elite"].update(post_chance=0), ["combat.party.elite.post_chance"])
     self.assertError(lambda r: party(r)["boss"].update(wake_after=0), ["combat.party.boss.wake_after"])
-    self.assertError(lambda r: party(r)["boss"].update(steps=[["go", 1], ["back", 1]]), ["combat.party.boss.steps"])
-    self.assertError(
-      lambda r: party(r)["boss"].update(steps=[["go", 1], ["fight", 2], ["back", 1]]), ["combat.party.boss.steps"]
+    self.assertError(lambda r: party(r)["boss"].update(steps=[["go", 1]]), ["combat.party.boss.steps"])
+    self.assertError(lambda r: party(r)["boss"].update(steps=[["go", 1], ["fight", 2]]), ["combat.party.boss.steps"])
+    self.assertError(  # 帰り道はない（#842）
+      lambda r: party(r)["boss"].update(steps=[["go", 1], ["fight", 1], ["back", 1]]), ["combat.party.boss.steps"]
     )
     self.assertError(lambda r: party(r)["elite"]["reward"].update(skill="gold"), ["combat.party.elite.reward"])
     self.assertError(lambda r: party(r)["boss"].update(reward={"trust": 120}), ["combat.party.boss.reward"])  # #588
@@ -912,7 +907,7 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(third, ["bosses", "1 つの地方に 2 体"])
 
   def test_elites_and_bosses_are_built(self):
-    """大物・主は、開いた町の分だけ入り、能力は種類ごとに一律の合計（大物 730・主 920）。"""
+    """大物・主は、開いた町の分だけ入り、能力は種類ごとに一律の合計（大物 530・主 640）。"""
     total = WORLD["season"]["combat"]["standards"]
     self.assertEqual(
       {m["town"] for m in WORLD["elites"].values()}, set(WORLD["towns"]) & {m["town"] for m in RAW["elites"]}
@@ -958,19 +953,19 @@ class BattleDataTest(unittest.TestCase):
 
     self.assertError(lambda r: std(r).pop("key_min"), ["combat.standards.boss"])  # 2 つそろえて書く
     self.assertError(lambda r: std(r).update(key_min=100, other_max=120), ["combat.standards.boss"])
-    self.assertError(lambda r: std(r).update(key_min=500), ["combat.standards.boss"])  # 合計 850 に 2 つ入らない
-    self.assertError(lambda r: std(r).update(other_max=40), ["combat.standards.boss"])  # 配りきれない
-    self.assertError(lambda r: std(r).update(total="850"), ["combat.standards.boss"])  # 合計が数でなくても落ちない
+    self.assertError(lambda r: std(r).update(key_min=500), ["combat.standards.boss"])  # 合計 640 に 2 つ入らない
+    self.assertError(lambda r: std(r).update(other_max=30), ["combat.standards.boss"])  # 配りきれない
+    self.assertError(lambda r: std(r).update(total="640"), ["combat.standards.boss"])  # 合計が数でなくても落ちない
     self.assertEqual(errors_after(lambda r: [std(r).pop("key_min"), std(r).pop("other_max")]), [])
 
   def test_stat_cap_comes_from_standards(self):
-    """能力 1 つの上限: 大物 240・主 275（standards の stat_max）。書いていない物の怪は hero.stat_max を合計の比でのばした値。"""
+    """能力 1 つの上限: 大物 180・主 210（standards の stat_max）。書いていない物の怪は hero.stat_max を合計の比でのばした値。"""
     season = WORLD["season"]
-    self.assertEqual(W.stat_cap(season, 700, "elite"), 240)
-    self.assertEqual(W.stat_cap(season, 850, "boss"), 275)
+    self.assertEqual(W.stat_cap(season, 530, "elite"), 180)
+    self.assertEqual(W.stat_cap(season, 640, "boss"), 210)
     self.assertEqual(W.stat_cap(season, 160, "monster"), season["hero"]["stat_max"] * 160 / season["hero"]["total"])
     self.assertEqual(W.stat_cap(season, 730), season["hero"]["stat_max"] * 730 / season["hero"]["total"])
-    for kind, cap in (("elite", 240), ("boss", 275)):
+    for kind, cap in (("elite", 180), ("boss", 210)):
       self.assertLessEqual(
         max(W.foe_stats(season, "swordsman", season["combat"]["standards"][kind]["total"], "x", kind).values()), cap
       )
@@ -996,34 +991,34 @@ class BattleDataTest(unittest.TestCase):
 
   def test_party_foe_stats_are_fixed(self):
     """大物・主の能力は monsters.json に書いた固定の値（#726）。乱数では作らない。"""
-    expected = {  # Issue #726 の本文の表（気力・防御・武力・武芸・体力・機動・軍略・見切）
-      "sea_monk": (95, 22, 91, 97, 148, 141, 79, 27),
-      "great_eagle": (150, 46, 87, 53, 178, 54, 92, 40),
-      "rock_golem": (12, 157, 240, 26, 69, 83, 36, 77),
-      "yeti": (20, 44, 83, 40, 31, 181, 61, 240),
-      "hachimen_daio": (50, 60, 92, 165, 80, 55, 158, 40),  # 東山の 4 体は #834
-      "januke": (45, 65, 105, 50, 150, 165, 80, 40),
-      "hida_sarugami": (45, 65, 165, 178, 80, 72, 50, 45),  # #838（両面宿儺が大物だったときの能力）
-      "ryomen_sukuna": (130, 60, 210, 215, 50, 75, 50, 60),
-      "momiji": (100, 55, 85, 75, 75, 195, 70, 195),
-      "domeki": (80, 165, 88, 36, 60, 48, 63, 160),  # 関東の北の 3 体は #828
-      "yatsukahagi": (40, 50, 95, 85, 45, 178, 40, 167),
-      "kyubi": (190, 100, 100, 40, 105, 60, 195, 60),
-      "nue": (170, 27, 34, 95, 65, 101, 176, 32),
-      "tenryu_serpent": (52, 75, 101, 37, 125, 181, 95, 34),
-      "giant_centipede": (34, 45, 152, 159, 68, 80, 53, 109),
-      "ushi_oni": (72, 141, 98, 14, 88, 29, 22, 236),
-      "isonade": (14, 151, 240, 39, 63, 82, 81, 30),
-      "kainan_hoshi": (50, 35, 103, 172, 73, 65, 190, 12),
-      "yahirowani": (195, 71, 73, 19, 76, 52, 126, 88),
-      "shichinin_bozu": (169, 66, 81, 62, 188, 36, 14, 84),
-      "hyakki_yako": (88, 22, 74, 168, 84, 96, 152, 16),  # 畿内の 4 体と多娥丸は #809
-      "kuma_doji": (46, 198, 104, 40, 96, 38, 34, 144),
-      "ibaraki_doji": (40, 62, 186, 150, 90, 92, 46, 34),
-      "katsuragi_tsuchigumo": (58, 36, 76, 92, 60, 142, 78, 158),
-      "den_lord": (19, 227, 112, 93, 127, 22, 61, 189),
-      "akiba_sanjakubo": (219, 89, 73, 58, 165, 66, 61, 119),
-      "tagamaru": (130, 165, 275, 20, 60, 20, 45, 135),
+    expected = {  # Issue #726 の本文の表を、合計の比で縮めた値（#842。気力・防御・武力・武芸・体力・機動・軍略・見切）
+      "sea_monk": (72, 17, 69, 73, 112, 107, 60, 20),
+      "great_eagle": (113, 35, 66, 40, 135, 41, 70, 30),
+      "rock_golem": (9, 119, 180, 20, 52, 63, 28, 59),
+      "yeti": (15, 34, 63, 31, 24, 137, 46, 180),
+      "hachimen_daio": (38, 45, 70, 125, 60, 42, 120, 30),  # 東山の 4 体は #834
+      "januke": (34, 49, 79, 38, 114, 125, 61, 30),
+      "hida_sarugami": (34, 49, 125, 135, 61, 54, 38, 34),  # #838（両面宿儺が大物だったときの能力）
+      "ryomen_sukuna": (98, 45, 158, 162, 38, 56, 38, 45),
+      "momiji": (75, 41, 64, 57, 56, 147, 53, 147),
+      "domeki": (61, 125, 67, 27, 45, 36, 48, 121),  # 関東の北の 3 体は #828
+      "yatsukahagi": (30, 38, 72, 64, 34, 135, 30, 127),
+      "kyubi": (143, 76, 75, 30, 79, 45, 147, 45),
+      "nue": (129, 20, 26, 72, 49, 77, 133, 24),
+      "tenryu_serpent": (39, 57, 76, 28, 95, 137, 72, 26),
+      "giant_centipede": (26, 34, 115, 120, 51, 61, 40, 83),
+      "ushi_oni": (54, 107, 74, 10, 67, 22, 17, 179),
+      "isonade": (11, 114, 180, 30, 48, 62, 62, 23),
+      "kainan_hoshi": (38, 27, 78, 130, 55, 49, 144, 9),
+      "yahirowani": (148, 54, 55, 14, 58, 39, 95, 67),
+      "shichinin_bozu": (128, 50, 61, 47, 142, 27, 11, 64),
+      "hyakki_yako": (67, 17, 56, 127, 63, 73, 115, 12),  # 畿内の 4 体と多娥丸は #809
+      "kuma_doji": (35, 150, 79, 30, 72, 29, 26, 109),
+      "ibaraki_doji": (30, 47, 141, 113, 68, 70, 35, 26),
+      "katsuragi_tsuchigumo": (44, 27, 58, 70, 45, 107, 59, 120),
+      "den_lord": (14, 171, 84, 70, 96, 17, 46, 142),
+      "akiba_sanjakubo": (165, 67, 55, 44, 124, 50, 46, 89),
+      "tagamaru": (98, 124, 207, 15, 45, 15, 34, 102),
     }
     got = {mid: tuple(m["stats"][k] for k in battle.STATS) for mid, m in (WORLD["elites"] | WORLD["bosses"]).items()}
     self.assertEqual(got, expected)
@@ -1042,14 +1037,14 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: foe(r)["stats"].pop("spi"), ["sea_monk", "気力（spi）", "ありません"])
     self.assertError(lambda r: foe(r)["stats"].update(luck=1), ["sea_monk", "luck", "能力ではありません"])
     self.assertError(lambda r: foe(r)["stats"].update(spi=0), ["sea_monk", "気力（spi）", "正の整数"])
-    self.assertError(lambda r: foe(r)["stats"].update(spi=95.5), ["sea_monk", "気力（spi）", "正の整数"])
-    self.assertError(lambda r: foe(r)["stats"].update(spi=96), ["sea_monk", "合計 701", "total（700）"])
+    self.assertError(lambda r: foe(r)["stats"].update(spi=72.5), ["sea_monk", "気力（spi）", "正の整数"])
+    self.assertError(lambda r: foe(r)["stats"].update(spi=73), ["sea_monk", "合計 531", "total（530）"])
     self.assertError(  # 合計はそのまま、要の体力を下げて機動に回す（猛将の要は体力・機動）
-      lambda r: foe(r)["stats"].update(vit=100, spi=143), ["sea_monk", "気力（spi）", "other_max（110）"]
+      lambda r: foe(r)["stats"].update(vit=95, spi=89), ["sea_monk", "気力（spi）", "other_max（85）"]
     )
-    self.assertError(lambda r: foe(r)["stats"].update(vit=120, spi=123), ["sea_monk", "体力（vit）", "key_min（125）"])
+    self.assertError(lambda r: foe(r)["stats"].update(vit=89, spi=95), ["sea_monk", "体力（vit）", "key_min（90）"])
     self.assertError(
-      lambda r: foe(r, 0, "bosses")["stats"].update(guard=280, sight=136), ["bosses の den_lord", "stat_max（275）"]
+      lambda r: foe(r, 0, "bosses")["stats"].update(guard=211, sight=102), ["bosses の den_lord", "stat_max（210）"]
     )
     self.assertError(lambda r: foe(r, 0, "bosses").update(type="monk"), ["den_lord", "型 monk に当てはまりません"])
     self.assertError(lambda r: r["monster_drafts"][0].update(stats={}), ["stats は書けません"])  # 出番待ちには書かない

@@ -1216,19 +1216,16 @@ class TravelTest(unittest.TestCase):
       "template": "hunt",
     }
     state["quest"] = game.finish_quest(WORLD, quest, TOWN)
-    state["quest"]["steps"] = [["hunt", 1], ["back", 1]]
+    state["quest"]["steps"] = [["hunt", 1]]
     with mock.patch.object(B, "fight", return_value={"winner": 0, "time": 90.0, "timeout": True}):
       d.hunt_step(state["quest"])
-    self.assertTrue(state["quest"]["giveup"])
-    self.assertIn("あきらめた", d.events[-1])
-    with mock.patch.object(game.Day, "road_event", return_value=True):
-      d.hunt_step(state["quest"])
-    self.assertIsNone(state["quest"])
+    self.assertTrue(any("あきらめた" in e for e in d.events))
+    self.assertIsNone(state["quest"])  # あきらめたら、その行動で町に戻る（#842）
     self.assertEqual(state["record"]["quests_failed"], 1)
 
 
 class HuntCreditTest(unittest.TestCase):
-  """討伐は、目当ての数を倒した時点で達成になる（#732）。"""
+  """討伐は、目当ての数を倒したら達成で、その行動で町に戻る（#732・#842）。"""
 
   def start(self, steps: list, **extra) -> tuple:
     """討伐を 1 つ受けた人の (Day, 高札の依頼, 受けている依頼)。"""
@@ -1248,80 +1245,71 @@ class HuntCreditTest(unittest.TestCase):
     with mock.patch.object(B, "fight", return_value=result):
       self.assertTrue(day.hunt_step(quest))
 
+  def back(self, day, quest: dict) -> None:
+    """前の形式（#842 より前）の帰り道にいる依頼を進める。道の出来事は起きず、すぐ町に戻る。"""
+    with mock.patch.object(game.Day, "road_event", side_effect=AssertionError("帰り道は歩かない")):
+      self.assertTrue(day.hunt_step(quest))
+
   def outcome(self, day) -> tuple:
     rec = day.state["record"]
     return rec["quests_done"], rec["hunts_done"], rec["quests_failed"], day.state["hero"]["gold"]
 
   def test_credited_when_the_last_one_falls_and_only_once(self):
-    day, entry, quest = self.start([["hunt", 1], ["back", 1]])
+    for steps in ([["hunt", 1]], [["hunt", 1], ["back", 1]]):  # 後ろは前の形式（#842 より前）。どちらも帰り道は歩かない
+      with self.subTest(steps=steps):
+        self.check_credited(steps)
+
+  def check_credited(self, steps: list) -> None:
+    day, entry, quest = self.start(steps)
     gold = quest["reward"]["gold"]
-    self.hunt(day, quest)
-    self.assertEqual(self.outcome(day), (1, 1, 0, gold))  # まだ町の外
+    with mock.patch.object(game.Day, "buy_potions"), mock.patch.object(game.Day, "learn_skill"):
+      self.hunt(day, quest)
     self.assertEqual(entry["status"], "done")
-    self.assertIs(day.state["quest"], quest)
-    self.assertTrue(game.quest_ok(WORLD, quest))  # 途中で保存しても、読み込みで捨てられない
-    with (
-      mock.patch.object(game.Day, "road_event", return_value=True),
-      mock.patch.object(game.Day, "buy_potions"),
-      mock.patch.object(game.Day, "learn_skill"),
-    ):
-      day.hunt_step(quest)
     self.assertIsNone(day.state["quest"])
     self.assertTrue(day.reported)
-    self.assertEqual(self.outcome(day), (1, 1, 0, gold))  # 町に戻っても、二重に受け取らない
+    self.assertEqual(self.outcome(day), (1, 1, 0, gold))  # 二重に受け取らない
     self.assertEqual(sum("依頼達成！" in e for e in day.events), 1)
-
-  def test_kept_when_falling_on_the_way_back(self):
-    day, entry, quest = self.start([["hunt", 1], ["back", 1]])
-    self.hunt(day, quest)
-    day.fall()
-    self.assertEqual(self.outcome(day), (1, 1, 0, quest["reward"]["gold"]))
-    self.assertEqual((day.state["record"]["deaths"], day.state["quest"], entry["status"]), (1, None, "done"))
-    self.assertTrue(any("討ったあとの帰り道だった" in e for e in day.events))
 
   def test_fails_when_falling_before_the_last_one(self):
     for progress in (0, 1):
-      day, entry, _ = self.start([["hunt", 1], ["back", 1]], progress=progress, count=2)
+      day, entry, _ = self.start([["hunt", 1]], progress=progress, count=2)
       day.fall()
       self.assertEqual(self.outcome(day), (0, 0, 1, 0))
       self.assertEqual(entry["status"], "failed")
 
   def test_giving_up_is_never_credited(self):
-    for fall in (True, False):
-      with self.subTest(fall=fall):
-        day, entry, quest = self.start([["hunt", 1], ["back", 1]])
-        self.hunt(day, quest, timeout=True)
-        self.assertEqual(self.outcome(day), (0, 0, 0, 0))
-        if fall:
-          day.fall()
+    for old in (False, True):  # old: あきらめて帰り道にいた、前の形式の依頼（#842 より前）
+      with self.subTest(old=old):
+        if old:
+          day, entry, quest = self.start([["back", 1]], giveup=True, count=2, progress=2)
+          self.back(day, quest)
         else:
-          with mock.patch.object(game.Day, "road_event", return_value=True):
-            day.hunt_step(quest)
+          day, entry, quest = self.start([["hunt", 1]])
+          self.hunt(day, quest, timeout=True)
         self.assertEqual(self.outcome(day), (0, 0, 1, 0))
         self.assertEqual(entry["status"], "failed")
 
   def test_old_hunt_on_the_way_back_is_credited(self):
-    """#732 より前に倒し終えて帰り道にいた討伐（credited なし）は、町に戻ったときも、力尽きたときも達成になる。"""
-    for fall in (True, False):
-      with self.subTest(fall=fall):
-        day, entry, quest = self.start([["back", 1]], count=2, progress=2)
-        self.assertNotIn("credited", quest)
-        if fall:
-          day.fall()
+    """公開の時点で帰り道にいた討伐（#842 より前の段取り）は、次の行動ですぐ町に戻る。#732 より前に倒した依頼
+    （credited なし）は、そこで達成になり、倒した時点で受け取っていれば（credited）、二重には受け取らない。"""
+    for credited in (False, True):
+      with self.subTest(credited=credited):
+        extra = {"credited": True} if credited else {}
+        day, entry, quest = self.start([["back", 1]], count=2, progress=2, **extra)
+        self.assertTrue(game.quest_ok(WORLD, quest))  # 読み込みで捨てられない
+        with mock.patch.object(game.Day, "buy_potions"), mock.patch.object(game.Day, "learn_skill"):
+          self.back(day, quest)
+        self.assertIsNone(day.state["quest"])
+        if credited:
+          self.assertEqual(self.outcome(day), (0, 0, 0, 0))
         else:
-          with (
-            mock.patch.object(game.Day, "road_event", return_value=True),
-            mock.patch.object(game.Day, "buy_potions"),
-            mock.patch.object(game.Day, "learn_skill"),
-          ):
-            day.hunt_step(quest)
-        self.assertEqual(self.outcome(day), (1, 1, 0, quest["reward"]["gold"]))
-        self.assertEqual((day.state["quest"], entry["status"]), (None, "done"))
+          self.assertEqual(self.outcome(day), (1, 1, 0, quest["reward"]["gold"]))
+          self.assertEqual(entry["status"], "done")
 
 
 class QuestTest(unittest.TestCase):
   def test_hunt_reward_is_gold(self):
-    """討伐の報酬 = action × 行動力（3）+ kill × 倒す数（お金。★ はない。#558・#588）。"""
+    """討伐の報酬 = action × HUNT_PAY（3）+ kill × 倒す数（お金。★ はない。#558・#588）。行動は行きと討伐だけ（#842）。"""
     t = next(x for x in WORLD["quests"] if x["type"] == "hunt")
     base = WORLD["quest_reward"]
     counts = set()
@@ -1329,8 +1317,8 @@ class QuestTest(unittest.TestCase):
       q = game.make_quest(WORLD, t, TOWN, random.Random(i))
       self.assertEqual(set(q["reward"]), {"gold"})
       self.assertNotIn("rank", q)
-      self.assertEqual(q["cost"], 2 * game.HUNT_TRIP + 1)
-      self.assertEqual(q["reward"]["gold"], round(base["action"] * q["cost"] + base["kill"] * q["count"]))
+      self.assertEqual(q["cost"], game.HUNT_TRIP + 1)
+      self.assertEqual(q["reward"]["gold"], round(base["action"] * game.HUNT_PAY + base["kill"] * q["count"]))
       counts.add(q["count"])
     self.assertEqual(counts, set(range(t["count"][0], t["count"][1] + 1)))  # 数は範囲から均等に
 
@@ -1521,11 +1509,9 @@ PARTY_TOWN = "kofu"  # 大物（だいだらぼっち）と主（酒呑童子）
 
 
 def party_world(road: bool = False, **change) -> dict:
-  """大物・主の決まりを変えた world（post_chance を 1、bid_win を 0 にして、必ず貼られ、必ず望まれるようにする）。
-  road が False なら、道の出来事は「何もない」だけにする（行き帰りの道の戦いで、確かめたいことが変わらないように。#606）。"""
+  """大物・主の決まりを変えた world（post_chance を 1 にして、必ず貼られるようにする）。
+  road が False なら、道の出来事は「何もない」だけにする（行きの道の戦いで、確かめたいことが変わらないように。#606）。"""
   world = copy.deepcopy(WORLD)
-  for kind in game.PARTY_TYPES:
-    world["season"]["combat"]["party"][kind].update(bid_win=0)
   world["season"]["combat"]["party"]["elite"].update(post_chance=1, **change)
   if not road:
     world["season"]["road_events"] = dict.fromkeys(W.ROAD_EVENTS, {"nothing": 1})
@@ -1585,9 +1571,9 @@ class SlotTest(unittest.TestCase):
       game.advance(WORLD, state, DAY, None, None, 4)
     self.assertEqual((state["turn"], state["taken"]), ({}, []))  # 次の糶の回で、もう 1 回できる
 
-  def test_rest_after_falling(self):
+  def test_no_rest_after_falling(self):
+    """力尽きても休まず、次の行動からまた動く（#842）。"""
     state = hero()
-    rest = WORLD["season"]["fall_rest"]
     acts = []
 
     def act(day):
@@ -1595,21 +1581,23 @@ class SlotTest(unittest.TestCase):
       return len(acts) != 1  # 最初の行動で力尽きる
 
     with mock.patch.object(game.Day, "act", act):
-      game.advance(WORLD, state, DAY, None, None, 3 + rest)
+      game.advance(WORLD, state, DAY, None, None, 4)
     self.assertEqual(state["record"]["deaths"], 1)
-    self.assertEqual(acts, [0, *range(1 + rest, 3 + rest)])  # 力尽きたあと rest 回休む
-    self.assertEqual(state["rest"], 0)
+    self.assertEqual(state["hero"]["hp"], 1)
+    self.assertEqual(acts, [0, 1, 2, 3])
 
   def test_old_states_count_the_last_day_as_done(self):
     with tempfile.TemporaryDirectory() as tmp:
       path = Path(tmp) / "h1.json"
       old = game.new_state(WORLD, "h1")
       old["last_date"] = DAY.isoformat()
-      for k in ("slots", "turn", "rest"):
+      old["rest"] = 2  # 力尽きて休んでいる途中（#842 より前）。捨てて、次の行動から動く
+      for k in ("slots", "turn"):
         del old[k]
       path.write_text(json.dumps(old), encoding="utf-8")
       state = game.load_state(WORLD, path, "h1")
-    self.assertEqual((state["slots"], state["turn"], state["rest"]), (12, {}, 0))
+    self.assertEqual((state["slots"], state["turn"]), (12, {}))
+    self.assertNotIn("rest", state)
 
 
 class PartyTest(unittest.TestCase):
@@ -1650,7 +1638,7 @@ class PartyTest(unittest.TestCase):
     )
     n = WORLD["season"]["combat"]["party"]["boss"]["open_days"]  # 張り出しの回で数える（#612）
     self.assertEqual(game.last_open_tick(WORLD, boss), game.tick(WORLD, DAY) + n - 1)
-    boss.update(status="failed", holder=["h1", "h2", "h3"])  # 負けても、受付の終わりは延びない
+    boss.update(status="failed", holder=["h1", "h2", "h3"])  # 挑まずに宙に浮いた依頼が戻っても、受付の終わりは延びない
     game.refresh_guild(WORLD, guild, at(2)[0], None, at(2)[1])
     (boss,) = board_of(guild, "boss")
     self.assertEqual((boss["status"], boss["returned"], boss["woke"]), ("open", True, DAY.isoformat()))
@@ -1746,7 +1734,7 @@ class PartyTest(unittest.TestCase):
     self.assertTrue(any("望みの" in n for n in auction["notes"]["h1"]))
 
   def play_party(self, battle: dict, heroes: tuple = ("h1",), old: bool = False):
-    """大物の依頼を糶 1 回ぶん（3 行動）進める。old なら、heroes の全員で前の形式の組を作る（#726）。"""
+    """大物の依頼を、受けてから終わるまで（2 行動）進める。old なら、heroes の全員で前の形式の組を作る（#726）。"""
     world = party_world()
     states = {h: hero(h, place=PARTY_TOWN, home_town=PARTY_TOWN) for h in heroes}
     for s in states.values():
@@ -1757,7 +1745,7 @@ class PartyTest(unittest.TestCase):
         old_party(world, guild, states)
       else:
         game.auction_for_slot(world, guild, DAY, states, list(states))
-      play_slots(world, states, guild, DAY, 0, game.auction_period(world))
+      play_slots(world, states, guild, DAY, 0, 2)  # 行き 1・戦い 1
       guild.pop("auction", None)
     return world, states, guild
 
@@ -1818,9 +1806,8 @@ class PartyTest(unittest.TestCase):
     self.assertEqual(game.first_kill_gains(WORLD, day.state), {"might": 1, "guard": 1})
     self.assertEqual(day.state["skills"], [])  # 特性は授からない
 
-  def test_boss_takes_three_auction_periods(self):
-    """主は 1 人で糶 3 回ぶん（行き 4・戦い 1・帰り 4。#673 で山道の距離に合わせて倍にした。#604）。
-    1 回目は霊場へ向かう途中、2 回目に着いて戦い、3 回目に戻る。勝った時点で討った扱いなので、高札は達成になる（#606）。"""
+  def test_boss_takes_the_way_there_and_the_fight(self):
+    """主は、山道を行き（4 行動。#686）、着いて戦い、その行動で町に戻る（#842）。途中は糶に出ない。"""
     world = party_world()
     world["season"]["combat"]["party"]["elite"].update(post_chance=0.01)
     states = {"h1": hero("h1", place=PARTY_TOWN, home_town=PARTY_TOWN)}
@@ -1837,22 +1824,13 @@ class PartyTest(unittest.TestCase):
       play_slots(world, states, guild, DAY, 0, size)
       guild.pop("auction")
       for s in states.values():
-        self.assertEqual(s["quest"]["steps"], [["go", 1], ["fight", 1], ["back", 4]])  # まだ霊場へ向かう途中
+        self.assertEqual(s["quest"]["steps"], [["go", 1], ["fight", 1]])  # まだ霊場へ向かう途中
         self.assertEqual(s["record"]["bosses_won"], 0)
       game.auction_for_slot(world, guild, DAY, states, list(states), 1)
       self.assertFalse(set(guild["auction"]["bidders"]) & set(states))  # 依頼の途中なので糶に出ない
-      play_slots(world, states, guild, DAY, size, 2 * size)
-      guild.pop("auction")
-      for s in states.values():
-        self.assertEqual(s["quest"]["id"], eid)  # まだ帰っていない
-        self.assertEqual(s["quest"]["steps"], [["back", 3]])  # 帰り 4（富士山・秋葉山への山道の道のり。#686）の残り
+      play_slots(world, states, guild, DAY, size, 5)
       self.assertEqual(game.release_orphans(guild, states), 0)
       self.assertEqual(board_of(guild, "boss")[0]["status"], "done")
-      for s in states.values():
-        self.assertEqual(s["record"]["bosses_won"], 1)  # 帰る前に討った扱い
-      game.auction_for_slot(world, guild, DAY, states, list(states), 2)
-      self.assertFalse(set(guild["auction"]["bidders"]) & set(states))
-      play_slots(world, states, guild, DAY, 2 * size, 3 * size)
     for s in states.values():
       self.assertIsNone(s["quest"])
       self.assertEqual((s["record"]["bosses_won"], s["slain"]), (1, {"den_lord": 1}))
@@ -1862,7 +1840,7 @@ class PartyTest(unittest.TestCase):
     self.assertEqual(guild["areas"]["bando"]["elites"], 0)  # 主を討っても、大物の数は増えない
 
   def test_boss_quest_with_the_old_steps_finishes(self):
-    """前の段取り（行き 3・戦い 1・帰り 1）で受けた途中の主の依頼は、依頼の中の段取りのまま進んで終わる（#604）。
+    """前の段取り（行き 3・戦い 1・帰り 1）で受けた途中の主の依頼は、依頼の中の行き・戦いのまま進み、帰り道は歩かずに終わる（#604・#842）。
     組ができたときに決めた戦いの結果を持っていれば（#606 より前）、その結果のとおりに戦う。3 人の組（#726 より前）のまま。"""
     world = party_world()
     world["season"]["combat"]["party"]["elite"].update(post_chance=0.01)
@@ -1881,15 +1859,15 @@ class PartyTest(unittest.TestCase):
       guild.pop("auction")
     with mock.patch.object(game, "party_battle", side_effect=AssertionError("決め直さない")):
       for h in states:
+        game.advance(world, states[h], DAY, None, guild, 3)
+        self.assertEqual(states[h]["quest"]["steps"], [["fight", 1], ["back", 1]])  # 3 行動目まで向かう
         game.advance(world, states[h], DAY, None, guild, 4)
-        self.assertEqual(states[h]["quest"]["steps"], [["back", 1]])  # 3 行動目まで向かい、4 行動目に戦った
-        game.advance(world, states[h], DAY, None, guild, 5)
     for s in states.values():
       self.assertIsNone(s["quest"])
       self.assertEqual((s["record"]["bosses_won"], s["slain"]), (1, {"den_lord": 1}))
 
   def test_party_meets_road_events_on_the_way(self):
-    """大物の行き帰りの 1 行動ごとに、道の出来事が起きる。通るのは、町から出る道の 1 つ（#606）。"""
+    """大物の行きの 1 行動ごとに、道の出来事が起きる（帰り道はない。#842）。通るのは、町から出る道の 1 つ（#606）。"""
     world = party_world(road=True)
     world["season"]["road_events"] = dict.fromkeys(W.ROAD_EVENTS, {"battle": 1})
     states = {"h1": hero("h1", place=PARTY_TOWN, home_town=PARTY_TOWN)}
@@ -1909,15 +1887,15 @@ class PartyTest(unittest.TestCase):
       quest = board_of(guild, "elite")[0]
       town, via = game.party_road(world, quest)
       self.assertEqual(town, PARTY_TOWN)
-      play_slots(world, states, guild, DAY, 0, 3)  # 行き 1・戦い 1・帰り 1
+      play_slots(world, states, guild, DAY, 0, 2)  # 行き 1・戦い 1
     pool = {m for m, _ in world["road_info"][(town, via)]["monsters"]}
-    self.assertEqual([h for h, _ in seen], ["h1", "h1"])  # 行きと帰りに 1 回ずつ
+    self.assertEqual([h for h, _ in seen], ["h1"])  # 行きに 1 回
     self.assertLessEqual({m for _, m in seen}, pool)
     for s in states.values():
       self.assertEqual(s["record"]["elites_won"], 1)
 
   def test_boss_walks_the_trail_to_the_dungeon(self):
-    """主の行き帰りは、霊場への山道（trail_info）の物の怪が出る（#606）。"""
+    """主の行きは、霊場への山道（trail_info）の物の怪が出る（#606）。"""
     boss = next(b for b in WORLD["bosses"].values() if b["town"] == PARTY_TOWN)
     quest = {"id": "q", "type": "boss", "foe": boss["id"], "town": PARTY_TOWN}
     self.assertEqual(game.party_road(WORLD, quest), (PARTY_TOWN, boss["dungeon"]))
@@ -1928,7 +1906,7 @@ class PartyTest(unittest.TestCase):
 
   def test_party_fights_with_the_members_left_and_their_hp(self):
     """前の形式の組（#726 より前）: 戦いは「戦い」の行動の前に、その時点で依頼を持っている組の人が、今の生命で戦って決まる。
-    行きで力尽きた人は抜け、高札は残りの人が続ける。最後の 1 人が負けたら、高札の依頼は失敗になる（#606）。"""
+    行きで力尽きた人は抜け、高札は残りの人が続ける。最後の 1 人が負けたら、高札の依頼は終わる（#606・#842）。"""
     world = party_world()
     states = {h: hero(h, place=PARTY_TOWN, home_town=PARTY_TOWN) for h in ("h1", "h2")}
     for s in states.values():
@@ -1960,20 +1938,20 @@ class PartyTest(unittest.TestCase):
     self.assertTrue(
       any(f"ひとりで{world['elites'][entry['foe']]['name']}に挑んだが" in e for e in states["h2"]["last"]["events"])
     )
-    self.assertEqual(entry["status"], "failed")  # 最後の 1 人が負けた
+    self.assertEqual(entry["status"], "done")  # 最後の 1 人が負けた
 
-  def test_whole_party_loses_and_the_board_entry_fails(self):
-    """前の形式の組の全員が同じ回に負けたら、1 人ずつ高札から抜け、最後の 1 人が抜けたときに高札の依頼が失敗になる（#606）。"""
+  def test_whole_party_loses_and_the_board_entry_is_over(self):
+    """前の形式の組の全員が同じ回に負けたら、1 人ずつ高札から抜け、最後の 1 人が抜けたときに高札の依頼が終わる（#606・#842）。"""
     battle = {"win": False, "time": 180.0, "timeout": True, "hp": {"h1": 30, "h2": 40}}
     world, states, guild = self.play_party(battle, ("h1", "h2"), old=True)
     (entry,) = board_of(guild, "elite")
-    self.assertEqual(entry["status"], "failed")
+    self.assertEqual(entry["status"], "done")
     for s in states.values():
       self.assertIsNone(s["quest"])
       self.assertEqual(s["record"]["quests_failed"], 1)
 
   def test_party_without_a_road_skips_road_events(self):
-    """通れる道がなければ、行き帰りに道の出来事は起きず、依頼は止まらずに進む（#606）。"""
+    """通れる道がなければ、行きに道の出来事は起きず、依頼は止まらずに進む（#606）。"""
     world = party_world(road=True)
     world["season"]["road_events"] = dict.fromkeys(W.ROAD_EVENTS, {"battle": 1})
     for o in world["neighbors"][PARTY_TOWN]:
@@ -1986,7 +1964,7 @@ class PartyTest(unittest.TestCase):
     with mock.patch.object(game, "party_battle", return_value=battle):
       game.auction_for_slot(world, guild, DAY, states, list(states))
       self.assertIsNone(game.party_road(world, board_of(guild, "elite")[0]))
-      play_slots(world, states, guild, DAY, 0, 3)
+      play_slots(world, states, guild, DAY, 0, 2)
     for s in states.values():
       self.assertEqual((s["record"]["elites_won"], s["record"]["kills"]), (1, 0))
 
@@ -2015,7 +1993,7 @@ class PartyTest(unittest.TestCase):
     self.assertEqual(sorted(s["record"]["elites_won"] for s in states.values()), [0, 1])
 
   def test_old_party_quests_survive_loading(self):
-    """公開の時点で前の形式の組（#726 より前の 3 人）で挑んでいる主の依頼は、行き・戦い・帰りのどこで読み込んでも
+    """公開の時点で前の形式の組（#726 より前の 3 人）で挑んでいる主の依頼は、行き・戦いのどこで読み込んでも
     捨てられず（load_state）、最後まで進む。"""
     world = party_world()
     world["season"]["combat"]["party"]["elite"].update(post_chance=0.01)
@@ -2043,7 +2021,7 @@ class PartyTest(unittest.TestCase):
           self.assertEqual(states[h]["quest"]["id"], eid, (slot, h))
           self.assertEqual(states[h]["quest"]["members"], ["h1", "h2", "h3"])
         self.assertLess(slot, 12)
-    self.assertEqual(phases, {"go", "fight", "back"})
+    self.assertEqual(phases, {"go", "fight"})
     for s in states.values():
       self.assertEqual((s["record"]["bosses_won"], s["record"]["quests_done"], s["slain"]), (1, 1, {"den_lord": 1}))
 
@@ -2063,40 +2041,16 @@ class PartyTest(unittest.TestCase):
       return {"win": True, "time": 80.0, "timeout": False, "hp": {m["id"]: 50 for m in members}}
 
     with mock.patch.object(game, "party_battle", battle):
-      play_slots(world, states, guild, DAY, 1, 3)  # 戦い・帰り
+      play_slots(world, states, guild, DAY, 1, 2)  # 戦い
     self.assertEqual(calls, [["h1", "h2", "h3"]])
     for s in states.values():
       self.assertEqual((s["record"]["elites_won"], s["record"]["quests_done"]), (1, 1))
       self.assertTrue(any("と力を合わせ、だいだらぼっちを討ち取った" in e for e in s["last"]["events"]))
     self.assertEqual(guild["areas"]["bando"]["elites"], 1)  # 組で 1 体
 
-  def test_win_is_kept_when_falling_on_the_way_back(self):
-    """勝った時点で討った扱いにする。帰り道で力尽きても、報酬・討伐の記録・戦法/禁呪の枠は残り、依頼の失敗にも数えない（#606）。"""
-    world = party_world()
-    states = {"h1": hero("h1", place=PARTY_TOWN, home_town=PARTY_TOWN)}
-    for s in states.values():
-      s["day"] = 1
-    guild = game.new_guild()
-    battle = {"win": True, "time": 80.0, "timeout": False, "hp": {"h1": 30}}
-    with mock.patch.object(game, "party_battle", return_value=battle):
-      game.auction_for_slot(world, guild, DAY, states, list(states))
-      play_slots(world, states, guild, DAY, 0, 2)  # 行き・戦い
-      with mock.patch.object(game.Day, "road_event", lambda self, a, b, stroll=False: False):
-        play_slots(world, states, guild, DAY, 2, 3)  # 帰り道で力尽きる
-    reward = world["season"]["combat"]["party"]["elite"]["reward"]["gold"]
-    for s in states.values():
-      rec = s["record"]
-      self.assertEqual((rec["elites_won"], rec["quests_done"], rec["quests_failed"], rec["deaths"]), (1, 1, 0, 1))
-      self.assertEqual(s["slain"], {"rock_golem": 1})
-      self.assertEqual(game.first_kill_gains(world, s), {"might": 1, "guard": 1})
-      self.assertGreaterEqual(s["hero"]["gold"], reward)
-      self.assertIsNone(s["quest"])
-      self.assertTrue(any("討ったあとの帰り道だった" in e for e in s["last"]["events"]))
-    self.assertEqual([e["status"] for e in board_of(guild, "elite")], ["done"])
-    self.assertEqual(guild["areas"]["bando"]["elites"], 1)
-
-  def test_old_won_quest_is_credited_when_falling_on_the_way_back(self):
-    """#606 より前に勝って帰り道にいた依頼（credited なし）も、帰り道で力尽きたら、討った扱いにして失敗にしない。"""
+  def test_old_won_quest_goes_home_at_once(self):
+    """公開の時点で帰り道にいた大物の依頼（#842 より前の段取り）は、次の行動ですぐ町に戻って終わる。
+    #606 より前に勝った依頼（credited なし）は、そこで討った扱いになる。"""
     world = party_world()
     elite = next(e for e in world["elites"].values() if e["town"] == PARTY_TOWN)
     guild = game.new_guild()
@@ -2108,16 +2062,17 @@ class PartyTest(unittest.TestCase):
     quest.update(
       members=["h1", "h2"],
       allies=["二"],
-      steps=[["back", 1]],
+      steps=[["back", 4]],
       progress=1,
       battle={"win": True, "time": 80.0, "timeout": False, "hp": 30},
     )
     day.state["quest"] = quest
-    day.fail_quest("力尽きた")
+    with mock.patch.object(game.Day, "road_event", side_effect=AssertionError("帰り道は歩かない")):
+      self.assertTrue(day.party_step(quest))
+    self.assertIsNone(day.state["quest"])
     rec = day.state["record"]
     self.assertEqual((rec["elites_won"], rec["quests_done"], rec["quests_failed"]), (1, 1, 0))
     self.assertEqual(entry["status"], "done")
-    self.assertTrue(any("討ったあとの帰り道だった" in e for e in day.events))
 
   def test_team_fighters_can_start_from_the_current_hp(self):
     s = hero()
@@ -2139,13 +2094,17 @@ class PartyTest(unittest.TestCase):
       {"id": "q", "status": "open", "type": "deliver", "reward": {"gold": 64}, "cost": 4},
     ]
 
-  def test_party_bids_need_a_chance_to_win(self):
-    """大物・主は、試しに戦わせて勝つ割合が bid_win（大物 50%・主 30%）以上のときだけ望む（#749）。"""
+  def test_party_bids_do_not_need_a_chance_to_win(self):
+    """大物・主があれば、勝てる見込みに関係なく望む（#842）。2 つ以上あれば、試しに戦わせて勝つ割合の高いほう（#749）。"""
     state, board = hero(), self.bid_board()
     before = copy.deepcopy(state)
-    for elite, boss, want in ((0.49, 0.29, "q"), (0.5, 0.0, "e"), (0.4, 0.3, "b"), (0.6, 0.7, "b"), (0.6, 0.6, "e")):
+    for elite, boss, want in ((0.0, 0.0, "e"), (0.0, 0.01, "b"), (0.6, 0.7, "b"), (0.6, 0.6, "e")):
       with mock.patch.object(game, "win_odds", side_effect=[elite, boss]):
         self.assertEqual(game.pick_bid(WORLD, state, board, random.Random(0), True)["id"], want)
+    with mock.patch.object(game, "win_odds", side_effect=AssertionError("1 つなら試さない")):
+      self.assertEqual(game.pick_bid(WORLD, state, board[1:], random.Random(0), True)["id"], "b")
+      taken = [{**board[0], "status": "held"}, {**board[1], "status": "done"}, board[2]]
+      self.assertEqual(game.pick_bid(WORLD, state, taken, random.Random(0), True)["id"], "q")
     weak = {**state, "hero": {**state["hero"], "hp": 1}}
     self.assertEqual(game.win_odds(WORLD, weak, WORLD["bosses"]["den_lord"], random.Random(0)), 0)  # 今の生命で測る
     god = {**state, "stats": {k: 900 for k in B.STATS}}
@@ -2153,10 +2112,54 @@ class PartyTest(unittest.TestCase):
     self.assertEqual(game.win_odds(WORLD, god, WORLD["bosses"]["den_lord"], random.Random(0)), 1)
     game.win_odds(WORLD, state, WORLD["elites"]["rock_golem"], random.Random(0))
     self.assertEqual(state, before)  # 試しでは、生命も記録も変わらない
-    lose = {"win": False}
-    with mock.patch.object(game, "party_battle", return_value=lose) as battle:  # 届かないと決まったら、やめる
-      self.assertEqual(game.win_odds(WORLD, state, WORLD["elites"]["rock_golem"], random.Random(0), 0.5), 0)
-    self.assertEqual(battle.call_count, game.BID_TRIALS // 2 + 1)
+
+  def test_foes_use_their_own_tactics(self):
+    """大物は自分の戦法を、主は自分の禁呪を 1 つ使う。効きは相手自身の能力で決まる（#842）。ふつうの物の怪は使わない。"""
+    known = game.tactics(WORLD)
+    foes = {**WORLD["elites"], **WORLD["bosses"]}
+    self.assertEqual(sorted(t["foe"] for t in known.values()), sorted(foes))  # 1 体に 1 つ
+    for tid, t in known.items():
+      foe = foes[t["foe"]]
+      effects = game.foe_effects(WORLD, foe)
+      self.assertEqual(effects, B.combine([(t["effect"], t["value"])]), tid)
+      want = B.fighter(foe["stats"], None, game.coef(WORLD), effects)
+      self.assertEqual(game.foe_fighter(WORLD, foe), want)
+    seen = []
+
+    def fight_party(party, foe, rng, c):
+      seen.append(foe)
+      return {"win": True, "time": 1.0, "timeout": False}
+
+    with mock.patch.object(B, "fight_party", fight_party):
+      game.party_battle(WORLD, foes["den_lord"], [hero()], random.Random(0))
+    self.assertEqual(seen, [game.foe_fighter(WORLD, foes["den_lord"])])
+
+  def test_lost_party_quest_is_not_reopened(self):
+    """挑めるのは 1 回だけ。負けても、行きの道で力尽きても、次の行動でも受付中に戻らず、次の張り出しではがす（#842）。
+    状態が読めなくなったなど、挑まずに宙に浮いた依頼は、いまと同じく受付中に戻る。"""
+    world = party_world()
+    lose = {"win": False, "time": 60.0, "timeout": False, "hp": {"h1": 0}}
+    for how in ("fight", "road", "orphan"):
+      with self.subTest(how=how):
+        states = {"h1": hero("h1", place=PARTY_TOWN, home_town=PARTY_TOWN, day=1)}
+        guild = game.new_guild()
+        with (
+          mock.patch.object(game, "party_battle", return_value=lose),
+          mock.patch.object(game.Day, "road_event", return_value=how != "road"),
+        ):
+          game.auction_for_slot(world, guild, DAY, states, ["h1"])
+          play_slots(world, states, guild, DAY, 0, 1 if how == "orphan" else 2)
+        guild.pop("auction", None)
+        (e,) = board_of(guild, "elite")
+        if how == "orphan":
+          self.assertEqual(game.release_orphans(guild, {}), 1)
+        else:
+          self.assertGreaterEqual(states["h1"]["record"]["quests_failed"], 1)
+        self.assertEqual(e["status"], "failed" if how == "orphan" else "done")
+        game.reopen_failed(world, guild, DAY, 0)
+        self.assertEqual(e["status"], "open" if how == "orphan" else "done")
+        game.refresh_guild(world, guild, DAY, None, 1)
+        self.assertEqual(e["id"] in {x["id"] for x in board_of(guild, "elite")}, how == "orphan")
 
   def test_broken_boss_entry_is_dropped(self):
     guild = game.new_guild()
@@ -2169,7 +2172,7 @@ class PartyTest(unittest.TestCase):
     self.assertEqual(board_of(guild, "boss"), [])
 
   def test_party_loses(self):
-    """負けたら依頼は失敗で、次の張り出しで受付中に戻る。倒れたら力尽き、倒れなければ生命はそのまま（#726 も同じ）。"""
+    """負けたら依頼は失敗で、次の張り出しではがす（#842）。その行動で町に戻る。倒れたら力尽き、倒れなければ生命はそのまま（#726 も同じ）。"""
     for hp, deaths in ((0, 1), (12, 0)):
       with self.subTest(hp=hp):
         battle = {"win": False, "time": 120.0, "timeout": False, "hp": {"h1": hp}}
@@ -2178,9 +2181,11 @@ class PartyTest(unittest.TestCase):
         self.assertEqual((rec["deaths"], rec["quests_failed"], rec["elites_won"]), (deaths, 1, 0))
         self.assertIsNone(states["h1"]["quest"])
         (e,) = board_of(guild, "elite")
-        self.assertEqual(e["status"], "failed")
-        game.refresh_guild(party_world(), guild, DAY + timedelta(days=1))
-        self.assertEqual((e["status"], e["returned"]), ("open", True))
+        self.assertEqual(e["status"], "done")
+        if not deaths:
+          self.assertTrue(
+            any(f"{WORLD['places'][PARTY_TOWN]['name']}に戻った" in x for x in states["h1"]["last"]["events"])
+          )
 
   def test_old_party_loses(self):
     """前の形式の組（#726 より前）が負けたとき: 倒れた人は力尽き、倒れなかった人は生命のまま退く。"""
@@ -2194,9 +2199,7 @@ class PartyTest(unittest.TestCase):
       self.assertEqual(s["record"]["elites_won"], 0)
       self.assertIsNone(s["quest"])
     (e,) = board_of(guild, "elite")
-    self.assertEqual(e["status"], "failed")
-    game.refresh_guild(party_world(), guild, DAY + timedelta(days=1))
-    self.assertEqual((e["status"], e["returned"]), ("open", True))  # 次の張り出しで、受付中に戻る
+    self.assertEqual(e["status"], "done")  # 受付中に戻らない（#842）
 
   def test_release_orphans_with_a_party(self):
     guild = {"towns": {PARTY_TOWN: [{"id": "x", "status": "held", "holder": ["h1", "h2"]}]}}
@@ -2251,20 +2254,20 @@ class AdvanceTest(unittest.TestCase):
 
 
 class PartyStepsTest(unittest.TestCase):
-  """主の行き帰りは、霊場への山道の道のりで決まる（#686）。大物は season.json の値のまま。"""
+  """主の行きは、霊場への山道の道のりで決まる（#686）。大物は season.json の値のまま。"""
 
   def test_boss_steps_follow_the_trail(self):
     for foe in WORLD["bosses"].values():
       road = next(t["distance"] for t in WORLD["trails"] if {t["from"], t["to"]} == {foe["town"], foe["dungeon"]})
-      self.assertEqual(game.party_steps(WORLD, "boss", foe), [["go", road], ["fight", 1], ["back", road]])
-      self.assertEqual(game.party_entry(WORLD, "boss", foe, DAY)["cost"], 2 * road + 1)
+      self.assertEqual(game.party_steps(WORLD, "boss", foe), [["go", road], ["fight", 1]])
+      self.assertEqual(game.party_entry(WORLD, "boss", foe, DAY)["cost"], road + 1)
 
   def test_longer_trail_means_longer_trip(self):
     world = copy.deepcopy(WORLD)
     foe = next(iter(world["bosses"].values()))
     trail = next(t for t in world["trails"] if {t["from"], t["to"]} == {foe["town"], foe["dungeon"]})
     trail["distance"] = 7
-    self.assertEqual(game.party_steps(world, "boss", foe), [["go", 7], ["fight", 1], ["back", 7]])
+    self.assertEqual(game.party_steps(world, "boss", foe), [["go", 7], ["fight", 1]])
 
   def test_elite_steps_stay_as_written(self):
     foe = next(iter(WORLD["elites"].values()))

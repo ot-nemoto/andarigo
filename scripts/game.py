@@ -486,7 +486,6 @@ def new_state(world: dict, hero_id: str = "h1", name: str = "もののふ") -> d
     "last_date": None,
     "slots": 0,  # last_date の日に済ませた行動の数（1 日 actions_per_day 回。2 時間ごとに 1 回ずつ進める。#611）
     "turn": {},  # 糶 1 回ぶん（actions_per_auction 回）ごとの決まりの目印（学んだ・戦法を覚えた・報告した・散策した。#611）
-    "rest": 0,  # 力尽きたあと、休む残りの行動の数（#611）
     # gold はお金（文。依頼で入り、旅籠・道場・丸薬に使う。#588・#620）。potions は持っている丸薬の数（#620）
     "hero": {"hp": 0, "gold": 0, "potions": 0},
     "place": town,
@@ -524,7 +523,8 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
   state["hero"] = {**new_state(world, hero_id, name)["hero"], **state["hero"]}
   gold = state["hero"].get("gold")
   state["hero"]["gold"] = gold if type(gold) is int and gold >= 0 else 0
-  for key in ("temper", "temper_dealt"):  # 気質（#559・#564）はやめた（#680）。前の状態に残っていれば捨てる
+  # 気質（#559・#564）と、力尽きたあとの休み（#611）はやめた（#680・#842）。前の状態に残っていれば捨てる
+  for key in ("temper", "temper_dealt", "rest"):
     state.pop(key, None)
   # 1 日の行動の進み（#611）。前の形式（1 日分をまとめて進めていた）は、last_date の日を済ませたことにする
   slots = state.get("slots") if "slots" in loaded else None
@@ -532,8 +532,6 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
   state["slots"] = slots if type(slots) is int and 0 <= slots <= total else (total if state["last_date"] else 0)
   turn = state.get("turn")
   state["turn"] = {k: v for k, v in turn.items() if k in TURN_FLAGS and v is True} if isinstance(turn, dict) else {}
-  rest = state.get("rest")
-  state["rest"] = rest if type(rest) is int and rest >= 0 else 0
   skills = [flat_skill(state, sk) for sk in state["skills"]] if isinstance(state.get("skills"), list) else []
   state["skills"] = [sk for sk in skills if skill_ok(sk)][: skill_size(world)]
   held = state.get("tactics") if isinstance(state.get("tactics"), list) else []
@@ -840,8 +838,8 @@ def trail_actions(world: dict, a: str, b: str) -> int | None:
 
 
 def party_steps(world: dict, kind: str, foe: dict) -> list[list]:
-  """大物・主の依頼の段取り [[段取り, 行動], ...]（season.json の combat.party の steps）。行動が "trail" の段取りは、
-  相手の町から霊場までの山道の行動回数にする（主の行き帰り。#686。山道がなければ 1）。"""
+  """大物・主の依頼の段取り [[段取り, 行動], ...]（season.json の combat.party の steps。行き → 戦い。帰り道はない。#842）。行動が "trail" の段取りは、
+  相手の町から霊場までの山道の行動回数にする（主の行き。#686。山道がなければ 1）。"""
   road = trail_actions(world, foe["town"], foe.get("dungeon", "")) or 1
   return [[k, road if n == "trail" else n] for k, n in party_cfg(world, kind)["steps"]]
 
@@ -905,7 +903,8 @@ def post_party_quests(world: dict, guild: dict, town: str, kept: list[dict], d: 
 
 
 def reopen(world: dict, e: dict, d: date, period: int) -> None:
-  """失敗した依頼を、日付 d の period 回目の張り出しの回の受付中に戻す（受付はこの回から数え直す。主は延びない）。"""
+  """失敗した依頼を、日付 d の period 回目の張り出しの回の受付中に戻す（受付はこの回から数え直す。主は延びない）。
+  大物・主は、挑んだら戻らない（Day.settle。#842）。戻るのは、もののふの状態が読めないなど、挑まずに宙に浮いた依頼だけ。"""
   e.update(status="open", holder=None, posted=d.isoformat(), posted_tick=tick(world, d, period), returned=True)
   if e.get("type") not in PARTY_TYPES and quest_ok(world, e, steps=False):
     finish_quest(world, e, e["town"])  # 段取り・行動力・報酬を最初の状態に作り直す
@@ -1005,8 +1004,12 @@ HUNT_TRIP = 1  # 討伐の狩り場までの行動回数（狩り場は町の近
 
 
 def hunt_steps() -> list[list]:
-  """討伐の段取り: 行き（狩り場まで）→ 討伐（何体いても 1 行動で連戦）→ 帰り。[[段取り, 残りの行動力], ...]。"""
-  return [["go", HUNT_TRIP], ["hunt", 1], ["back", HUNT_TRIP]]
+  """討伐の段取り: 行き（狩り場まで）→ 討伐（何体いても 1 行動で連戦）。[[段取り, 残りの行動力], ...]。
+  終わったら、その行動で町に戻る（帰り道はない。#842）。"""
+  return [["go", HUNT_TRIP], ["hunt", 1]]
+
+
+HUNT_PAY = 3  # 討伐の報酬に数える行動回数（帰り道のあったころのまま。#842 で行動が 1 つ減っても、報酬は変えない）
 
 
 def danger_rate(world: dict, quest: dict) -> float:
@@ -1018,14 +1021,14 @@ def danger_rate(world: dict, quest: dict) -> float:
 
 def finish_quest(world: dict, quest: dict, town: str) -> dict:
   """必要な行動力と、報酬（お金。#588）をつける（期限はない。#558）。
-  討伐は action × 行動力（3）+ kill × 倒す数、配達は action × 行動力（距離）× 危なさの倍率、
+  討伐は action × HUNT_PAY + kill × 倒す数、配達は action × 行動力（距離）× 危なさの倍率、
   護衛は escort × 行動力（距離。#761）。"""
   base = world["quest_reward"]
   if quest["type"] == "hunt":
     quest["steps"] = hunt_steps()
     quest["away"] = 0  # 町から何行動ぶん離れているか（地図に描く位置）
     cost = sum(n for _, n in quest["steps"])
-    gold = base["action"] * cost + base["kill"] * quest["count"]
+    gold = base["action"] * HUNT_PAY + base["kill"] * quest["count"]
   else:
     cost = world["dist"][town][quest["place"]]
     gold = base["escort"] * cost if quest["type"] == "escort" else base["action"] * cost * danger_rate(world, quest)
@@ -1228,18 +1231,12 @@ def quest_text(world: dict, quest: dict) -> str:
   return f"{quest.get('name', '依頼')}（{detail}）"
 
 
-BID_TRIALS = 40  # 大物・主を望むか決めるとき、試しに戦わせる回数（#749）
+BID_TRIALS = 40  # 大物と主のどちらを望むか決めるとき、試しに戦わせる回数（#749）
 
 
-def win_odds(world: dict, state: dict, foe: dict, rng: random.Random, need: float = 0) -> float:
-  """もののふが、今の生命と能力で大物・主の foe に 1 人で挑んだときの、勝つ割合（BID_TRIALS 回の試し。状態は変えない。#749）。
-  残りをみな勝っても need に届かないと決まったら、そこでやめて 0 を返す（時間がかかるため）。"""
-  wins = 0
-  for left in range(BID_TRIALS - 1, -1, -1):
-    wins += party_battle(world, foe, [state], rng, current=True)["win"]
-    if (wins + left) / BID_TRIALS < need:
-      return 0
-  return wins / BID_TRIALS
+def win_odds(world: dict, state: dict, foe: dict, rng: random.Random) -> float:
+  """もののふが、今の生命と能力で大物・主の foe に 1 人で挑んだときの、勝つ割合（BID_TRIALS 回の試し。状態は変えない。#749）。"""
+  return sum(party_battle(world, foe, [state], rng, current=True)["win"] for _ in range(BID_TRIALS)) / BID_TRIALS
 
 
 def worn(world: dict, state: dict) -> bool:
@@ -1269,16 +1266,22 @@ def pick_quest(world: dict, state: dict, board: list, rng: random.Random, taken=
 
 
 def pick_bid(world: dict, state: dict, board: list, rng: random.Random, party: bool) -> dict | None:
-  """糶で、もののふが希望する依頼。受付中の大物・主のうち、試しに戦わせて勝つ割合が bid_win 以上のものがあれば、
-  いちばん勝てそうなもの（同じなら高札に先に並んだもの）を望む（#749。party が False なら望まない）。なければ pick_quest。"""
-  best = None
-  for e in board if party else ():
-    if e["status"] == "open" and e.get("type") in PARTY_TYPES and (foe := foe_of(world, e)):
-      need = party_cfg(world, e["type"])["bid_win"]
-      odds = win_odds(world, state, foe, rng, need)
-      if odds >= need and (best is None or odds > best[0]):
-        best = (odds, e)
-  return best[1] if best else pick_quest(world, state, board, rng)
+  """糶で、もののふが希望する依頼。受付中の大物・主があれば、勝てる見込みに関係なく望む（#842。party が False なら望まない）。
+  いくつかあれば、試しに戦わせて、いちばん勝てそうなもの（同じなら高札に先に並んだもの）。なければ pick_quest。"""
+  foes = [e for e in board if party and e["status"] == "open" and e.get("type") in PARTY_TYPES and foe_of(world, e)]
+  if len(foes) > 1:
+    return max(foes, key=lambda e: win_odds(world, state, foe_of(world, e), rng))
+  return foes[0] if foes else pick_quest(world, state, board, rng)
+
+
+def foe_effects(world: dict, foe: dict) -> dict:
+  """大物・主が使う、自分の戦法（主は禁呪）の効き（#842）。その相手から覚える戦法と同じもので、効きは相手の能力で決まる。"""
+  return B.combine([(t["effect"], t["value"]) for t in tactics(world).values() if t["foe"] == foe["id"]])
+
+
+def foe_fighter(world: dict, foe: dict) -> dict:
+  """大物・主の fighter（生命は満タン。自分の戦法/禁呪を使う）。"""
+  return B.fighter(foe["stats"], None, coef(world), foe_effects(world, foe))
 
 
 def party_battle(world: dict, foe: dict, members: list[dict], rng: random.Random, current: bool = False) -> dict:
@@ -1286,7 +1289,7 @@ def party_battle(world: dict, foe: dict, members: list[dict], rng: random.Random
   そうでなければ生命が満タンから。{"win", "time", "timeout", "hp": {ID: 戦いのあとの生命（整数。倒れたら 0）}}。"""
   c = coef(world)
   fighters = team_fighters(world, members, current)
-  result = B.fight_party(fighters, B.fighter(foe["stats"], None, c), rng, c)
+  result = B.fight_party(fighters, foe_fighter(world, foe), rng, c)
   hp = {m["id"]: (math.ceil(f["hp"]) if f["hp"] > 0 else 0) for m, f in zip(members, fighters, strict=True)}
   return {"win": result["win"], "time": result["time"], "timeout": result["timeout"], "hp": hp}
 
@@ -1312,7 +1315,7 @@ def wants_inn(world: dict, state: dict) -> bool:
 
 def auction_bidder(state: dict, d: date, world: dict, slot: int = 0) -> bool:
   """日付 d の slot 回目（0 から）の行動の前の糶に出るか（糶は行動ごと。#612）。その行動の前まで済ませていて、町にいて、道の途中でなく、
-  依頼を持たず、力尽きて休んでいるのでなく、その行動で旅籠か野宿で休むのでなく（決まった依頼を受けないため。#653）、
+  依頼を持たず、その行動で旅籠か野宿で休むのでなく（決まった依頼を受けないため。#653）、
   同じ町に長くいて旅に出るのでない。"""
   start = slot
   last = state["last_date"]
@@ -1322,8 +1325,6 @@ def auction_bidder(state: dict, d: date, world: dict, slot: int = 0) -> bool:
   elif (last and last > d.isoformat()) or start != 0:
     return False
   elif last and state["slots"] < world["season"]["actions_per_day"]:  # 前の日の行動が残っている
-    return False
-  if state.get("rest"):
     return False
   quest = state["quest"]
   trip_done = bool(quest) and quest.get("report") is None and quest.get("progress", 0) >= quest.get("count", 1)
@@ -1474,7 +1475,6 @@ def party_fights(world: dict, states: dict[str, dict], d: date, slot: int) -> in
       and quest.get("steps")
       and quest["steps"][0][0] == "fight"
       and slots_done(state, d) == slot
-      and not state.get("rest")
     ):
       groups.setdefault(quest["id"], []).append(state)
   for members in groups.values():
@@ -1763,6 +1763,7 @@ class Day:
 
   def settle(self, quest: dict, status: str) -> bool:
     """高札の依頼を、達成（done。次の張り出しで入れ替わる）か失敗（failed。次の糶の前に受付中に戻る）にする。
+    大物・主は、挑むのは 1 回だけなので、失敗でも done にして、受付中に戻さない（#842）。
     変えたら True（大物・主は、組のうち最初に報告した 1 人だけが変える。失敗は、組の最後の 1 人が抜けたとき）。"""
     entry = guild_entry(self.guild, quest)
     hid = self.state["id"]
@@ -1773,7 +1774,7 @@ class Day:
     ):  # 組の 1 人が抜けた: 残りが続ける（最後の 1 人が抜けたら失敗。#606）
       entry["holder"] = [h for h in holders_of(entry) if h != hid]
       return False
-    entry["status"] = status
+    entry["status"] = "done" if quest["type"] in PARTY_TYPES else status
     return True
 
   def report(self, quest: dict) -> None:
@@ -1785,8 +1786,8 @@ class Day:
     self.state["quest"] = None
 
   def credit(self, quest: dict) -> None:
-    """依頼を達成にする: 高札を達成にし、お金を受け取り、記録を付ける。討伐と大物・主は倒した時点（帰り道で力尽きても
-    取り上げない。#606・#732）、配達・護衛は届け先の町に着いたとき。大物・主なら、討った記録も付ける（credit_foe）。"""
+    """依頼を達成にする: 高札を達成にし、お金を受け取り、記録を付ける。討伐と大物・主は倒した時点
+    （#606・#732）、配達・護衛は届け先の町に着いたとき。大物・主なら、討った記録も付ける（credit_foe）。"""
     quest["credited"] = True
     settled = self.settle(quest, "done")
     gold, record = quest["reward"]["gold"], self.state["record"]
@@ -1898,9 +1899,9 @@ class Day:
     self.log(f"{self.world['places'][town]['name']}の口入れ屋で依頼を受けた: {quest_text(self.world, quest)}")
 
   def party_step(self, quest: dict) -> bool:
-    """大物・主の依頼を 1 行動ぶん進める（行き → 戦い → 帰り）。行き帰りは 1 行動ごとに道の出来事が起きる（大物は町から出る道、
-    主は霊場への山道。#606）。戦いは、その行動の前に party_fights が組の今の生命で決めた結果のとおり（決まっていなければ、
-    ひとりで挑む）。力尽きたら False（依頼は失敗。行きなら組から抜ける）。負けても倒れなかった（時間切れで逃げられたときも）なら、
+    """大物・主の依頼を 1 行動ぶん進める（行き → 戦い）。行きは 1 行動ごとに道の出来事が起きる（大物は町から出る道、
+    主は霊場への山道。#606）。戦いが終われば、勝っても負けても、その行動で町に戻る（#842）。戦いは、その行動の前に
+    party_fights が組の今の生命で決めた結果のとおり（決まっていなければ、ひとりで挑む）。力尽きたら False（依頼は失敗。行きなら組から抜ける）。負けても倒れなかった（時間切れで逃げられたときも）なら、
     依頼は失敗で、生命はそのまま。"""
     foe, places = foe_of(self.world, quest), self.world["places"]
     where = places[foe["dungeon"]]["name"] if quest["type"] == "boss" else f"{places[quest['town']]['name']}の近く"
@@ -1926,7 +1927,6 @@ class Day:
         self.log(f"{together}{foe['name']}を討ち取った！（{battle['time']:.0f}秒。生命 {hero['hp']}/{max_hp}）")
         quest["progress"] = quest["count"]
         if not quest.get("credited"):  # 段取りが壊れて戦いの段が 2 度来ても、二重に受け取らない
-          # 勝った時点で達成（帰り道で力尽きても、報酬・討伐の記録・上がった能力は残る。#606）
           self.credit(quest)
       elif battle["hp"] <= 0:
         self.log(f"{with_text(allies)}{foe['name']}に挑んだが、敗れた")
@@ -1936,14 +1936,11 @@ class Day:
         what = "決着がつかず、逃げられた" if battle["timeout"] else "敗れ、生きて退いた"
         self.log(f"{with_text(allies)}{foe['name']}に挑んだが、{what}（生命 {hero['hp']}/{max_hp}）")
         self.fail_quest(f"{foe['name']}を討てなかった")
-        return True
-    else:
-      if road and not self.road_event(road[1], road[0]):
-        return False
-      quest["away"] = max(0, quest.get("away", 0) - 1)
     phase[1] -= 1
     if phase[1] <= 0:
       quest["steps"].pop(0)
+    if phase[0] != "go":  # 戦いが終わった。前の形式（#842 より前）の帰り道の段取りは、残っていても歩かない
+      quest["steps"] = []
     if not quest["steps"]:
       quest["away"] = 0
       self.log(f"{places[quest['town']]['name']}に戻った")
@@ -1951,20 +1948,9 @@ class Day:
     return True
 
   def fail_quest(self, why: str) -> None:
-    """依頼を失敗にする。討伐（あきらめたものは除く）と大物・主は、倒したあとの帰り道なら、達成のまま片づける（#606・#732）。"""
+    """依頼を失敗にする。"""
     quest = self.state["quest"]
     self.state["quest"] = None
-    if (
-      quest
-      and quest.get("type") in ("hunt", *PARTY_TYPES)
-      and quest.get("progress", 0) >= quest.get("count", 1)
-      and not quest.get("giveup")
-    ):
-      if not quest.get("credited"):  # #606（討伐は #732）より前に倒して帰り道にいた依頼も、ここで達成にする
-        self.credit(quest)
-      foe = foe_of(self.world, quest) if quest["type"] in PARTY_TYPES else self.world["monsters"][quest["monster"]]
-      self.log(f"{foe['name']}を討ったあとの帰り道だった（報酬はそのまま）")
-      return
     if quest and quest["type"] != "patrol":
       self.settle(quest, "failed")
       self.state["record"]["quests_failed"] += 1
@@ -2024,8 +2010,7 @@ class Day:
       record["quests_failed"] += 1
       self.log(f"緊急依頼失敗（{'力尽きた' if beaten is None else '物の怪に逃げられた'}）: {name}")
       return beaten is not None
-    cost = sum(n for _, n in hunt_steps())
-    gold = W.half_up((base["action"] * cost + base["kill"] * count) * cfg["reward_rate"])
+    gold = W.half_up((base["action"] * HUNT_PAY + base["kill"] * count) * cfg["reward_rate"])
     self.add_gold(gold)
     record["quests_done"] += 1
     record["hunts_done"] += 1
@@ -2068,8 +2053,8 @@ class Day:
     return self.go(self.world["next"][self.state["place"]][target])
 
   def hunt_step(self, quest: dict) -> bool:
-    """討伐の依頼を 1 行動ぶん進める（行き・帰りは道の出来事。討伐は 1 行動で、残りの目的の物の怪と 1 体ずつ連戦する。
-    生命は減ったまま次の物の怪へ。逃げられた物の怪は数えない。途中で力尽きても倒した分のお金は残る）。"""
+    """討伐の依頼を 1 行動ぶん進める（行きは道の出来事。終われば、その行動で町に戻る。#842）。討伐は 1 行動で、残りの目的の物の怪と
+    1 体ずつ連戦する（生命は減ったまま次の物の怪へ。逃げられた物の怪は数えない。途中で力尽きても倒した分のお金は残る）。"""
     if not quest.get("steps"):  # 段取りが壊れている（読み込みで捨てるので、ふつうは起きない）。止まらずに失敗にする
       self.fail_quest("段取りが壊れていた")
       return True
@@ -2085,19 +2070,21 @@ class Day:
       quest["progress"] += beaten
       if quest["progress"] >= quest["count"]:
         self.log(f"討伐の目標を果たした（{quest['count']}体）")
-        self.credit(quest)  # 倒した時点で達成（帰り道で力尽きても、報酬と記録は残る。#732）
+        self.credit(quest)
       else:  # 逃げられ続けた: 倒した数のまま、残りはあきらめて帰る（達成にはならない）
         self.log("物の怪に逃げられ続け、討伐をあきらめた")
         quest["giveup"] = True
         quest["progress"] = quest["count"]
       phase[1] = 1
-    else:
+    elif phase[0] == "go":
       if not self.road_event(quest["report"], quest["place"]):
         return False
-      quest["away"] += 1 if phase[0] == "go" else -1
+      quest["away"] += 1
     phase[1] -= 1
     if phase[1] <= 0:
       quest["steps"].pop(0)
+    if phase[0] != "go":  # 討伐が終わった。前の形式（#842 より前）の帰り道の段取りは、残っていても歩かない
+      quest["steps"] = []
     if not quest["steps"]:  # 町に帰ってきた
       quest["away"] = 0
       self.log(f"{self.world['places'][quest['report']]['name']}に戻った")
@@ -2205,11 +2192,8 @@ def advance(
     if slot % period == 0:  # 張り出しの回の始め: 道場で学ぶのは、この回にもう 1 回できる
       state["turn"] = {}
     day.rng = random.Random(f"{iso}-{state['id']}-{slot}")
-    if state["rest"] > 0:  # 力尽きたあとは、決まった回数だけ休む（#611）
-      state["rest"] -= 1
-    elif not day.act():
+    if not day.act():
       day.fall()
-      state["rest"] = world["season"]["fall_rest"]
     state["slots"] = slot + 1
   state["last"]["actions"] = state["slots"]
   if state["journal"] and state["journal"][0].get("date") == iso:

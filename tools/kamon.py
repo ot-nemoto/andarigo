@@ -32,6 +32,10 @@ MARKS = {
     "背中合わせの二面",
     '<g transform="translate(32 32) scale(0.84) translate(-32 -32)"><path fill-rule="evenodd" d="M30 11Q15 14 15 26L9 35H16L19 43H25V50L30 53ZM16 24L26 22V29Z"/><g transform="translate(64 0) scale(-1 1)"><path fill-rule="evenodd" d="M30 11Q15 14 15 26L9 35H16L19 43H25V50L30 53ZM16 24L26 22V29Z"/></g></g>',
   ),
+  "kuzuryu": (
+    "九つの竜鱗",
+    '<g transform="translate(32 32) scale(0.91) translate(-32 -32)"><g transform="rotate(0 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(40 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(80 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(120 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(160 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(200 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(240 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(280 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(320 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><path fill-rule="evenodd" d="M32 23L41 32 32 41 23 32Z"/></g>',
+  ),
   "akiba_sanjakubo": (
     "天狗火",
     '<g transform="translate(32 32) scale(0.91) translate(-32 -32)"><path fill-rule="evenodd" d="M32 10Q42 18 40 29L46 22Q57 49 32 53Q8 49 18 25L23 33Q22 24 32 10ZM32 28Q28 36 25 39Q22 46 32 50Q43 46 39 39Z"/></g>',
@@ -76,6 +80,22 @@ MARKS = {
     "猿の面",
     '<path fill-rule="evenodd" d="M32 11Q44 11 48 22A7 7 0 0 1 49 36Q45 52 32 53Q19 52 15 36A7 7 0 0 1 16 22Q20 11 32 11ZM32 25Q26 19 21 24Q17 31 24 37Q20 47 32 48Q44 47 40 37Q47 31 43 24Q38 19 32 25Z"/><circle cx="26.5" cy="30" r="2.6"/><circle cx="37.5" cy="30" r="2.6"/><path d="M26 41H38Q36 46 32 46T26 41Z"/>',
   ),
+  "yashagaike_ryu": (
+    "水鏡に映る三日月",
+    '<path d="M39 10A13 13 0 1 0 46 24A11 11 0 0 1 39 10Z"/><path d="M10 36Q32 30 54 36L51 40Q32 35 13 40ZM15 43Q32 39 49 43L45 47Q32 43 19 47ZM22 50Q32 47 42 50L32 54Z"/>',
+  ),
+  "nikutsuki_men": (
+    "角のある鬼の面",
+    '<path fill-rule="evenodd" d="M18 24L12 9 25 17H39L52 9 46 24V36Q44 50 32 54Q20 50 18 36ZM22 26L30 30V33L22 31ZM42 26L34 30V33L42 31ZM24 40H40L37 46 34 42.500 32 46 30 42.500 27 46Z"/>',
+  ),
+  "noto_saruoni": (
+    "目を射た筒矢",
+    '<path fill-rule="evenodd" d="M27 13L31 21Q46 22 48 35Q46 51 29 52Q12 50 12 35Q13 24 21 21ZM22 32A4 4 0 1 0 22 40A4 4 0 1 0 22 32ZM21 44Q29 48 38 44L36 48H23Z"/><path d="M35 32L49 14 47 10 55 9 55 17 51 16 38 35Z"/>',
+  ),
+  "yasaburo_baba": (
+    "風に乱れる髪と櫛",
+    '<path fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" d="M12 18Q24 9 34 17T53 15M11 28Q23 19 33 27T54 25"/><path d="M14 40Q32 28 50 40V44H47V53H43V44H39.500V53H35.500V44H32V53H28V44H24.500V53H20.500V44H17V53H14Z"/>',
+  ),
   "nue": (
     "雷雲",
     '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><path fill-rule="evenodd" d="M17 34A8 8 0 0 1 20 18Q29 4 40 18A9 9 0 0 1 48 34H37L43 23H28L22 34ZM31 27H37L31 38H42L23 54L28 42H21Z"/></g>',
@@ -107,10 +127,6 @@ MARKS = {
   "shichinin_bozu": (
     "七つの数珠玉",
     '<circle cx="32" cy="32" r="7"/><circle cx="32.0" cy="15.0" r="6.5"/><circle cx="46.7" cy="23.5" r="6.5"/><circle cx="46.7" cy="40.5" r="6.5"/><circle cx="32.0" cy="49.0" r="6.5"/><circle cx="17.3" cy="40.5" r="6.5"/><circle cx="17.3" cy="23.5" r="6.5"/>',
-  ),
-  "kuzuryu": (
-    "九つの竜鱗",
-    '<g transform="translate(32 32) scale(0.91) translate(-32 -32)"><g transform="rotate(0 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(40 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(80 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(120 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(160 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(200 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(240 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(280 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(320 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><path fill-rule="evenodd" d="M32 23L41 32 32 41 23 32Z"/></g>',
   ),
   "akuro_o": (
     "王冠と横一文字",

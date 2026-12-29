@@ -38,7 +38,11 @@
   "mayabashi",
   "fukashi",
   "kiso_fukushima",
-  "hida_takayama"
+  "hida_takayama",
+  "tsuruga",
+  "ichijodani",
+  "kanazawa",
+  "kasugayama"
  ],
  "starts": [
   "edo",
@@ -691,6 +695,16 @@
    "label": "up"
   },
   {
+   "id": "hakusan",
+   "type": "dungeon",
+   "name": "白山",
+   "en": "Mount Haku",
+   "area": "hokuriku",
+   "region": "加賀",
+   "pos": [898,545],
+   "label": "right"
+  },
+  {
    "id": "kumano",
    "type": "dungeon",
    "name": "熊野",
@@ -818,6 +832,14 @@
   },
   {
    "from": "tsuruga",
+   "to": "kyoto",
+   "distance": 4,
+   "kind": "land",
+   "terrain": [["forest",77],["plain",19]],
+   "path": [[837,577],[833,589],[787,635],[785,641]]
+  },
+  {
+   "from": "tsuruga",
    "to": "ichijodani",
    "distance": 2,
    "kind": "land",
@@ -839,6 +861,14 @@
    "kind": "land",
    "terrain": [["forest",41],["plain",23],["snow",20],["mountain",15]],
    "path": [[925,489],[987,489],[1003,477],[1043,471],[1049,467],[1065,467],[1069,463],[1087,463],[1091,467]]
+  },
+  {
+   "from": "hida_takayama",
+   "to": "kanazawa",
+   "distance": 4,
+   "kind": "land",
+   "terrain": [["forest",53],["mountain",22],["plain",19]],
+   "path": [[965,555],[961,543],[921,503],[921,493],[925,489]]
   },
   {
    "from": "edo",
@@ -1079,6 +1109,14 @@
    "kind": "trail",
    "terrain": [["plain",57],["forest",38]],
    "path": [[977,701],[971,705],[967,727],[955,735]]
+  },
+  {
+   "from": "hakusan",
+   "to": "kanazawa",
+   "distance": 6,
+   "kind": "trail",
+   "terrain": [["plain",41],["forest",34],["mountain",22]],
+   "path": [[899,545],[897,521],[925,489]]
   },
   {
    "from": "kumano",

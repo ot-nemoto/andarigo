@@ -11,7 +11,7 @@
    "vit": ["不死鳥の", "万年亀の", "大仏殿の", "不老者の"],
    "mob": ["天狗足の", "千里馬の", "雷神足の", "風神足の"],
    "wit": ["今孔明の", "大賢者の", "太閤智の", "神算家の"],
-   "sight": ["天眼通の", "八方目の", "水鏡心の", "万里眼の"]
+   "sight": ["天眼通の", "八方目の", "照魔鏡の", "万里眼の"]
   },
   "stat": {
    "spi": ["不退転の", "一本気の", "不敵者の", "一徹者の", "豪胆者の", "硬骨漢の", "頑固者の", "熱血漢の", "鬼武者の", "剛直者の", "根性者の", "辛抱者の", "骨太者の", "大勇者の", "武辺者の", "大音声の"],
@@ -86,12 +86,17 @@
    "discern": {"name": "看破", "foe": "hachimen_daio", "effect": "discern", "value": 0.005, "text": "自分の一撃がガードされる割合のうち、(武芸＋軍略)÷2 × 0.5%（80% まで）が、読み打ちに変わる"},
    "torrent": {"name": "奔流", "foe": "januke", "effect": "torrent", "value": 0.005, "text": "一撃が続けて当たるたびに、次の一撃までの待ちが (体力＋機動)÷2 × 0.5% ずつ縮む（足して 60% まで。かわされるかガードされると、元に戻る）"},
    "pursuit": {"name": "追討", "foe": "hida_sarugami", "effect": "pursuit", "value": 0.006, "text": "相手の生命が減っているほど、一撃が重い（「減った割合」×「(武力＋武芸)÷2 × 0.6%」）"},
+   "mirror": {"name": "水鏡", "foe": "yashagaike_ryu", "effect": "mirror", "value": 0.003, "text": "相手の一撃を受けると（ガードしたときも）、減った生命の (軍略＋気力)÷2 × 0.3%（60% まで）を、相手に返す"},
+   "grudge": {"name": "執念", "foe": "nikutsuki_men", "effect": "grudge", "value": 0.007, "text": "自分の生命が減っているほど、一撃が重い（「減った割合」×「(気力＋体力)÷2 × 0.7%」）"},
+   "sunder": {"name": "破甲", "foe": "noto_saruoni", "effect": "sunder", "value": 0.005, "text": "一撃が当たるたびに、相手の防御が (武力＋防御)÷2 × 0.5% ずつ下がる（足して 80% まで。その戦いの間だけ）"},
+   "ambush": {"name": "不意", "foe": "yasaburo_baba", "effect": "ambush", "value": 0.004, "text": "自分の初めの 3 撃が (武芸＋軍略)÷2 × 0.4% 重い（かわされたもの・ガードされたものも数える）"},
    "barrier": {"name": "結界", "foe": "den_lord", "effect": "barrier", "value": 0.006, "text": "受ける一撃のダメージ（返刃の斬り返しも）が (防御＋見切)÷2 × 0.6% 減る（50% まで。反撃で受ける分は変わらない）"},
    "nectar": {"name": "甘露", "foe": "akiba_sanjakubo", "effect": "nectar", "value": 0.006, "text": "疲れ方が (気力＋体力)÷2 × 0.6% ゆるく（80% まで）、1 秒ごとに最大 HP の (気力＋体力)÷2 × 0.008% が戻る"},
    "leech": {"name": "吸命", "foe": "tagamaru", "effect": "leech", "value": 0.005, "text": "自分の一撃で減らした相手の生命の (武力＋防御)÷2 × 0.5% だけ、自分の生命が戻る（50% まで）"},
    "foxfire": {"name": "瘴気", "foe": "kyubi", "effect": "foxfire", "value": 0.0045, "text": "一撃が当たるたびに、相手の疲れ方が (気力＋軍略)÷2 × 0.45% ずつ速くなる（足して 300% まで。その戦いの間だけ）"},
    "dream": {"name": "夢幻", "foe": "momiji", "effect": "dream", "value": 0.01, "text": "一撃が当たると、(見切＋機動)÷2 × 1%（80% まで）の割合で相手が眠り、相手の次の一撃までの待ちが 2 秒のびる（眠った相手は、次に攻めるまで、もう眠らない）"},
-   "twin": {"name": "双腕", "foe": "ryomen_sukuna", "effect": "twin", "value": 0.005, "text": "一撃がかわされるかガードされると、(武力＋武芸)÷2 × 0.5%（90% まで）の割合で、すぐに打ち直す（打ち直しは、かわされず、ガードもされない）"}
+   "twin": {"name": "双腕", "foe": "ryomen_sukuna", "effect": "twin", "value": 0.005, "text": "一撃がかわされるかガードされると、(武力＋武芸)÷2 × 0.5%（90% まで）の割合で、すぐに打ち直す（打ち直しは、かわされず、ガードもされない）"},
+   "hydra": {"name": "九首", "foe": "kuzuryu", "effect": "hydra", "value": 0.0025, "text": "攻めるたびに頭が増え、一撃が (体力＋機動)÷2 × 0.25%（15% まで）ずつ重くなる（9 回ぶんまで。その戦いの間だけ。かわされても、ガードされても増える）"}
   }
  },
  "blessings": {
@@ -107,7 +112,7 @@
    "kyushu": {"name": "気合", "effect": "spirit", "value": 0.003, "text": "5 秒ごとに、一撃が重くなっていく（その戦いの間、「気力が 50 を超えるぶん × 0.3%」ずつ積み重なる）"},
    "pacific": {"name": "流水", "effect": "flow", "value": 0.007, "text": "5 秒ごとに、次に受ける一撃（かわしたものは数えない）を受け流し（反撃はしない）、相手の次の一撃までの待ちを 1 秒のばす（割合は「見切が 50 を超えるぶん × 0.7%」）"}
   },
-  "shrines": {"bando": "odawara", "tosan": "nagano", "tokai": "ujiyamada", "kinai": "kyoto", "pacific": "oshima"}
+  "shrines": {"bando": "odawara", "tosan": "nagano", "tokai": "ujiyamada", "hokuriku": "tsuruga", "kinai": "kyoto", "pacific": "oshima"}
  },
  "prep": {"inn_below": 0.5, "potion_below": 0.3, "hunt_below": 0.7, "hunt_count": 3},
  "potion": {"price": 10, "heal_rate": 0.5, "keep": 3},

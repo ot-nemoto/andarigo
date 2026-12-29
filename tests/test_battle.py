@@ -244,6 +244,11 @@ ART_OWNER = {
   "pursuit": "剣豪",
   "dream": "忍び",
   "twin": "剣豪",
+  "mirror": "軍師",
+  "grudge": "僧兵",
+  "sunder": "名将",
+  "ambush": "兵法者",
+  "hydra": "猛将",
 }
 
 
@@ -790,6 +795,92 @@ class ArtTest(unittest.TestCase):
     me["again"] = True
     B._clear(me)
     self.assertNotIn("again", me)
+
+  def test_mirror_returns_the_lost_hp(self):
+    """水鏡（#847）: 一撃で減った HP の value×(軍略＋気力)÷2 を、攻めた相手に返す。倒れたら返さない。"""
+    st = TYPES["軍師"]
+    x = 0.003 * (st["wit"] + st["spi"]) / 2
+    self.assertAlmostEqual(B.resolve({"mirror": 0.003}, st)["mirror"], x)
+    self.assertEqual(B.resolve({"mirror": 1.0}, st)["mirror"], B.MIRROR_MAX)
+    me, op = B.fighter(TYPES["剣豪"]), B.fighter(st, arts={"mirror": 0.003})
+    lost, back = self.hit(me, op, FixedRng(0.999))
+    self.assertGreater(lost, 0)
+    self.assertAlmostEqual(back, lost * x)
+    op["aegis"] = 1e9  # 護法の守りが引き受けた分は、減っていないので返さない
+    self.assertEqual(self.hit(me, op, FixedRng(0.999)), (0, 0))
+    op["aegis"], op["hp"] = 0.0, 0.1
+    self.assertEqual(self.hit(me, op, FixedRng(0.999))[1], 0)
+    # 水鏡どうしでも、返したダメージは返らない
+    both = B.fighter(TYPES["剣豪"], arts={"mirror": 0.003})
+    lost, back = self.hit(both, B.fighter(st, arts={"mirror": 0.003}), FixedRng(0.999))
+    self.assertAlmostEqual(back, lost * x)
+
+  def test_combo_stops_when_the_mirror_fells_the_striker(self):
+    """水鏡（#847）で攻めた側が倒れたら、連撃のもう一撃は出ない。"""
+    arts = {"mirror": 1.0}
+    one, two = B.fighter(TYPES["軍師"], arts=arts), B.fighter(TYPES["軍師"], arts=arts)
+    alone = self.hit(B.fighter(TYPES["剣豪"]), one, FixedRng(0.999))[0]
+    me = B.fighter(TYPES["剣豪"], arts={"combo": 1.0})
+    me["fx"]["combo"], me["hp"] = 1.0, 0.1
+    self.assertAlmostEqual(self.hit(me, two, FixedRng(0.999))[0], alone)
+    self.assertLessEqual(me["hp"], 0)
+
+  def test_grudge_grows_with_own_wounds(self):
+    """執念（#847）: 自分の減った HP の割合 × value×(気力＋体力)÷2 だけ、一撃が重い。"""
+    st = TYPES["僧兵"]
+    x = 0.007 * (st["spi"] + st["vit"]) / 2
+    for left in (1.0, 0.5):
+      plain, me = B.fighter(st), B.fighter(st, arts={"grudge": 0.007})
+      plain["hp"] = me["hp"] = me["hp_max"] * left
+      a, b = (self.hit(f, B.fighter(TYPES["剣豪"]), FixedRng(0.999))[0] for f in (plain, me))
+      self.assertAlmostEqual(b, a * (1 + x * (1 - left)))
+
+  def test_sunder_wears_the_guard_down(self):
+    """破甲（#847）: 当たるたびに、相手の防御が value×(武力＋防御)÷2 ずつ下がる（上限あり）。戦いが終われば戻る。"""
+    st, foe = TYPES["名将"], TYPES["侍大将"]
+    x = 0.005 * (st["might"] + st["guard"]) / 2
+    me, op = B.fighter(st, arts={"sunder": 0.005}), B.fighter(foe)
+    ev, gd, _ = self.rates(me, op)
+    for miss in (ev - 0.001, ev + gd / 2):  # かわされる・ガードされると、下がらない
+      self.hit(me, op, FixedRng(miss))
+      self.assertNotIn("rent", op)
+    self.hit(me, op, FixedRng(0.999))
+    self.assertAlmostEqual(op["rent"], x)
+    B._refresh(op, 0.0, B.DEFAULT_COEF)
+    self.assertAlmostEqual(op["s"]["guard"], foe["guard"] * (1 - x))
+    for _ in range(40):
+      op["hp"] = op["hp_max"]
+      self.hit(me, op, FixedRng(0.999))
+    self.assertEqual(op["rent"], B.SUNDER_MAX)
+    B._clear(op)
+    self.assertNotIn("rent", op)
+
+  def test_ambush_is_heavy_at_first(self):
+    """不意（#847）: 初めの 3 撃が (1 + value×(武芸＋軍略)÷2) 倍。かわされたものも数える。"""
+    st = TYPES["兵法者"]
+    k = 1 + 0.004 * (st["art"] + st["wit"]) / 2
+    base = self.hit(B.fighter(st), B.fighter(TYPES["剣豪"]), FixedRng(0.999))[0]
+    me = B.fighter(st, arts={"ambush": 0.004})
+    for miss, want in ((False, k), (True, 0), (False, k), (False, 1), (False, 1)):
+      op = B.fighter(TYPES["剣豪"])
+      got = self.hit(me, op, FixedRng(self.rates(me, op)[0] - 0.001 if miss else 0.999))[0]
+      self.assertAlmostEqual(got, base * want)
+    B._clear(me)  # 次の戦いでは、また初めから
+    self.assertAlmostEqual(self.hit(me, B.fighter(TYPES["剣豪"]), FixedRng(0.999))[0], base * k)
+
+  def test_hydra_grows_with_each_strike(self):
+    """禁呪・九首（#847）: 攻めるたびに、一撃が value×(体力＋機動)÷2 ずつ重くなる（9 回ぶんまで。上限あり）。"""
+    st = TYPES["猛将"]
+    x = 0.001 * (st["vit"] + st["mob"]) / 2
+    self.assertAlmostEqual(B.resolve({"hydra": 0.001}, st)["hydra"], x)
+    self.assertEqual(B.resolve({"hydra": 1.0}, st)["hydra"], B.HYDRA_MAX)
+    base = self.hit(B.fighter(st), B.fighter(TYPES["剣豪"]), FixedRng(0.999))[0]
+    me = B.fighter(st, arts={"hydra": 0.001})
+    for n in range(12):
+      got = self.hit(me, B.fighter(TYPES["剣豪"]), FixedRng(0.999))[0]
+      self.assertAlmostEqual(got, base * (1 + x * min(n, B.HYDRA_HEADS)))
+    B._clear(me)
+    self.assertNotIn("blows", me)
 
   def test_aegis_takes_the_damage_first(self):
     """護法（#767）: 戦いの初めに、最大 HP の value×(気力＋機動)÷2 の守りが付き、ダメージを先に引き受ける。戦いごとに付け直す。"""

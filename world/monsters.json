@@ -267,6 +267,10 @@
   {"id": "hida_sarugami", "name": "飛騨の猿神", "type": "swordsman", "town": "hida_takayama", "quest": "飛騨の山の猿神", "text": "山奥の社に棲み、里に生贄を求める大猿の神。弱った相手を見ると、牙をむいて襲いかかる", "stats": {"spi": 34, "guard": 49, "might": 125, "art": 135, "vit": 61, "mob": 54, "wit": 38, "sight": 34}},
   {"id": "domeki", "name": "百目鬼", "type": "commander", "town": "utsunomiya", "quest": "荒れ野の百目鬼", "text": "百の目で闇を見通す鬼。にらまれた者は、刀を振るう手がすくむ", "stats": {"spi": 61, "guard": 125, "might": 67, "art": 27, "vit": 45, "mob": 36, "wit": 48, "sight": 121}},
   {"id": "yatsukahagi", "name": "八束脛", "type": "ninja", "town": "mayabashi", "quest": "岩穴の八束脛", "text": "上野の山の岩穴に棲み、里に出ては悪さをはたらく。遠くにいたと思えば、もう目の前にいる", "stats": {"spi": 30, "guard": 38, "might": 72, "art": 64, "vit": 34, "mob": 135, "wit": 30, "sight": 127}},
+  {"id": "yashagaike_ryu", "name": "夜叉ヶ池の竜", "type": "strategist", "town": "tsuruga", "quest": "夜叉ヶ池の竜", "text": "山の上の池に棲み、雨乞いに応えて雲を起こす竜。鏡のような水面が、打ち込んだ痛みをそのまま返してくる", "stats": {"spi": 120, "guard": 50, "might": 75, "art": 40, "vit": 75, "mob": 45, "wit": 90, "sight": 35}},
+  {"id": "nikutsuki_men", "name": "肉付きの鬼面", "type": "monk", "town": "ichijodani", "quest": "越前の谷の鬼面", "text": "人を脅そうと被った鬼の面が、顔に貼りついて離れなくなったもの。傷つくほどに、恨みをつのらせて打ちかかる", "stats": {"spi": 115, "guard": 45, "might": 85, "art": 40, "vit": 105, "mob": 45, "wit": 45, "sight": 50}},
+  {"id": "noto_saruoni", "name": "能登の猿鬼", "type": "general", "town": "kanazawa", "quest": "能登の岩屋の猿鬼", "text": "能登の岩屋に棲み、猿の群れを率いる鬼。漆で固めた毛皮で刃をはじき、こちらの守りを力ずくで引きはがす", "stats": {"spi": 35, "guard": 95, "might": 165, "art": 60, "vit": 55, "mob": 45, "wit": 45, "sight": 30}},
+  {"id": "yasaburo_baba", "name": "弥三郎婆", "type": "tactician", "town": "kasugayama", "quest": "越後の弥三郎婆", "text": "里に下りて人を食うと恐れられた、越後の鬼婆。人の姿で近づき、気を許したところへ襲いかかる", "stats": {"spi": 70, "guard": 35, "might": 60, "art": 95, "vit": 60, "mob": 60, "wit": 95, "sight": 55}},
   {"id": "nue", "name": "鵺", "type": "strategist", "town": "sumpu", "quest": "安倍の山の鵺", "text": "正体のつかめない声で鳴き、守りの隙を読む", "stats": {"spi": 129, "guard": 20, "might": 26, "art": 72, "vit": 49, "mob": 77, "wit": 133, "sight": 24}},
   {"id": "tenryu_serpent", "name": "天竜川の大蛇", "type": "berserker", "town": "hamamatsu", "quest": "天竜川の大蛇", "text": "暴れ川の主。押し流すように突き進み、なかなか倒れない", "stats": {"spi": 39, "guard": 57, "might": 76, "art": 28, "vit": 95, "mob": 137, "wit": 72, "sight": 26}},
   {"id": "giant_centipede", "name": "大百足", "type": "swordsman", "town": "kiyosu", "quest": "三河の山の大百足", "text": "無数の脚で、息つく間もなく斬りかかる", "stats": {"spi": 26, "guard": 34, "might": 115, "art": 120, "vit": 51, "mob": 61, "wit": 40, "sight": 83}},
@@ -285,11 +289,11 @@
   {"id": "kyubi", "name": "九尾の狐", "type": "strategist", "dungeon": "nikko", "town": "utsunomiya", "quest": "日光の九尾の狐", "text": "都を追われ、那須の野に逃れた大狐。坂東の大物が討たれると、日光の山の奥で目を覚ます", "stats": {"spi": 143, "guard": 76, "might": 75, "art": 30, "vit": 79, "mob": 45, "wit": 147, "sight": 45}},
   {"id": "momiji", "name": "紅葉", "type": "ninja", "dungeon": "togakushi", "town": "nagano", "quest": "戸隠山の鬼女紅葉", "text": "都から流された妖術使いの鬼女。東山の大物が討たれると、戸隠の山で酒宴を開き、来る者を眠りに誘う", "stats": {"spi": 75, "guard": 41, "might": 64, "art": 57, "vit": 56, "mob": 147, "wit": 53, "sight": 147}},
   {"id": "ryomen_sukuna", "name": "両面宿儺", "type": "swordsman", "dungeon": "kuraiyama", "town": "hida_takayama", "quest": "位山の両面宿儺", "text": "二つの顔と四本の腕を持つ、位山の主。東山の大物が討たれると山の上に現れ、かわしても受けても、もう一組の腕が打ち込んでくる", "stats": {"spi": 98, "guard": 45, "might": 158, "art": 162, "vit": 38, "mob": 56, "wit": 38, "sight": 45}},
+  {"id": "kuzuryu", "name": "九頭竜", "type": "berserker", "dungeon": "hakusan", "town": "kanazawa", "quest": "白山の九頭竜", "text": "白山の頂の池に棲む、九つの頭の竜王。北陸の大物が討たれると水の底から現れ、打ち込むたびに、もたげる頭が増えていく", "stats": {"spi": 20, "guard": 40, "might": 80, "art": 20, "vit": 200, "mob": 140, "wit": 65, "sight": 75}},
   {"id": "akiba_sanjakubo", "name": "秋葉三尺坊", "type": "monk", "dungeon": "akiba", "town": "hamamatsu", "quest": "秋葉山の秋葉三尺坊", "text": "火をまとう大天狗。東海の大物が討たれると、火をまとって山から駆け下りる", "stats": {"spi": 165, "guard": 67, "might": 55, "art": 44, "vit": 124, "mob": 50, "wit": 46, "sight": 89}},
   {"id": "tagamaru", "name": "多娥丸", "type": "general", "dungeon": "kumano", "town": "imaicho", "quest": "熊野の多娥丸", "text": "熊野の海辺の岩屋に立てこもる鬼の大将。畿内の大物が討たれると、血に飢えて目を覚ます", "stats": {"spi": 98, "guard": 124, "might": 207, "art": 15, "vit": 45, "mob": 15, "wit": 34, "sight": 102}}
  ],
  "drafts": [
-  {"id": "kuzuryu", "name": "九頭竜", "kind": "boss", "home": "hokuriku", "terrain": "mountain"},
   {"id": "akuro_o", "name": "悪路王", "kind": "boss", "home": "ou", "dungeon": "hiraizumi", "terrain": "plain"},
   {"id": "ura", "name": "温羅", "kind": "boss", "home": "saigoku", "terrain": "mountain"},
   {"id": "inugami_gyobu", "name": "隠神刑部", "kind": "boss", "home": "saigoku", "dungeon": "tsurugi", "terrain": "forest"},

@@ -16,7 +16,7 @@
   (cd cloudflare/scheduler && npm test)
   ```
 
-- Ruff の版は、`pages.yml` の `RUFF_VERSION` に合わせる。`tools/worldgen/` か `world/map.json` を直したときと、戦いの計算（`scripts/battle.py`）・戦法や大物や型の数値・目標の戦法の選び方を変えたときは、遅いテストも動かす（README の「テスト・リンター・フォーマッター」）。
+- Ruff の版は、`pages.yml` の `RUFF_VERSION` に合わせる。`tools/worldgen/` か `world/map.json` を直したときと、戦いの計算（`scripts/battle.py`）・戦法や大物や型の数値・目標の戦法の選び方を変えたときは、遅いテストも動かす（README の「テスト・リンター・フォーマッター」）。リリース PR では CI の `balance` が動かす。失敗したら、原因と案（直す・狙いを見直す・このまま出す）をユーザーに示し、決めてもらう。
 - 作業ブランチは `develop` から切り、PR も `develop` に出す。`develop` へのマージで開発のサイトに、`master` へのリリース PR のマージで本番に公開される（`docs/SETUP.md`）。
 - リリースの版は、取り込んだ PR の Label で決まる（`enhancement` があればマイナー、それ以外はリビジョンが上がる）。PR の Label を付け忘れない。
 - 本番で確かめてから閉じたい Issue の PR は、`Closes` ではなく `Refs #番号` を書く（`docs/SETUP.md`）。今の配布したフックは `Closes` のない PR の作成を止めるので、この種の PR は Claude が作らず、ブランチを push するところまで行い、PR の作成を人に頼む。

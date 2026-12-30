@@ -24,6 +24,10 @@ MARKS = {
     "狐の面",
     '<path fill-rule="evenodd" d="M15 12L27 21Q32 19 37 21L49 12Q53 31 43 41L32 53 21 41Q11 31 15 12ZM19 28Q22 36 29 36Q26 29 19 28ZM45 28Q38 29 35 36Q42 36 45 28ZM32 42L28.5 44 32 48 35.5 44Z"/>',
   ),
+  "yato_no_kami": (
+    "角のある蛇の目",
+    '<g transform="translate(32 32) scale(0.82) translate(-32 -32)"><path d="M22 22Q12 18 13 8Q18 16 28 18ZM42 22Q52 18 51 8Q46 16 36 18Z"/><path fill-rule="evenodd" d="M9 34Q20 20 32 20Q44 20 55 34Q44 48 32 48Q20 48 9 34ZM32 24A10 10 0 1 0 32 44A10 10 0 1 0 32 24Z"/><path d="M32 25Q36 34 32 43Q28 34 32 25Z"/><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" d="M32 48V52M32 52L28 56M32 52L36 56"/></g>',
+  ),
   "momiji": (
     "紅葉の一葉",
     '<path transform="translate(32 33.5) scale(0.88)" d="M0 -25L5 -12 15 -18 13 -6 24 -4 13 4 16 14 3 10V20H-3V10L-16 14 -13 4 -24 -4 -13 -6 -15 -18 -5 -12Z"/>',
@@ -35,6 +39,10 @@ MARKS = {
   "kuzuryu": (
     "九つの竜鱗",
     '<g transform="translate(32 32) scale(0.91) translate(-32 -32)"><g transform="rotate(0 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(40 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(80 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(120 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(160 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(200 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(240 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(280 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><g transform="rotate(320 32 32)"><path fill-rule="evenodd" d="M32 9L37 16 32 23 27 16Z"/></g><path fill-rule="evenodd" d="M32 23L41 32 32 41 23 32Z"/></g>',
+  ),
+  "ecchu_kecho": (
+    "翼を広げた怪鳥",
+    '<g transform="translate(32 32) scale(0.86) translate(-32 -32)"><path d="M32 13L36 19 35 24Q44 14 57 15Q54 20 49 22Q54 23 55 25Q50 29 45 29Q49 31 49 33Q43 37 37 35L39 45 45 52 36 49 32 55 28 49 19 52 25 45 27 35Q21 37 15 33Q15 31 19 29Q14 29 9 25Q10 23 15 22Q10 20 7 15Q20 14 29 24L28 19Z"/></g>',
   ),
   "akiba_sanjakubo": (
     "天狗火",
@@ -87,6 +95,23 @@ MARKS = {
   "nikutsuki_men": (
     "角のある鬼の面",
     '<path fill-rule="evenodd" d="M18 24L12 9 25 17H39L52 9 46 24V36Q44 50 32 54Q20 50 18 36ZM22 26L30 30V33L22 31ZM42 26L34 30V33L42 31ZM24 40H40L37 46 34 42.500 32 46 30 42.500 27 46Z"/>',
+  ),
+  "chota_mujina": (
+    "狢の顔",
+    '<path fill-rule="evenodd" d="M14 12Q21 10 25 16Q32 13 39 16Q43 10 50 12Q54 18 49 24Q52 34 45 42Q40 52 32 54Q24 52 19 42Q12 34 15 24Q10 18 14 12ZM22 23Q17 31 22 37Q28 37 29 31Q28 24 22 23ZM42 23Q36 24 35 31Q36 37 42 37Q47 31 42 23ZM32 42Q28 42 28 45Q30 48 32 48Q34 48 36 45Q36 42 32 42Z"/><path d="M25 28A2.500 2.500 0 1 0 25 33A2.500 2.500 0 1 0 25 28ZM39 28A2.500 2.500 0 1 0 39 33A2.500 2.500 0 1 0 39 28Z"/>',
+  ),
+  "kashima_onamazu": (
+    "要石と大鯰",
+    '<g transform="translate(32 32) scale(0.84) translate(-32 -32)"><path d="M24 20Q24 9 32 9Q40 9 40 20L37 25H27Z"/><path fill-rule="evenodd" d="M12 40Q14 28 32 28Q50 28 52 40Q48 53 32 53Q16 53 12 40ZM22 34A2.500 2.500 0 1 0 22 39A2.500 2.500 0 1 0 22 34ZM42 34A2.500 2.500 0 1 0 42 39A2.500 2.500 0 1 0 42 34ZM19 43Q32 50 45 43Q32 45 19 43Z"/><path fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" d="M15 34Q8 31 9 22M49 34Q56 31 55 22M16 47Q10 48 9 53M48 47Q54 48 55 53"/></g>',
+  ),
+  "akuru_o": (
+    "六振りの刃",
+    '<g transform="translate(32 32)">'
+    + "".join(
+      f'<path transform="rotate({d})" d="M-1.500 -7L-3 -9V-11H3V-9L1.500 -7ZM-2.500 -12.500Q-3 -20 2 -24Q3.500 -18 2.500 -12.500Z"/>'
+      for d in range(0, 360, 60)
+    )
+    + '<path d="M0 -5L4.300 -2.500V2.500L0 5 -4.300 2.500V-2.500Z"/></g>',
   ),
   "noto_saruoni": (
     "目を射た筒矢",

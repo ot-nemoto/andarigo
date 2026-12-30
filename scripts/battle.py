@@ -80,6 +80,14 @@ FADE = ("guard", "might", "art", "mob", "wit", "sight")  # 疲れで落ちる能
 #   ambush     不意   自分の初めの AMBUSH_HITS 撃（かわされたもの・ガードされたものも数える）が (1 + value×(武芸＋軍略)÷2) 倍（#847）
 #   hydra      九首   攻めるたびに（かわされても、ガードされても）、一撃が value×(体力＋機動)÷2（HYDRA_MAX まで）ずつ重くなる
 #                     （HYDRA_HEADS 回ぶんまで。その戦いの間だけ。禁呪。持ち主だけ。#847）
+#   morph      化身   相手の一撃を受けると（ガードしたときも）、次に受ける一撃をかわす割合が上がる。残りの割合のうち value×(見切＋機動)÷2 が
+#                     回避に変わる（MORPH_MAX まで。かわしても、かわさなくても、1 度で使い切る。#851）
+#   quake      地鳴   ガードされた一撃が、ダメージの value×(体力＋武力)÷2 の割合だけ多く通る（ガードで通る分に足す。#851）
+#   sixarm     六臂   攻めるたびに数え、SIXARM_EVERY 撃ごとに、一撃が (1 + value×(武芸＋体力)÷2) 倍（#851）
+#   soar       飛翔   SOAR_PERIOD 秒ごとに舞い上がり、次の相手の一撃を value×(機動＋見切)÷2 の割合でかわす（SOAR_MAX まで。反撃はしない。
+#                     奇策の一撃と双腕の打ち直しは、かわせない。禁呪。持ち主だけ。#851）
+#   evileye    凶眼   1 秒ごとに、相手がかわす・ガードする割合が value×(武芸＋軍略)÷2 ずつ下がる（足し合わせて EVILEYE_MAX まで。
+#                     その戦いの間だけ。禁呪。持ち主だけ。#851）
 # 禁呪（barrier・nectar）と、組に効く戦法（hex・rally・bind・aegis）は、大物・主との戦いでは組の全員にも効く。持ち主の能力で数に直し、
 # 組の中で一番大きい効きだけ（重ならない）。1 対 1 では持ち主にだけ効く（呪縛は相手を弱める）。
 ARTS = (
@@ -115,6 +123,11 @@ ARTS = (
   "sunder",
   "ambush",
   "hydra",
+  "morph",
+  "quake",
+  "sixarm",
+  "soar",
+  "evileye",
 )
 # 同じ効き方の戦法を 2 つ以上持つときは足し合わせ、この上限で止める（#574）
 ART_CAPS = {
@@ -150,6 +163,11 @@ ART_CAPS = {
   "sunder": 0.0125,
   "ambush": 0.01,
   "hydra": 0.00625,
+  "morph": 0.005,
+  "quake": 0.015,
+  "sixarm": 0.0225,
+  "soar": 0.02,
+  "evileye": 0.001,
 }
 # 数に直した効きの上限
 GUTS_HP = 0.3  # 不屈で踏みとどまる HP（最大 HP の割合。一撃を受ける前の HP を超えない）
@@ -181,6 +199,12 @@ SUNDER_MAX = 0.8  # 破甲で、相手の防御が下がる割合（足し合わ
 AMBUSH_HITS = 3  # 不意で重くなる、自分の初めの一撃の数
 HYDRA_MAX = 0.15  # 九首で、頭 1 つごとに一撃が重くなる割合
 HYDRA_HEADS = 9  # 九首で増える頭の数（一撃が重くなる回数）
+MORPH_MAX = 0.8  # 化身で、かわせるようになる割合
+QUAKE_MAX = 0.6  # 地鳴で、ガードされた一撃が余分に通る割合
+SIXARM_EVERY = 3  # 六臂で、重い一撃を出す間（撃の数）
+SOAR_PERIOD = 5  # 飛翔で舞い上がる間（秒）
+SOAR_MAX = 0.9  # 飛翔で、次の一撃をかわす割合
+EVILEYE_MAX = 0.8  # 凶眼で、相手の回避とガードが下がる割合（足し合わせた分）
 DREAM_DELAY = 2.0  # 夢幻で、相手の攻撃の待ちがのびる秒（眠った相手は、次に攻めるまで、もう眠らない）
 LINE = 40  # 猛進・鉄壁が効き始める能力（要の能力の平均）
 
@@ -246,7 +270,7 @@ def _avg(stats: dict, *keys: str) -> float:
 def resolve(arts: dict, stats: dict) -> dict:
   """自分だけに効く戦法（arts）を、持ち主の能力 stats で数に直す（{guts, dmg_mul, parry, ctr_mul, combo, wall, cover, guile,
   daze, grit, bleed, swift, leech, dread, blitz, foxfire, discern, torrent, pursuit, dream,
-  twin, mirror, grudge, sunder, ambush, hydra}。効かないものは入れない）。"""
+  twin, mirror, grudge, sunder, ambush, hydra, morph, quake, sixarm, soar, evileye}。効かないものは入れない）。"""
   fx: dict = {}
   if v := arts.get("undying"):
     fx["guts"] = min(1.0, v * _avg(stats, "vit", "mob"))
@@ -300,6 +324,16 @@ def resolve(arts: dict, stats: dict) -> dict:
     fx["ambush"] = v * _avg(stats, "art", "wit")
   if v := arts.get("hydra"):
     fx["hydra"] = min(HYDRA_MAX, v * _avg(stats, "vit", "mob"))
+  if v := arts.get("morph"):
+    fx["morph"] = min(MORPH_MAX, v * _avg(stats, "sight", "mob"))
+  if v := arts.get("quake"):
+    fx["quake"] = min(QUAKE_MAX, v * _avg(stats, "vit", "might"))
+  if v := arts.get("sixarm"):
+    fx["sixarm"] = v * _avg(stats, "art", "vit")
+  if v := arts.get("soar"):
+    fx["soar"] = min(SOAR_MAX, v * _avg(stats, "mob", "sight"))
+  if v := arts.get("evileye"):
+    fx["evileye"] = v * _avg(stats, "art", "wit")
   return fx
 
 
@@ -447,6 +481,10 @@ def _refresh(f: dict, t: float, c: dict, k: float = 1.0) -> None:
       f["s"][key] *= 1 - w
   if w := f.get("rent"):  # 相手の破甲で、防御が下がっている（同じく）
     f["s"]["guard"] *= 1 - w
+  if t > 0 and (x := f["fx"].get("evileye")):  # 凶眼: 1 秒ごとに、相手がかわせず、ガードもできなくなっていく
+    f["gaze"] = min(EVILEYE_MAX, x * int(t + 1e-9))
+  if (x := f["fx"].get("soar")) and _due(t, SOAR_PERIOD, c):  # 飛翔: 舞い上がって、相手の次の一撃に備える
+    f.setdefault("ready", {})["soar"] = x
   s = f["s"]
   itv = max(c["mel_cd_min"], c["mel_cd0"] - c["mel_cd"] * s["art"] - c["mel_cd_mob"] * s["mob"])
   itv *= 1 + f.get("slow", 0.0)  # 相手の影縫で、攻撃間隔がのびている（その戦いの間だけ）
@@ -533,16 +571,16 @@ def _boon(f: dict) -> None:
       f["hp"] = min(f["hp_max"], f["hp"] + f["hp_max"] * v)
 
 
-def _boons_due(t: float, c: dict) -> bool:
-  """t 秒（0.1 秒刻み）が、加護の発動する時か（BOON_PERIOD 秒ごと。0 秒は数えない）。"""
+def _due(t: float, period: float, c: dict) -> bool:
+  """t 秒（0.1 秒刻み）が、period 秒ごとの時か（0 秒は数えない）。"""
   n = round(t / c["dt"])
-  return n > 0 and n % round(BOON_PERIOD / c["dt"]) == 0
+  return n > 0 and n % round(period / c["dt"]) == 0
 
 
 def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   """me が op を攻める（攻撃の時が来ていれば）。回避 → ガード → 読み打ち → 命中。HP を書き換える。
   戦法（#584）: 猛進・返刃・残影・連撃・鉄壁・結界・仁王・虚実・不屈と、幻惑・反骨・裂傷・空蝉・吸命（#809）、威圧・瘴気（#828）、
-  看破・奔流・追討・夢幻（#834）、双腕（#838）、水鏡（_land）・執念・破甲・不意・九首（#847）もここで効かせる。
+  看破・奔流・追討・夢幻（#834）、双腕（#838）、水鏡（_land）・執念・破甲・不意・九首（#847）、化身・地鳴・六臂・飛翔・凶眼（#851）もここで効かせる。
   加護（#684）: 剛撃・連閃・奇策（自分の次の一撃）と、流水・金剛（相手が次に受ける一撃）、気合（積み重なった重さ）もここで使う。"""
   if me["cm"] > 0 or me["hp"] <= 0:  # 裂傷の傷で倒れたら、もう攻めない
     return
@@ -565,6 +603,12 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
     rd += gd * x
     gd *= 1 - x
   gd *= 1 - mx.get("daze", 0)  # 幻惑: ガードが減った分は、ふつうに当たる（読み打ちは増えない）
+  if x := me.get("gaze"):  # 凶眼: 相手がかわせず、ガードもできなくなっていく（減った分は、ふつうに当たる）
+    ev *= 1 - x
+    gd *= 1 - x
+  if x := oready.pop("morph", 0.0):  # 化身: 受けたあとの次の一撃を、かわしやすい
+    ev += (1 - ev) * x
+    gd, rd = gd * (1 - x), rd * (1 - x)
   if again:
     ev = gd = 0.0
   dmg = (c["dmg0"] + c["dmg"] * _attack(s, c)) * max(c["guard_min"], 1 - c["mel_guard"] * o["guard"])
@@ -580,6 +624,8 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
     dmg *= 1 + x
   if x := mx.get("hydra"):  # 九首: 攻めるたびに頭が増え、一撃が重い
     dmg *= 1 + x * min(HYDRA_HEADS, me.get("blows", 0))
+  if (x := mx.get("sixarm")) and me.get("blows", 0) % SIXARM_EVERY == SIXARM_EVERY - 1:  # 六臂: 何撃かに 1 度、重い
+    dmg *= 1 + x
   me["blows"] = me.get("blows", 0) + 1  # この戦いで攻めた数（かわされても、ガードされても数える）
   r = rng.random()
   sure = bool(feint) and rng.random() < feint  # 奇策: かわされず、ガードされず、読み打ち
@@ -588,6 +634,8 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   elif r >= ev and "flow" in oready and rng.random() < oready.pop("flow"):
     me["cm"] += FLOW_DELAY  # 流水: かわされなかった一撃を受け流す（反撃はない）。次の一撃が遅れる
     return
+  elif r >= ev and not again and "soar" in oready and rng.random() < oready.pop("soar"):
+    return  # 飛翔: 当たるはずの一撃を、舞い上がってかわす（反撃はない）
   if r >= ev and "adamant" in oready:  # 金剛: かわされなかった一撃が軽い（1 なら打ち消す）
     dmg *= 1 - oready.pop("adamant")
   if r < ev:  # かわされて、反撃を受ける（自分の機動で減る。相手の残影で重い）
@@ -597,7 +645,7 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
       op["cm"] *= 1 - x
       op.setdefault("ready", {})["swift"] = x
   elif r < ev + gd:  # ガード（相手の返刃なら、斬り返される）
-    _land(me, op, dmg * c["gd_through"], rng)
+    _land(me, op, dmg * min(1.0, c["gd_through"] + mx.get("quake", 0)), rng)  # 地鳴: ガードの上から響く
     if (x := ox.get("grit")) and op["hp"] > 0:  # 反骨: 次の一撃が重い
       op.setdefault("ready", {})["grit"] = 1 + x
     if p := ox.get("parry"):
@@ -623,6 +671,8 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
       op["asleep"] = True
     if (k := mx.get("combo")) and op["hp"] > 0 and me["hp"] > 0 and rng.random() < k:  # 連撃: もう一撃
       _land(me, op, dmg, rng)
+  if r >= ev and op["hp"] > 0 and (x := ox.get("morph")):  # 化身: 受けたら姿を変え、次の一撃をかわしやすくなる
+    op.setdefault("ready", {})["morph"] = x
   # 双腕: かわされるかガードされたら、すぐに打ち直す（連閃でもう一撃が決まっていれば、それに任せる）
   if r < ev + gd and me["cm"] > 0 and (x := mx.get("twin")) and rng.random() < x:
     me["cm"], me["again"] = 0.0, True
@@ -666,6 +716,7 @@ def _clear(f: dict) -> None:
     "asleep",
     "blows",
     "rent",
+    "gaze",
     *TEAM_BOONS,
   ):
     f.pop(key, None)
@@ -693,7 +744,7 @@ def fight(a: dict, b: dict, rng: random.Random, coef: dict | None = None) -> dic
       _refresh(f, t, c)
     for i in (0, 1):
       _close_in(F[i], F[1 - i], t, c)
-    if _boons_due(t, c):
+    if _due(t, BOON_PERIOD, c):
       for i in (0, 1):
         _boon(F[i])
     for i in (0, 1):
@@ -752,7 +803,7 @@ def fight_party(party: list[dict], foe: dict, rng: random.Random, coef: dict | N
     for h in party:
       _close_in(h, foe, t, c)
     _close_in(foe, party[target], t, c)
-    if _boons_due(t, c):
+    if _due(t, BOON_PERIOD, c):
       for h in party:
         if h["hp"] > 0:
           _boon(h)

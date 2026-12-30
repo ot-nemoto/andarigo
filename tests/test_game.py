@@ -644,7 +644,7 @@ class TacticTest(unittest.TestCase):
   """戦法を、その大物・主の町の指南所（禁呪は護摩堂）で、同じ型の物の怪の討伐数で覚える（#574・#578）。
   その大物・主を討っていなくてもよい（#659）。枠は戦法 4・禁呪 2 で、最初から空いている（#703）。"""
 
-  FORBIDDEN = {"barrier", "nectar", "leech", "foxfire", "dream", "twin", "hydra"}
+  FORBIDDEN = {"barrier", "nectar", "leech", "foxfire", "evileye", "dream", "twin", "hydra", "soar"}
   ELITE, BOSS = WORLD["season"]["tactics"]["kills"]["elite"], WORLD["season"]["tactics"]["kills"]["boss"]
 
   def trained(self, slain: dict) -> dict:
@@ -662,8 +662,8 @@ class TacticTest(unittest.TestCase):
     self.assertEqual(set(towns), set(WORLD["towns"]))
     self.assertEqual(
       {t for t, n in towns.items() if n == 2},
-      {"kofu", "utsunomiya", "nagano", "hida_takayama", "kanazawa", "hamamatsu", "imaicho"},
-    )  # 主の依頼を貼る町は 7 つ
+      {"kofu", "utsunomiya", "kashima", "nagano", "hida_takayama", "kanazawa", "nanao", "hamamatsu", "imaicho"},
+    )  # 主の依頼を貼る町は 9 つ
 
   def test_learn_by_kills_of_the_type_anywhere(self):
     state = self.trained({"wild_boar": self.ELITE - 2, "jungle_serpent": 1})  # 剛力（坂東と奥羽）
@@ -798,7 +798,7 @@ class TacticTest(unittest.TestCase):
     with mock.patch.object(game, "type_duels", side_effect=duels) as calls:
       got = game.choose_goals(WORLD, state)
     self.assertEqual(got[:3], ["wall", "combo", "hex"])
-    self.assertEqual(calls.call_count, 25 + 24 + 23 + 22)
+    self.assertEqual(calls.call_count, 28 + 27 + 26 + 25)
     self.assertTrue(game.goals_ok(WORLD, got))  # 4 つ。禁呪は入らない
     self.assertEqual(state, before)  # 状態は変えない
 
@@ -871,7 +871,7 @@ class TacticTest(unittest.TestCase):
     state["tactics"] = ["rally", "wall", "parry"]
     self.assertEqual(game.goal_towns(WORLD, state), order("hex", "bind"))
     state["tactics"] = ["rally", "hex", "bind", "wall"]
-    forbidden = ("barrier", "nectar", "leech", "foxfire", "dream", "twin", "hydra")
+    forbidden = ("barrier", "nectar", "leech", "foxfire", "dream", "twin", "soar", "evileye", "hydra")
     self.assertEqual(game.goal_towns(WORLD, state), order(*forbidden))
     state["tactics"] += ["barrier", "nectar"]
     self.assertEqual(game.goal_towns(WORLD, state), [])
@@ -1453,7 +1453,9 @@ class QuestTest(unittest.TestCase):
     state["tactics"] = ["rally", "hex", "nectar"]
     self.assertEqual(game.wanted_tactics(WORLD, state), ["bind", "aegis"])
     state["tactics"] += ["bind", "aegis"]  # 目標がそろえば、空いている枠（禁呪は 2 つまで）のもの
-    self.assertEqual(game.wanted_tactics(WORLD, state), ["barrier", "leech", "foxfire", "dream", "twin", "hydra"])
+    self.assertEqual(
+      game.wanted_tactics(WORLD, state), ["barrier", "leech", "foxfire", "dream", "twin", "soar", "evileye", "hydra"]
+    )
     state["tactics"].append("barrier")  # 戦法 4・禁呪 2 が埋まった
     self.assertEqual(game.wanted_tactics(WORLD, state), [])
     self.assertEqual(game.wanted_tactics(WORLD, hero()), list(game.tactics(WORLD)))  # 目標を決める前は、どれでも
@@ -1649,11 +1651,11 @@ class PartyTest(unittest.TestCase):
     self.assertEqual(board_of(guild, "boss"), [])  # 討たれないまま眠った
     self.assertEqual(guild["areas"]["bando"]["elites"], 0)
 
-  def test_two_bosses_of_an_area_take_turns(self):
-    """主が 2 体いる地方では、大物が wake_after 体討たれるたびに、長く眠っているほうが 1 体だけ目覚める（#828）。"""
+  def test_bosses_of_an_area_take_turns(self):
+    """主が何体もいる地方では、大物が wake_after 体討たれるたびに、長く眠っているほうから 1 体だけ目覚める（#828。3 体目の夜刀神は #851）。"""
     need = WORLD["season"]["combat"]["party"]["boss"]["wake_after"]
     towns = {b["id"]: b["town"] for b in WORLD["bosses"].values() if b["area"] == "bando"}
-    self.assertEqual(set(towns), {"den_lord", "kyubi"})
+    self.assertEqual(set(towns), {"den_lord", "kyubi", "yato_no_kami"})
     guild, got = game.new_guild(), []
     guild["areas"] = {"bando": {"elites": need, "woke": "2026-12-01"}}  # 前の形式（主ごとの日がない）
     for k in range(4):
@@ -1665,7 +1667,7 @@ class PartyTest(unittest.TestCase):
       self.assertEqual(guild["areas"]["bando"]["elites"], 0)
       self.assertEqual(guild["areas"]["bando"]["bosses"][now[0]], day.isoformat())
       guild["areas"]["bando"]["elites"] = need
-    self.assertEqual(got, ["den_lord", "kyubi", "den_lord", "kyubi"])
+    self.assertEqual(got, ["den_lord", "kyubi", "yato_no_kami", "den_lord"])
 
   def test_auction_gives_a_party_quest_to_one_by_lot(self):
     """何人かが大物を望んだら、くじで 1 人に決まる。外れた人は、ほかの依頼を選び直す（#726）。"""

@@ -324,9 +324,12 @@ class ValidateTest(unittest.TestCase):
       self.assertTrue(p["en"])
     self.assertEqual(
       {world["places"][t]["area"] for t in world["towns"]},
-      {"bando", "tosan", "tokai", "hokuriku", "kinai", "saigoku", "shikoku", "kyushu", "pacific"},
+      {"bando", "tosan", "tokai", "hokuriku", "kinai", "saigoku", "shikoku", "kyushu", "pacific", "inland_sea"},
     )
     self.assertEqual(world["places"]["oshima"]["area"], "pacific")
+    self.assertEqual(world["places"]["sumoto"]["area"], "inland_sea")  # 淡路は、四国ではなく内海（#881）
+    shikoku = {t for t in world["towns"] if world["places"][t]["area"] == "shikoku"}
+    self.assertEqual(shikoku, {"shozui", "yuzuki", "oko"})
     # 霊場は海域を地方にもてない。町でも、ない海域は書けない
     dungeon = next(i for i, p in enumerate(RAW["map"]["places"]) if p["type"] == "dungeon")
     self.assertError(lambda r: r["map"]["places"][dungeon].update(area="pacific"), ["area", "地方"])
@@ -860,8 +863,9 @@ class BattleDataTest(unittest.TestCase):
     self.assertEqual([e for e in errors_after(closed_area_without_stat) if "dojo" in e], [])
     self.assertError(lambda r: dojo(r)["stats"].update(bando="luck"), ["dojo", "stats"])
     self.assertError(lambda r: dojo(r)["stats"].update(moon="might"), ["dojo", "stats"])  # 地方・海域でない
-    self.assertError(lambda r: dojo(r)["stats"].update(inland_sea="might"), ["dojo", "stats"])  # 町のない海域
+    self.assertError(lambda r: dojo(r)["stats"].update(south_sea="might"), ["dojo", "stats"])  # 町のない海域
     self.assertError(lambda r: dojo(r)["stats"].pop("pacific"), ["dojo", "stats", "oshima"])  # 大島の地方（#669）
+    self.assertError(lambda r: dojo(r)["stats"].pop("inland_sea"), ["dojo", "stats", "sumoto"])  # 洲本の地方（#881）
     for bad in (-1, "3", True, None, float("inf"), float("nan")):  # 高い能力の重み（#682・#776）
       self.assertError(lambda r, bad=bad: dojo(r).update(top_weight=bad), ["dojo", "top_weight"])
     for bad in (0, 9, 2.5, "3", True, None):  # 学びやすい能力の数

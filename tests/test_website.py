@@ -886,7 +886,7 @@ class PagesTest(unittest.TestCase):
     # タブの並びは物の怪のページと同じ: 陸の地方（開いた町のある地方が先）のあとに海域（#671）
     tabs = re.findall(r'role="tab"[^>]*>([^<]+)', html)
     self.assertEqual(
-      tabs, ["坂東", "東山", "東海", "北陸", "畿内", "中国", "四国", "九州", "奥羽", "蝦夷", "琉球", "大海"]
+      tabs, ["坂東", "東山", "東海", "北陸", "畿内", "中国", "四国", "九州", "奥羽", "蝦夷", "琉球", "大海", "内海"]
     )
     monster_tabs = re.findall(r'role="tab"[^>]*>([^<]+)', website.build_monsters(WORLD))
     self.assertEqual(tabs, [t for t in monster_tabs if t in tabs])
@@ -896,6 +896,11 @@ class PagesTest(unittest.TestCase):
       re.findall(r'class="card[^"]*" id="(\w+)"', pacific), ["oshima", "kozushima", "miyakejima", "hachijojima"]
     )
     self.assertIn("<th>祠</th><td>なし</td>", pacific.split('id="kozushima"')[1])
+    # 洲本は、四国ではなく内海の町（#881）。祠はない
+    inland = html.split('id="panel-inland_sea"')[1].split("</section>")[0]
+    self.assertEqual(re.findall(r'class="card[^"]*" id="(\w+)"', inland), ["sumoto"])
+    self.assertIn("<th>祠</th><td>なし</td>", inland)
+    self.assertNotIn('id="sumoto"', html.split('id="panel-shikoku"')[1].split("</section>")[0])
     self.assertNotIn('id="oshima"', html.split('id="panel-tokai"')[1].split("</section>")[0])
     self.assertEqual(edo.count('class="sk art"'), 0)  # 道場は特性だけ（戦法は指南所。#671）
     edo_shinanjo = re.search(r"<th>指南所</th><td>(.*?)</td>", card).group(1)

@@ -157,6 +157,22 @@ MARKS = {
     "王冠と横一文字",
     '<g transform="translate(32 32) scale(0.84) translate(-32 -32)"><path fill-rule="evenodd" d="M11 21L24 27 32 12 40 27 53 21 46 40H18ZM32 26L37 32 32 37 27 32ZM20 44H44L41 50H23Z"/></g>',
   ),
+  "yamamoto_gorozaemon": (
+    "魔物の木槌",
+    '<g transform="translate(32 32) scale(0.96) translate(-32 -32)"><g transform="rotate(38 32 32)"><path fill-rule="evenodd" d="M15 15H49V31H15ZM19 18V28H22V18ZM42 18V28H45V18Z"/><path d="M29 33H35V54H29Z"/></g></g>',
+  ),
+  "heike_onryo": (
+    "蝶と鬼火",
+    '<g transform="translate(32 32) scale(0.96) translate(-32 -32)"><path fill-rule="evenodd" d="M30 30Q24 13 12 15Q8 27 18 33Q12 40 19 47Q28 46 30 36ZM19 21Q24 22 25 28Q19 28 19 21Z"/><g transform="translate(64 0) scale(-1 1)"><path fill-rule="evenodd" d="M30 30Q24 13 12 15Q8 27 18 33Q12 40 19 47Q28 46 30 36ZM19 21Q24 22 25 28Q19 28 19 21Z"/></g><path d="M32 38Q32 43 36 47A5.500 5.500 0 1 1 27 47Q31 44 32 38Z"/></g>',
+  ),
+  "yagyo_san": (
+    "首切れ馬の蹄",
+    '<g transform="translate(32 32) scale(1) translate(-32 -32)"><path fill-rule="evenodd" d="M32 11Q50 12 50 32Q50 44 43 52L35 48Q41 40 41 32Q41 21 32 21Q23 21 23 32Q23 40 29 48L21 52Q14 44 14 32Q14 12 32 11Z"/><path d="M32 27A5 5 0 1 0 32 37A5 5 0 1 0 32 27Z"/></g>',
+  ),
+  "yakusa_ikazuchi": (
+    "八つの雷",
+    '<g transform="translate(32 32) scale(0.84) translate(-32 -32)"><g transform="rotate(0 32 32)"><path d="M34 7L26 17H31L28 25L38 14H33Z"/></g><g transform="rotate(45 32 32)"><path d="M34 7L26 17H31L28 25L38 14H33Z"/></g><g transform="rotate(90 32 32)"><path d="M34 7L26 17H31L28 25L38 14H33Z"/></g><g transform="rotate(135 32 32)"><path d="M34 7L26 17H31L28 25L38 14H33Z"/></g><g transform="rotate(180 32 32)"><path d="M34 7L26 17H31L28 25L38 14H33Z"/></g><g transform="rotate(225 32 32)"><path d="M34 7L26 17H31L28 25L38 14H33Z"/></g><g transform="rotate(270 32 32)"><path d="M34 7L26 17H31L28 25L38 14H33Z"/></g><g transform="rotate(315 32 32)"><path d="M34 7L26 17H31L28 25L38 14H33Z"/></g><path d="M32 26A6 6 0 1 0 32 38A6 6 0 1 0 32 26Z"/></g>',
+  ),
   "ura": (
     "鬼ノ城",
     '<g transform="translate(32 32) scale(0.91) translate(-32 -32)"><path fill-rule="evenodd" d="M14 24L32 11 50 24H42L52 34H12L22 24Z M20 38H44V49H36V41H28V49H20Z"/></g>',

@@ -260,6 +260,19 @@ class RoadsMainTest(unittest.TestCase):
       [("北の町", "東の町", "road"), ("北の町", "南の町", "road"), ("東の洞", "東の町", "trail")],
     )
 
+  def test_roads_go_through_the_written_points(self):
+    """通る点（places.VIA）を書いた道は、その点を通り、長さも遠回りのぶん長い（#849）。"""
+    plain = self.run_roads()[0]
+    (x0, y0), (x1, y1) = plain["path"][0], plain["path"][-1]
+    via = ((x0 + x1) / 2, (y0 + y1) / 2 + 20)
+    with mock.patch.object(roads, "VIA", {("北の町", "東の町"): [via]}):
+      out = self.run_roads()[0]
+    self.assertEqual((out["path"][0], out["path"][-1]), (plain["path"][0], plain["path"][-1]))
+    near = [p for p in out["path"] if abs(p[0] - via[0]) <= roads.STEP and abs(p[1] - via[1]) <= roads.STEP]
+    self.assertEqual(len(near), 1)
+    self.assertGreater(out["km"], plain["km"])
+    self.assertGreater(out["cost"], plain["cost"])
+
   def test_roads_have_costs_lengths_and_paths_on_land(self):
     kind = toy_kind()
     for r in self.run_roads():

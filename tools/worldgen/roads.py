@@ -1,6 +1,7 @@
 """地形の通りにくさから、街道（places.LAND_ROADS）と霊場への道（places.TRAILS）の線を作る。
 
 - 町・霊場ごとに、地形のマス目でダイクストラ（通りにくさの合計が最小の道）
+- 通る点（places.VIA）が書いてあれば、そこを順に通る
 - 道の長さ（km）は、間引いた線の長さから出す（行動回数は actions.py が km から換算する）
 - 浅い海（海峡）は、とても通りにくいが渡れる（関門の海峡など）
 使い方: python roads.py  → .cache/roads.json
@@ -13,7 +14,7 @@ import math
 import grid
 import japan
 import paths
-from places import DUNGEONS, LAND_ROADS, TOWNS, TRAILS
+from places import DUNGEONS, LAND_ROADS, TOWNS, TRAILS, VIA
 
 STEP = grid.STEP
 kind, G = paths.kind()
@@ -134,15 +135,18 @@ def length_km(pts):
 
 def main():
   spots = {n: (x, y) for n, x, y in TOWNS + DUNGEONS}
-  cells = {n: cell(x, y) for n, (x, y) in spots.items()}
   roads = []
   for routes, kind in ((LAND_ROADS, "road"), (TRAILS, "trail")):
     for a, b in routes:
-      dist, prev = dijkstra(*spots[a], [cells[b]], TRAIL_COST if kind == "trail" else None)
-      if cells[b] not in dist:
-        raise SystemExit(f"{a} から {b} へ陸で行けません")
-      pts = simplify(path(prev, cells[a], cells[b]))
-      roads.append({"from": a, "to": b, "cost": round(dist[cells[b]]), "km": length_km(pts), "path": pts, "kind": kind})
+      stops = [spots[a], *VIA.get((a, b), []), spots[b]]
+      total, pts = 0.0, []
+      for start, goal in zip(stops, stops[1:]):
+        dist, prev = dijkstra(*start, [cell(*goal)], TRAIL_COST if kind == "trail" else None)
+        if cell(*goal) not in dist:
+          raise SystemExit(f"{a} から {b} へ陸で行けません")
+        total += dist[cell(*goal)]
+        pts = pts[:-1] + simplify(path(prev, cell(*start), cell(*goal)))  # 通る点は 1 度だけ
+      roads.append({"from": a, "to": b, "cost": round(total), "km": length_km(pts), "path": pts, "kind": kind})
   with open(paths.ROADS, "w", encoding="utf-8") as f:
     json.dump(roads, f, ensure_ascii=False, indent=1)
 

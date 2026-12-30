@@ -22,7 +22,7 @@ GUILD_PATH = common.ROOT / ".state" / "guild.json"
 # 加わったもののふと、これまでの名前（ID → 名前の一覧。最後が今の名前）。状態のファイルが消えたもののふを
 # 新しく加わったと取り違えないためと、名前を変えたあとも日誌に残る前の名前を今の名前で出すため
 MEMBERS_PATH = common.ROOT / ".state" / "members.json"
-MAX_HEROES = 70  # 同時に冒険できるもののふの数（名簿の行の数）
+MAX_HEROES = 90  # 同時に冒険できるもののふの数（名簿の行の数）
 NAME_WIDTH_MAX = 8  # 名前の表示幅（全角 = 2）
 TITLE_WIDTH_MAX = W.TITLE_WIDTH_MAX  # 二つ名の表示幅（「〜の」まで含める）
 HERO_ID = re.compile(r"h[1-9][0-9]*")
@@ -30,7 +30,7 @@ HERO_ID = re.compile(r"h[1-9][0-9]*")
 IMG_DIR = common.ROOT / "assets" / "img"
 PORTRAIT_WIDTHS = (176, 352)
 IMG_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
-ROSTER_KEYS = {"id", "name", "title", "portrait", "background"}
+ROSTER_KEYS = {"id", "name", "title", "portrait", "background", "start"}
 NAME_MARKS = (
   "・",
   "/",
@@ -50,7 +50,7 @@ def roster_errors(world: dict, data) -> list[str]:
   """名簿の誤りの一覧（空なら問題なし）。"""
   rows = data.get("heroes") if isinstance(data, dict) else None
   if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
-    return ['roster.json は {"heroes": [{id, name, title, portrait, background}, ...]} の形にしてください']
+    return ['roster.json は {"heroes": [{id, name, title, portrait, background, start}, ...]} の形にしてください']
   errors = []
   ids, names, portraits = set(), set(), set()
   for i, row in enumerate(rows, 1):
@@ -85,6 +85,8 @@ def roster_errors(world: dict, data) -> list[str]:
       errors.append(
         f"{where}: title の表示幅は {TITLE_WIDTH_MAX} まで（全角 {TITLE_WIDTH_MAX // 2} 文字）にしてください"
       )
+    if "start" in row and (not isinstance(row["start"], str) or row["start"] not in world["towns"]):
+      errors.append(f"{where}: start（最初の町）は、開放した町の ID にしてください（例: edo）")
     errors += image_errors(where, row, portraits)
   if len(rows) > MAX_HEROES:
     errors.append(f"roster.json: もののふは {MAX_HEROES} 人までです（今は {len(rows)} 人）")
@@ -234,8 +236,10 @@ def apply_roster(world: dict, row: dict, state: dict, rename=None) -> None:
 
 
 def new_state(world: dict, row: dict) -> dict:
-  """名簿に足したもののふの、最初の状態。"""
+  """名簿に足したもののふの、最初の状態。名簿に start（最初の町）があれば、その町から始める（#855。なければ game.start_town）。"""
   state = game.new_state(world, row["id"], row["name"])
+  if "start" in row:
+    state.update(place=row["start"], home_town=row["start"])
   apply_roster(world, row, state)
   return state
 

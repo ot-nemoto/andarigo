@@ -249,6 +249,11 @@ ART_OWNER = {
   "sunder": "名将",
   "ambush": "兵法者",
   "hydra": "猛将",
+  "morph": "忍び",
+  "quake": "猛将",
+  "sixarm": "剣豪",
+  "soar": "忍び",
+  "evileye": "兵法者",
 }
 
 
@@ -882,6 +887,101 @@ class ArtTest(unittest.TestCase):
     B._clear(me)
     self.assertNotIn("blows", me)
 
+  def test_morph_dodges_after_being_hit(self):
+    """化身（#851）: 一撃を受けると、次の一撃を、かわせるはずのない割合のうち value×(見切＋機動)÷2 だけかわす。1 度で使い切る。"""
+    st = TYPES["忍び"]
+    x = 0.002 * (st["sight"] + st["mob"]) / 2
+    self.assertAlmostEqual(B.resolve({"morph": 0.002}, st)["morph"], x)
+    self.assertEqual(B.resolve({"morph": 1.0}, st)["morph"], B.MORPH_MAX)
+    me, op = B.fighter(TYPES["剣豪"]), B.fighter(st, arts={"morph": 0.002})
+    ev, gd, _ = self.rates(me, op)
+    more = ev + (1 - ev) * x
+    self.assertGreater(self.hit(me, op, FixedRng(ev + 0.001))[0], 0)  # まだ受けていないので、ふだんの割合
+    self.assertEqual(op["ready"]["morph"], x)
+    self.assertEqual(self.hit(me, op, FixedRng(more - 0.001))[0], 0)
+    self.assertNotIn("morph", op["ready"])  # かわしても使い切る
+    self.hit(me, op, FixedRng(ev + gd / 2))  # ガードしたときも、受けたうちに入る
+    self.assertEqual(op["ready"]["morph"], x)
+    self.assertGreater(self.hit(me, op, FixedRng(more + 0.001))[0], 0)  # かわしそこねたら、また姿を変える
+    self.assertEqual(op["ready"]["morph"], x)
+    B._clear(op)
+    self.assertNotIn("ready", op)
+
+  def test_quake_goes_through_the_guard(self):
+    """地鳴（#851）: ガードされた一撃が、value×(体力＋武力)÷2 の割合だけ多く通る。ガードされなければ変わらない。"""
+    st, foe = TYPES["猛将"], TYPES["名将"]
+    x = 0.006 * (st["vit"] + st["might"]) / 2
+    self.assertEqual(B.resolve({"quake": 1.0}, st)["quake"], B.QUAKE_MAX)
+    plain, me = B.fighter(st), B.fighter(st, arts={"quake": 0.006})
+    ev, gd, _ = self.rates(plain, B.fighter(foe))
+    a, b = (self.hit(f, B.fighter(foe), FixedRng(ev + gd / 2))[0] for f in (plain, me))
+    through = B.DEFAULT_COEF["gd_through"]
+    self.assertAlmostEqual(b, a * (through + x) / through)
+    a, b = (self.hit(f, B.fighter(foe), FixedRng(0.999))[0] for f in (plain, me))
+    self.assertAlmostEqual(b, a)
+
+  def test_sixarm_strikes_hard_every_third(self):
+    """六臂（#851）: SIXARM_EVERY 撃ごとに、一撃が (1 + value×(武芸＋体力)÷2) 倍。かわされたものも数える。"""
+    st = TYPES["剣豪"]
+    k = 1 + 0.009 * (st["art"] + st["vit"]) / 2
+    base = self.hit(B.fighter(st), B.fighter(TYPES["軍師"]), FixedRng(0.999))[0]
+    me = B.fighter(st, arts={"sixarm": 0.009})
+    self.assertEqual(B.SIXARM_EVERY, 3)
+    for miss, want in ((True, 0), (False, 1), (False, k), (False, 1), (False, 1), (True, 0), (False, 1)):
+      op = B.fighter(TYPES["軍師"])
+      got = self.hit(me, op, FixedRng(self.rates(me, op)[0] - 0.001 if miss else 0.999))[0]
+      self.assertAlmostEqual(got, base * want)
+    B._clear(me)  # 次の戦いでは、また初めから
+    self.assertAlmostEqual(self.hit(me, B.fighter(TYPES["軍師"]), FixedRng(0.999))[0], base)
+
+  def test_soar_dodges_a_blow_every_period(self):
+    """禁呪・飛翔（#851）: SOAR_PERIOD 秒ごとに、次に当たるはずの一撃を value×(機動＋見切)÷2 の割合でかわす。反撃はしない。"""
+    st = TYPES["忍び"]
+    x = 0.005 * (st["mob"] + st["sight"]) / 2
+    c = B.DEFAULT_COEF
+    self.assertAlmostEqual(B.resolve({"soar": 0.005}, st)["soar"], x)
+    self.assertEqual(B.resolve({"soar": 1.0}, st)["soar"], B.SOAR_MAX)
+    me, op = B.fighter(TYPES["剣豪"]), B.fighter(st, arts={"soar": 0.005})
+    B._refresh(op, 0.0, c)
+    self.assertNotIn("soar", op.get("ready", {}))  # 戦いの初めは、まだ舞い上がらない
+    op["fx"]["soar"] = 1.0
+    B._refresh(op, B.SOAR_PERIOD, c)
+    self.assertEqual(
+      self.hit(me, op, FixedRng(self.rates(me, op)[0] - 0.001))[0], 0
+    )  # ふつうにかわしたときは、使わない
+    self.assertIn("soar", op["ready"])
+    self.assertEqual(self.hit(me, op, FixedRng(0.999)), (0, 0))  # 当たるはずの一撃をかわし、反撃はしない
+    self.assertNotIn("soar", op["ready"])
+    self.assertGreater(self.hit(me, op, FixedRng(0.999))[0], 0)  # 次の SOAR_PERIOD 秒までは、1 度だけ
+    op["fx"]["soar"] = 0.5
+    B._refresh(op, B.SOAR_PERIOD * 2, c)
+    self.assertGreater(self.hit(me, op, FixedRng(0.999))[0], 0)  # かわしそこねても使い切る
+    self.assertNotIn("soar", op["ready"])
+
+  def test_evileye_dulls_the_dodge_and_the_guard(self):
+    """禁呪・凶眼（#851）: 1 秒ごとに、相手がかわす・ガードする割合が value×(武芸＋軍略)÷2 ずつ下がる（上限あり）。"""
+    st, foe = TYPES["兵法者"], TYPES["名将"]
+    x = 0.0004 * (st["art"] + st["wit"]) / 2
+    c = B.DEFAULT_COEF
+    self.assertAlmostEqual(B.resolve({"evileye": 0.0004}, st)["evileye"], x)
+    me = B.fighter(st, arts={"evileye": 0.0004})
+    B._refresh(me, 0.9, c)
+    self.assertEqual(me["gaze"], 0)
+    B._refresh(me, 10.0, c)
+    self.assertAlmostEqual(me["gaze"], 10 * x)
+    ev, gd, _ = self.rates(me, B.fighter(foe))  # 疲れたあとの、凶眼がないときの割合
+    k = 1 - 10 * x
+    ev2, gd2 = ev * k, gd * k
+    self.assertGreater(self.hit(me, B.fighter(foe), FixedRng(ev2 + gd2 + 0.001))[0], 0)
+    full = self.hit(me, B.fighter(foe), FixedRng(0.999))[0]
+    self.assertAlmostEqual(self.hit(me, B.fighter(foe), FixedRng(ev2 + gd2 / 2))[0], full * c["gd_through"])
+    self.assertAlmostEqual(self.hit(me, B.fighter(foe), FixedRng(ev2 + 0.001))[0], full * c["gd_through"])
+    self.assertEqual(self.hit(me, B.fighter(foe), FixedRng(ev2 - 0.001))[0], 0)
+    B._refresh(me, 1e6, c)
+    self.assertEqual(me["gaze"], B.EVILEYE_MAX)
+    B._clear(me)
+    self.assertNotIn("gaze", me)
+
   def test_aegis_takes_the_damage_first(self):
     """護法（#767）: 戦いの初めに、最大 HP の value×(気力＋機動)÷2 の守りが付き、ダメージを先に引き受ける。戦いごとに付け直す。"""
     me = TYPES["僧兵"]
@@ -925,7 +1025,7 @@ class BoonTest(unittest.TestCase):
 
   def test_boons_come_every_period(self):
     c = B.DEFAULT_COEF
-    due = [round(k * c["dt"], 1) for k in range(0, 201) if B._boons_due(k * c["dt"], c)]
+    due = [round(k * c["dt"], 1) for k in range(0, 201) if B._due(k * c["dt"], B.BOON_PERIOD, c)]
     self.assertEqual(due, [5.0, 10.0, 15.0, 20.0])  # 0 秒は数えない。回数の上限はない
 
   def armed(self, kind: str, **boons: float) -> dict:

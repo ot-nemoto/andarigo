@@ -69,6 +69,26 @@
   {"id": "h67", "name": "音吉", "portrait": "male-78-kaorigi", "background": "11-willow-swallow"},
   {"id": "h68", "name": "久兵衛", "portrait": "male-99-zenkai", "background": "10-maple-deer"},
   {"id": "h69", "name": "弥太郎", "portrait": "male-115-minekage", "background": "06-peony-butterflies"},
-  {"id": "h70", "name": "鹿之助", "portrait": "male-91-shishimaru", "background": "01-pine-crane"}
+  {"id": "h70", "name": "鹿之助", "portrait": "male-91-shishimaru", "background": "01-pine-crane"},
+  {"id": "h71", "name": "小夜", "portrait": "female-04-fuji", "background": "05-iris-bridge", "start": "nanao"},
+  {"id": "h72", "name": "彦四郎", "portrait": "male-57-kanoko", "background": "07-clover-boar", "start": "kashima"},
+  {"id": "h73", "name": "常吉", "portrait": "male-33-susutake", "background": "09-chrysanthemum-cup", "start": "ichijodani"},
+  {"id": "h74", "name": "寅吉", "portrait": "male-52-tetsusabi", "background": "01-pine-crane", "start": "tsuruga"},
+  {"id": "h75", "name": "千鶴", "portrait": "female-28-tsukikage", "background": "02-plum-warbler", "start": "kanazawa"},
+  {"id": "h76", "name": "お駒", "portrait": "female-10-momiji", "background": "03-cherry-curtain", "start": "kasugayama"},
+  {"id": "h77", "name": "八重", "portrait": "female-16-tsubaki", "background": "04-wisteria-cuckoo", "start": "tateyama"},
+  {"id": "h78", "name": "源八", "portrait": "male-41-yakisugi", "background": "05-iris-bridge", "start": "osaka"},
+  {"id": "h79", "name": "お蓮", "portrait": "female-20-misora", "background": "06-peony-butterflies", "start": "imaicho"},
+  {"id": "h80", "name": "慎之助", "portrait": "male-103-kohakuji", "background": "07-clover-boar", "start": "azuchi"},
+  {"id": "h81", "name": "雪乃", "portrait": "female-26-asagi", "background": "09-chrysanthemum-cup", "start": "kashima"},
+  {"id": "h82", "name": "留三", "portrait": "male-44-fumizuki", "background": "10-maple-deer", "start": "nanao"},
+  {"id": "h83", "name": "お菊", "portrait": "female-09-kiku", "background": "11-willow-swallow", "start": "tsuruga"},
+  {"id": "h84", "name": "兵吾", "portrait": "male-118-minato", "background": "12-paulownia-phoenix", "start": "ichijodani"},
+  {"id": "h85", "name": "梓", "portrait": "female-17-wakana", "background": "01-pine-crane", "start": "kasugayama"},
+  {"id": "h86", "name": "竹蔵", "portrait": "male-120-kaishin", "background": "02-plum-warbler", "start": "tateyama"},
+  {"id": "h87", "name": "志乃", "portrait": "female-18-ayame", "background": "03-cherry-curtain", "start": "nanao"},
+  {"id": "h88", "name": "茂助", "portrait": "male-94-hokuto", "background": "04-wisteria-cuckoo", "start": "kanazawa"},
+  {"id": "h89", "name": "お松", "portrait": "female-22-kari", "background": "05-iris-bridge", "start": "ichijodani"},
+  {"id": "h90", "name": "勝之進", "portrait": "male-63-aogiri", "background": "06-peony-butterflies", "start": "kashima"}
  ]
 }

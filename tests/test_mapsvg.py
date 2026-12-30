@@ -61,7 +61,9 @@ class RenderTest(unittest.TestCase):
     expected.append([pos["nagano"], pos["togakushi"]])
     expected.append([pos["hida_takayama"], pos["kuraiyama"]])
     expected.append([pos["kanazawa"], pos["hakusan"]])
-    # 秋葉山は #345、熊野は #809、日光は #828、戸隠山は #834、位山は #838、白山は #847
+    expected.append([pos["nanao"], pos["sekidozan"]])
+    expected.append([pos["kashima"], pos["tsukuba"]])
+    # 秋葉山は #345、熊野は #809、日光は #828、戸隠山は #834、位山は #838、白山は #847、石動山・筑波山は #851
     self.assertEqual(trails, sorted(expected, key=str))
 
   def test_dungeon_title_tells_the_way(self):
@@ -76,7 +78,8 @@ class RenderTest(unittest.TestCase):
       way = f"{places[trail['to']]['name']}から山道 {trail['distance']}"
       self.assertEqual(title(p["id"]), f"{p['name']}（霊場）{p['region']}。{way}")
     self.assertLessEqual(
-      {"fuji", "akiba", "kumano", "nikko", "togakushi", "kuraiyama", "hakusan"}, {t["from"] for t in WORLD["trails"]}
+      {"fuji", "akiba", "kumano", "nikko", "togakushi", "kuraiyama", "hakusan", "sekidozan", "tsukuba"},
+      {t["from"] for t in WORLD["trails"]},
     )  # 主のいる霊場は山道がある
     aso = places["aso"]
     self.assertEqual(title("aso"), f"{aso['name']}（霊場）{aso['region']}")  # 山道が通れない霊場は、行き方を出さない

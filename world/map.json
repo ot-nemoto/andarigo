@@ -681,7 +681,7 @@
    "en": "Mount Kurai",
    "area": "tosan",
    "region": "飛騨",
-   "pos": [922,578],
+   "pos": [914,576],
    "label": "left"
   },
   {
@@ -1099,8 +1099,8 @@
    "to": "hida_takayama",
    "distance": 5,
    "kind": "trail",
-   "terrain": [["forest",59],["mountain",27]],
-   "path": [[923,579],[929,575],[945,575],[965,555]]
+   "terrain": [["forest",58],["mountain",27]],
+   "path": [[915,577],[943,577],[965,555]]
   },
   {
    "from": "akiba",

@@ -274,7 +274,7 @@ class ValidateTest(unittest.TestCase):
       r["map"]["starts"] = ["kumano"]
 
     self.assertError(change, ["starts", "kumano"])
-    self.assertError(lambda r: r["map"].update(starts=["hiroshima"]), ["starts", "hiroshima", "開放"])
+    self.assertError(lambda r: r["map"].update(starts=["hakata"]), ["starts", "hakata", "開放"])
 
   def test_bad_areas_are_reported_not_crashed(self):
     self.assertError(lambda r: r["map"].update(areas=None), ["areas"])
@@ -323,7 +323,8 @@ class ValidateTest(unittest.TestCase):
       self.assertIn(p["area"], {**world["areas"], **world["seas"]} if p["type"] == "town" else world["areas"])
       self.assertTrue(p["en"])
     self.assertEqual(
-      {world["places"][t]["area"] for t in world["towns"]}, {"bando", "tosan", "tokai", "hokuriku", "kinai", "pacific"}
+      {world["places"][t]["area"] for t in world["towns"]},
+      {"bando", "tosan", "tokai", "hokuriku", "kinai", "saigoku", "pacific"},
     )
     self.assertEqual(world["places"]["oshima"]["area"], "pacific")
     # 霊場は海域を地方にもてない。町でも、ない海域は書けない
@@ -1013,6 +1014,13 @@ class BattleDataTest(unittest.TestCase):
       "chota_mujina": (60, 45, 70, 55, 55, 110, 45, 90),
       "yato_no_kami": (70, 50, 70, 150, 60, 50, 140, 50),
       "ecchu_kecho": (75, 45, 75, 65, 65, 145, 45, 125),
+      "ura": (40, 140, 125, 45, 80, 30, 35, 35),  # 西国の 7 体は #860
+      "orochi_child": (45, 45, 85, 30, 145, 115, 35, 30),
+      "yamamoto_gorozaemon": (130, 45, 60, 55, 60, 45, 100, 35),
+      "heike_onryo": (125, 45, 85, 45, 110, 45, 40, 35),
+      "yagyo_san": (45, 40, 80, 50, 55, 130, 35, 95),
+      "yakusa_ikazuchi": (160, 60, 80, 45, 80, 50, 125, 40),
+      "inugami_gyobu": (75, 50, 15, 180, 50, 40, 180, 50),
       "kyubi": (143, 76, 75, 30, 79, 45, 147, 45),
       "nue": (129, 20, 26, 72, 49, 77, 133, 24),
       "tenryu_serpent": (39, 57, 76, 28, 95, 137, 72, 26),

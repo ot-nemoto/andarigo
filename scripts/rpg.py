@@ -229,7 +229,7 @@ def advance_heroes(
   return errors
 
 
-GOALS_PER_RUN = 10  # 1 回の実行で目標の戦法を決める人数（1 人に数秒かかるので分ける。残りは次の実行で決める。#776）
+GOALS_PER_RUN = 5  # 1 回の実行で目標の戦法を決める人数（1 人に 30 秒ほど。残りは次の実行で決める。#776・#862）
 
 
 def advance_all(

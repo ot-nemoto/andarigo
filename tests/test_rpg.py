@@ -17,6 +17,7 @@ import website  # noqa: E402
 
 WORLD = rpg.load_world()
 DAY = date(2026, 12, 1)
+CHOOSE_GOALS = game.choose_goals  # 本物（HeroesTest では、模擬戦をしない light_goals に差し替える）
 
 
 def load(hero_id):
@@ -60,6 +61,11 @@ def row(n, name, title=""):
   return {"id": f"h{n}", "name": name, "title": title}
 
 
+def light_goals(world, state):
+  """目標の戦法を、模擬戦をせずに決める（選べるものの先頭から）。"""
+  return game.goal_pool(world)[: game.tactic_size(world, "elite")]
+
+
 class HeroesTest(unittest.TestCase):
   """名簿・状態を一時ディレクトリに向けて、main を動かす。"""
 
@@ -72,7 +78,8 @@ class HeroesTest(unittest.TestCase):
       (store, "HERO_DIR", self.dir / "heroes"),
       (store, "GUILD_PATH", self.dir / "guild.json"),
       (store, "MEMBERS_PATH", self.dir / "members.json"),
-      (game, "GOAL_TRIALS", 1),  # 目標の戦法を選ぶ戦いを減らして速くする（選び方は test_game）
+      (game, "choose_goals", light_goals),  # 目標の戦法を選ぶ模擬戦は、しない（選び方は test_game。#875）
+      (game, "SWAP_TRIALS", 5),  # スキルを付け替えるか決める模擬戦も、少なくする
     ):
       patcher = mock.patch.object(module, target, value)
       patcher.start()
@@ -118,10 +125,10 @@ class HeroesTest(unittest.TestCase):
         tactics=["wall", "nectar"], blessings=["bando"], skills=[{"stat": "might", "kind": "flat", "value": 9}]
       )
       store.hero_state_path(h).write_text(json.dumps(state), encoding="utf-8")
-    real = game.choose_goals
     with (
       mock.patch.object(rpg, "GOALS_PER_RUN", 2),
-      mock.patch.object(game, "choose_goals", side_effect=real) as choose,
+      mock.patch.object(game, "choose_goals", side_effect=CHOOSE_GOALS) as choose,  # 本物で決める
+      mock.patch.object(game, "GOAL_TRIALS", 1),
     ):
       self.run_main(["--batch", "duel", "--date", "2026-12-01"])
       self.assertEqual([bool(load(h)["goals"]) for h in ("h1", "h2", "h3")], [True, True, False])

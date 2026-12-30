@@ -72,6 +72,14 @@ FADE = ("guard", "might", "art", "mob", "wit", "sight")  # 疲れで落ちる能
 #                     DREAM_DELAY 秒のびる（次に攻めるまで、重ねて眠らない。禁呪。持ち主だけ。#834）
 #   twin       双腕   一撃がかわされるかガードされると、value×(武力＋武芸)÷2 の割合で、すぐに打ち直す
 #                     （TWIN_MAX まで。打ち直しは、かわされず、ガードされない。禁呪。持ち主だけ。#838）
+#   mirror     水鏡   相手の一撃（ガードして通る分も）で減った自分の HP の value×(軍略＋気力)÷2 の割合を、相手に返す
+#                     （反撃・返刃・裂傷の傷は返さない。返したダメージは、軽くならない。#847）
+#   grudge     執念   自分の HP が減っているほど、一撃が重い（減った割合 × value×(気力＋体力)÷2。#847）
+#   sunder     破甲   一撃が当たる（ガードされずに）たびに、相手の防御が value×(武力＋防御)÷2 の割合ずつ下がる
+#                     （足し合わせて SUNDER_MAX まで。その戦いの間だけ。#847）
+#   ambush     不意   自分の初めの AMBUSH_HITS 撃（かわされたもの・ガードされたものも数える）が (1 + value×(武芸＋軍略)÷2) 倍（#847）
+#   hydra      九首   攻めるたびに（かわされても、ガードされても）、一撃が value×(体力＋機動)÷2（HYDRA_MAX まで）ずつ重くなる
+#                     （HYDRA_HEADS 回ぶんまで。その戦いの間だけ。禁呪。持ち主だけ。#847）
 # 禁呪（barrier・nectar）と、組に効く戦法（hex・rally・bind・aegis）は、大物・主との戦いでは組の全員にも効く。持ち主の能力で数に直し、
 # 組の中で一番大きい効きだけ（重ならない）。1 対 1 では持ち主にだけ効く（呪縛は相手を弱める）。
 ARTS = (
@@ -102,6 +110,11 @@ ARTS = (
   "pursuit",
   "dream",
   "twin",
+  "mirror",
+  "grudge",
+  "sunder",
+  "ambush",
+  "hydra",
 )
 # 同じ効き方の戦法を 2 つ以上持つときは足し合わせ、この上限で止める（#574）
 ART_CAPS = {
@@ -132,6 +145,11 @@ ART_CAPS = {
   "pursuit": 0.0125,
   "dream": 0.025,
   "twin": 0.0125,
+  "mirror": 0.0075,
+  "grudge": 0.0175,
+  "sunder": 0.0125,
+  "ambush": 0.01,
+  "hydra": 0.00625,
 }
 # 数に直した効きの上限
 GUTS_HP = 0.3  # 不屈で踏みとどまる HP（最大 HP の割合。一撃を受ける前の HP を超えない）
@@ -158,6 +176,11 @@ DISCERN_MAX = 0.8  # 看破で、ガードが読み打ちに変わる割合
 TORRENT_MAX = 0.6  # 奔流で、次の一撃までの待ちが縮む割合
 DREAM_MAX = 0.8  # 夢幻で、相手が眠る割合
 TWIN_MAX = 0.9  # 双腕で、かわされるかガードされた一撃を打ち直す割合
+MIRROR_MAX = 0.6  # 水鏡で、受けたダメージを返す割合
+SUNDER_MAX = 0.8  # 破甲で、相手の防御が下がる割合（足し合わせた分）
+AMBUSH_HITS = 3  # 不意で重くなる、自分の初めの一撃の数
+HYDRA_MAX = 0.15  # 九首で、頭 1 つごとに一撃が重くなる割合
+HYDRA_HEADS = 9  # 九首で増える頭の数（一撃が重くなる回数）
 DREAM_DELAY = 2.0  # 夢幻で、相手の攻撃の待ちがのびる秒（眠った相手は、次に攻めるまで、もう眠らない）
 LINE = 40  # 猛進・鉄壁が効き始める能力（要の能力の平均）
 
@@ -223,7 +246,7 @@ def _avg(stats: dict, *keys: str) -> float:
 def resolve(arts: dict, stats: dict) -> dict:
   """自分だけに効く戦法（arts）を、持ち主の能力 stats で数に直す（{guts, dmg_mul, parry, ctr_mul, combo, wall, cover, guile,
   daze, grit, bleed, swift, leech, dread, blitz, foxfire, discern, torrent, pursuit, dream,
-  twin}。効かないものは入れない）。"""
+  twin, mirror, grudge, sunder, ambush, hydra}。効かないものは入れない）。"""
   fx: dict = {}
   if v := arts.get("undying"):
     fx["guts"] = min(1.0, v * _avg(stats, "vit", "mob"))
@@ -267,6 +290,16 @@ def resolve(arts: dict, stats: dict) -> dict:
     fx["dream"] = min(DREAM_MAX, v * _avg(stats, "sight", "mob"))
   if v := arts.get("twin"):
     fx["twin"] = min(TWIN_MAX, v * _avg(stats, "might", "art"))
+  if v := arts.get("mirror"):
+    fx["mirror"] = min(MIRROR_MAX, v * _avg(stats, "wit", "spi"))
+  if v := arts.get("grudge"):
+    fx["grudge"] = v * _avg(stats, "spi", "vit")
+  if v := arts.get("sunder"):
+    fx["sunder"] = v * _avg(stats, "might", "guard")
+  if v := arts.get("ambush"):
+    fx["ambush"] = v * _avg(stats, "art", "wit")
+  if v := arts.get("hydra"):
+    fx["hydra"] = min(HYDRA_MAX, v * _avg(stats, "vit", "mob"))
   return fx
 
 
@@ -412,6 +445,8 @@ def _refresh(f: dict, t: float, c: dict, k: float = 1.0) -> None:
   if w := f.get("weak"):  # 相手の呪縛で、武力・武芸が下がっている（その戦いの間だけ）
     for key in ("might", "art"):
       f["s"][key] *= 1 - w
+  if w := f.get("rent"):  # 相手の破甲で、防御が下がっている（同じく）
+    f["s"]["guard"] *= 1 - w
   s = f["s"]
   itv = max(c["mel_cd_min"], c["mel_cd0"] - c["mel_cd"] * s["art"] - c["mel_cd_mob"] * s["mob"])
   itv *= 1 + f.get("slow", 0.0)  # 相手の影縫で、攻撃間隔がのびている（その戦いの間だけ）
@@ -444,11 +479,15 @@ def _tick(f: dict, dt: float, rng: random.Random) -> None:
 
 
 def _land(me: dict, op: dict, dmg: float, rng: random.Random) -> None:
-  """me の一撃が op に dmg を与える。吸命なら、減らした HP の割合だけ me の HP が戻る（護法の守りが引き受けた分は数えない）。"""
+  """me の一撃が op に dmg を与える。吸命なら、減らした HP の割合だけ me の HP が戻る（護法の守りが引き受けた分は数えない）。
+  op の水鏡なら、減った HP の割合だけ me に返す（op が倒れていなければ。返したダメージは、また返らない）。"""
   before = op["hp"]
   _hurt(op, dmg, rng)
+  cut = max(0.0, before - max(0.0, op["hp"]))
   if (v := me["fx"].get("leech")) and me["hp"] > 0:
-    me["hp"] = min(me["hp_max"], me["hp"] + v * max(0.0, before - max(0.0, op["hp"])))
+    me["hp"] = min(me["hp_max"], me["hp"] + v * cut)
+  if (v := op["fx"].get("mirror")) and op["hp"] > 0 and cut > 0:
+    _hurt(me, v * cut, rng)
 
 
 def _first_wait(me: dict, op: dict, c: dict) -> float:
@@ -503,7 +542,7 @@ def _boons_due(t: float, c: dict) -> bool:
 def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   """me が op を攻める（攻撃の時が来ていれば）。回避 → ガード → 読み打ち → 命中。HP を書き換える。
   戦法（#584）: 猛進・返刃・残影・連撃・鉄壁・結界・仁王・虚実・不屈と、幻惑・反骨・裂傷・空蝉・吸命（#809）、威圧・瘴気（#828）、
-  看破・奔流・追討・夢幻（#834）、双腕（#838）もここで効かせる。
+  看破・奔流・追討・夢幻（#834）、双腕（#838）、水鏡（_land）・執念・破甲・不意・九首（#847）もここで効かせる。
   加護（#684）: 剛撃・連閃・奇策（自分の次の一撃）と、流水・金剛（相手が次に受ける一撃）、気合（積み重なった重さ）もここで使う。"""
   if me["cm"] > 0 or me["hp"] <= 0:  # 裂傷の傷で倒れたら、もう攻めない
     return
@@ -535,6 +574,13 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
     dmg *= 1 - me["dread"]
   if x := mx.get("pursuit"):  # 追討: 弱った相手ほど、一撃が重い
     dmg *= 1 + x * min(1.0, max(0.0, 1 - op["hp"] / op["hp_max"]))
+  if x := mx.get("grudge"):  # 執念: 自分が弱っているほど、一撃が重い
+    dmg *= 1 + x * min(1.0, max(0.0, 1 - me["hp"] / me["hp_max"]))
+  if (x := mx.get("ambush")) and me.get("blows", 0) < AMBUSH_HITS:  # 不意: 初めの何撃かが重い
+    dmg *= 1 + x
+  if x := mx.get("hydra"):  # 九首: 攻めるたびに頭が増え、一撃が重い
+    dmg *= 1 + x * min(HYDRA_HEADS, me.get("blows", 0))
+  me["blows"] = me.get("blows", 0) + 1  # この戦いで攻めた数（かわされても、ガードされても数える）
   r = rng.random()
   sure = bool(feint) and rng.random() < feint  # 奇策: かわされず、ガードされず、読み打ち
   if sure:
@@ -567,13 +613,15 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
       op["wound_rate"] = op["wound"] / BLEED_TIME
     if x := mx.get("foxfire"):  # 瘴気: 相手が疲れやすくなる
       op["tire"] = min(TIRE_MAX, op.get("tire", 0.0) + x)
+    if x := mx.get("sunder"):  # 破甲: 相手の防御が下がる（次の _refresh から効く）
+      op["rent"] = min(SUNDER_MAX, op.get("rent", 0.0) + x)
     if x := mx.get("torrent"):  # 奔流: 続けて当てるほど、次の一撃が早い
       me["streak"] = streak + 1
       me["cm"] *= 1 - min(TORRENT_MAX, x * me["streak"])
     if (x := mx.get("dream")) and not op.get("asleep") and rng.random() < x:  # 夢幻: 相手が眠り、次の一撃が遅れる
       op["cm"] += DREAM_DELAY
       op["asleep"] = True
-    if (k := mx.get("combo")) and op["hp"] > 0 and rng.random() < k:  # 連撃: もう一撃
+    if (k := mx.get("combo")) and op["hp"] > 0 and me["hp"] > 0 and rng.random() < k:  # 連撃: もう一撃
       _land(me, op, dmg, rng)
   # 双腕: かわされるかガードされたら、すぐに打ち直す（連閃でもう一撃が決まっていれば、それに任せる）
   if r < ev + gd and me["cm"] > 0 and (x := mx.get("twin")) and rng.random() < x:
@@ -616,6 +664,8 @@ def _clear(f: dict) -> None:
     "streak",
     "again",
     "asleep",
+    "blows",
+    "rent",
     *TEAM_BOONS,
   ):
     f.pop(key, None)

@@ -38,7 +38,11 @@
   "mayabashi",
   "fukashi",
   "kiso_fukushima",
-  "hida_takayama"
+  "hida_takayama",
+  "tsuruga",
+  "ichijodani",
+  "kanazawa",
+  "kasugayama"
  ],
  "starts": [
   "edo",
@@ -677,7 +681,7 @@
    "en": "Mount Kurai",
    "area": "tosan",
    "region": "飛騨",
-   "pos": [924,566],
+   "pos": [914,576],
    "label": "left"
   },
   {
@@ -689,6 +693,16 @@
    "region": "遠江",
    "pos": [976,700],
    "label": "up"
+  },
+  {
+   "id": "hakusan",
+   "type": "dungeon",
+   "name": "白山",
+   "en": "Mount Haku",
+   "area": "hokuriku",
+   "region": "加賀",
+   "pos": [924,548],
+   "label": "left"
   },
   {
    "id": "kumano",
@@ -818,6 +832,14 @@
   },
   {
    "from": "tsuruga",
+   "to": "kyoto",
+   "distance": 4,
+   "kind": "land",
+   "terrain": [["forest",77],["plain",19]],
+   "path": [[837,577],[833,589],[787,635],[785,641]]
+  },
+  {
+   "from": "tsuruga",
    "to": "ichijodani",
    "distance": 2,
    "kind": "land",
@@ -839,6 +861,14 @@
    "kind": "land",
    "terrain": [["forest",41],["plain",23],["snow",20],["mountain",15]],
    "path": [[925,489],[987,489],[1003,477],[1043,471],[1049,467],[1065,467],[1069,463],[1087,463],[1091,467]]
+  },
+  {
+   "from": "hida_takayama",
+   "to": "kanazawa",
+   "distance": 4,
+   "kind": "land",
+   "terrain": [["forest",52],["mountain",21],["plain",20]],
+   "path": [[965,555],[965,533],[943,511],[925,489]]
   },
   {
    "from": "edo",
@@ -1067,10 +1097,10 @@
   {
    "from": "kuraiyama",
    "to": "hida_takayama",
-   "distance": 4,
+   "distance": 5,
    "kind": "trail",
-   "terrain": [["forest",54],["mountain",31]],
-   "path": [[925,567],[953,567],[965,555]]
+   "terrain": [["forest",58],["mountain",27]],
+   "path": [[915,577],[943,577],[965,555]]
   },
   {
    "from": "akiba",
@@ -1079,6 +1109,14 @@
    "kind": "trail",
    "terrain": [["plain",57],["forest",38]],
    "path": [[977,701],[971,705],[967,727],[955,735]]
+  },
+  {
+   "from": "hakusan",
+   "to": "kanazawa",
+   "distance": 6,
+   "kind": "trail",
+   "terrain": [["forest",55],["plain",25],["mountain",17]],
+   "path": [[925,549],[925,507],[921,503],[921,493],[925,489]]
   },
   {
    "from": "kumano",

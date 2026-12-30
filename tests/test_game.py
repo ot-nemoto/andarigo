@@ -644,7 +644,7 @@ class TacticTest(unittest.TestCase):
   """戦法を、その大物・主の町の指南所（禁呪は護摩堂）で、同じ型の物の怪の討伐数で覚える（#574・#578）。
   その大物・主を討っていなくてもよい（#659）。枠は戦法 4・禁呪 2 で、最初から空いている（#703）。"""
 
-  FORBIDDEN = {"barrier", "nectar", "leech", "foxfire", "dream", "twin"}
+  FORBIDDEN = {"barrier", "nectar", "leech", "foxfire", "dream", "twin", "hydra"}
   ELITE, BOSS = WORLD["season"]["tactics"]["kills"]["elite"], WORLD["season"]["tactics"]["kills"]["boss"]
 
   def trained(self, slain: dict) -> dict:
@@ -662,8 +662,8 @@ class TacticTest(unittest.TestCase):
     self.assertEqual(set(towns), set(WORLD["towns"]))
     self.assertEqual(
       {t for t, n in towns.items() if n == 2},
-      {"kofu", "utsunomiya", "nagano", "hida_takayama", "hamamatsu", "imaicho"},
-    )  # 主の依頼を貼る町は 6 つ
+      {"kofu", "utsunomiya", "nagano", "hida_takayama", "kanazawa", "hamamatsu", "imaicho"},
+    )  # 主の依頼を貼る町は 7 つ
 
   def test_learn_by_kills_of_the_type_anywhere(self):
     state = self.trained({"wild_boar": self.ELITE - 2, "jungle_serpent": 1})  # 剛力（坂東と奥羽）
@@ -798,7 +798,7 @@ class TacticTest(unittest.TestCase):
     with mock.patch.object(game, "type_duels", side_effect=duels) as calls:
       got = game.choose_goals(WORLD, state)
     self.assertEqual(got[:3], ["wall", "combo", "hex"])
-    self.assertEqual(calls.call_count, 21 + 20 + 19 + 18)
+    self.assertEqual(calls.call_count, 25 + 24 + 23 + 22)
     self.assertTrue(game.goals_ok(WORLD, got))  # 4 つ。禁呪は入らない
     self.assertEqual(state, before)  # 状態は変えない
 
@@ -871,7 +871,8 @@ class TacticTest(unittest.TestCase):
     state["tactics"] = ["rally", "wall", "parry"]
     self.assertEqual(game.goal_towns(WORLD, state), order("hex", "bind"))
     state["tactics"] = ["rally", "hex", "bind", "wall"]
-    self.assertEqual(game.goal_towns(WORLD, state), order("barrier", "nectar", "leech", "foxfire", "dream", "twin"))
+    forbidden = ("barrier", "nectar", "leech", "foxfire", "dream", "twin", "hydra")
+    self.assertEqual(game.goal_towns(WORLD, state), order(*forbidden))
     state["tactics"] += ["barrier", "nectar"]
     self.assertEqual(game.goal_towns(WORLD, state), [])
     state["tactics"] = ["rally", "hex", "parry", "wall", "barrier", "nectar"]  # 枠が埋まっていても、目標は目指す
@@ -951,7 +952,8 @@ class BlessingTest(unittest.TestCase):
     self.assertEqual(game.blessing_shrine(WORLD, "tokai"), "ujiyamada")
     self.assertEqual(game.blessing_shrine(WORLD, "pacific"), "oshima")  # 大海の祠は大島
     self.assertEqual(game.blessing_shrine(WORLD, "tosan"), "nagano")
-    self.assertIsNone(game.blessing_shrine(WORLD, "hokuriku"))  # 祠のない地方
+    self.assertEqual(game.blessing_shrine(WORLD, "hokuriku"), "tsuruga")  # #847
+    self.assertIsNone(game.blessing_shrine(WORLD, "saigoku"))  # 祠のない地方
     self.assertEqual(game.shrine_blessings(WORLD, "oshima"), ["pacific"])
     self.assertEqual(game.shrine_blessings(WORLD, "edo"), [])
     self.assertEqual(game.blessing_name(WORLD, "pacific"), "大海の加護")
@@ -1451,7 +1453,7 @@ class QuestTest(unittest.TestCase):
     state["tactics"] = ["rally", "hex", "nectar"]
     self.assertEqual(game.wanted_tactics(WORLD, state), ["bind", "aegis"])
     state["tactics"] += ["bind", "aegis"]  # 目標がそろえば、空いている枠（禁呪は 2 つまで）のもの
-    self.assertEqual(game.wanted_tactics(WORLD, state), ["barrier", "leech", "foxfire", "dream", "twin"])
+    self.assertEqual(game.wanted_tactics(WORLD, state), ["barrier", "leech", "foxfire", "dream", "twin", "hydra"])
     state["tactics"].append("barrier")  # 戦法 4・禁呪 2 が埋まった
     self.assertEqual(game.wanted_tactics(WORLD, state), [])
     self.assertEqual(game.wanted_tactics(WORLD, hero()), list(game.tactics(WORLD)))  # 目標を決める前は、どれでも

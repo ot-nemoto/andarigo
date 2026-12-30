@@ -323,7 +323,7 @@ class ValidateTest(unittest.TestCase):
       self.assertIn(p["area"], {**world["areas"], **world["seas"]} if p["type"] == "town" else world["areas"])
       self.assertTrue(p["en"])
     self.assertEqual(
-      {world["places"][t]["area"] for t in world["towns"]}, {"bando", "tosan", "tokai", "kinai", "pacific"}
+      {world["places"][t]["area"] for t in world["towns"]}, {"bando", "tosan", "tokai", "hokuriku", "kinai", "pacific"}
     )
     self.assertEqual(world["places"]["oshima"]["area"], "pacific")
     # 霊場は海域を地方にもてない。町でも、ない海域は書けない
@@ -552,7 +552,7 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: bl(r)["shrines"].update(bando="sumpu"), ["その地方の町"])
     self.assertError(lambda r: bl(r)["shrines"].update(pacific="kofu"), ["その海域の開いた航路のある町"])
     self.assertError(
-      lambda r: bl(r)["shrines"].update(hokuriku="kanazawa"), ["shrines の hokuriku の kanazawa は、開放した町"]
+      lambda r: bl(r)["shrines"].update(saigoku="hakata"), ["shrines の saigoku の hakata は、開放した町"]
     )
 
     def closed_sea(r):  # 祠の町への大海の航路が、どちらも閉じている
@@ -1003,6 +1003,11 @@ class BattleDataTest(unittest.TestCase):
       "momiji": (75, 41, 64, 57, 56, 147, 53, 147),
       "domeki": (61, 125, 67, 27, 45, 36, 48, 121),  # 関東の北の 3 体は #828
       "yatsukahagi": (30, 38, 72, 64, 34, 135, 30, 127),
+      "yashagaike_ryu": (120, 50, 75, 40, 75, 45, 90, 35),  # 北陸の 5 体は #847
+      "nikutsuki_men": (115, 45, 85, 40, 105, 45, 45, 50),
+      "noto_saruoni": (35, 95, 165, 60, 55, 45, 45, 30),
+      "yasaburo_baba": (70, 35, 60, 95, 60, 60, 95, 55),
+      "kuzuryu": (20, 40, 80, 20, 200, 140, 65, 75),
       "kyubi": (143, 76, 75, 30, 79, 45, 147, 45),
       "nue": (129, 20, 26, 72, 49, 77, 133, 24),
       "tenryu_serpent": (39, 57, 76, 28, 95, 137, 72, 26),

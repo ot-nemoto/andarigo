@@ -885,7 +885,7 @@ class PagesTest(unittest.TestCase):
     # 大島は大海（海域）の町なので、東海ではなく「大海」のタブに出る（#669）。
     # タブの並びは物の怪のページと同じ: 陸の地方（開いた町のある地方が先）のあとに海域（#671）
     tabs = re.findall(r'role="tab"[^>]*>([^<]+)', html)
-    self.assertEqual(tabs, ["坂東", "東山", "東海", "畿内", "奥羽", "北陸", "西国", "九州", "蝦夷", "琉球", "大海"])
+    self.assertEqual(tabs, ["坂東", "東山", "東海", "北陸", "畿内", "奥羽", "西国", "九州", "蝦夷", "琉球", "大海"])
     monster_tabs = re.findall(r'role="tab"[^>]*>([^<]+)', website.build_monsters(WORLD))
     self.assertEqual(tabs, [t for t in monster_tabs if t in tabs])
     pacific = html.split('id="panel-pacific"')[1].split("</section>")[0]
@@ -1089,7 +1089,7 @@ class PagesTest(unittest.TestCase):
     self.assertEqual(trail, "行きは霊場への山道の道のりぶん・戦い 1 行動")
     roads = [
       f"{WORLD['places'][f['dungeon']]['name']} {n}"
-      for f, n in zip(WORLD["bosses"].values(), (4, 4, 4, 4, 4, 9), strict=True)
+      for f, n in zip(WORLD["bosses"].values(), (4, 4, 4, 5, 6, 4, 9), strict=True)
     ]
     self.assertIn(f"{trail}（{'・'.join(roads)}）。行きは", html)
     self.assertIn(

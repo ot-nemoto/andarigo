@@ -113,6 +113,10 @@ FADE = ("guard", "might", "art", "mob", "wit", "sight")  # 疲れで落ちる能
 #   laugh      哄笑   相手の一撃が当たっても、value×(武芸＋軍略)÷2 の割合で、会心にも読み打ちにもならない（LAUGH_MAX まで。#871）
 #   ascend     験力   戦いが 1 秒進むごとに、会心の出る割合が value×(気力＋体力)÷2 ずつ上がる（足し合わせて ASCEND_MAX まで。
 #                     その戦いの間だけ。禁呪。持ち主だけ。#871）
+#   gulp       呑舟   一撃が当たったとき（ガードされず。連撃の 2 撃目は数えない）、相手の残り HP が最大 HP の value×(防御＋見切)÷2 の割合
+#                     （GULP_MAX まで）以下なら、そのまま倒す（護法の守りは効かない。不屈なら耐えることがある。#872）
+#   leaf       葉隠   戦いの中で HP が半分を切ったとき（倒れていなければ）、最大 HP の value×(見切＋機動)÷2 の割合が戻る
+#                     （LEAF_MAX まで。戦いに 1 度。半分より少ない HP で始めた戦いでは、また半分を超えるまで効かない。#872）
 # 禁呪（barrier・nectar）と、組に効く戦法（hex・rally・bind・aegis）は、大物・主との戦いでは組の全員にも効く。持ち主の能力で数に直し、
 # 組の中で一番大きい効きだけ（重ならない）。1 対 1 では持ち主にだけ効く（呪縛は相手を弱める）。
 ARTS = (
@@ -169,6 +173,8 @@ ARTS = (
   "mire",
   "laugh",
   "ascend",
+  "gulp",
+  "leaf",
 )
 # 同じ効き方の戦法を 2 つ以上持つときは足し合わせ、この上限で止める（#574）
 ART_CAPS = {
@@ -225,6 +231,8 @@ ART_CAPS = {
   "mire": 0.0075,
   "laugh": 0.025,
   "ascend": 0.0015,
+  "gulp": 0.006,
+  "leaf": 0.005,
 }
 # 数に直した効きの上限
 GUTS_HP = 0.3  # 不屈で踏みとどまる HP（最大 HP の割合。一撃を受ける前の HP を超えない）
@@ -279,6 +287,9 @@ CHILL_MAX = 1.5  # 霜枯で、相手の攻撃間隔がのびる割合（足し�
 MIRE_MAX = 0.6  # 足重で、相手の機動・見切が下がる割合
 LAUGH_MAX = 0.9  # 哄笑で、相手の一撃が会心にも読み打ちにもならない割合
 ASCEND_MAX = 0.8  # 験力で、会心の出る割合が上がる分（足し合わせた分）
+GULP_MAX = 0.4  # 呑舟で、そのまま倒せる相手の残り HP（最大 HP の割合）
+LEAF_LINE = 0.5  # 葉隠が効く HP（最大 HP の割合。これを切ったとき）
+LEAF_MAX = 0.4  # 葉隠で戻る HP（最大 HP の割合）
 DREAM_DELAY = 2.0  # 夢幻で、相手の攻撃の待ちがのびる秒（眠った相手は、次に攻めるまで、もう眠らない）
 LINE = 40  # 猛進・鉄壁が効き始める能力（要の能力の平均）
 
@@ -345,7 +356,8 @@ def resolve(arts: dict, stats: dict) -> dict:
   """自分だけに効く戦法（arts）を、持ち主の能力 stats で数に直す（{guts, dmg_mul, parry, ctr_mul, combo, wall, cover, guile,
   daze, grit, bleed, swift, leech, dread, blitz, foxfire, discern, torrent, pursuit, dream,
   twin, mirror, grudge, sunder, ambush, hydra, morph, quake, sixarm, soar, evileye,
-  siege, frenzy, omen, wisp, dusk, thunder, mimic, jolt, shell, steps, giant, tangle, chill, mire, laugh, ascend}。効かないものは入れない）。"""
+  siege, frenzy, omen, wisp, dusk, thunder, mimic, jolt, shell, steps, giant, tangle, chill, mire, laugh, ascend,
+  gulp, leaf}。効かないものは入れない）。"""
   fx: dict = {}
   if v := arts.get("undying"):
     fx["guts"] = min(1.0, v * _avg(stats, "vit", "mob"))
@@ -441,6 +453,10 @@ def resolve(arts: dict, stats: dict) -> dict:
     fx["laugh"] = min(LAUGH_MAX, v * _avg(stats, "art", "wit"))
   if v := arts.get("ascend"):
     fx["ascend"] = v * _avg(stats, "spi", "vit")
+  if v := arts.get("gulp"):
+    fx["gulp"] = min(GULP_MAX, v * _avg(stats, "guard", "sight"))
+  if v := arts.get("leaf"):
+    fx["leaf"] = min(LEAF_MAX, v * _avg(stats, "sight", "mob"))
   return fx
 
 
@@ -614,7 +630,8 @@ def _refresh(f: dict, t: float, c: dict, k: float = 1.0) -> None:
 
 def _hurt(f: dict, dmg: float, rng: random.Random) -> None:
   """f が dmg を受ける。護法の守りが残っていれば、先に守りが減る。倒れる一撃でも、不屈が残っていれば、その割合で最大 HP の GUTS_HP で踏みとどまる
-  （一撃を受ける前の HP のほうが少なければ、その HP のまま。#771。耐えても耐えなくても、戦いに 1 度）。"""
+  （一撃を受ける前の HP のほうが少なければ、その HP のまま。#771。耐えても耐えなくても、戦いに 1 度）。
+  葉隠なら、HP が半分を切ったときに、戦いに 1 度だけ戻る（#872）。"""
   if ward := f.get("aegis"):
     f["aegis"] = max(0.0, ward - dmg)
     dmg = max(0.0, dmg - ward)
@@ -624,6 +641,10 @@ def _hurt(f: dict, dmg: float, rng: random.Random) -> None:
     if rng.random() < f["guts"]:
       f["hp"] = min(before, f["hp_max"] * GUTS_HP)
     f["guts"] = 0
+  half = f["hp_max"] * LEAF_LINE
+  if (x := f["fx"].get("leaf")) and not f.get("leafed") and before >= half > f["hp"] > 0:
+    f["hp"] += f["hp_max"] * x
+    f["leafed"] = True
 
 
 def _tick(f: dict, dt: float, rng: random.Random) -> None:
@@ -721,7 +742,8 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   """me が op を攻める（攻撃の時が来ていれば）。回避 → ガード → 読み打ち → 命中。HP を書き換える。
   戦法（#584）: 猛進・返刃・残影・連撃・鉄壁・結界・仁王・虚実・不屈と、幻惑・反骨・裂傷・空蝉・吸命（#809）、威圧・瘴気（#828）、
   看破・奔流・追討・夢幻（#834）、双腕（#838）、水鏡（_land）・執念・破甲・不意・九首（#847）、化身・地鳴・六臂・飛翔・凶眼（#851）、
-  籠城・怨火・夜陰（#860）、震天・水甲・巨体・髪縛・霜枯（#861）、哄笑・験力（#871）もここで効かせる。
+  籠城・怨火・夜陰（#860）、震天・水甲・巨体・髪縛・霜枯（#861）、哄笑・験力（#871）、
+  呑舟（#872）もここで効かせる。
   加護（#684）: 剛撃・連閃・奇策（自分の次の一撃）と、流水・金剛（相手が次に受ける一撃）、気合（積み重なった重さ）もここで使う。"""
   if me["cm"] > 0 or me["hp"] <= 0:  # 裂傷の傷で倒れたら、もう攻めない
     return
@@ -812,6 +834,8 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
       dmg *= c["crit_mul"]
     hit = _bulk(op, dmg * (c["read_mul"] if read else 1.0))
     _land(me, op, hit, rng)
+    if (x := mx.get("gulp")) and 0 < op["hp"] <= op["hp_max"] * x:  # 呑舟: 弱った相手を、そのまま飲み込む
+      _hurt(op, op["hp"] + op.get("aegis", 0.0), rng)
     if x := mx.get("bleed"):  # 裂傷: 当てた傷から、しばらく血が流れる
       op["wound"] = op.get("wound", 0.0) + hit * x
       op["wound_rate"] = op["wound"] / BLEED_TIME
@@ -903,6 +927,7 @@ def _clear(f: dict) -> None:
     "frost",
     "mired",
     "gnosis",
+    "leafed",
     *TEAM_BOONS,
   ):
     f.pop(key, None)

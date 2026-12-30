@@ -245,14 +245,19 @@ class StateTest(unittest.TestCase):
 
   def test_load_leaves_a_road_that_is_gone(self):
     """旅の途中で道がなくなったら、出た町に戻る（#871 で、広島〜豊後府内の航路を湯築で 2 つに分けた）。"""
-    for to, kept in (("funai", False), ("yuzuki", True)):
+    for place, to, kept in (
+      ("hiroshima", "funai", False),
+      ("hiroshima", "yuzuki", True),
+      ("osaka", "shozui", False),  # #872 で、洲本と鞆で 2 つに分けた
+      ("bizen_fukuoka", "hiroshima", False),
+    ):
       state = hero()
-      state.update(place="hiroshima", road={"to": to, "left": 2})
+      state.update(place=place, road={"to": to, "left": 2})
       with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "h1.json"
         path.write_text(json.dumps(state), encoding="utf-8")
         got = game.load_state(WORLD, path, "h1")
-      self.assertEqual((got["place"], got["road"]), ("hiroshima", state["road"] if kept else None))
+      self.assertEqual((got["place"], got["road"]), (place, state["road"] if kept else None))
 
   def test_old_level_state_is_migrated(self):
     """レベル制のころの状態は、名前・居場所・日にち・日誌だけを引き継ぎ、能力は配り直す（お金・丸薬は捨てる）。"""
@@ -837,7 +842,7 @@ class TacticTest(unittest.TestCase):
     with mock.patch.object(game, "type_duels", side_effect=duels) as calls:
       got = game.choose_goals(WORLD, state)
     self.assertEqual(got[:3], ["wall", "combo", "hex"])
-    self.assertEqual(calls.call_count, 40 + 39 + 38 + 37)
+    self.assertEqual(calls.call_count, 42 + 41 + 40 + 39)
     self.assertTrue(game.goals_ok(WORLD, got))  # 4 つ。禁呪は入らない
     self.assertEqual(state, before)  # 状態は変えない
 

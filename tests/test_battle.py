@@ -1086,6 +1086,23 @@ class ArtTest(unittest.TestCase):
     B._thunder(me, op, rng)
     self.assertEqual(op["hp"], hp)
 
+  def test_thunder_ends_a_duel(self):
+    """一騎打ちで、八雷で倒した相手は、同じ回の一撃をかわして反撃することはない。その場で勝ちになる（#860）。"""
+    c = B.DEFAULT_COEF
+    down = []  # 一撃のときに、どちらかが倒れていたか
+
+    def note(me, op, *_):
+      down.append(min(me["hp"], op["hp"]) <= 0)
+
+    for i in (0, 1):
+      pair = [B.fighter(TYPES["軍師"]), B.fighter(TYPES["軍師"])]
+      pair[i]["fx"]["thunder"] = 1e6
+      with mock.patch.object(B, "_strike", side_effect=note):
+        got = B.fight(*pair, random.Random(1), c)
+      self.assertEqual((got["winner"], got["time"]), (i, B.THUNDER_PERIOD))
+    self.assertTrue(down)
+    self.assertNotIn(True, down)
+
   def test_thunder_ends_a_party_fight(self):
     """八雷で大物・主を倒しても、その場で勝ちになる。大物・主の雷は、組の 1 人に落ちる（#860）。"""
     c = B.DEFAULT_COEF

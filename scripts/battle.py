@@ -836,6 +836,8 @@ def fight(a: dict, b: dict, rng: random.Random, coef: dict | None = None) -> dic
     if _due(t, THUNDER_PERIOD, c):
       for i in (0, 1):
         _thunder(F[i], F[1 - i], rng)
+        if F[1 - i]["hp"] <= 0:  # 倒れた相手に、かわされて反撃を受けないよう、ここで決着にする
+          return done(i)
     for i in (0, 1):
       me, op = F[i], F[1 - i]
       _tick(me, dt, rng)

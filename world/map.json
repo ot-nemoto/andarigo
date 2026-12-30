@@ -681,7 +681,7 @@
    "en": "Mount Kurai",
    "area": "tosan",
    "region": "飛騨",
-   "pos": [924,566],
+   "pos": [922,578],
    "label": "left"
   },
   {
@@ -701,8 +701,8 @@
    "en": "Mount Haku",
    "area": "hokuriku",
    "region": "加賀",
-   "pos": [898,545],
-   "label": "right"
+   "pos": [924,548],
+   "label": "left"
   },
   {
    "id": "kumano",
@@ -867,8 +867,8 @@
    "to": "kanazawa",
    "distance": 4,
    "kind": "land",
-   "terrain": [["forest",53],["mountain",22],["plain",19]],
-   "path": [[965,555],[961,543],[921,503],[921,493],[925,489]]
+   "terrain": [["forest",52],["mountain",21],["plain",20]],
+   "path": [[965,555],[965,533],[943,511],[925,489]]
   },
   {
    "from": "edo",
@@ -1097,10 +1097,10 @@
   {
    "from": "kuraiyama",
    "to": "hida_takayama",
-   "distance": 4,
+   "distance": 5,
    "kind": "trail",
-   "terrain": [["forest",54],["mountain",31]],
-   "path": [[925,567],[953,567],[965,555]]
+   "terrain": [["forest",59],["mountain",27]],
+   "path": [[923,579],[929,575],[945,575],[965,555]]
   },
   {
    "from": "akiba",
@@ -1115,8 +1115,8 @@
    "to": "kanazawa",
    "distance": 6,
    "kind": "trail",
-   "terrain": [["plain",41],["forest",34],["mountain",22]],
-   "path": [[899,545],[897,521],[925,489]]
+   "terrain": [["forest",55],["plain",25],["mountain",17]],
+   "path": [[925,549],[925,507],[921,503],[921,493],[925,489]]
   },
   {
    "from": "kumano",

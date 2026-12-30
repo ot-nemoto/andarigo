@@ -137,6 +137,7 @@ class CommittedMapTest(unittest.TestCase):
     self.assertEqual(sea_roads, {frozenset((pid(a), pid(b))) for a, b in places.SEA_ROUTES})
     land_roads = {frozenset((r["from"], r["to"])) for r in MAP["roads"] if r["kind"] != "sea"}
     self.assertEqual(land_roads, {frozenset((pid(a), pid(b))) for a, b in places.LAND_ROADS + places.TRAILS})
+    self.assertLessEqual(set(places.VIA), set(places.LAND_ROADS + places.TRAILS))  # 通る点は、ある道にだけ書く（#849）
     dungeons = {pid(n) for n, _, _ in places.DUNGEONS}
     for r in MAP["roads"]:
       self.assertEqual(r["kind"] == "trail", bool({r["from"], r["to"]} & dungeons), r)  # 霊場への道だけ trail

@@ -1089,7 +1089,7 @@ class PagesTest(unittest.TestCase):
     self.assertEqual(trail, "行きは霊場への山道の道のりぶん・戦い 1 行動")
     roads = [
       f"{WORLD['places'][f['dungeon']]['name']} {n}"
-      for f, n in zip(WORLD["bosses"].values(), (4, 4, 4, 4, 6, 4, 9), strict=True)
+      for f, n in zip(WORLD["bosses"].values(), (4, 4, 4, 5, 6, 4, 9), strict=True)
     ]
     self.assertIn(f"{trail}（{'・'.join(roads)}）。行きは", html)
     self.assertIn(

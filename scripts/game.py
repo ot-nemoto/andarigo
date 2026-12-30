@@ -307,7 +307,7 @@ def stats(world: dict, state: dict) -> dict:
 
 
 SWAP_TRIALS = 100  # スキルを付け替えるか決めるとき、調練の型 1 つと戦う回数
-GOAL_TRIALS = 36  # 目標の戦法を選ぶとき、調練の型 1 つと戦う回数（1 人 42 通り。#776）
+GOAL_TRIALS = 36  # 目標の戦法を選ぶとき、調練の型 1 つと戦う回数（1 人に、戦法が 38 なら 146 通り。#776）
 MARK_HEAD = "4:"  # 戦法/禁呪・加護の入れ替えを断ったときの印の頭（物差しを変えたら進める。#684・#771・#776）
 
 
@@ -360,7 +360,7 @@ def choose_goals(world: dict, state: dict) -> list[str]:
   """目標の戦法（#776）: もとの能力だけのもののふ（特性・戦法・加護・はじめて討った分なし）に、大物の戦法を枠の数（4）まで、
   調練の型に勝つ割合がいちばん高くなるものから 1 つずつ選んで持たせたもの（選んだ順。同じなら season.json の並びで先のもの）。
   開いている町で覚えられるものから選ぶ。主の禁呪は入れない（枠が別）。
-  もとの能力は変わらないので、1 度だけ決めて状態に残す（1 人に数秒かかる。rpg.decide_goals）。"""
+  もとの能力は変わらないので、1 度だけ決めて状態に残す（戦法が 38 で、1 人に 30 秒ほどかかる。rpg.GOALS_PER_RUN）。"""
   me = {**state, "skills": [], "blessings": [], "slain": {}}
   rest = goal_pool(world)
   chosen: list[str] = []
@@ -537,7 +537,7 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
   held = state.get("tactics") if isinstance(state.get("tactics"), list) else []
   held = [RENAMED_TACTICS.get(x, x) for x in held if isinstance(x, str)]  # 看破 → 呪縛・調息 → 鼓舞（#683）
   state["tactics"] = [t for t in dict.fromkeys(held) if t in tactics(world)]
-  if not goals_ok(world, state.get("goals")):  # #776 より前の状態にはない。進めるときに決める（rpg.decide_goals）
+  if not goals_ok(world, state.get("goals")):  # #776 より前の状態にはない。進めるときに決める（rpg.advance_all）
     state["goals"] = None
   held = state.get("blessings") if isinstance(state.get("blessings"), list) else []  # #660 より前の状態にはない
   state["blessings"] = [b for b in dict.fromkeys(x for x in held if isinstance(x, str)) if b in blessings(world)][

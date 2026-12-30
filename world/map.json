@@ -56,6 +56,8 @@
   "sumoto",
   "yuzuki",
   "oko",
+  "noshima",
+  "shiwaku",
   "hakata",
   "kumamoto",
   "funai",
@@ -599,6 +601,34 @@
    "quests_per_day": 3
   },
   {
+   "id": "noshima",
+   "type": "town",
+   "name": "能島",
+   "en": "Noshima",
+   "alias": "港町",
+   "area": "inland_sea",
+   "region": "伊予",
+   "emoji": "⚓",
+   "text": "伊予の島の湊。速い潮に囲まれた小島に村上の水軍が城を構え、通る船の先に立つ。伊予には、鉄に身を包んだ異国の大将の話が伝わる",
+   "pos": [511,650],
+   "quests_per_day": 3,
+   "label": "down"
+  },
+  {
+   "id": "shiwaku",
+   "type": "town",
+   "name": "塩飽",
+   "en": "Shiwaku",
+   "alias": "港町",
+   "area": "inland_sea",
+   "region": "讃岐",
+   "emoji": "⚓",
+   "text": "讃岐の沖の島の湊。潮を読む腕のよい船方が、名のある武将の荷を運ぶ。凪いだ海には、つかもうとすると沈む玉が浮くという",
+   "pos": [578,645],
+   "quests_per_day": 3,
+   "label": "down"
+  },
+  {
    "id": "sumoto",
    "type": "town",
    "name": "洲本",
@@ -920,7 +950,7 @@
    "en": "Mount Ishizuchi",
    "area": "shikoku",
    "region": "伊予",
-   "pos": [497,704],
+   "pos": [495,707],
    "label": "right"
   },
   {
@@ -1243,7 +1273,7 @@
    "to": "tomo",
    "distance": 4,
    "kind": "land",
-   "terrain": [["plain",58],["forest",41]],
+   "terrain": [["plain",57],["forest",42]],
    "path": [[619,623],[597,623],[591,629],[573,635],[541,633]]
   },
   {
@@ -1251,7 +1281,7 @@
    "to": "hiroshima",
    "distance": 5,
    "kind": "land",
-   "terrain": [["forest",85],["mountain",10]],
+   "terrain": [["forest",83]],
    "path": [[541,633],[489,633],[461,619],[457,613]]
   },
   {
@@ -1443,8 +1473,8 @@
    "to": "yuzuki",
    "distance": 4,
    "kind": "trail",
-   "terrain": [["plain",39],["mountain",36],["forest",14],["snow",11]],
-   "path": [[497,705],[487,691],[469,691],[465,687]]
+   "terrain": [["plain",39],["mountain",35],["forest",15],["snow",10]],
+   "path": [[495,707],[495,699],[487,691],[469,691],[465,687]]
   },
   {
    "from": "aso",
@@ -1501,21 +1531,39 @@
   },
   {
    "from": "tomo",
-   "to": "yuzuki",
-   "distance": 4,
+   "to": "noshima",
+   "distance": 2,
    "kind": "sea",
    "sea": "inland_sea",
    "terrain": [["sea",100]],
-   "path": [[540,633],[541,637],[521,657],[491,657],[489,659],[477,659],[463,673],[463,683],[461,685],[465,686]]
+   "path": [[540,633],[541,637],[535,643],[529,643],[521,651],[513,651],[511,650]]
+  },
+  {
+   "from": "noshima",
+   "to": "yuzuki",
+   "distance": 2,
+   "kind": "sea",
+   "sea": "inland_sea",
+   "terrain": [["sea",100]],
+   "path": [[511,650],[513,651],[513,645],[507,639],[501,639],[497,643],[493,643],[463,673],[463,683],[461,685],[465,686]]
   },
   {
    "from": "tomo",
-   "to": "shozui",
-   "distance": 4,
+   "to": "shiwaku",
+   "distance": 2,
    "kind": "sea",
    "sea": "inland_sea",
    "terrain": [["sea",100]],
-   "path": [[540,633],[541,637],[547,643],[553,643],[561,651],[575,651],[577,649],[599,647],[649,695],[649,707],[634,707]]
+   "path": [[540,633],[541,637],[547,643],[573,643],[575,641],[579,641],[581,643],[578,645]]
+  },
+  {
+   "from": "shiwaku",
+   "to": "shozui",
+   "distance": 3,
+   "kind": "sea",
+   "sea": "inland_sea",
+   "terrain": [["sea",100]],
+   "path": [[578,645],[581,643],[593,643],[609,655],[649,695],[649,707],[634,707]]
   },
   {
    "from": "tsuruga",

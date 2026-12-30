@@ -88,6 +88,18 @@ FADE = ("guard", "might", "art", "mob", "wit", "sight")  # 疲れで落ちる能
 #                     奇策の一撃と双腕の打ち直しは、かわせない。禁呪。持ち主だけ。#851）
 #   evileye    凶眼   1 秒ごとに、相手がかわす・ガードする割合が value×(武芸＋軍略)÷2 ずつ下がる（足し合わせて EVILEYE_MAX まで。
 #                     その戦いの間だけ。禁呪。持ち主だけ。#851）
+#   siege      籠城   相手の一撃をガードするたびに、最大 HP の value×(防御＋体力)÷2 の割合（SIEGE_MAX まで）が戻る（倒れていなければ。#860）
+#   frenzy     血風   自分の HP が減っているほど、攻撃が速い（攻撃間隔 ÷ (1 + 減った割合 × value×(体力＋機動)÷2)。#860）
+#   omen       妖変   相手のいちばん高い能力（気力・体力を除く。戦い始めの値で決める）が value×(気力＋軍略)÷2 の割合だけ下がる
+#                     （OMEN_MAX まで。その戦いの間だけ。組では一番大きいものだけ。#860）
+#   wisp       怨火   一撃がかわされるかガードされるたびに、次の一撃が value×(気力＋武力)÷2 ずつ重くなる（WISP_STACK 回ぶんまで。
+#                     かわされず、ガードもされずに当たると、数え直し。流水・飛翔で防がれた一撃は、数えも数え直しもしない。#860）
+#   dusk       夜陰   相手の初めの DUSK_HITS 撃（かわしたもの・ガードしたものも数える）をかわす割合が上がる。残りの割合のうち
+#                     value×(機動＋見切)÷2 が回避に変わる（DUSK_MAX まで。#860）
+#   thunder    八雷   THUNDER_PERIOD 秒ごとに雷が落ち、相手に value×(気力＋軍略)÷2 のダメージ（かわされず、ガードされず、軽くならない。
+#                     護法の守りは引き受ける。禁呪。持ち主だけ。#860）
+#   mimic      写身   相手のいちばん高い能力（気力・体力を除く。戦い始めの値で決める）の value×(軍略＋武芸)÷2 の割合を、自分の同じ能力に足す
+#                     （MIMIC_MAX まで。その戦いの間だけ。疲れでほかの能力と同じように落ちる。禁呪。持ち主だけ。#860）
 # 禁呪（barrier・nectar）と、組に効く戦法（hex・rally・bind・aegis）は、大物・主との戦いでは組の全員にも効く。持ち主の能力で数に直し、
 # 組の中で一番大きい効きだけ（重ならない）。1 対 1 では持ち主にだけ効く（呪縛は相手を弱める）。
 ARTS = (
@@ -128,6 +140,13 @@ ARTS = (
   "sixarm",
   "soar",
   "evileye",
+  "siege",
+  "frenzy",
+  "omen",
+  "wisp",
+  "dusk",
+  "thunder",
+  "mimic",
 )
 # 同じ効き方の戦法を 2 つ以上持つときは足し合わせ、この上限で止める（#574）
 ART_CAPS = {
@@ -168,6 +187,13 @@ ART_CAPS = {
   "sixarm": 0.0225,
   "soar": 0.02,
   "evileye": 0.001,
+  "siege": 0.002,
+  "frenzy": 0.0275,
+  "omen": 0.0075,
+  "wisp": 0.01,
+  "dusk": 0.005,
+  "thunder": 2.5,
+  "mimic": 0.00875,
 }
 # 数に直した効きの上限
 GUTS_HP = 0.3  # 不屈で踏みとどまる HP（最大 HP の割合。一撃を受ける前の HP を超えない）
@@ -205,6 +231,13 @@ SIXARM_EVERY = 3  # 六臂で、重い一撃を出す間（撃の数）
 SOAR_PERIOD = 5  # 飛翔で舞い上がる間（秒）
 SOAR_MAX = 0.9  # 飛翔で、次の一撃をかわす割合
 EVILEYE_MAX = 0.8  # 凶眼で、相手の回避とガードが下がる割合（足し合わせた分）
+SIEGE_MAX = 0.15  # 籠城で、1 度のガードで戻る HP（最大 HP の割合）
+OMEN_MAX = 0.6  # 妖変で、相手のいちばん高い能力が下がる割合
+WISP_STACK = 3  # 怨火で、一撃が重くなる回数（続けてかわされるかガードされた数）
+DUSK_HITS = 3  # 夜陰でかわしやすくなる、相手の初めの一撃の数
+DUSK_MAX = 0.8  # 夜陰で、かわせるようになる割合
+THUNDER_PERIOD = 5  # 八雷で雷が落ちる間（秒）
+MIMIC_MAX = 0.8  # 写身で、相手のいちばん高い能力から写し取る割合
 DREAM_DELAY = 2.0  # 夢幻で、相手の攻撃の待ちがのびる秒（眠った相手は、次に攻めるまで、もう眠らない）
 LINE = 40  # 猛進・鉄壁が効き始める能力（要の能力の平均）
 
@@ -270,7 +303,8 @@ def _avg(stats: dict, *keys: str) -> float:
 def resolve(arts: dict, stats: dict) -> dict:
   """自分だけに効く戦法（arts）を、持ち主の能力 stats で数に直す（{guts, dmg_mul, parry, ctr_mul, combo, wall, cover, guile,
   daze, grit, bleed, swift, leech, dread, blitz, foxfire, discern, torrent, pursuit, dream,
-  twin, mirror, grudge, sunder, ambush, hydra, morph, quake, sixarm, soar, evileye}。効かないものは入れない）。"""
+  twin, mirror, grudge, sunder, ambush, hydra, morph, quake, sixarm, soar, evileye,
+  siege, frenzy, omen, wisp, dusk, thunder, mimic}。効かないものは入れない）。"""
   fx: dict = {}
   if v := arts.get("undying"):
     fx["guts"] = min(1.0, v * _avg(stats, "vit", "mob"))
@@ -334,6 +368,20 @@ def resolve(arts: dict, stats: dict) -> dict:
     fx["soar"] = min(SOAR_MAX, v * _avg(stats, "mob", "sight"))
   if v := arts.get("evileye"):
     fx["evileye"] = v * _avg(stats, "art", "wit")
+  if v := arts.get("siege"):
+    fx["siege"] = min(SIEGE_MAX, v * _avg(stats, "guard", "vit"))
+  if v := arts.get("frenzy"):
+    fx["frenzy"] = v * _avg(stats, "vit", "mob")
+  if v := arts.get("omen"):
+    fx["omen"] = min(OMEN_MAX, v * _avg(stats, "spi", "wit"))
+  if v := arts.get("wisp"):
+    fx["wisp"] = v * _avg(stats, "spi", "might")
+  if v := arts.get("dusk"):
+    fx["dusk"] = min(DUSK_MAX, v * _avg(stats, "mob", "sight"))
+  if v := arts.get("thunder"):
+    fx["thunder"] = v * _avg(stats, "spi", "wit")
+  if v := arts.get("mimic"):
+    fx["mimic"] = min(MIMIC_MAX, v * _avg(stats, "wit", "art"))
   return fx
 
 
@@ -476,6 +524,10 @@ def _refresh(f: dict, t: float, c: dict, k: float = 1.0) -> None:
   m = fade(f["s0"]["spi"], t, c, k * (1 - f["fx"].get("tenacity", 0)) * (1 + f.get("tire", 0.0)))
   for key in FADE:
     f["s"][key] = f["s0"][key] * m
+  if x := f.get("mimic"):  # 写身: 相手のいちばん高い能力の一部を写し取っている（その戦いの間だけ）
+    f["s"][x[0]] += x[1] * m
+  if x := f.get("jinx"):  # 相手の妖変で、いちばん高い能力が下がっている（同じく）
+    f["s"][x[0]] *= 1 - x[1]
   if w := f.get("weak"):  # 相手の呪縛で、武力・武芸が下がっている（その戦いの間だけ）
     for key in ("might", "art"):
       f["s"][key] *= 1 - w
@@ -488,6 +540,8 @@ def _refresh(f: dict, t: float, c: dict, k: float = 1.0) -> None:
   s = f["s"]
   itv = max(c["mel_cd_min"], c["mel_cd0"] - c["mel_cd"] * s["art"] - c["mel_cd_mob"] * s["mob"])
   itv *= 1 + f.get("slow", 0.0)  # 相手の影縫で、攻撃間隔がのびている（その戦いの間だけ）
+  if x := f["fx"].get("frenzy"):  # 血風: 自分が弱っているほど、攻撃が速い
+    itv /= 1 + x * min(1.0, max(0.0, 1 - f["hp"] / f["hp_max"]))
   f["itv"] = itv / (1 + f.get("haste", 0.0))  # 疾風で、攻撃が速くなっている（同じく）
 
 
@@ -571,6 +625,12 @@ def _boon(f: dict) -> None:
       f["hp"] = min(f["hp_max"], f["hp"] + f["hp_max"] * v)
 
 
+def _thunder(me: dict, op: dict, rng: random.Random) -> None:
+  """禁呪・八雷: me の雷が op に落ちる（THUNDER_PERIOD 秒ごと。#860）。どちらかが倒れていれば、何もしない。"""
+  if (x := me["fx"].get("thunder")) and me["hp"] > 0 and op["hp"] > 0:
+    _hurt(op, x, rng)
+
+
 def _due(t: float, period: float, c: dict) -> bool:
   """t 秒（0.1 秒刻み）が、period 秒ごとの時か（0 秒は数えない）。"""
   n = round(t / c["dt"])
@@ -580,7 +640,8 @@ def _due(t: float, period: float, c: dict) -> bool:
 def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   """me が op を攻める（攻撃の時が来ていれば）。回避 → ガード → 読み打ち → 命中。HP を書き換える。
   戦法（#584）: 猛進・返刃・残影・連撃・鉄壁・結界・仁王・虚実・不屈と、幻惑・反骨・裂傷・空蝉・吸命（#809）、威圧・瘴気（#828）、
-  看破・奔流・追討・夢幻（#834）、双腕（#838）、水鏡（_land）・執念・破甲・不意・九首（#847）、化身・地鳴・六臂・飛翔・凶眼（#851）もここで効かせる。
+  看破・奔流・追討・夢幻（#834）、双腕（#838）、水鏡（_land）・執念・破甲・不意・九首（#847）、化身・地鳴・六臂・飛翔・凶眼（#851）、
+  籠城・怨火・夜陰（#860）もここで効かせる。
   加護（#684）: 剛撃・連閃・奇策（自分の次の一撃）と、流水・金剛（相手が次に受ける一撃）、気合（積み重なった重さ）もここで使う。"""
   if me["cm"] > 0 or me["hp"] <= 0:  # 裂傷の傷で倒れたら、もう攻めない
     return
@@ -609,6 +670,9 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   if x := oready.pop("morph", 0.0):  # 化身: 受けたあとの次の一撃を、かわしやすい
     ev += (1 - ev) * x
     gd, rd = gd * (1 - x), rd * (1 - x)
+  if (x := ox.get("dusk")) and me.get("blows", 0) < DUSK_HITS:  # 夜陰: 相手の初めの何撃かを、かわしやすい
+    ev += (1 - ev) * x
+    gd, rd = gd * (1 - x), rd * (1 - x)
   if again:
     ev = gd = 0.0
   dmg = (c["dmg0"] + c["dmg"] * _attack(s, c)) * max(c["guard_min"], 1 - c["mel_guard"] * o["guard"])
@@ -626,6 +690,8 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
     dmg *= 1 + x * min(HYDRA_HEADS, me.get("blows", 0))
   if (x := mx.get("sixarm")) and me.get("blows", 0) % SIXARM_EVERY == SIXARM_EVERY - 1:  # 六臂: 何撃かに 1 度、重い
     dmg *= 1 + x
+  if x := mx.get("wisp"):  # 怨火: 続けて当て損なうほど、次の一撃が重い
+    dmg *= 1 + x * min(WISP_STACK, me.get("missed", 0))
   me["blows"] = me.get("blows", 0) + 1  # この戦いで攻めた数（かわされても、ガードされても数える）
   r = rng.random()
   sure = bool(feint) and rng.random() < feint  # 奇策: かわされず、ガードされず、読み打ち
@@ -640,18 +706,23 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
     dmg *= 1 - oready.pop("adamant")
   if r < ev:  # かわされて、反撃を受ける（自分の機動で減る。相手の残影で重い）
     back = c["counter"] * (c["dmg0"] + c["dmg"] * _attack(o, c))
+    me["missed"] = me.get("missed", 0) + 1
     _hurt(me, back * max(0.2, 1 - c["ctr_mob"] * s["mob"]) * ox.get("ctr_mul", 1), rng)
     if x := ox.get("swift"):  # 空蝉: かわした側の次の一撃が早まり、かわされにくい
       op["cm"] *= 1 - x
       op.setdefault("ready", {})["swift"] = x
   elif r < ev + gd:  # ガード（相手の返刃なら、斬り返される）
     _land(me, op, dmg * min(1.0, c["gd_through"] + mx.get("quake", 0)), rng)  # 地鳴: ガードの上から響く
+    me["missed"] = me.get("missed", 0) + 1
+    if (x := ox.get("siege")) and op["hp"] > 0:  # 籠城: 受け止めて、立て直す
+      op["hp"] = min(op["hp_max"], op["hp"] + op["hp_max"] * x)
     if (x := ox.get("grit")) and op["hp"] > 0:  # 反骨: 次の一撃が重い
       op.setdefault("ready", {})["grit"] = 1 + x
     if p := ox.get("parry"):
       back = (c["dmg0"] + c["dmg"] * _attack(o, c)) * max(c["guard_min"], 1 - c["mel_guard"] * s["guard"])
       _hurt(me, back * p * _shield(me), rng)
   else:
+    me["missed"] = 0
     if rng.random() < c["crit"] * s["wit"]:
       dmg *= c["crit_mul"]
     hit = dmg * (c["read_mul"] if sure or r < ev + gd + rd else 1.0)
@@ -686,12 +757,24 @@ def _weaken(f: dict, hex_: float) -> None:
     f.pop("weak", None)
 
 
+def _top(f: dict) -> str:
+  """f のいちばん高い能力（疲れで落ちる 6 つの中で、戦い始めの値。同じなら FADE の並びで先のもの。妖変・写身で使う）。"""
+  return max(FADE, key=lambda k: f["s0"][k])
+
+
 def _ready(f: dict, foes: list[dict]) -> None:
-  """戦いの初めの用意: 攻撃の待ちを 0 にし、相手（foes）の呪縛・影縫（一番大きいものだけ）と威圧を受け、護法の守りを付ける。"""
+  """戦いの初めの用意: 攻撃の待ちを 0 にし、相手（foes）の呪縛・影縫（一番大きいものだけ）・妖変と威圧を受け、
+  相手の能力を写し取り（写身）、護法の守りを付ける。"""
   f["cm"] = 0.0
   _weaken(f, max((o["fx"].get("hex", 0) for o in foes), default=0))
   f["slow"] = max((o["fx"].get("bind", 0) for o in foes), default=0)
   f["aegis"] = f["fx"].get("aegis", 0) * f["hp_max"]
+  top = _top(f)
+  x = max((o["fx"].get("omen", 0) for o in foes), default=0)
+  f["jinx"] = (top, x) if x else None
+  if x := f["fx"].get("mimic"):
+    o = max(foes, key=lambda o: o["s0"][_top(o)])
+    f["mimic"] = (_top(o), x * o["s0"][_top(o)])
   f["near"] = False
   f["dread"] = max((o["fx"].get("dread", 0) for o in foes), default=0)
   f["cowed"] = DREAD_HITS if f["dread"] else 0
@@ -717,6 +800,9 @@ def _clear(f: dict) -> None:
     "blows",
     "rent",
     "gaze",
+    "jinx",
+    "mimic",
+    "missed",
     *TEAM_BOONS,
   ):
     f.pop(key, None)
@@ -747,6 +833,11 @@ def fight(a: dict, b: dict, rng: random.Random, coef: dict | None = None) -> dic
     if _due(t, BOON_PERIOD, c):
       for i in (0, 1):
         _boon(F[i])
+    if _due(t, THUNDER_PERIOD, c):
+      for i in (0, 1):
+        _thunder(F[i], F[1 - i], rng)
+        if F[1 - i]["hp"] <= 0:  # 倒れた相手に、かわされて反撃を受けないよう、ここで決着にする
+          return done(i)
     for i in (0, 1):
       me, op = F[i], F[1 - i]
       _tick(me, dt, rng)
@@ -808,6 +899,12 @@ def fight_party(party: list[dict], foe: dict, rng: random.Random, coef: dict | N
         if h["hp"] > 0:
           _boon(h)
       _boon(foe)
+    if _due(t, THUNDER_PERIOD, c):
+      for h in party:
+        _thunder(h, foe, rng)
+      _thunder(foe, party[target], rng)
+      if foe["hp"] <= 0:
+        return done(True)
     for h in party:
       if h["hp"] <= 0:
         continue

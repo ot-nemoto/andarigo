@@ -45,7 +45,12 @@
   "kasugayama",
   "kashima",
   "tateyama",
-  "nanao"
+  "nanao",
+  "bizen_fukuoka",
+  "toda",
+  "hiroshima",
+  "yamaguchi",
+  "shozui"
  ],
  "starts": [
   "edo",
@@ -505,6 +510,33 @@
    "label": "left"
   },
   {
+   "id": "bizen_fukuoka",
+   "type": "town",
+   "name": "備前福岡",
+   "en": "Bizen Fukuoka",
+   "alias": "市の町",
+   "area": "saigoku",
+   "region": "備前",
+   "emoji": "🏯",
+   "text": "備前の市の町。吉井川のほとりに店が並び、川の向こうの長船には刀鍛冶の槌の音が響く。西の山の城には、鬼が立てこもったという",
+   "pos": [619,623],
+   "quests_per_day": 4
+  },
+  {
+   "id": "toda",
+   "type": "town",
+   "name": "富田",
+   "en": "Toda",
+   "alias": "城下町",
+   "area": "saigoku",
+   "region": "出雲",
+   "emoji": "🏯",
+   "text": "出雲の城下町。尼子氏の山城、月山富田城のふもとに侍屋敷が続く。北の黄泉比良坂からは、あの世の風が吹いてくるという",
+   "pos": [571,534],
+   "quests_per_day": 4,
+   "label": "right"
+  },
+  {
    "id": "hiroshima",
    "type": "town",
    "name": "広島",
@@ -513,7 +545,7 @@
    "area": "saigoku",
    "region": "安芸",
    "emoji": "🏯",
-   "text": "安芸の城下町。太田川の三角州に開かれた。北の山の黄泉比良坂からは、あの世の風が吹いてくるという",
+   "text": "安芸の城下町。太田川の三角州に開かれた。北の三次の屋敷には、魔物の頭領が夜ごと訪ねてくるという",
    "pos": [456,612],
    "quests_per_day": 4
   },
@@ -786,7 +818,8 @@
    "en": "Yomotsu Hirasaka",
    "area": "saigoku",
    "region": "出雲",
-   "pos": [543,501]
+   "pos": [532,506],
+   "label": "left"
   },
   {
    "id": "tsurugi",
@@ -1106,11 +1139,35 @@
   },
   {
    "from": "osaka",
-   "to": "hiroshima",
-   "distance": 16,
+   "to": "bizen_fukuoka",
+   "distance": 8,
    "kind": "land",
-   "terrain": [["forest",53],["plain",43]],
-   "path": [[751,671],[737,661],[703,659],[689,649],[677,633],[661,629],[587,629],[573,635],[489,633],[461,619],[457,613]]
+   "terrain": [["plain",62],["forest",37]],
+   "path": [[751,671],[737,661],[703,659],[689,649],[677,633],[623,627],[619,623]]
+  },
+  {
+   "from": "bizen_fukuoka",
+   "to": "hiroshima",
+   "distance": 9,
+   "kind": "land",
+   "terrain": [["forest",55],["plain",38]],
+   "path": [[619,623],[597,623],[591,629],[573,635],[515,635],[489,633],[461,619],[457,613]]
+  },
+  {
+   "from": "bizen_fukuoka",
+   "to": "toda",
+   "distance": 5,
+   "kind": "land",
+   "terrain": [["plain",45],["mountain",28],["forest",24]],
+   "path": [[619,623],[603,611],[583,591],[579,553],[571,535]]
+  },
+  {
+   "from": "toda",
+   "to": "hiroshima",
+   "distance": 7,
+   "kind": "land",
+   "terrain": [["forest",45],["mountain",40],["plain",14]],
+   "path": [[571,535],[537,533],[457,613]]
   },
   {
    "from": "hiroshima",
@@ -1242,11 +1299,11 @@
   },
   {
    "from": "yomotsu_hirasaka",
-   "to": "hiroshima",
-   "distance": 14,
+   "to": "toda",
+   "distance": 5,
    "kind": "trail",
-   "terrain": [["forest",49],["mountain",38],["plain",13]],
-   "path": [[543,501],[535,499],[521,519],[457,587],[457,613]]
+   "terrain": [["mountain",41],["plain",29],["forest",25]],
+   "path": [[533,507],[557,533],[571,535]]
   },
   {
    "from": "tsurugi",
@@ -1272,6 +1329,15 @@
    "sea": "inland_sea",
    "terrain": [["sea",100]],
    "path": [[750,671],[741,671],[725,671],[683,711],[675,715],[661,715],[659,713],[655,713],[649,707],[634,707]]
+  },
+  {
+   "from": "bizen_fukuoka",
+   "to": "shozui",
+   "distance": 4,
+   "kind": "sea",
+   "sea": "inland_sea",
+   "terrain": [["sea",100]],
+   "path": [[619,623],[619,633],[623,635],[631,635],[653,657],[653,703],[649,707],[634,707]]
   },
   {
    "from": "hiroshima",

@@ -254,6 +254,13 @@ ART_OWNER = {
   "sixarm": "剣豪",
   "soar": "忍び",
   "evileye": "兵法者",
+  "siege": "侍大将",
+  "frenzy": "猛将",
+  "omen": "軍師",
+  "wisp": "僧兵",
+  "dusk": "忍び",
+  "thunder": "軍師",
+  "mimic": "兵法者",
 }
 
 
@@ -981,6 +988,151 @@ class ArtTest(unittest.TestCase):
     self.assertEqual(me["gaze"], B.EVILEYE_MAX)
     B._clear(me)
     self.assertNotIn("gaze", me)
+
+  def test_siege_heals_on_guard(self):
+    """籠城（#860）: 相手の一撃をガードするたびに、最大 HP の value×(防御＋体力)÷2 の割合が戻る。倒れていれば戻らない。"""
+    st = TYPES["侍大将"]
+    x = 0.0008 * (st["guard"] + st["vit"]) / 2
+    self.assertAlmostEqual(B.resolve({"siege": 0.0008}, st)["siege"], x)
+    self.assertEqual(B.resolve({"siege": 1.0}, st)["siege"], B.SIEGE_MAX)
+    me = B.fighter(TYPES["剣豪"])
+    for roll, hp, heals in (("guard", 0.5, True), ("hit", 0.5, False), ("guard", 1e-9, False)):
+      left = []
+      for arts in ({}, {"siege": 0.0008}):
+        op = B.fighter(st, arts=arts)
+        op["hp"] = op["hp_max"] * hp
+        ev, gd, _ = self.rates(me, op)
+        self.hit(me, op, FixedRng(ev + gd / 2 if roll == "guard" else 0.999))
+        left.append(op["hp"])
+      self.assertAlmostEqual(left[1] - left[0], op["hp_max"] * x if heals else 0)
+    op = B.fighter(st, arts={"siege": 0.0008})  # 満タンは超えない
+    ev, gd, _ = self.rates(me, op)
+    op["fx"]["siege"] = 1.0
+    self.hit(me, op, FixedRng(ev + gd / 2))
+    self.assertEqual(op["hp"], op["hp_max"])
+
+  def test_frenzy_quickens_when_hurt(self):
+    """血風（#860）: 自分の HP が減った割合 × value×(体力＋機動)÷2 だけ、攻撃が速い。満タンなら変わらない。"""
+    st, c = TYPES["猛将"], B.DEFAULT_COEF
+    x = 0.01 * (st["vit"] + st["mob"]) / 2
+    plain, me = B.fighter(st), B.fighter(st, arts={"frenzy": 0.01})
+    for left in (1.0, 0.25):
+      for f in (plain, me):
+        f["hp"] = f["hp_max"] * left
+        B._refresh(f, 0.0, c)
+      self.assertAlmostEqual(plain["itv"] / me["itv"], 1 + (1 - left) * x)
+
+  def test_omen_lowers_the_best_stat(self):
+    """妖変（#860）: 戦いの間、相手のいちばん高い能力（気力・体力を除く）が value×(気力＋軍略)÷2 の割合だけ下がる。"""
+    st, foe, c = TYPES["軍師"], TYPES["剣豪"], B.DEFAULT_COEF
+    x = 0.003 * (st["spi"] + st["wit"]) / 2
+    self.assertEqual(B.resolve({"omen": 1.0}, st)["omen"], B.OMEN_MAX)
+    plain, op = B.fighter(foe), B.fighter(foe)
+    B._ready(op, [B.fighter(st, arts={"omen": 0.003})])
+    for t in (0.0, 30.0):  # 疲れても、下がる割合は同じ
+      B._refresh(plain, t, c)
+      B._refresh(op, t, c)
+      top = max(B.FADE, key=lambda k: foe[k])
+      for k in B.FADE:
+        self.assertAlmostEqual(op["s"][k], plain["s"][k] * (1 - x if k == top else 1))
+    B._clear(op)
+    self.assertNotIn("jinx", op)
+
+  def test_wisp_grows_with_each_miss(self):
+    """怨火（#860）: かわされるかガードされるたびに、次の一撃が value×(気力＋武力)÷2 ずつ重い（WISP_STACK 回まで）。当たると元に戻る。"""
+    st = TYPES["僧兵"]
+    x = 0.004 * (st["spi"] + st["might"]) / 2
+    base = self.hit(B.fighter(st), B.fighter(TYPES["軍師"]), FixedRng(0.999))[0]
+    me = B.fighter(st, arts={"wisp": 0.004})
+    for misses in (0, 1, 2, B.WISP_STACK, B.WISP_STACK + 2, 0):
+      for k in range(misses):
+        op, me["hp"] = B.fighter(TYPES["軍師"]), me["hp_max"]  # 反撃で倒れないように
+        ev, gd, _ = self.rates(me, op)
+        self.hit(me, op, FixedRng(ev + gd / 2 if k % 2 else ev - 0.001))
+      got = self.hit(me, B.fighter(TYPES["軍師"]), FixedRng(0.999))[0]
+      self.assertAlmostEqual(got, base * (1 + x * min(misses, B.WISP_STACK)))
+    B._clear(me)
+    self.assertNotIn("missed", me)
+
+  def test_dusk_dodges_the_first_blows(self):
+    """夜陰（#860）: 相手の初めの DUSK_HITS 撃は、残りの割合のうち value×(機動＋見切)÷2 が回避に変わる。"""
+    st = TYPES["忍び"]
+    x = 0.002 * (st["mob"] + st["sight"]) / 2
+    self.assertEqual(B.resolve({"dusk": 1.0}, st)["dusk"], B.DUSK_MAX)
+    me, op = B.fighter(TYPES["剣豪"]), B.fighter(st, arts={"dusk": 0.002})
+    ev, gd, _ = self.rates(me, op)
+    more = ev + (1 - ev) * x
+    for k in range(B.DUSK_HITS):  # かわしたものも数える
+      self.assertEqual(self.hit(me, op, FixedRng(more - 0.001))[0], 0, k)
+    self.assertGreater(self.hit(me, op, FixedRng(ev + 0.001))[0], 0)
+    me = B.fighter(TYPES["剣豪"])
+    self.assertGreater(self.hit(me, op, FixedRng(more + 0.001))[0], 0)  # 別の相手には、また初めから
+
+  def test_thunder_falls_every_period(self):
+    """禁呪・八雷（#860）: THUNDER_PERIOD 秒ごとに value×(気力＋軍略)÷2 のダメージ。護法の守りは引き受ける。倒れた側は落とせない。"""
+    st = TYPES["軍師"]
+    x = 0.9 * (st["spi"] + st["wit"]) / 2
+    self.assertAlmostEqual(B.resolve({"thunder": 0.9}, st)["thunder"], x)
+    me, op = B.fighter(st, arts={"thunder": 0.9}), B.fighter(TYPES["名将"])
+    rng = random.Random(0)
+    B._thunder(op, me, rng)  # 持っていなければ、何も起きない
+    self.assertEqual(me["hp"], me["hp_max"])
+    B._thunder(me, op, rng)
+    self.assertAlmostEqual(op["hp"], op["hp_max"] - x)
+    op["aegis"], hp = x * 2, op["hp"]
+    B._thunder(me, op, rng)
+    self.assertEqual(op["hp"], hp)
+    op["aegis"], me["hp"] = 0, 0
+    B._thunder(me, op, rng)
+    self.assertEqual(op["hp"], hp)
+
+  def test_thunder_ends_a_duel(self):
+    """一騎打ちで、八雷で倒した相手は、同じ回の一撃をかわして反撃することはない。その場で勝ちになる（#860）。"""
+    c = B.DEFAULT_COEF
+    down = []  # 一撃のときに、どちらかが倒れていたか
+
+    def note(me, op, *_):
+      down.append(min(me["hp"], op["hp"]) <= 0)
+
+    for i in (0, 1):
+      pair = [B.fighter(TYPES["軍師"]), B.fighter(TYPES["軍師"])]
+      pair[i]["fx"]["thunder"] = 1e6
+      with mock.patch.object(B, "_strike", side_effect=note):
+        got = B.fight(*pair, random.Random(1), c)
+      self.assertEqual((got["winner"], got["time"]), (i, B.THUNDER_PERIOD))
+    self.assertTrue(down)
+    self.assertNotIn(True, down)
+
+  def test_thunder_ends_a_party_fight(self):
+    """八雷で大物・主を倒しても、その場で勝ちになる。大物・主の雷は、組の 1 人に落ちる（#860）。"""
+    c = B.DEFAULT_COEF
+    me = B.fighter(TYPES["名将"])
+    me["fx"]["thunder"] = 1e6
+    got = B.fight_party([me], B.fighter(TYPES["名将"]), random.Random(1), c)
+    self.assertTrue(got["win"])
+    self.assertLessEqual(got["time"], B.THUNDER_PERIOD + c["dt"])
+    foe = B.fighter(TYPES["名将"])
+    foe["fx"]["thunder"] = 1e6
+    self.assertFalse(B.fight_party([B.fighter(TYPES["名将"])], foe, random.Random(1), c)["win"])
+
+  def test_mimic_copies_the_best_stat(self):
+    """禁呪・写身（#860）: 相手のいちばん高い能力（気力・体力を除く）の value×(軍略＋武芸)÷2 の割合を、自分の同じ能力に足す。"""
+    st, foe, c = TYPES["兵法者"], TYPES["侍大将"], B.DEFAULT_COEF
+    x = 0.0035 * (st["wit"] + st["art"]) / 2
+    self.assertEqual(B.resolve({"mimic": 1.0}, st)["mimic"], B.MIMIC_MAX)
+    plain, me = B.fighter(st), B.fighter(st, arts={"mimic": 0.0035})
+    B._ready(me, [B.fighter(foe)])
+    top = max(B.FADE, key=lambda k: foe[k])
+    B._refresh(plain, 0.0, c)
+    B._refresh(me, 0.0, c)
+    for k in B.FADE:
+      self.assertAlmostEqual(me["s"][k], plain["s"][k] + (foe[k] * x if k == top else 0))
+    self.assertEqual(me["hp_max"], plain["hp_max"])
+    B._refresh(plain, 40.0, c)
+    B._refresh(me, 40.0, c)
+    self.assertAlmostEqual(me["s"][top] / plain["s"][top], 1 + foe[top] * x / st[top])  # 疲れは同じように効く
+    B._clear(me)
+    self.assertNotIn("mimic", me)
 
   def test_aegis_takes_the_damage_first(self):
     """護法（#767）: 戦いの初めに、最大 HP の value×(気力＋機動)÷2 の守りが付き、ダメージを先に引き受ける。戦いごとに付け直す。"""

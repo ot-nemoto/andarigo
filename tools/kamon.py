@@ -245,6 +245,10 @@ MARKS = {
     "笑う口と三日月",
     '<path d="M44 9A14 14 0 1 0 53 25A12 12 0 0 1 44 9Z"/><path fill-rule="evenodd" d="M10 34Q32 42 54 34Q50 56 32 57Q14 56 10 34ZM17 40Q20 50 32 51Q44 50 47 40Q32 46 17 40Z"/>',
   ),
+  "akuru": (
+    "船を飲む大魚",
+    '<path fill-rule="evenodd" d="M9 27Q22 11 40 19L55 11 51 28 55 45 40 39Q34 45 24 46L32 34 12 36ZM24 22A2.8 2.8 0 1 0 24.01 22Z"/><path d="M9 41H25L21 48H13ZM16 32V39H18V32Z"/>',
+  ),
   "hokibo": (
     "錫杖と峰",
     '<g transform="translate(32 31) scale(0.78) translate(-32 -32)"><path fill-rule="evenodd" d="M32 4A12 12 0 0 1 35 27.6V46H29V27.6A12 12 0 0 1 32 4ZM32 10A6 6 0 1 0 32 22A6 6 0 0 0 32 10Z"/><circle cx="16" cy="22" r="4"/><circle cx="48" cy="22" r="4"/><path d="M6 58L18 36L27 50H37L46 36L58 58Z"/></g>',

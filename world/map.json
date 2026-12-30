@@ -6,7 +6,8 @@
   {"id": "tokai", "name": "東海", "en": "Tokai"},
   {"id": "hokuriku", "name": "北陸", "en": "Hokuriku"},
   {"id": "kinai", "name": "畿内", "en": "Kinai"},
-  {"id": "saigoku", "name": "西国", "en": "Saigoku"},
+  {"id": "saigoku", "name": "中国", "en": "Chugoku"},
+  {"id": "shikoku", "name": "四国", "en": "Shikoku"},
   {"id": "kyushu", "name": "九州", "en": "Kyushu"},
   {"id": "ezo", "name": "蝦夷", "en": "Ezo"},
   {"id": "ryukyu", "name": "琉球", "en": "Ryukyu"}
@@ -51,6 +52,8 @@
   "hiroshima",
   "yamaguchi",
   "shozui",
+  "yuzuki",
+  "oko",
   "hakata",
   "kumamoto",
   "funai",
@@ -573,12 +576,40 @@
    "name": "勝瑞",
    "en": "Shozui",
    "alias": "城下町",
-   "area": "saigoku",
+   "area": "shikoku",
    "region": "阿波",
    "emoji": "🏯",
    "text": "阿波の城下町。吉野川の下流の平野にあり、海を渡って畿内と行き来する。南の剣山には、古い宝が眠るという",
    "pos": [634,707],
    "quests_per_day": 3
+  },
+  {
+   "id": "yuzuki",
+   "type": "town",
+   "name": "湯築",
+   "en": "Yuzuki",
+   "alias": "城下町",
+   "area": "shikoku",
+   "region": "伊予",
+   "emoji": "🏯",
+   "text": "伊予の城下町。河野氏の湯築城のふもとにあり、道後の湯が旅の疲れを癒やす。東には、天狗の棲むという石鎚の峰がそびえる",
+   "pos": [465,686],
+   "quests_per_day": 4,
+   "label": "left"
+  },
+  {
+   "id": "oko",
+   "type": "town",
+   "name": "岡豊",
+   "en": "Oko",
+   "alias": "城下町",
+   "area": "shikoku",
+   "region": "土佐",
+   "emoji": "🏯",
+   "text": "土佐の城下町。長宗我部氏の岡豊城が国分川のほとりの丘に立つ。山の奥からは、夜ごとに女の笑い声が聞こえるという",
+   "pos": [534,740],
+   "quests_per_day": 3,
+   "label": "down"
   },
   {
    "id": "hakata",
@@ -848,9 +879,20 @@
    "type": "dungeon",
    "name": "剣山",
    "en": "Mount Tsurugi",
-   "area": "saigoku",
+   "area": "shikoku",
    "region": "阿波",
-   "pos": [586,725]
+   "pos": [586,725],
+   "label": "up"
+  },
+  {
+   "id": "ishizuchi",
+   "type": "dungeon",
+   "name": "石鎚山",
+   "en": "Mount Ishizuchi",
+   "area": "shikoku",
+   "region": "伊予",
+   "pos": [497,704],
+   "label": "right"
   },
   {
    "id": "aso",
@@ -1200,6 +1242,22 @@
    "path": [[457,613],[421,635],[387,635],[357,609]]
   },
   {
+   "from": "shozui",
+   "to": "oko",
+   "distance": 6,
+   "kind": "land",
+   "terrain": [["forest",40],["plain",28],["mountain",22]],
+   "path": [[635,707],[631,719],[601,747],[543,749],[535,741]]
+  },
+  {
+   "from": "oko",
+   "to": "yuzuki",
+   "distance": 7,
+   "kind": "land",
+   "terrain": [["plain",61],["mountain",18],["forest",11]],
+   "path": [[535,741],[509,741],[505,745],[477,745],[473,741],[463,741],[463,733],[447,713],[447,703],[465,687]]
+  },
+  {
    "from": "yamaguchi",
    "to": "hakata",
    "distance": 7,
@@ -1344,6 +1402,14 @@
    "path": [[587,725],[605,707],[635,707]]
   },
   {
+   "from": "ishizuchi",
+   "to": "yuzuki",
+   "distance": 4,
+   "kind": "trail",
+   "terrain": [["plain",39],["mountain",36],["forest",14],["snow",11]],
+   "path": [[497,705],[487,691],[469,691],[465,687]]
+  },
+  {
    "from": "aso",
    "to": "kumamoto",
    "distance": 6,
@@ -1371,12 +1437,21 @@
   },
   {
    "from": "hiroshima",
-   "to": "funai",
-   "distance": 5,
+   "to": "yuzuki",
+   "distance": 4,
    "kind": "sea",
    "sea": "inland_sea",
    "terrain": [["sea",100]],
-   "path": [[456,612],[455,617],[455,631],[433,653],[425,653],[421,655],[373,703],[351,703],[335,719],[335,723]]
+   "path": [[456,612],[455,617],[455,637],[461,643],[461,685],[465,686]]
+  },
+  {
+   "from": "yuzuki",
+   "to": "funai",
+   "distance": 4,
+   "kind": "sea",
+   "sea": "inland_sea",
+   "terrain": [["sea",100]],
+   "path": [[465,686],[461,685],[447,685],[443,681],[395,681],[373,703],[351,703],[335,719],[335,723]]
   },
   {
    "from": "tsuruga",

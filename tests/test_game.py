@@ -243,6 +243,17 @@ class StateTest(unittest.TestCase):
     self.assertEqual(got["hero"]["gold"], 0)  # 負や整数でないお金は 0
     self.assertEqual(got["tactics"], ["barrier", "undying"])  # 今の world/ にある戦法を 1 つずつ
 
+  def test_load_leaves_a_road_that_is_gone(self):
+    """旅の途中で道がなくなったら、出た町に戻る（#871 で、広島〜豊後府内の航路を湯築で 2 つに分けた）。"""
+    for to, kept in (("funai", False), ("yuzuki", True)):
+      state = hero()
+      state.update(place="hiroshima", road={"to": to, "left": 2})
+      with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "h1.json"
+        path.write_text(json.dumps(state), encoding="utf-8")
+        got = game.load_state(WORLD, path, "h1")
+      self.assertEqual((got["place"], got["road"]), ("hiroshima", state["road"] if kept else None))
+
   def test_old_level_state_is_migrated(self):
     """レベル制のころの状態は、名前・居場所・日にち・日誌だけを引き継ぎ、能力は配り直す（お金・丸薬は捨てる）。"""
     old = {
@@ -657,6 +668,7 @@ class TacticTest(unittest.TestCase):
     "thunder",
     "mimic",
     "chill",
+    "ascend",
   }
   ELITE, BOSS = WORLD["season"]["tactics"]["kills"]["elite"], WORLD["season"]["tactics"]["kills"]["boss"]
 
@@ -687,9 +699,10 @@ class TacticTest(unittest.TestCase):
         "imaicho",
         "toda",
         "shozui",
+        "yuzuki",
         "kumamoto",
       },
-    )  # 主の依頼を貼る町は 12
+    )  # 主の依頼を貼る町は 13
 
   def test_learn_by_kills_of_the_type_anywhere(self):
     state = self.trained({"wild_boar": self.ELITE - 2, "jungle_serpent": 1})  # 剛力（坂東と奥羽）
@@ -824,7 +837,7 @@ class TacticTest(unittest.TestCase):
     with mock.patch.object(game, "type_duels", side_effect=duels) as calls:
       got = game.choose_goals(WORLD, state)
     self.assertEqual(got[:3], ["wall", "combo", "hex"])
-    self.assertEqual(calls.call_count, 38 + 37 + 36 + 35)
+    self.assertEqual(calls.call_count, 40 + 39 + 38 + 37)
     self.assertTrue(game.goals_ok(WORLD, got))  # 4 つ。禁呪は入らない
     self.assertEqual(state, before)  # 状態は変えない
 
@@ -910,6 +923,7 @@ class TacticTest(unittest.TestCase):
       "thunder",
       "mimic",
       "chill",
+      "ascend",
     )
     self.assertEqual(game.goal_towns(WORLD, state), order(*forbidden))
     state["tactics"] += ["barrier", "nectar"]
@@ -993,6 +1007,7 @@ class BlessingTest(unittest.TestCase):
     self.assertEqual(game.blessing_shrine(WORLD, "tosan"), "nagano")
     self.assertEqual(game.blessing_shrine(WORLD, "hokuriku"), "tsuruga")  # #847
     self.assertEqual(game.blessing_shrine(WORLD, "saigoku"), "toda")  # #860
+    self.assertIsNone(game.blessing_shrine(WORLD, "shikoku"))  # 四国は開いているが、加護がない（#871）
     self.assertEqual(game.blessing_shrine(WORLD, "kyushu"), "kumamoto")  # #861
     self.assertIsNone(game.blessing_shrine(WORLD, "ou"))  # 祠のない地方
     self.assertEqual(game.shrine_blessings(WORLD, "oshima"), ["pacific"])
@@ -1496,7 +1511,20 @@ class QuestTest(unittest.TestCase):
     state["tactics"] += ["bind", "aegis"]  # 目標がそろえば、空いている枠（禁呪は 2 つまで）のもの
     self.assertEqual(
       game.wanted_tactics(WORLD, state),
-      ["barrier", "leech", "foxfire", "dream", "twin", "soar", "evileye", "hydra", "thunder", "mimic", "chill"],
+      [
+        "barrier",
+        "leech",
+        "foxfire",
+        "dream",
+        "twin",
+        "soar",
+        "evileye",
+        "hydra",
+        "thunder",
+        "mimic",
+        "chill",
+        "ascend",
+      ],
     )
     state["tactics"].append("barrier")  # 戦法 4・禁呪 2 が埋まった
     self.assertEqual(game.wanted_tactics(WORLD, state), [])

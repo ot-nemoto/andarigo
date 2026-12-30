@@ -109,6 +109,10 @@ FADE = ("guard", "might", "art", "mob", "wit", "sight")  # 疲れで落ちる能
 #                     （TANGLE_MAX まで。#861）
 #   chill      霜枯   一撃が当たるたびに、相手の攻撃間隔が value×(気力＋体力)÷2 の割合ずつのびていく（足し合わせて CHILL_MAX まで。
 #                     その戦いの間だけ。影縫とは掛け合わせる。禁呪。持ち主だけ。#861）
+#   mire       足重   相手の機動・見切が value×(気力＋軍略)÷2 の割合だけ下がる（MIRE_MAX まで。その戦いの間だけ。組では一番大きいものだけ。#871）
+#   laugh      哄笑   相手の一撃が当たっても、value×(武芸＋軍略)÷2 の割合で、会心にも読み打ちにもならない（LAUGH_MAX まで。#871）
+#   ascend     験力   戦いが 1 秒進むごとに、会心の出る割合が value×(気力＋体力)÷2 ずつ上がる（足し合わせて ASCEND_MAX まで。
+#                     その戦いの間だけ。禁呪。持ち主だけ。#871）
 # 禁呪（barrier・nectar）と、組に効く戦法（hex・rally・bind・aegis）は、大物・主との戦いでは組の全員にも効く。持ち主の能力で数に直し、
 # 組の中で一番大きい効きだけ（重ならない）。1 対 1 では持ち主にだけ効く（呪縛は相手を弱める）。
 ARTS = (
@@ -162,6 +166,9 @@ ARTS = (
   "giant",
   "tangle",
   "chill",
+  "mire",
+  "laugh",
+  "ascend",
 )
 # 同じ効き方の戦法を 2 つ以上持つときは足し合わせ、この上限で止める（#574）
 ART_CAPS = {
@@ -215,6 +222,9 @@ ART_CAPS = {
   "giant": 0.0125,
   "tangle": 0.03,
   "chill": 0.015,
+  "mire": 0.0075,
+  "laugh": 0.025,
+  "ascend": 0.0015,
 }
 # 数に直した効きの上限
 GUTS_HP = 0.3  # 不屈で踏みとどまる HP（最大 HP の割合。一撃を受ける前の HP を超えない）
@@ -266,6 +276,9 @@ GIANT_LINE = 0.1  # 巨体で、軽くなり始める一撃の重さ（最大 HP
 GIANT_MAX = 0.9  # 巨体で、GIANT_LINE を超える分が軽くなる割合
 TANGLE_MAX = 1.5  # 髪縛で、相手の次の一撃までの待ちがのびる割合
 CHILL_MAX = 1.5  # 霜枯で、相手の攻撃間隔がのびる割合（足し合わせた分）
+MIRE_MAX = 0.6  # 足重で、相手の機動・見切が下がる割合
+LAUGH_MAX = 0.9  # 哄笑で、相手の一撃が会心にも読み打ちにもならない割合
+ASCEND_MAX = 0.8  # 験力で、会心の出る割合が上がる分（足し合わせた分）
 DREAM_DELAY = 2.0  # 夢幻で、相手の攻撃の待ちがのびる秒（眠った相手は、次に攻めるまで、もう眠らない）
 LINE = 40  # 猛進・鉄壁が効き始める能力（要の能力の平均）
 
@@ -332,7 +345,7 @@ def resolve(arts: dict, stats: dict) -> dict:
   """自分だけに効く戦法（arts）を、持ち主の能力 stats で数に直す（{guts, dmg_mul, parry, ctr_mul, combo, wall, cover, guile,
   daze, grit, bleed, swift, leech, dread, blitz, foxfire, discern, torrent, pursuit, dream,
   twin, mirror, grudge, sunder, ambush, hydra, morph, quake, sixarm, soar, evileye,
-  siege, frenzy, omen, wisp, dusk, thunder, mimic, jolt, shell, steps, giant, tangle, chill}。効かないものは入れない）。"""
+  siege, frenzy, omen, wisp, dusk, thunder, mimic, jolt, shell, steps, giant, tangle, chill, mire, laugh, ascend}。効かないものは入れない）。"""
   fx: dict = {}
   if v := arts.get("undying"):
     fx["guts"] = min(1.0, v * _avg(stats, "vit", "mob"))
@@ -422,6 +435,12 @@ def resolve(arts: dict, stats: dict) -> dict:
     fx["tangle"] = min(TANGLE_MAX, v * _avg(stats, "wit", "mob"))
   if v := arts.get("chill"):
     fx["chill"] = v * _avg(stats, "spi", "vit")
+  if v := arts.get("mire"):
+    fx["mire"] = min(MIRE_MAX, v * _avg(stats, "spi", "wit"))
+  if v := arts.get("laugh"):
+    fx["laugh"] = min(LAUGH_MAX, v * _avg(stats, "art", "wit"))
+  if v := arts.get("ascend"):
+    fx["ascend"] = v * _avg(stats, "spi", "vit")
   return fx
 
 
@@ -573,12 +592,17 @@ def _refresh(f: dict, t: float, c: dict, k: float = 1.0) -> None:
       f["s"][key] *= 1 - w
   if w := f.get("rent"):  # 相手の破甲で、防御が下がっている（同じく）
     f["s"]["guard"] *= 1 - w
+  if w := f.get("mired"):  # 相手の足重で、機動・見切が下がっている（同じく）
+    for key in ("mob", "sight"):
+      f["s"][key] *= 1 - w
   if t > 0 and (x := f["fx"].get("evileye")):  # 凶眼: 1 秒ごとに、相手がかわせず、ガードもできなくなっていく
     f["gaze"] = min(EVILEYE_MAX, x * int(t + 1e-9))
   if (x := f["fx"].get("soar")) and _due(t, SOAR_PERIOD, c):  # 飛翔: 舞い上がって、相手の次の一撃に備える
     f.setdefault("ready", {})["soar"] = x
   if x := f["fx"].get("steps"):  # 百段: 1 秒ごとに、受ける一撃が軽くなっていく
     f["climb"] = min(STEPS_MAX, x * int(t + 1e-9))
+  if x := f["fx"].get("ascend"):  # 験力: 1 秒ごとに、会心が出やすくなっていく
+    f["gnosis"] = min(ASCEND_MAX, x * int(t + 1e-9))
   s = f["s"]
   itv = max(c["mel_cd_min"], c["mel_cd0"] - c["mel_cd"] * s["art"] - c["mel_cd_mob"] * s["mob"])
   itv *= 1 + f.get("slow", 0.0)  # 相手の影縫で、攻撃間隔がのびている（その戦いの間だけ）
@@ -697,7 +721,7 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   """me が op を攻める（攻撃の時が来ていれば）。回避 → ガード → 読み打ち → 命中。HP を書き換える。
   戦法（#584）: 猛進・返刃・残影・連撃・鉄壁・結界・仁王・虚実・不屈と、幻惑・反骨・裂傷・空蝉・吸命（#809）、威圧・瘴気（#828）、
   看破・奔流・追討・夢幻（#834）、双腕（#838）、水鏡（_land）・執念・破甲・不意・九首（#847）、化身・地鳴・六臂・飛翔・凶眼（#851）、
-  籠城・怨火・夜陰（#860）、震天・水甲・巨体・髪縛・霜枯（#861）もここで効かせる。
+  籠城・怨火・夜陰（#860）、震天・水甲・巨体・髪縛・霜枯（#861）、哄笑・験力（#871）もここで効かせる。
   加護（#684）: 剛撃・連閃・奇策（自分の次の一撃）と、流水・金剛（相手が次に受ける一撃）、気合（積み重なった重さ）もここで使う。"""
   if me["cm"] > 0 or me["hp"] <= 0:  # 裂傷の傷で倒れたら、もう攻めない
     return
@@ -781,9 +805,12 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
       _hurt(me, back * p * _shield(me) * (1 - mx.get("shell", 0)), rng)
   else:
     me["missed"] = 0
-    if rng.random() < c["crit"] * s["wit"]:
+    crit, read = rng.random() < c["crit"] * s["wit"] + me.get("gnosis", 0.0), sure or r < ev + gd + rd
+    if (x := ox.get("laugh")) and (crit or read) and rng.random() < x:  # 哄笑: 会心にも読み打ちにもならない
+      crit = read = False
+    if crit:
       dmg *= c["crit_mul"]
-    hit = _bulk(op, dmg * (c["read_mul"] if sure or r < ev + gd + rd else 1.0))
+    hit = _bulk(op, dmg * (c["read_mul"] if read else 1.0))
     _land(me, op, hit, rng)
     if x := mx.get("bleed"):  # 裂傷: 当てた傷から、しばらく血が流れる
       op["wound"] = op.get("wound", 0.0) + hit * x
@@ -829,7 +856,7 @@ def _top(f: dict) -> str:
 
 
 def _ready(f: dict, foes: list[dict]) -> None:
-  """戦いの初めの用意: 攻撃の待ちを 0 にし、相手（foes）の呪縛・影縫（一番大きいものだけ）・妖変と威圧を受け、
+  """戦いの初めの用意: 攻撃の待ちを 0 にし、相手（foes）の呪縛・影縫（一番大きいものだけ）・妖変・足重と威圧を受け、
   相手の能力を写し取り（写身）、護法の守りを付ける。"""
   f["cm"] = 0.0
   _weaken(f, max((o["fx"].get("hex", 0) for o in foes), default=0))
@@ -838,6 +865,7 @@ def _ready(f: dict, foes: list[dict]) -> None:
   top = _top(f)
   x = max((o["fx"].get("omen", 0) for o in foes), default=0)
   f["jinx"] = (top, x) if x else None
+  f["mired"] = max((o["fx"].get("mire", 0) for o in foes), default=0)
   if x := f["fx"].get("mimic"):
     o = max(foes, key=lambda o: o["s0"][_top(o)])
     f["mimic"] = (_top(o), x * o["s0"][_top(o)])
@@ -873,6 +901,8 @@ def _clear(f: dict) -> None:
     "jolted",
     "numb",
     "frost",
+    "mired",
+    "gnosis",
     *TEAM_BOONS,
   ):
     f.pop(key, None)

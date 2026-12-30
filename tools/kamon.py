@@ -237,6 +237,18 @@ MARKS = {
     "三股の槍",
     '<path d="M32 7L37 18 34.5 20V30H41Q43 30 43 27V20L40.5 18 45 10 49.5 18 47 20V28Q47 35 40 35H34.5V56H29.5V35H24Q17 35 17 28V20L14.5 18 19 10 23.5 18 21 20V27Q21 30 23 30H29.5V20L27 18Z"/>',
   ),
+  "notsugo": (
+    "草鞋",
+    '<path fill-rule="evenodd" d="M32 9C43 9 46 19 45 29C44 36 45 41 43 47C41 54 36 56 32 56C28 56 23 54 21 47C19 41 20 36 19 29C18 19 21 9 32 9ZM32 15C26 15 24 21 25 29L31 22V48H33V22L39 29C40 21 38 15 32 15ZM25 35Q25 43 27 47H29V31ZM39 35L35 31V47H37Q39 43 39 35Z"/>',
+  ),
+  "warai_onna": (
+    "笑う口と三日月",
+    '<path d="M44 9A14 14 0 1 0 53 25A12 12 0 0 1 44 9Z"/><path fill-rule="evenodd" d="M10 34Q32 42 54 34Q50 56 32 57Q14 56 10 34ZM17 40Q20 50 32 51Q44 50 47 40Q32 46 17 40Z"/>',
+  ),
+  "hokibo": (
+    "錫杖と峰",
+    '<g transform="translate(32 31) scale(0.78) translate(-32 -32)"><path fill-rule="evenodd" d="M32 4A12 12 0 0 1 35 27.6V46H29V27.6A12 12 0 0 1 32 4ZM32 10A6 6 0 1 0 32 22A6 6 0 0 0 32 10Z"/><circle cx="16" cy="22" r="4"/><circle cx="48" cy="22" r="4"/><path d="M6 58L18 36L27 50H37L46 36L58 58Z"/></g>',
+  ),
   "isoonna": (
     "磯女の黒髪",
     '<path d="M32 8Q49 9 48 28Q47 42 54 48Q42 53 39 40Q42 23 32 21Q22 23 25 40Q22 53 10 48Q17 42 16 28Q15 9 32 8Z"/><ellipse cx="32" cy="32" rx="4" ry="6"/><path fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" d="M25 53Q28.5 49 32 53T39 53"/>',

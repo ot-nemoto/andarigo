@@ -100,6 +100,15 @@ FADE = ("guard", "might", "art", "mob", "wit", "sight")  # 疲れで落ちる能
 #                     護法の守りは引き受ける。禁呪。持ち主だけ。#860）
 #   mimic      写身   相手のいちばん高い能力（気力・体力を除く。戦い始めの値で決める）の value×(軍略＋武芸)÷2 の割合を、自分の同じ能力に足す
 #                     （MIMIC_MAX まで。その戦いの間だけ。疲れでほかの能力と同じように落ちる。禁呪。持ち主だけ。#860）
+#   jolt       震天   自分の一撃が初めて当たったとき（かわされず、ガードもされない）、相手の次の一撃が value×(武力＋武芸)÷2 秒遅れる
+#                     （JOLT_MAX まで。戦いに 1 度。#861）
+#   shell      水甲   かわされたときの反撃と、返刃で受けるダメージが value×(防御＋見切)÷2 の割合だけ軽い（SHELL_MAX まで。#861）
+#   steps      百段   戦いが 1 秒進むごとに、受ける一撃が value×(気力＋体力)÷2 の割合ずつ軽くなる（足し合わせて STEPS_MAX まで。#861）
+#   giant      巨体   受ける一撃のうち、最大 HP の GIANT_LINE を超える分が、value×(防御＋体力)÷2 の割合だけ軽い（GIANT_MAX まで。#861）
+#   tangle     髪縛   相手の一撃をかわすかガードするたびに、相手の次の一撃までの待ちが value×(軍略＋機動)÷2 の割合だけのびる
+#                     （TANGLE_MAX まで。#861）
+#   chill      霜枯   一撃が当たるたびに、相手の攻撃間隔が value×(気力＋体力)÷2 の割合ずつのびていく（足し合わせて CHILL_MAX まで。
+#                     その戦いの間だけ。影縫とは掛け合わせる。禁呪。持ち主だけ。#861）
 # 禁呪（barrier・nectar）と、組に効く戦法（hex・rally・bind・aegis）は、大物・主との戦いでは組の全員にも効く。持ち主の能力で数に直し、
 # 組の中で一番大きい効きだけ（重ならない）。1 対 1 では持ち主にだけ効く（呪縛は相手を弱める）。
 ARTS = (
@@ -147,6 +156,12 @@ ARTS = (
   "dusk",
   "thunder",
   "mimic",
+  "jolt",
+  "shell",
+  "steps",
+  "giant",
+  "tangle",
+  "chill",
 )
 # 同じ効き方の戦法を 2 つ以上持つときは足し合わせ、この上限で止める（#574）
 ART_CAPS = {
@@ -194,6 +209,12 @@ ART_CAPS = {
   "dusk": 0.005,
   "thunder": 2.5,
   "mimic": 0.00875,
+  "jolt": 0.075,
+  "shell": 0.015,
+  "steps": 0.0005,
+  "giant": 0.0125,
+  "tangle": 0.03,
+  "chill": 0.015,
 }
 # 数に直した効きの上限
 GUTS_HP = 0.3  # 不屈で踏みとどまる HP（最大 HP の割合。一撃を受ける前の HP を超えない）
@@ -238,6 +259,13 @@ DUSK_HITS = 3  # 夜陰でかわしやすくなる、相手の初めの一撃の
 DUSK_MAX = 0.8  # 夜陰で、かわせるようになる割合
 THUNDER_PERIOD = 5  # 八雷で雷が落ちる間（秒）
 MIMIC_MAX = 0.8  # 写身で、相手のいちばん高い能力から写し取る割合
+JOLT_MAX = 5.0  # 震天で、相手の次の一撃が遅れる秒
+SHELL_MAX = 0.8  # 水甲で、反撃が軽くなる割合
+STEPS_MAX = 0.6  # 百段で、一撃が軽くなる割合（足し合わせた分）
+GIANT_LINE = 0.1  # 巨体で、軽くなり始める一撃の重さ（最大 HP の割合）
+GIANT_MAX = 0.9  # 巨体で、GIANT_LINE を超える分が軽くなる割合
+TANGLE_MAX = 1.5  # 髪縛で、相手の次の一撃までの待ちがのびる割合
+CHILL_MAX = 1.5  # 霜枯で、相手の攻撃間隔がのびる割合（足し合わせた分）
 DREAM_DELAY = 2.0  # 夢幻で、相手の攻撃の待ちがのびる秒（眠った相手は、次に攻めるまで、もう眠らない）
 LINE = 40  # 猛進・鉄壁が効き始める能力（要の能力の平均）
 
@@ -304,7 +332,7 @@ def resolve(arts: dict, stats: dict) -> dict:
   """自分だけに効く戦法（arts）を、持ち主の能力 stats で数に直す（{guts, dmg_mul, parry, ctr_mul, combo, wall, cover, guile,
   daze, grit, bleed, swift, leech, dread, blitz, foxfire, discern, torrent, pursuit, dream,
   twin, mirror, grudge, sunder, ambush, hydra, morph, quake, sixarm, soar, evileye,
-  siege, frenzy, omen, wisp, dusk, thunder, mimic}。効かないものは入れない）。"""
+  siege, frenzy, omen, wisp, dusk, thunder, mimic, jolt, shell, steps, giant, tangle, chill}。効かないものは入れない）。"""
   fx: dict = {}
   if v := arts.get("undying"):
     fx["guts"] = min(1.0, v * _avg(stats, "vit", "mob"))
@@ -382,6 +410,18 @@ def resolve(arts: dict, stats: dict) -> dict:
     fx["thunder"] = v * _avg(stats, "spi", "wit")
   if v := arts.get("mimic"):
     fx["mimic"] = min(MIMIC_MAX, v * _avg(stats, "wit", "art"))
+  if v := arts.get("jolt"):
+    fx["jolt"] = min(JOLT_MAX, v * _avg(stats, "might", "art"))
+  if v := arts.get("shell"):
+    fx["shell"] = min(SHELL_MAX, v * _avg(stats, "guard", "sight"))
+  if v := arts.get("steps"):
+    fx["steps"] = v * _avg(stats, "spi", "vit")
+  if v := arts.get("giant"):
+    fx["giant"] = min(GIANT_MAX, v * _avg(stats, "guard", "vit"))
+  if v := arts.get("tangle"):
+    fx["tangle"] = min(TANGLE_MAX, v * _avg(stats, "wit", "mob"))
+  if v := arts.get("chill"):
+    fx["chill"] = v * _avg(stats, "spi", "vit")
   return fx
 
 
@@ -537,9 +577,12 @@ def _refresh(f: dict, t: float, c: dict, k: float = 1.0) -> None:
     f["gaze"] = min(EVILEYE_MAX, x * int(t + 1e-9))
   if (x := f["fx"].get("soar")) and _due(t, SOAR_PERIOD, c):  # 飛翔: 舞い上がって、相手の次の一撃に備える
     f.setdefault("ready", {})["soar"] = x
+  if x := f["fx"].get("steps"):  # 百段: 1 秒ごとに、受ける一撃が軽くなっていく
+    f["climb"] = min(STEPS_MAX, x * int(t + 1e-9))
   s = f["s"]
   itv = max(c["mel_cd_min"], c["mel_cd0"] - c["mel_cd"] * s["art"] - c["mel_cd_mob"] * s["mob"])
   itv *= 1 + f.get("slow", 0.0)  # 相手の影縫で、攻撃間隔がのびている（その戦いの間だけ）
+  itv *= 1 + f.get("frost", 0.0)  # 相手の霜枯で、攻撃間隔がのびている（同じく）
   if x := f["fx"].get("frenzy"):  # 血風: 自分が弱っているほど、攻撃が速い
     itv /= 1 + x * min(1.0, max(0.0, 1 - f["hp"] / f["hp_max"]))
   f["itv"] = itv / (1 + f.get("haste", 0.0))  # 疾風で、攻撃が速くなっている（同じく）
@@ -595,6 +638,7 @@ def _close_in(me: dict, op: dict, t: float, c: dict) -> None:
     me["cm"] = _first_wait(me, op, c)
     if me.get("asleep"):  # 近間に入る前に、縮地の相手の夢幻で眠っていた
       me["cm"] += DREAM_DELAY
+    me["cm"] += me.pop("numb", 0.0)  # 近間に入る前に、縮地の相手の震天を受けていた
 
 
 def _attack(s: dict, c: dict) -> float:
@@ -603,12 +647,24 @@ def _attack(s: dict, c: dict) -> float:
 
 
 def _shield(f: dict) -> float:
-  """f が受ける一撃の倍率（鉄壁・結界と、減った生命に比例する仁王。掛け合わせる。反撃で受ける分には効かない）。"""
+  """f が受ける一撃の倍率（鉄壁・結界と、減った生命に比例する仁王、時とともに軽くなる百段。掛け合わせる。反撃で受ける分には効かない）。"""
   fx = f["fx"]
   k = (1 - fx.get("wall", 0)) * (1 - fx.get("ward", 0))
   if v := fx.get("cover"):
     k *= 1 - v * min(1.0, max(0.0, 1 - f["hp"] / f["hp_max"]))
-  return k
+  return k * (1 - f.get("climb", 0.0))
+
+
+def _bulk(f: dict, dmg: float) -> float:
+  """巨体: f が受ける一撃 dmg のうち、最大 HP の GIANT_LINE を超える分を軽くする（#861）。"""
+  line = f["hp_max"] * GIANT_LINE
+  return dmg if dmg <= line else line + (dmg - line) * (1 - f["fx"].get("giant", 0))
+
+
+def _snag(me: dict, op: dict) -> None:
+  """髪縛: op にかわされるかガードされた me の、次の一撃までの待ちがのびる（#861）。"""
+  if x := op["fx"].get("tangle"):
+    me["cm"] *= 1 + x
 
 
 def _boon(f: dict) -> None:
@@ -641,7 +697,7 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   """me が op を攻める（攻撃の時が来ていれば）。回避 → ガード → 読み打ち → 命中。HP を書き換える。
   戦法（#584）: 猛進・返刃・残影・連撃・鉄壁・結界・仁王・虚実・不屈と、幻惑・反骨・裂傷・空蝉・吸命（#809）、威圧・瘴気（#828）、
   看破・奔流・追討・夢幻（#834）、双腕（#838）、水鏡（_land）・執念・破甲・不意・九首（#847）、化身・地鳴・六臂・飛翔・凶眼（#851）、
-  籠城・怨火・夜陰（#860）もここで効かせる。
+  籠城・怨火・夜陰（#860）、震天・水甲・巨体・髪縛・霜枯（#861）もここで効かせる。
   加護（#684）: 剛撃・連閃・奇策（自分の次の一撃）と、流水・金剛（相手が次に受ける一撃）、気合（積み重なった重さ）もここで使う。"""
   if me["cm"] > 0 or me["hp"] <= 0:  # 裂傷の傷で倒れたら、もう攻めない
     return
@@ -707,12 +763,14 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   if r < ev:  # かわされて、反撃を受ける（自分の機動で減る。相手の残影で重い）
     back = c["counter"] * (c["dmg0"] + c["dmg"] * _attack(o, c))
     me["missed"] = me.get("missed", 0) + 1
-    _hurt(me, back * max(0.2, 1 - c["ctr_mob"] * s["mob"]) * ox.get("ctr_mul", 1), rng)
+    _hurt(me, back * max(0.2, 1 - c["ctr_mob"] * s["mob"]) * ox.get("ctr_mul", 1) * (1 - mx.get("shell", 0)), rng)
+    _snag(me, op)
     if x := ox.get("swift"):  # 空蝉: かわした側の次の一撃が早まり、かわされにくい
       op["cm"] *= 1 - x
       op.setdefault("ready", {})["swift"] = x
   elif r < ev + gd:  # ガード（相手の返刃なら、斬り返される）
-    _land(me, op, dmg * min(1.0, c["gd_through"] + mx.get("quake", 0)), rng)  # 地鳴: ガードの上から響く
+    _land(me, op, _bulk(op, dmg * min(1.0, c["gd_through"] + mx.get("quake", 0))), rng)  # 地鳴: ガードの上から響く
+    _snag(me, op)
     me["missed"] = me.get("missed", 0) + 1
     if (x := ox.get("siege")) and op["hp"] > 0:  # 籠城: 受け止めて、立て直す
       op["hp"] = min(op["hp_max"], op["hp"] + op["hp_max"] * x)
@@ -720,12 +778,12 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
       op.setdefault("ready", {})["grit"] = 1 + x
     if p := ox.get("parry"):
       back = (c["dmg0"] + c["dmg"] * _attack(o, c)) * max(c["guard_min"], 1 - c["mel_guard"] * s["guard"])
-      _hurt(me, back * p * _shield(me), rng)
+      _hurt(me, back * p * _shield(me) * (1 - mx.get("shell", 0)), rng)
   else:
     me["missed"] = 0
     if rng.random() < c["crit"] * s["wit"]:
       dmg *= c["crit_mul"]
-    hit = dmg * (c["read_mul"] if sure or r < ev + gd + rd else 1.0)
+    hit = _bulk(op, dmg * (c["read_mul"] if sure or r < ev + gd + rd else 1.0))
     _land(me, op, hit, rng)
     if x := mx.get("bleed"):  # 裂傷: 当てた傷から、しばらく血が流れる
       op["wound"] = op.get("wound", 0.0) + hit * x
@@ -740,8 +798,16 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
     if (x := mx.get("dream")) and not op.get("asleep") and rng.random() < x:  # 夢幻: 相手が眠り、次の一撃が遅れる
       op["cm"] += DREAM_DELAY
       op["asleep"] = True
+    if (x := mx.get("jolt")) and not me.get("jolted"):  # 震天: 初めて当たった一撃で、相手の次の一撃が遅れる
+      if op.get("near"):
+        op["cm"] = max(0.0, op["cm"]) + x
+      else:  # まだ近間に入っていなければ、入ったときの最初の一撃が遅れる（_close_in）
+        op["numb"] = x
+      me["jolted"] = True
+    if x := mx.get("chill"):  # 霜枯: 相手の攻撃が遅くなっていく（次の _refresh から効く）
+      op["frost"] = min(CHILL_MAX, op.get("frost", 0.0) + x)
     if (k := mx.get("combo")) and op["hp"] > 0 and me["hp"] > 0 and rng.random() < k:  # 連撃: もう一撃
-      _land(me, op, dmg, rng)
+      _land(me, op, _bulk(op, dmg), rng)
   if r >= ev and op["hp"] > 0 and (x := ox.get("morph")):  # 化身: 受けたら姿を変え、次の一撃をかわしやすくなる
     op.setdefault("ready", {})["morph"] = x
   # 双腕: かわされるかガードされたら、すぐに打ち直す（連閃でもう一撃が決まっていれば、それに任せる）
@@ -803,6 +869,10 @@ def _clear(f: dict) -> None:
     "jinx",
     "mimic",
     "missed",
+    "climb",
+    "jolted",
+    "numb",
+    "frost",
     *TEAM_BOONS,
   ):
     f.pop(key, None)

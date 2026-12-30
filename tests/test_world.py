@@ -274,7 +274,7 @@ class ValidateTest(unittest.TestCase):
       r["map"]["starts"] = ["kumano"]
 
     self.assertError(change, ["starts", "kumano"])
-    self.assertError(lambda r: r["map"].update(starts=["hakata"]), ["starts", "hakata", "開放"])
+    self.assertError(lambda r: r["map"].update(starts=["sakata"]), ["starts", "sakata", "開放"])
 
   def test_bad_areas_are_reported_not_crashed(self):
     self.assertError(lambda r: r["map"].update(areas=None), ["areas"])
@@ -324,7 +324,7 @@ class ValidateTest(unittest.TestCase):
       self.assertTrue(p["en"])
     self.assertEqual(
       {world["places"][t]["area"] for t in world["towns"]},
-      {"bando", "tosan", "tokai", "hokuriku", "kinai", "saigoku", "pacific"},
+      {"bando", "tosan", "tokai", "hokuriku", "kinai", "saigoku", "kyushu", "pacific"},
     )
     self.assertEqual(world["places"]["oshima"]["area"], "pacific")
     # 霊場は海域を地方にもてない。町でも、ない海域は書けない
@@ -552,9 +552,12 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: bl(r)["shrines"].update(bando="fuji"), ["shrines の bando は、map.json の町"])
     self.assertError(lambda r: bl(r)["shrines"].update(bando="sumpu"), ["その地方の町"])
     self.assertError(lambda r: bl(r)["shrines"].update(pacific="kofu"), ["その海域の開いた航路のある町"])
-    self.assertError(
-      lambda r: bl(r)["shrines"].update(saigoku="hakata"), ["shrines の saigoku の hakata は、開放した町"]
-    )
+
+    def closed_shrine(r):  # 開放していない町の祠
+      r["map"]["open"].remove("yamaguchi")
+      bl(r)["shrines"].update(saigoku="yamaguchi")
+
+    self.assertError(closed_shrine, ["shrines の saigoku の yamaguchi は、開放した町"])
 
     def closed_sea(r):  # 祠の町への大海の航路が、どちらも閉じている
       for x in r["map"]["roads"]:
@@ -849,6 +852,8 @@ class BattleDataTest(unittest.TestCase):
     self.assertError(lambda r: dojo(r)["stats"].pop("bando"), ["dojo", "stats", "edo"])  # 開いた町の地方
 
     def closed_area_without_stat(r):  # 開いていない地方（町を開いておらず、加護もない）の能力は、書かなくてよい（#696）
+      kyushu = {p["id"] for p in r["map"]["places"] if p.get("area") == "kyushu"}
+      r["map"]["open"] = [t for t in r["map"]["open"] if t not in kyushu]
       dojo(r)["stats"].pop("kyushu")
       r["season"]["blessings"]["list"].pop("kyushu")
 
@@ -1021,6 +1026,12 @@ class BattleDataTest(unittest.TestCase):
       "yagyo_san": (45, 40, 80, 50, 55, 130, 35, 95),
       "yakusa_ikazuchi": (160, 60, 80, 45, 80, 50, 125, 40),
       "inugami_gyobu": (75, 50, 15, 180, 50, 40, 180, 50),
+      "mukurikokuri": (30, 45, 130, 125, 60, 60, 45, 35),  # 九州の 6 体は #861
+      "kusenbo": (45, 115, 80, 40, 60, 45, 45, 100),
+      "ishidan_no_oni": (120, 55, 80, 35, 120, 40, 35, 45),
+      "yagorodon": (35, 125, 130, 35, 85, 35, 40, 45),
+      "isoonna": (110, 45, 55, 40, 55, 75, 115, 35),
+      "kihachi": (15, 20, 95, 20, 210, 165, 100, 15),
       "kyubi": (143, 76, 75, 30, 79, 45, 147, 45),
       "nue": (129, 20, 26, 72, 49, 77, 133, 24),
       "tenryu_serpent": (39, 57, 76, 28, 95, 137, 72, 26),

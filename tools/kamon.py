@@ -225,6 +225,22 @@ MARKS = {
     "八岐の蛇",
     '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><g transform="rotate(0 32 32)"><path fill-rule="evenodd" d="M29 27V18L25 15 32 9 35 12V27Z"/></g><g transform="rotate(45 32 32)"><path fill-rule="evenodd" d="M29 27V18L25 15 32 9 35 12V27Z"/></g><g transform="rotate(90 32 32)"><path fill-rule="evenodd" d="M29 27V18L25 15 32 9 35 12V27Z"/></g><g transform="rotate(135 32 32)"><path fill-rule="evenodd" d="M29 27V18L25 15 32 9 35 12V27Z"/></g><g transform="rotate(180 32 32)"><path fill-rule="evenodd" d="M29 27V18L25 15 32 9 35 12V27Z"/></g><g transform="rotate(225 32 32)"><path fill-rule="evenodd" d="M29 27V18L25 15 32 9 35 12V27Z"/></g><g transform="rotate(270 32 32)"><path fill-rule="evenodd" d="M29 27V18L25 15 32 9 35 12V27Z"/></g><g transform="rotate(315 32 32)"><path fill-rule="evenodd" d="M29 27V18L25 15 32 9 35 12V27Z"/></g><circle cx="32" cy="32" r="8"/></g>',
   ),
+  "mukurikokuri": (
+    "蒙古の兜",
+    '<path fill-rule="evenodd" d="M14 37Q14 21 28 17L32 8 36 17Q50 21 50 37ZM30 23V31H34V23Z"/><path d="M14 41H23V54Q14 51 14 41ZM50 41H41V54Q50 51 50 41ZM28 41H36L34 52H30Z"/>',
+  ),
+  "ishidan_no_oni": (
+    "石段と角",
+    '<path d="M11 50V43H53V50ZM18 39V32H46V39ZM25 28V21H39V28Z"/><path d="M21 21Q20 13 13 10Q13 20 18 25ZM43 21Q44 13 51 10Q51 20 46 25Z"/>',
+  ),
+  "yagorodon": (
+    "三股の槍",
+    '<path d="M32 7L37 18 34.5 20V30H41Q43 30 43 27V20L40.5 18 45 10 49.5 18 47 20V28Q47 35 40 35H34.5V56H29.5V35H24Q17 35 17 28V20L14.5 18 19 10 23.5 18 21 20V27Q21 30 23 30H29.5V20L27 18Z"/>',
+  ),
+  "isoonna": (
+    "磯女の黒髪",
+    '<path d="M32 8Q49 9 48 28Q47 42 54 48Q42 53 39 40Q42 23 32 21Q22 23 25 40Q22 53 10 48Q17 42 16 28Q15 9 32 8Z"/><ellipse cx="32" cy="32" rx="4" ry="6"/><path fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" d="M25 53Q28.5 49 32 53T39 53"/>',
+  ),
   "kihachi": (
     "八の字の鬼角",
     '<g transform="translate(32 32) scale(1.04) translate(-32 -32)"><path fill-rule="evenodd" d="M16 17L28 24Q29 42 13 46Q21 37 21 28Z"/><g transform="translate(64 0) scale(-1 1)"><path fill-rule="evenodd" d="M16 17L28 24Q29 42 13 46Q21 37 21 28Z"/></g><circle cx="32" cy="16" r="5"/></g>',

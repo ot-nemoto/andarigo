@@ -98,6 +98,11 @@
    "omen": {"name": "妖変", "foe": "yamamoto_gorozaemon", "effect": "omen", "value": 0.003, "text": "戦いの間、相手のいちばん高い能力（気力・体力を除く）が (気力＋軍略)÷2 × 0.3% 下がる（60% まで）"},
    "wisp": {"name": "怨火", "foe": "heike_onryo", "effect": "wisp", "value": 0.004, "text": "一撃がかわされるかガードされるたびに、次の一撃が (気力＋武力)÷2 × 0.4% ずつ重くなる（続けて 3 回ぶんまで。当たると、元に戻る）"},
    "dusk": {"name": "夜陰", "foe": "yagyo_san", "effect": "dusk", "value": 0.002, "text": "相手の初めの 3 撃は、ふだんかわせないときでも、さらに (機動＋見切)÷2 × 0.2%（80% まで）の割合でかわす（かわしたもの・ガードしたものも数える）"},
+   "jolt": {"name": "震天", "foe": "mukurikokuri", "effect": "jolt", "value": 0.03, "text": "戦いに 1 度、一撃が初めて当たったとき、相手の次の一撃が (武力＋武芸)÷2 × 0.03 秒（5 秒まで）遅れる"},
+   "shell": {"name": "水甲", "foe": "kusenbo", "effect": "shell", "value": 0.006, "text": "かわされたときの反撃と返刃で受けるダメージが (防御＋見切)÷2 × 0.6%（80% まで）軽い"},
+   "steps": {"name": "百段", "foe": "ishidan_no_oni", "effect": "steps", "value": 0.0002, "text": "1 秒ごとに、受ける一撃が (気力＋体力)÷2 × 0.02% ずつ（あわせて 60% まで）軽くなっていく（その戦いの間だけ）"},
+   "giant": {"name": "巨体", "foe": "yagorodon", "effect": "giant", "value": 0.005, "text": "受ける一撃のうち、最大 HP の 10% を超える分が (防御＋体力)÷2 × 0.5%（90% まで）軽い"},
+   "tangle": {"name": "髪縛", "foe": "isoonna", "effect": "tangle", "value": 0.012, "text": "相手の一撃をかわすかガードするたびに、相手の次の一撃までの待ちが (軍略＋機動)÷2 × 1.2%（150% まで）のびる"},
    "barrier": {"name": "結界", "foe": "den_lord", "effect": "barrier", "value": 0.006, "text": "受ける一撃のダメージ（返刃の斬り返しも）が (防御＋見切)÷2 × 0.6% 減る（50% まで。反撃で受ける分は変わらない）"},
    "nectar": {"name": "甘露", "foe": "akiba_sanjakubo", "effect": "nectar", "value": 0.006, "text": "疲れ方が (気力＋体力)÷2 × 0.6% ゆるく（80% まで）、1 秒ごとに最大 HP の (気力＋体力)÷2 × 0.008% が戻る"},
    "leech": {"name": "吸命", "foe": "tagamaru", "effect": "leech", "value": 0.005, "text": "自分の一撃で減らした相手の生命の (武力＋防御)÷2 × 0.5% だけ、自分の生命が戻る（50% まで）"},
@@ -108,7 +113,8 @@
    "evileye": {"name": "凶眼", "foe": "yato_no_kami", "effect": "evileye", "value": 0.0004, "text": "1 秒ごとに、相手がかわす・ガードする割合が (武芸＋軍略)÷2 × 0.04% ずつ下がる（足して 80% まで。その戦いの間だけ）"},
    "hydra": {"name": "九首", "foe": "kuzuryu", "effect": "hydra", "value": 0.0025, "text": "攻めるたびに頭が増え、一撃が (体力＋機動)÷2 × 0.25%（15% まで）ずつ重くなる（9 回ぶんまで。その戦いの間だけ。かわされても、ガードされても増える）"},
    "thunder": {"name": "八雷", "foe": "yakusa_ikazuchi", "effect": "thunder", "value": 1.0, "text": "5 秒ごとに雷が落ち、相手に (気力＋軍略)÷2 のダメージ（かわされず、ガードもされず、軽くもならない）"},
-   "mimic": {"name": "写身", "foe": "inugami_gyobu", "effect": "mimic", "value": 0.0035, "text": "戦いの間、相手のいちばん高い能力（気力・体力を除く）の (軍略＋武芸)÷2 × 0.35%（80% まで）を、自分の同じ能力に足す"}
+   "mimic": {"name": "写身", "foe": "inugami_gyobu", "effect": "mimic", "value": 0.0035, "text": "戦いの間、相手のいちばん高い能力（気力・体力を除く）の (軍略＋武芸)÷2 × 0.35%（80% まで）を、自分の同じ能力に足す"},
+   "chill": {"name": "霜枯", "foe": "kihachi", "effect": "chill", "value": 0.006, "text": "一撃が当たるたびに、相手の攻撃間隔が (気力＋体力)÷2 × 0.6% ずつ（あわせて 150% まで）のびていく（その戦いの間だけ）"}
   }
  },
  "blessings": {
@@ -124,7 +130,7 @@
    "kyushu": {"name": "気合", "effect": "spirit", "value": 0.003, "text": "5 秒ごとに、一撃が重くなっていく（その戦いの間、「気力が 50 を超えるぶん × 0.3%」ずつ積み重なる）"},
    "pacific": {"name": "流水", "effect": "flow", "value": 0.007, "text": "5 秒ごとに、次に受ける一撃（かわしたものは数えない）を受け流し（反撃はしない）、相手の次の一撃までの待ちを 1 秒のばす（割合は「見切が 50 を超えるぶん × 0.7%」）"}
   },
-  "shrines": {"bando": "odawara", "tosan": "nagano", "tokai": "ujiyamada", "hokuriku": "tsuruga", "kinai": "kyoto", "saigoku": "toda", "pacific": "oshima"}
+  "shrines": {"bando": "odawara", "tosan": "nagano", "tokai": "ujiyamada", "hokuriku": "tsuruga", "kinai": "kyoto", "saigoku": "toda", "kyushu": "kumamoto", "pacific": "oshima"}
  },
  "prep": {"inn_below": 0.5, "potion_below": 0.3, "hunt_below": 0.7, "hunt_count": 3},
  "potion": {"price": 10, "heal_rate": 0.5, "keep": 3},

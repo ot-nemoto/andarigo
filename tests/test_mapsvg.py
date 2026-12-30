@@ -65,9 +65,10 @@ class RenderTest(unittest.TestCase):
     expected.append([pos["kashima"], pos["tsukuba"]])
     expected.append([pos["toda"], pos["yomotsu_hirasaka"]])
     expected.append([pos["shozui"], pos["tsurugi"]])
+    expected.append([pos["yuzuki"], pos["ishizuchi"]])
     expected.append([pos["kumamoto"], pos["aso"]])
     # 秋葉山は #345、熊野は #809、日光は #828、戸隠山は #834、位山は #838、白山は #847、石動山・筑波山は #851、黄泉比良坂・剣山は #860、
-    # 阿蘇山は #861
+    # 阿蘇山は #861、石鎚山は #871
     self.assertEqual(trails, sorted(expected, key=str))
 
   def test_dungeon_title_tells_the_way(self):
@@ -95,6 +96,7 @@ class RenderTest(unittest.TestCase):
         "yomotsu_hirasaka",
         "tsurugi",
         "aso",
+        "ishizuchi",
       },
       {t["from"] for t in WORLD["trails"]},
     )  # 主のいる霊場は山道がある

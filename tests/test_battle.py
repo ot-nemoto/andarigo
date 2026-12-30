@@ -267,6 +267,9 @@ ART_OWNER = {
   "giant": "侍大将",
   "tangle": "軍師",
   "chill": "猛将",
+  "mire": "軍師",
+  "laugh": "兵法者",
+  "ascend": "僧兵",
 }
 
 
@@ -1208,6 +1211,78 @@ class ArtTest(unittest.TestCase):
       B._refresh(me, 0.0, B.DEFAULT_COEF)
       self.hit(me, op, FixedRng(roll))
       self.assertAlmostEqual(me["cm"], me["itv"] * k)
+
+  def test_mire_slows_the_foe_down(self):
+    """足重（#871）: 相手の機動・見切が value×(気力＋軍略)÷2 の割合だけ下がる（MIRE_MAX まで。その戦いの間だけ）。"""
+    st, c = TYPES["軍師"], B.DEFAULT_COEF
+    x = 0.003 * (st["spi"] + st["wit"]) / 2
+    self.assertAlmostEqual(B.resolve({"mire": 0.003}, st)["mire"], x)
+    self.assertEqual(B.resolve({"mire": 1.0}, st)["mire"], B.MIRE_MAX)
+    me, plain, op = B.fighter(st, arts={"mire": 0.003}), B.fighter(TYPES["忍び"]), B.fighter(TYPES["忍び"])
+    B._ready(op, [me])
+    for t in (0.0, 10.0):  # 疲れても、同じ割合だけ下がったまま
+      B._refresh(plain, t, c)
+      B._refresh(op, t, c)
+      for k in B.STATS:
+        self.assertAlmostEqual(op["s"][k], plain["s"][k] * (1 - x if k in ("mob", "sight") else 1))
+    self.assertLess(self.rates(me, op)[0], self.rates(me, plain)[0])  # かわしにくい
+    B._clear(op)
+    self.assertNotIn("mired", op)
+
+  def test_laugh_spoils_crits_and_reads(self):
+    """哄笑（#871）: 相手の一撃が当たっても、value×(武芸＋軍略)÷2 の割合で、会心にも読み打ちにもならない。ふつうの一撃は変わらない。"""
+    st = TYPES["兵法者"]
+    self.assertAlmostEqual(B.resolve({"laugh": 0.002}, st)["laugh"], 0.002 * (st["art"] + st["wit"]) / 2)
+    self.assertEqual(B.resolve({"laugh": 1.0}, st)["laugh"], B.LAUGH_MAX)
+    me = B.fighter(TYPES["軍師"])
+    foes = [B.fighter(st, arts=a) for a in ({}, {"laugh": 1.0})]
+    ev, gd, rd = self.rates(me, foes[0])
+    c = B.DEFAULT_COEF
+
+    class Rolls:
+      """決めた順に出る乱数（最後の値を、繰り返す）。"""
+
+      def __init__(self, *xs):
+        self.xs = list(xs)
+
+      def random(self):
+        return self.xs.pop(0) if len(self.xs) > 1 else self.xs[0]
+
+    normal = self.hit(me, foes[0], Rolls(0.9999, 0.9999))[0]
+    read = ev + gd + rd / 2
+    for rolls, k in (((0.9999, 0.0), c["crit_mul"]), ((read, 0.9999), c["read_mul"])):
+      self.assertAlmostEqual(self.hit(me, foes[0], Rolls(*rolls))[0], normal * k)
+      self.assertAlmostEqual(self.hit(me, foes[1], Rolls(*rolls, 0.0))[0], normal)  # 笑い声で、急所を外す
+      self.assertAlmostEqual(self.hit(me, foes[1], Rolls(*rolls, 0.9999))[0], normal * k)  # 効かないこともある
+    self.assertAlmostEqual(self.hit(me, foes[1], Rolls(0.9999, 0.9999, 0.0))[0], normal)
+
+  def test_ascend_sharpens_with_time(self):
+    """禁呪・験力（#871）: 1 秒ごとに、会心の出る割合が value×(気力＋体力)÷2 ずつ上がる（ASCEND_MAX まで）。"""
+    st, c = TYPES["僧兵"], B.DEFAULT_COEF
+    x = 0.0002 * (st["spi"] + st["vit"]) / 2
+    for t, up in ((0.0, 0), (0.9, 0), (10.0, 10 * x), (1e4, B.ASCEND_MAX)):
+      me = B.fighter(st, arts={"ascend": 0.0002})
+      B._refresh(me, t, c)
+      self.assertAlmostEqual(me["gnosis"], up)
+    me, plain, op = B.fighter(st, arts={"ascend": 0.0002}), B.fighter(st), B.fighter(TYPES["剣豪"])
+    for f in (me, plain):
+      B._refresh(f, 30.0, c)
+    crit = c["crit"] * plain["s"]["wit"]
+
+    class Late:
+      """当たる一撃（0.9999）のあと、会心の抽選だけ roll になる乱数。"""
+
+      def __init__(self, roll):
+        self.xs = [0.9999, roll]
+
+      def random(self):
+        return self.xs.pop(0) if len(self.xs) > 1 else self.xs[0]
+
+    base = self.hit(plain, op, Late(0.9999))[0]
+    self.assertAlmostEqual(self.hit(plain, op, Late(crit + 15 * x))[0], base)
+    self.assertAlmostEqual(self.hit(me, op, Late(crit + 15 * x))[0], base * c["crit_mul"])
+    B._clear(me)
+    self.assertNotIn("gnosis", me)
 
   def test_chill_slows_the_foe_with_each_hit(self):
     """禁呪・霜枯（#861）: 一撃が当たるたびに、相手の攻撃間隔が value×(気力＋体力)÷2 の割合ずつのびる（CHILL_MAX まで）。"""

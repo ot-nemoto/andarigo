@@ -50,7 +50,12 @@
   "toda",
   "hiroshima",
   "yamaguchi",
-  "shozui"
+  "shozui",
+  "hakata",
+  "kumamoto",
+  "funai",
+  "kagoshima",
+  "tanegashima"
  ],
  "starts": [
   "edo",
@@ -589,6 +594,20 @@
    "quests_per_day": 5
   },
   {
+   "id": "kumamoto",
+   "type": "town",
+   "name": "隈本",
+   "en": "Kumamoto",
+   "alias": "城下町",
+   "area": "kyushu",
+   "region": "肥後",
+   "emoji": "🏯",
+   "text": "肥後の城下町。茶臼山の隈本城のふもとに町が開け、白川の流れが海へ下る。東の阿蘇の山は、いつも煙を上げている",
+   "pos": [235,745],
+   "quests_per_day": 4,
+   "label": "left"
+  },
+  {
    "id": "funai",
    "type": "town",
    "name": "豊後府内",
@@ -597,9 +616,10 @@
    "area": "kyushu",
    "region": "豊後",
    "emoji": "🏯",
-   "text": "豊後の城下町。南蛮船が出入りし、南蛮の文化と教えが伝わる。西の阿蘇の山は、いつも煙を上げている",
+   "text": "豊後の城下町。南蛮船が出入りし、南蛮の文化と教えが伝わる。北の国東の山には、鬼が一夜で積んだという石段が残る",
    "pos": [335,723],
-   "quests_per_day": 4
+   "quests_per_day": 4,
+   "label": "right"
   },
   {
    "id": "kagoshima",
@@ -612,7 +632,8 @@
    "emoji": "🏯",
    "text": "薩摩の城下町。錦江湾をはさんで、火を噴く桜島と向き合う。灰の降る日は、火の物の怪が騒ぐという",
    "pos": [171,879],
-   "quests_per_day": 4
+   "quests_per_day": 4,
+   "label": "left"
   },
   {
    "id": "tanegashima",
@@ -625,7 +646,8 @@
    "emoji": "⚓",
    "text": "薩摩の南の島の港町。南蛮船が流れ着き、鉄砲が伝わった。鍛冶の槌の音が、浜まで響く",
    "pos": [179,999],
-   "quests_per_day": 3
+   "quests_per_day": 3,
+   "label": "right"
   },
   {
    "id": "matsumae",
@@ -837,7 +859,7 @@
    "en": "Mount Aso",
    "area": "kyushu",
    "region": "肥後",
-   "pos": [272,747]
+   "pos": [290,752]
   }
  ],
  "roads": [
@@ -1194,20 +1216,28 @@
    "path": [[237,645],[243,649],[255,649],[325,719],[335,723]]
   },
   {
-   "from": "funai",
-   "to": "kagoshima",
-   "distance": 14,
+   "from": "hakata",
+   "to": "kumamoto",
+   "distance": 6,
    "kind": "land",
-   "terrain": [["forest",44],["jungle",18],["plain",17],["mountain",16]],
-   "path": [[335,723],[343,731],[347,749],[345,775],[293,829],[279,829],[249,853],[227,865],[209,867],[203,861],[197,861],[171,879]]
+   "terrain": [["forest",60],["plain",23],["mountain",14]],
+   "path": [[237,645],[215,667],[215,689],[211,693],[215,725],[235,745]]
   },
   {
-   "from": "hakata",
-   "to": "kagoshima",
-   "distance": 13,
+   "from": "kumamoto",
+   "to": "funai",
+   "distance": 6,
    "kind": "land",
-   "terrain": [["forest",65],["plain",18]],
-   "path": [[237,645],[215,667],[215,689],[211,693],[221,751],[179,795],[175,805],[175,873],[171,879]]
+   "terrain": [["forest",56],["plain",21],["mountain",17]],
+   "path": [[235,745],[275,705],[287,701],[307,701],[325,719],[335,723]]
+  },
+  {
+   "from": "kumamoto",
+   "to": "kagoshima",
+   "distance": 8,
+   "kind": "land",
+   "terrain": [["forest",63],["plain",17],["jungle",11]],
+   "path": [[235,745],[223,751],[179,795],[175,805],[175,873],[171,879]]
   },
   {
    "from": "hakkoda",
@@ -1315,11 +1345,11 @@
   },
   {
    "from": "aso",
-   "to": "funai",
-   "distance": 7,
+   "to": "kumamoto",
+   "distance": 6,
    "kind": "trail",
-   "terrain": [["forest",44],["mountain",25],["plain",19],["snow",10]],
-   "path": [[273,747],[301,747],[319,729],[329,729],[335,723]]
+   "terrain": [["forest",46],["mountain",24],["plain",16],["snow",13]],
+   "path": [[291,753],[263,755],[259,751],[241,751],[235,745]]
   },
   {
    "from": "osaka",

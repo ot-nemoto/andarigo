@@ -261,6 +261,12 @@ ART_OWNER = {
   "dusk": "忍び",
   "thunder": "軍師",
   "mimic": "兵法者",
+  "jolt": "剣豪",
+  "shell": "名将",
+  "steps": "僧兵",
+  "giant": "侍大将",
+  "tangle": "軍師",
+  "chill": "猛将",
 }
 
 
@@ -1114,6 +1120,98 @@ class ArtTest(unittest.TestCase):
     foe = B.fighter(TYPES["名将"])
     foe["fx"]["thunder"] = 1e6
     self.assertFalse(B.fight_party([B.fighter(TYPES["名将"])], foe, random.Random(1), c)["win"])
+
+  def test_jolt_delays_the_foe_once(self):
+    """震天（#861）: 初めて当たった一撃で、相手の次の一撃が value×(武力＋武芸)÷2 秒遅れる。戦いに 1 度だけ。かわされたら、次に持ち越す。"""
+    st = TYPES["剣豪"]
+    x = 0.03 * (st["might"] + st["art"]) / 2
+    self.assertAlmostEqual(B.resolve({"jolt": 0.03}, st)["jolt"], x)
+    self.assertEqual(B.resolve({"jolt": 1.0}, st)["jolt"], B.JOLT_MAX)
+    me, op = B.fighter(st, arts={"jolt": 0.03}), B.fighter(TYPES["名将"])
+    ev, gd, _ = self.rates(me, op)
+    for roll, wait in ((ev - 0.001, 1.0), (ev + gd / 2, 1.0), (0.999, 1.0 + x), (0.999, 1.0)):
+      op["cm"], me["hp"] = 1.0, me["hp_max"]
+      self.hit(me, op, FixedRng(roll))
+      self.assertAlmostEqual(op["cm"], wait)
+    B._clear(me)
+    self.assertNotIn("jolted", me)
+
+  def test_shell_softens_the_counter(self):
+    """水甲（#861）: かわされたときの反撃と、返刃で受けるダメージが value×(防御＋見切)÷2 の割合だけ軽い。ふつうの一撃は軽くならない。"""
+    st = TYPES["名将"]
+    x = 0.006 * (st["guard"] + st["sight"]) / 2
+    self.assertEqual(B.resolve({"shell": 1.0}, st)["shell"], B.SHELL_MAX)
+    op = B.fighter(TYPES["侍大将"], arts={"parry": 0.004})
+    ev, gd, _ = self.rates(B.fighter(st), op)
+    for roll in (ev - 0.001, ev + gd / 2):
+      plain, me = B.fighter(st), B.fighter(st, arts={"shell": 0.006})
+      base, got = (self.hit(f, op, FixedRng(roll))[1] for f in (plain, me))
+      self.assertGreater(base, 0)
+      self.assertAlmostEqual(got, base * (1 - x))
+    foe = B.fighter(TYPES["剣豪"])
+    hits = [self.hit(foe, B.fighter(st, arts=a), FixedRng(0.999))[0] for a in ({}, {"shell": 0.006})]
+    self.assertAlmostEqual(*hits)
+
+  def test_steps_harden_with_time(self):
+    """百段（#861）: 1 秒ごとに、受ける一撃が value×(気力＋体力)÷2 の割合ずつ軽くなる（STEPS_MAX まで）。"""
+    st, c = TYPES["僧兵"], B.DEFAULT_COEF
+    x = 0.0002 * (st["spi"] + st["vit"]) / 2
+    for t, cut in ((0.0, 0), (0.9, 0), (10.0, 10 * x), (1e4, B.STEPS_MAX)):
+      got = []
+      for arts in ({}, {"steps": 0.0002}):
+        op = B.fighter(st, arts=arts)
+        B._refresh(op, t, c)
+        got.append(self.hit(B.fighter(TYPES["剣豪"]), op, FixedRng(0.999))[0])
+      self.assertAlmostEqual(got[1], got[0] * (1 - cut))
+    B._clear(op)
+    self.assertNotIn("climb", op)
+
+  def test_giant_softens_heavy_blows(self):
+    """巨体（#861）: 一撃のうち、最大 HP の GIANT_LINE を超える分が value×(防御＋体力)÷2 の割合だけ軽い。軽い一撃は変わらない。"""
+    st = TYPES["侍大将"]
+    x = 0.005 * (st["guard"] + st["vit"]) / 2
+    self.assertAlmostEqual(B.resolve({"giant": 0.005}, st)["giant"], x)
+    self.assertEqual(B.resolve({"giant": 1.0}, st)["giant"], B.GIANT_MAX)
+    op = B.fighter(st, arts={"giant": 0.005})
+    line = op["hp_max"] * B.GIANT_LINE
+    self.assertAlmostEqual(B._bulk(op, line / 2), line / 2)
+    self.assertAlmostEqual(B._bulk(op, line * 3), line + line * 2 * (1 - x))
+    self.assertAlmostEqual(B._bulk(B.fighter(st), line * 3), line * 3)
+    me = B.fighter(TYPES["剣豪"])
+    me["fx"]["dmg_mul"] = 5
+    base = self.hit(me, B.fighter(st), FixedRng(0.999))[0]
+    self.assertAlmostEqual(self.hit(me, op, FixedRng(0.999))[0], line + (base - line) * (1 - x))
+
+  def test_tangle_slows_a_missed_blow(self):
+    """髪縛（#861）: かわすかガードするたびに、相手の次の一撃までの待ちが value×(軍略＋機動)÷2 の割合だけのびる。当たれば、のびない。"""
+    st = TYPES["軍師"]
+    x = 0.012 * (st["wit"] + st["mob"]) / 2
+    self.assertEqual(B.resolve({"tangle": 1.0}, st)["tangle"], B.TANGLE_MAX)
+    op = B.fighter(st, arts={"tangle": 0.012})
+    ev, gd, _ = self.rates(B.fighter(TYPES["名将"]), op)
+    for roll, k in ((ev - 0.001, 1 + x), (ev + gd / 2, 1 + x), (0.999, 1)):
+      me = B.fighter(TYPES["名将"])
+      B._refresh(me, 0.0, B.DEFAULT_COEF)
+      self.hit(me, op, FixedRng(roll))
+      self.assertAlmostEqual(me["cm"], me["itv"] * k)
+
+  def test_chill_slows_the_foe_with_each_hit(self):
+    """禁呪・霜枯（#861）: 一撃が当たるたびに、相手の攻撃間隔が value×(気力＋体力)÷2 の割合ずつのびる（CHILL_MAX まで）。"""
+    st, c = TYPES["猛将"], B.DEFAULT_COEF
+    x = 0.006 * (st["spi"] + st["vit"]) / 2
+    me, op = B.fighter(st, arts={"chill": 0.006}), B.fighter(TYPES["名将"])
+    B._refresh(op, 0.0, c)
+    base = op["itv"]
+    ev, gd, _ = self.rates(me, op)
+    self.hit(me, op, FixedRng(ev + gd / 2))  # ガードされると、のびない
+    self.assertNotIn("frost", op)
+    for n in range(1, 6):
+      op["hp"] = op["hp_max"]
+      self.hit(me, op, FixedRng(0.999))
+      B._refresh(op, 0.0, c)
+      self.assertAlmostEqual(op["itv"], base * (1 + min(B.CHILL_MAX, n * x)))
+    B._clear(op)
+    self.assertNotIn("frost", op)
 
   def test_mimic_copies_the_best_stat(self):
     """禁呪・写身（#860）: 相手のいちばん高い能力（気力・体力を除く）の value×(軍略＋武芸)÷2 の割合を、自分の同じ能力に足す。"""

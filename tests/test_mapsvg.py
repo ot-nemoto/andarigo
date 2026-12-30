@@ -65,7 +65,9 @@ class RenderTest(unittest.TestCase):
     expected.append([pos["kashima"], pos["tsukuba"]])
     expected.append([pos["toda"], pos["yomotsu_hirasaka"]])
     expected.append([pos["shozui"], pos["tsurugi"]])
-    # 秋葉山は #345、熊野は #809、日光は #828、戸隠山は #834、位山は #838、白山は #847、石動山・筑波山は #851、黄泉比良坂・剣山は #860
+    expected.append([pos["kumamoto"], pos["aso"]])
+    # 秋葉山は #345、熊野は #809、日光は #828、戸隠山は #834、位山は #838、白山は #847、石動山・筑波山は #851、黄泉比良坂・剣山は #860、
+    # 阿蘇山は #861
     self.assertEqual(trails, sorted(expected, key=str))
 
   def test_dungeon_title_tells_the_way(self):
@@ -92,11 +94,14 @@ class RenderTest(unittest.TestCase):
         "tsukuba",
         "yomotsu_hirasaka",
         "tsurugi",
+        "aso",
       },
       {t["from"] for t in WORLD["trails"]},
     )  # 主のいる霊場は山道がある
-    aso = places["aso"]
-    self.assertEqual(title("aso"), f"{aso['name']}（霊場）{aso['region']}")  # 山道が通れない霊場は、行き方を出さない
+    far = places["hiraizumi"]
+    self.assertEqual(
+      title("hiraizumi"), f"{far['name']}（霊場）{far['region']}"
+    )  # 山道が通れない霊場は、行き方を出さない
 
   def test_badges_keep_clear_of_marks_and_names(self):
     """行動回数の札は、町・霊場の印や名前、ほかの札に重ならないところへ道に沿ってずらす（#340）。"""

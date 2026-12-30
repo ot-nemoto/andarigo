@@ -131,7 +131,7 @@ class RosterTest(unittest.TestCase):
     self.assertTrue(errors(*(row(i, f"も{i}") for i in range(1, store.MAX_HEROES + 2))))
     self.assertTrue(store.roster_errors(WORLD, []))
     self.assertEqual(errors({**row(1, "アリス"), "start": "nanao"}), [])  # 最初の町（#855）。開放した町だけ
-    for bad in ("hakata", "fuji", "nowhere", "", None, ["edo"]):
+    for bad in ("sakata", "fuji", "nowhere", "", None, ["edo"]):
       self.assertEqual(len(errors({**row(1, "アリス"), "start": bad})), 1, bad)
     self.assertTrue(errors(row(1, "千代・霞")))  # 日誌で名前の区切りに使う文字
     # 値の型が違っても、落ちずに誤りとして知らせる

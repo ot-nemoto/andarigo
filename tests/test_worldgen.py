@@ -187,6 +187,16 @@ class ActionsTest(unittest.TestCase):
     self.assertEqual(actions.sea(157.5), 5)  # 4.5 回分は 5 回
     self.assertGreater(actions.SEA_KM, actions.LAND_KM)  # 船は速い
 
+  def test_short_sea_hops_take_two_actions(self):
+    """内海の島づたいの短い渡り（SHORT）は、最低 2 回。途中に町を足しても、旅を長くしない（#883）。"""
+    self.assertEqual([actions.sea(km, actions.SHORT_MIN) for km in (0, 60, 110)], [2, 2, 3])
+    roads = {
+      (MAP_PLACES[r["from"]]["name"], MAP_PLACES[r["to"]]["name"]): r for r in MAP["roads"] if r["kind"] == "sea"
+    }
+    self.assertLessEqual(set(actions.SHORT), set(roads))
+    for key, r in roads.items():
+      self.assertGreaterEqual(r["distance"], actions.SHORT_MIN if key in actions.SHORT else actions.SEA_MIN, key)
+
 
 class SimplifyTest(unittest.TestCase):
   def test_collinear_points_are_dropped(self):

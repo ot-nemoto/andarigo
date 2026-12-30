@@ -249,6 +249,14 @@ MARKS = {
     "船を飲む大魚",
     '<path fill-rule="evenodd" d="M9 27Q22 11 40 19L55 11 51 28 55 45 40 39Q34 45 24 46L32 34 12 36ZM24 22A2.8 2.8 0 1 0 24.01 22Z"/><path d="M9 41H25L21 48H13ZM16 32V39H18V32Z"/>',
   ),
+  "tetsujin": (
+    "鉄の兜と面",
+    '<path fill-rule="evenodd" d="M13 31Q13 9 32 9Q51 9 51 31V35H13ZM30 13V30H34V13Z"/><path fill-rule="evenodd" d="M16 39H48V46Q43 55 32 56Q21 55 16 46ZM21 43V46H29V43ZM35 43V46H43V43Z"/>',
+  ),
+  "nurarihyon": (
+    "波に浮く玉",
+    '<path fill-rule="evenodd" d="M18 39A15 15 0 1 1 46 39Q42 36 39 39Q35.5 42 32 39Q28.5 36 25 39Q21.5 42 18 39ZM25 26V31H29V26ZM35 26V31H39V26Z"/><path fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" d="M13 46Q17.75 42 22.5 46T32 46T41.5 46T51 46M20 53Q24 49.5 28 53T36 53T44 53"/>',
+  ),
   "hokibo": (
     "錫杖と峰",
     '<g transform="translate(32 31) scale(0.78) translate(-32 -32)"><path fill-rule="evenodd" d="M32 4A12 12 0 0 1 35 27.6V46H29V27.6A12 12 0 0 1 32 4ZM32 10A6 6 0 1 0 32 22A6 6 0 0 0 32 10Z"/><circle cx="16" cy="22" r="4"/><circle cx="48" cy="22" r="4"/><path d="M6 58L18 36L27 50H37L46 36L58 58Z"/></g>',

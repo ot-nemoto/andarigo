@@ -896,9 +896,9 @@ class PagesTest(unittest.TestCase):
       re.findall(r'class="card[^"]*" id="(\w+)"', pacific), ["oshima", "kozushima", "miyakejima", "hachijojima"]
     )
     self.assertIn("<th>祠</th><td>なし</td>", pacific.split('id="kozushima"')[1])
-    # 洲本は、四国ではなく内海の町（#881）。祠はない
+    # 洲本は、四国ではなく内海の町（#881）。能島・塩飽も内海（#883）。祠はない
     inland = html.split('id="panel-inland_sea"')[1].split("</section>")[0]
-    self.assertEqual(re.findall(r'class="card[^"]*" id="(\w+)"', inland), ["sumoto"])
+    self.assertEqual(re.findall(r'class="card[^"]*" id="(\w+)"', inland), ["noshima", "shiwaku", "sumoto"])
     self.assertIn("<th>祠</th><td>なし</td>", inland)
     self.assertNotIn('id="sumoto"', html.split('id="panel-shikoku"')[1].split("</section>")[0])
     self.assertNotIn('id="oshima"', html.split('id="panel-tokai"')[1].split("</section>")[0])

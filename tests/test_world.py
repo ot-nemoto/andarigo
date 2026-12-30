@@ -328,6 +328,7 @@ class ValidateTest(unittest.TestCase):
     )
     self.assertEqual(world["places"]["oshima"]["area"], "pacific")
     self.assertEqual(world["places"]["sumoto"]["area"], "inland_sea")  # 淡路は、四国ではなく内海（#881）
+    self.assertEqual([world["places"][t]["area"] for t in ("noshima", "shiwaku")], ["inland_sea"] * 2)  # #883
     shikoku = {t for t in world["towns"] if world["places"][t]["area"] == "shikoku"}
     self.assertEqual(shikoku, {"shozui", "yuzuki", "oko"})
     # 霊場は海域を地方にもてない。町でも、ない海域は書けない
@@ -1040,6 +1041,8 @@ class BattleDataTest(unittest.TestCase):
       "warai_onna": (50, 30, 60, 115, 75, 45, 125, 30),
       "akuru": (35, 120, 80, 35, 75, 40, 35, 110),  # 内海の 2 体は #872
       "shibaemon_tanuki": (45, 45, 60, 60, 60, 110, 45, 105),
+      "tetsujin": (40, 125, 85, 35, 85, 35, 30, 95),  # 能島と塩飽は #883
+      "nurarihyon": (45, 50, 45, 110, 60, 60, 115, 45),
       "hokibo": (165, 60, 85, 50, 110, 60, 45, 65),
       "kyubi": (143, 76, 75, 30, 79, 45, 147, 45),
       "nue": (129, 20, 26, 72, 49, 77, 133, 24),

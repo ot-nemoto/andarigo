@@ -266,6 +266,9 @@ class StateTest(unittest.TestCase):
       ("hiroshima", "yuzuki", True),
       ("osaka", "shozui", False),  # #872 で、洲本と鞆で 2 つに分けた
       ("bizen_fukuoka", "hiroshima", False),
+      ("tomo", "yuzuki", False),  # #883 で、能島と塩飽で 2 つに分けた
+      ("tomo", "shozui", False),
+      ("tomo", "noshima", True),
     ):
       state = hero()
       state.update(place=place, road={"to": to, "left": 2})
@@ -862,7 +865,7 @@ class TacticTest(unittest.TestCase):
     with mock.patch.object(game, "type_duels", side_effect=duels) as calls:
       got = game.choose_goals(WORLD, state)
     self.assertEqual(got[:3], ["wall", "combo", "hex"])
-    self.assertEqual(calls.call_count, 42 + 41 + 40 + 39)
+    self.assertEqual(calls.call_count, 44 + 43 + 42 + 41)
     self.assertTrue(game.goals_ok(WORLD, got))  # 4 つ。禁呪は入らない
     self.assertEqual(state, before)  # 状態は変えない
 

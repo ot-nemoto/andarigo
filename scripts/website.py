@@ -1416,6 +1416,11 @@ def skills_blessings(world: dict) -> str:
   """スキルのページの「加護」。"""
   cfg = world["season"]
   bl = cfg["blessings"]
+  # 開いている地方（町のある海域も）と、開いている航路のある海域
+  opened = {world["places"][t]["area"] for t in world["towns"]} | {r["sea"] for r in world["road_info"].values()}
+  bare = [
+    (r["name"], rid in opened) for rid, r in [*world["areas"].items(), *world["seas"].items()] if rid not in bl["list"]
+  ]  # 加護のない地方・海域
   return (
     "<p>加護は、地方・海域ごとに 1 つ決まっていて、能力は上げず、戦いの初めから数えて "
     f"{B.BOON_PERIOD:g} 秒ごとに 1 度発動するスキル（回数の上限はない）。中身は、その地方・海域の道場の能力に沿っていて、"
@@ -1439,14 +1444,13 @@ def skills_blessings(world: dict) -> str:
         for b, x in bl["list"].items()
       ],
     )
-    + (
-      f'<p class="note">{escape("・".join(undecided))}の加護は、その地方・海域を開くときに決める。</p>'
-      if (
-        undecided := [
-          r["name"] for rid, r in [*world["areas"].items(), *world["seas"].items()] if rid not in bl["list"]
-        ]
+    + "".join(
+      f'<p class="note">{escape("・".join(names))}{text}</p>'
+      for text, names in (
+        ("の加護は、その地方・海域を開くときに決める。", [n for n, is_open in bare if not is_open]),
+        ("には、加護がない。", [n for n, is_open in bare if is_open]),
       )
-      else ""
+      if names
     )
   )
 

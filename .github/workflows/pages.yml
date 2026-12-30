@@ -262,12 +262,32 @@ jobs:
           python-version: "3.12"
 
       - name: Test
-        run: python -m unittest discover -s tests
+        run: python tools/run_tests.py  # 遅いテストがあれば警告する（#875）
 
       # 毎日の実行を動かす Worker（#325）。依存はない
       - name: Test scheduler
         working-directory: cloudflare/scheduler
         run: node --test test/*.test.js
+
+  # 強さの調整と地図の作り直しを確かめる遅いテスト（#876）。リリース PR（master 宛て）だけで動かす。
+  # 必須のチェックにはせず、プレビューの公開（cloudflare-build）も待たない。外れたときにどうするかは人が決める（docs/SETUP.md）
+  balance:
+    if: github.event_name == 'pull_request' && github.base_ref == 'master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Test the balance
+        env:
+          CRYEPIS_SLOW_TESTS: "1"
+        run: python -m unittest discover -s tests -k BalanceTest -k RegenerationTest --durations 10
 
   # サイトに表示する版を決める（tools/version.py。#315）。本番は最新のタグ、本番 PR のプレビューはマージしたときの版、
   # 開発は次に出す予定の版に -dev

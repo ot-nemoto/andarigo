@@ -318,13 +318,13 @@ class ValidateTest(unittest.TestCase):
     self.assertError(lambda r: r["map"]["areas"].append({"id": "kinai", "name": "x"}), ["areas", "重複"])
     self.assertError(lambda r: r["map"]["places"][0].update(en=""), ["en"])
     world = W.load_world()
-    self.assertEqual(len(world["areas"]), 10)
+    self.assertEqual(len(world["areas"]), 11)
     for p in world["places"].values():  # どの町・霊場にも地方と英語名がある（島の町は海域。#669）
       self.assertIn(p["area"], {**world["areas"], **world["seas"]} if p["type"] == "town" else world["areas"])
       self.assertTrue(p["en"])
     self.assertEqual(
       {world["places"][t]["area"] for t in world["towns"]},
-      {"bando", "tosan", "tokai", "hokuriku", "kinai", "saigoku", "kyushu", "pacific"},
+      {"bando", "tosan", "tokai", "hokuriku", "kinai", "saigoku", "shikoku", "kyushu", "pacific"},
     )
     self.assertEqual(world["places"]["oshima"]["area"], "pacific")
     # 霊場は海域を地方にもてない。町でも、ない海域は書けない
@@ -1032,6 +1032,11 @@ class BattleDataTest(unittest.TestCase):
       "yagorodon": (35, 125, 130, 35, 85, 35, 40, 45),
       "isoonna": (110, 45, 55, 40, 55, 75, 115, 35),
       "kihachi": (15, 20, 95, 20, 210, 165, 100, 15),
+      "notsugo": (120, 45, 60, 40, 75, 45, 110, 35),  # 四国の 3 体は #871
+      "warai_onna": (50, 30, 60, 115, 75, 45, 125, 30),
+      "akuru": (35, 120, 80, 35, 75, 40, 35, 110),  # 内海の 2 体は #872
+      "shibaemon_tanuki": (45, 45, 60, 60, 60, 110, 45, 105),
+      "hokibo": (165, 60, 85, 50, 110, 60, 45, 65),
       "kyubi": (143, 76, 75, 30, 79, 45, 147, 45),
       "nue": (129, 20, 26, 72, 49, 77, 133, 24),
       "tenryu_serpent": (39, 57, 76, 28, 95, 137, 72, 26),

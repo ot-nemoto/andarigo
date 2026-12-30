@@ -267,6 +267,11 @@ ART_OWNER = {
   "giant": "侍大将",
   "tangle": "軍師",
   "chill": "猛将",
+  "mire": "軍師",
+  "laugh": "兵法者",
+  "ascend": "僧兵",
+  "gulp": "名将",
+  "leaf": "忍び",
 }
 
 
@@ -1208,6 +1213,157 @@ class ArtTest(unittest.TestCase):
       B._refresh(me, 0.0, B.DEFAULT_COEF)
       self.hit(me, op, FixedRng(roll))
       self.assertAlmostEqual(me["cm"], me["itv"] * k)
+
+  def test_mire_slows_the_foe_down(self):
+    """足重（#871）: 相手の機動・見切が value×(気力＋軍略)÷2 の割合だけ下がる（MIRE_MAX まで。その戦いの間だけ）。"""
+    st, c = TYPES["軍師"], B.DEFAULT_COEF
+    x = 0.003 * (st["spi"] + st["wit"]) / 2
+    self.assertAlmostEqual(B.resolve({"mire": 0.003}, st)["mire"], x)
+    self.assertEqual(B.resolve({"mire": 1.0}, st)["mire"], B.MIRE_MAX)
+    me, plain, op = B.fighter(st, arts={"mire": 0.003}), B.fighter(TYPES["忍び"]), B.fighter(TYPES["忍び"])
+    B._ready(op, [me])
+    for t in (0.0, 10.0):  # 疲れても、同じ割合だけ下がったまま
+      B._refresh(plain, t, c)
+      B._refresh(op, t, c)
+      for k in B.STATS:
+        self.assertAlmostEqual(op["s"][k], plain["s"][k] * (1 - x if k in ("mob", "sight") else 1))
+    self.assertLess(self.rates(me, op)[0], self.rates(me, plain)[0])  # かわしにくい
+    B._clear(op)
+    self.assertNotIn("mired", op)
+
+  def test_laugh_spoils_crits_and_reads(self):
+    """哄笑（#871）: 相手の一撃が当たっても、value×(武芸＋軍略)÷2 の割合で、会心にも読み打ちにもならない。ふつうの一撃は変わらない。"""
+    st = TYPES["兵法者"]
+    self.assertAlmostEqual(B.resolve({"laugh": 0.002}, st)["laugh"], 0.002 * (st["art"] + st["wit"]) / 2)
+    self.assertEqual(B.resolve({"laugh": 1.0}, st)["laugh"], B.LAUGH_MAX)
+    me = B.fighter(TYPES["軍師"])
+    foes = [B.fighter(st, arts=a) for a in ({}, {"laugh": 1.0})]
+    ev, gd, rd = self.rates(me, foes[0])
+    c = B.DEFAULT_COEF
+
+    class Rolls:
+      """決めた順に出る乱数（最後の値を、繰り返す）。"""
+
+      def __init__(self, *xs):
+        self.xs = list(xs)
+
+      def random(self):
+        return self.xs.pop(0) if len(self.xs) > 1 else self.xs[0]
+
+    normal = self.hit(me, foes[0], Rolls(0.9999, 0.9999))[0]
+    read = ev + gd + rd / 2
+    for rolls, k in (((0.9999, 0.0), c["crit_mul"]), ((read, 0.9999), c["read_mul"])):
+      self.assertAlmostEqual(self.hit(me, foes[0], Rolls(*rolls))[0], normal * k)
+      self.assertAlmostEqual(self.hit(me, foes[1], Rolls(*rolls, 0.0))[0], normal)  # 笑い声で、急所を外す
+      self.assertAlmostEqual(self.hit(me, foes[1], Rolls(*rolls, 0.9999))[0], normal * k)  # 効かないこともある
+    self.assertAlmostEqual(self.hit(me, foes[1], Rolls(0.9999, 0.9999, 0.0))[0], normal)
+
+  def test_ascend_sharpens_with_time(self):
+    """禁呪・験力（#871）: 1 秒ごとに、会心の出る割合が value×(気力＋体力)÷2 ずつ上がる（ASCEND_MAX まで）。"""
+    st, c = TYPES["僧兵"], B.DEFAULT_COEF
+    x = 0.0002 * (st["spi"] + st["vit"]) / 2
+    for t, up in ((0.0, 0), (0.9, 0), (10.0, 10 * x), (1e4, B.ASCEND_MAX)):
+      me = B.fighter(st, arts={"ascend": 0.0002})
+      B._refresh(me, t, c)
+      self.assertAlmostEqual(me["gnosis"], up)
+    me, plain, op = B.fighter(st, arts={"ascend": 0.0002}), B.fighter(st), B.fighter(TYPES["剣豪"])
+    for f in (me, plain):
+      B._refresh(f, 30.0, c)
+    crit = c["crit"] * plain["s"]["wit"]
+
+    class Late:
+      """当たる一撃（0.9999）のあと、会心の抽選だけ roll になる乱数。"""
+
+      def __init__(self, roll):
+        self.xs = [0.9999, roll]
+
+      def random(self):
+        return self.xs.pop(0) if len(self.xs) > 1 else self.xs[0]
+
+    base = self.hit(plain, op, Late(0.9999))[0]
+    self.assertAlmostEqual(self.hit(plain, op, Late(crit + 15 * x))[0], base)
+    self.assertAlmostEqual(self.hit(me, op, Late(crit + 15 * x))[0], base * c["crit_mul"])
+    B._clear(me)
+    self.assertNotIn("gnosis", me)
+
+  def test_gulp_finishes_a_weak_foe(self):
+    """呑舟（#872）: 一撃が当たったとき、相手の残り HP が value×(防御＋見切)÷2 の割合（GULP_MAX まで）以下なら、そのまま倒す。"""
+    st = TYPES["名将"]
+    self.assertAlmostEqual(B.resolve({"gulp": 0.001}, st)["gulp"], 0.001 * (st["guard"] + st["sight"]) / 2)
+    self.assertEqual(B.resolve({"gulp": 1.0}, st)["gulp"], B.GULP_MAX)
+
+    class Same:
+      def __init__(self, x):
+        self.x = x
+
+      def random(self):
+        return self.x
+
+    foe = TYPES["侍大将"]
+    plain, me = B.fighter(st), B.fighter(st, arts={"gulp": 1.0})
+    op = B.fighter(foe)
+    dmg = self.hit(plain, op, Same(0.9999))[0]
+    line = op["hp_max"] * B.GULP_MAX
+    for hp, me_, left in ((line + dmg + 1, me, line + 1), (line + dmg - 1, me, 0), (line + dmg - 1, plain, line - 1)):
+      op = B.fighter(foe)
+      op["hp"] = hp
+      op["aegis"] = 0.0
+      self.hit(me_, op, Same(0.9999))
+      self.assertAlmostEqual(op["hp"], left)
+    op = B.fighter(foe, arts={"undying": 1.0})  # 不屈なら、耐えることがある
+    op["hp"] = line + dmg - 1
+    self.hit(me, op, Same(0.9999))
+    self.assertGreater(op["hp"], 0)  # 割合は 1 までなので、必ず耐える
+    op = B.fighter(foe, arts={"undying": 1.0})  # その一撃だけで倒れるところを不屈で耐えたら、続けて飲み込まれない
+    op["hp"] = 5.0
+    self.hit(me, op, Same(0.9999))
+    self.assertEqual((op["hp"], op["guts"]), (5.0, 0))
+    op = B.fighter(foe, arts={"mirror": 1.0})  # 相手の水鏡で自分が倒れたら、飲み込めない
+    op["hp"], weak = line + dmg - 1, B.fighter(st, arts={"gulp": 1.0})
+    weak["hp"] = 1.0
+    self.hit(weak, op, Same(0.9999))
+    self.assertLessEqual(weak["hp"], 0)
+    self.assertGreater(op["hp"], 0)
+    for ward in (100.1, 133.7, 177.3, 199.9):  # 護法の守りが残っていても、必ず倒す
+      for hp in (71.3, 88.7, 101.9):
+        op = B.fighter(foe)
+        op["hp"], op["aegis"] = hp, dmg + ward
+        self.hit(me, op, Same(0.9999))
+        self.assertLessEqual(op["hp"], 0)
+    op = B.fighter(foe)  # かわされたら、飲み込めない
+    op["hp"] = 1.0
+    self.hit(me, op, Same(0.0))
+    self.assertEqual(op["hp"], 1.0)
+
+  def test_leaf_heals_once_at_half(self):
+    """葉隠（#872）: HP が半分を切ったとき、最大 HP の value×(見切＋機動)÷2 の割合が戻る（LEAF_MAX まで。戦いに 1 度）。"""
+    st, rng = TYPES["忍び"], random.Random(1)
+    x = 0.001 * (st["sight"] + st["mob"]) / 2
+    self.assertAlmostEqual(B.resolve({"leaf": 0.001}, st)["leaf"], x)
+    self.assertEqual(B.resolve({"leaf": 1.0}, st)["leaf"], B.LEAF_MAX)
+    f = B.fighter(st, arts={"leaf": 0.001})
+    top = f["hp_max"]
+    B._hurt(f, top * 0.5, rng)  # ちょうど半分では、まだ効かない
+    self.assertAlmostEqual(f["hp"], top * 0.5)
+    B._hurt(f, top * 0.1, rng)
+    self.assertAlmostEqual(f["hp"], top * (0.4 + x))
+    f["hp"] = top * 0.6
+    B._hurt(f, top * 0.2, rng)  # 戦いに 1 度だけ
+    self.assertAlmostEqual(f["hp"], top * 0.4)
+    B._clear(f)
+    self.assertNotIn("leafed", f)
+    B._hurt(f, top * 0.1, rng)  # 半分より少ない HP で始めた戦いでは、効かない
+    self.assertAlmostEqual(f["hp"], top * 0.3)
+    # 相手の吸命と自分の水鏡は、戻る前の減った分で数える
+    f, me = B.fighter(st, arts={"leaf": 0.001, "mirror": 0.002}), B.fighter(TYPES["侍大将"], arts={"leech": 0.002})
+    f["hp"], me["hp"] = top * 0.52, me["hp_max"] * 0.5
+    before = me["hp"]
+    B._land(me, f, top * 0.1, rng)
+    self.assertAlmostEqual(f["hp"], top * (0.42 + x))
+    self.assertAlmostEqual(me["hp"], before + top * 0.1 * (me["fx"]["leech"] - f["fx"]["mirror"]))
+    f = B.fighter(st, arts={"leaf": 0.001})
+    B._hurt(f, top * 2, rng)  # 倒れたら、戻らない
+    self.assertLessEqual(f["hp"], 0)
 
   def test_chill_slows_the_foe_with_each_hit(self):
     """禁呪・霜枯（#861）: 一撃が当たるたびに、相手の攻撃間隔が value×(気力＋体力)÷2 の割合ずつのびる（CHILL_MAX まで）。"""

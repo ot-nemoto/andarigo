@@ -884,7 +884,7 @@ def next_boss(world: dict, guild: dict, area: str) -> str | None:
 def post_party_quests(world: dict, guild: dict, town: str, kept: list[dict], d: date, period: int = 0) -> list[dict]:
   """町 town の張り出し（日付 d の period 回目）で貼る大物・主の依頼。大物は、その町の大物が貼られていなければ、張り出しごとに post_chance の割合で貼る。
   主は、霊場の地方で討たれた大物の数（guild の areas）が wake_after に届いていれば目覚めて貼り、数え直す。
-  主が 2 体いる地方では、長く眠っているほうから 1 体ずつ目覚める（next_boss）。"""
+  主が何体もいる地方では、長く眠っているほうから 1 体ずつ目覚める（next_boss）。"""
   new = []
   kinds = {e.get("type") for e in kept}
   elite = next((m for m in world["elites"].values() if m["town"] == town), None)

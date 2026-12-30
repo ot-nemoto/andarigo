@@ -901,10 +901,10 @@ class BattleDataTest(unittest.TestCase):
       ["bosses", "1 つの霊場に 1 体"],
     )
 
-    def third(r):  # 1 つの地方に置けるのは 2 体まで（#828）
-      r["bosses"].append({**copy.deepcopy(r["bosses"][0]), "id": "x", "name": "三体目", "town": "edo"})
+    def fourth(r):  # 1 つの地方に置けるのは 3 体まで（#828・#851）
+      r["bosses"].append({**copy.deepcopy(r["bosses"][0]), "id": "x", "name": "四体目", "town": "edo"})
 
-    self.assertError(third, ["bosses", "1 つの地方に 2 体"])
+    self.assertError(fourth, ["bosses", "1 つの地方に 3 体"])
 
   def test_elites_and_bosses_are_built(self):
     """大物・主は、開いた町の分だけ入り、能力は種類ごとに一律の合計（大物 530・主 640）。"""
@@ -1008,6 +1008,11 @@ class BattleDataTest(unittest.TestCase):
       "noto_saruoni": (35, 95, 165, 60, 55, 45, 45, 30),
       "yasaburo_baba": (70, 35, 60, 95, 60, 60, 95, 55),
       "kuzuryu": (20, 40, 80, 20, 200, 140, 65, 75),
+      "kashima_onamazu": (40, 65, 85, 25, 140, 95, 50, 30),  # 房総・常陸と能登の 5 体は #851
+      "akuru_o": (45, 50, 110, 130, 75, 50, 35, 35),
+      "chota_mujina": (60, 45, 70, 55, 55, 110, 45, 90),
+      "yato_no_kami": (70, 50, 70, 150, 60, 50, 140, 50),
+      "ecchu_kecho": (75, 45, 75, 65, 65, 145, 45, 125),
       "kyubi": (143, 76, 75, 30, 79, 45, 147, 45),
       "nue": (129, 20, 26, 72, 49, 77, 133, 24),
       "tenryu_serpent": (39, 57, 76, 28, 95, 137, 72, 26),

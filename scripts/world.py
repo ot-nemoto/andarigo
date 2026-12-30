@@ -1310,7 +1310,7 @@ def _check_party_foes(c: _Check):
             )
 
 
-BOSSES_PER_AREA = 2  # 1 つの地方に置ける主の数（#828。game.next_boss が 1 体ずつ目覚めさせる）
+BOSSES_PER_AREA = 3  # 1 つの地方に置ける主の数（#828。坂東の筑波山を足した #851 で 2 から 3 に。game.next_boss が 1 体ずつ目覚めさせる）
 
 
 def _check_foe_stats(c: _Check, where: str, m: dict, kind: str) -> None:

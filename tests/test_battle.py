@@ -1314,6 +1314,22 @@ class ArtTest(unittest.TestCase):
     op["hp"] = line + dmg - 1
     self.hit(me, op, Same(0.9999))
     self.assertGreater(op["hp"], 0)  # 割合は 1 までなので、必ず耐える
+    op = B.fighter(foe, arts={"undying": 1.0})  # その一撃だけで倒れるところを不屈で耐えたら、続けて飲み込まれない
+    op["hp"] = 5.0
+    self.hit(me, op, Same(0.9999))
+    self.assertEqual((op["hp"], op["guts"]), (5.0, 0))
+    op = B.fighter(foe, arts={"mirror": 1.0})  # 相手の水鏡で自分が倒れたら、飲み込めない
+    op["hp"], weak = line + dmg - 1, B.fighter(st, arts={"gulp": 1.0})
+    weak["hp"] = 1.0
+    self.hit(weak, op, Same(0.9999))
+    self.assertLessEqual(weak["hp"], 0)
+    self.assertGreater(op["hp"], 0)
+    for ward in (100.1, 133.7, 177.3, 199.9):  # 護法の守りが残っていても、必ず倒す
+      for hp in (71.3, 88.7, 101.9):
+        op = B.fighter(foe)
+        op["hp"], op["aegis"] = hp, dmg + ward
+        self.hit(me, op, Same(0.9999))
+        self.assertLessEqual(op["hp"], 0)
     op = B.fighter(foe)  # かわされたら、飲み込めない
     op["hp"] = 1.0
     self.hit(me, op, Same(0.0))
@@ -1338,6 +1354,13 @@ class ArtTest(unittest.TestCase):
     self.assertNotIn("leafed", f)
     B._hurt(f, top * 0.1, rng)  # 半分より少ない HP で始めた戦いでは、効かない
     self.assertAlmostEqual(f["hp"], top * 0.3)
+    # 相手の吸命と自分の水鏡は、戻る前の減った分で数える
+    f, me = B.fighter(st, arts={"leaf": 0.001, "mirror": 0.002}), B.fighter(TYPES["侍大将"], arts={"leech": 0.002})
+    f["hp"], me["hp"] = top * 0.52, me["hp_max"] * 0.5
+    before = me["hp"]
+    B._land(me, f, top * 0.1, rng)
+    self.assertAlmostEqual(f["hp"], top * (0.42 + x))
+    self.assertAlmostEqual(me["hp"], before + top * 0.1 * (me["fx"]["leech"] - f["fx"]["mirror"]))
     f = B.fighter(st, arts={"leaf": 0.001})
     B._hurt(f, top * 2, rng)  # 倒れたら、戻らない
     self.assertLessEqual(f["hp"], 0)

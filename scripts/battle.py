@@ -114,7 +114,7 @@ FADE = ("guard", "might", "art", "mob", "wit", "sight")  # 疲れで落ちる能
 #   ascend     験力   戦いが 1 秒進むごとに、会心の出る割合が value×(気力＋体力)÷2 ずつ上がる（足し合わせて ASCEND_MAX まで。
 #                     その戦いの間だけ。禁呪。持ち主だけ。#871）
 #   gulp       呑舟   一撃が当たったとき（ガードされず。連撃の 2 撃目は数えない）、相手の残り HP が最大 HP の value×(防御＋見切)÷2 の割合
-#                     （GULP_MAX まで）以下なら、そのまま倒す（護法の守りは効かない。不屈なら耐えることがある。#872）
+#                     （GULP_MAX まで）以下なら、そのまま倒す（護法の守りは効かない。不屈なら耐えることがあり、その一撃では倒せない。#872）
 #   leaf       葉隠   戦いの中で HP が半分を切ったとき（倒れていなければ）、最大 HP の value×(見切＋機動)÷2 の割合が戻る
 #                     （LEAF_MAX まで。戦いに 1 度。半分より少ない HP で始めた戦いでは、また半分を超えるまで効かない。#872）
 # 禁呪（barrier・nectar）と、組に効く戦法（hex・rally・bind・aegis）は、大物・主との戦いでは組の全員にも効く。持ち主の能力で数に直し、
@@ -628,10 +628,11 @@ def _refresh(f: dict, t: float, c: dict, k: float = 1.0) -> None:
   f["itv"] = itv / (1 + f.get("haste", 0.0))  # 疾風で、攻撃が速くなっている（同じく）
 
 
-def _hurt(f: dict, dmg: float, rng: random.Random) -> None:
+def _hurt(f: dict, dmg: float, rng: random.Random) -> float:
   """f が dmg を受ける。護法の守りが残っていれば、先に守りが減る。倒れる一撃でも、不屈が残っていれば、その割合で最大 HP の GUTS_HP で踏みとどまる
   （一撃を受ける前の HP のほうが少なければ、その HP のまま。#771。耐えても耐えなくても、戦いに 1 度）。
-  葉隠なら、HP が半分を切ったときに、戦いに 1 度だけ戻る（#872）。"""
+  葉隠なら、HP が半分を切ったときに、戦いに 1 度だけ戻る（#872）。
+  戻り値は、減った HP（葉隠で戻る前。守りが引き受けた分は数えない）。"""
   if ward := f.get("aegis"):
     f["aegis"] = max(0.0, ward - dmg)
     dmg = max(0.0, dmg - ward)
@@ -641,10 +642,12 @@ def _hurt(f: dict, dmg: float, rng: random.Random) -> None:
     if rng.random() < f["guts"]:
       f["hp"] = min(before, f["hp_max"] * GUTS_HP)
     f["guts"] = 0
+  lost = max(0.0, before - max(0.0, f["hp"]))
   half = f["hp_max"] * LEAF_LINE
   if (x := f["fx"].get("leaf")) and not f.get("leafed") and before >= half > f["hp"] > 0:
     f["hp"] += f["hp_max"] * x
     f["leafed"] = True
+  return lost
 
 
 def _tick(f: dict, dt: float, rng: random.Random) -> None:
@@ -661,9 +664,7 @@ def _tick(f: dict, dt: float, rng: random.Random) -> None:
 def _land(me: dict, op: dict, dmg: float, rng: random.Random) -> None:
   """me の一撃が op に dmg を与える。吸命なら、減らした HP の割合だけ me の HP が戻る（護法の守りが引き受けた分は数えない）。
   op の水鏡なら、減った HP の割合だけ me に返す（op が倒れていなければ。返したダメージは、また返らない）。"""
-  before = op["hp"]
-  _hurt(op, dmg, rng)
-  cut = max(0.0, before - max(0.0, op["hp"]))
+  cut = _hurt(op, dmg, rng)
   if (v := me["fx"].get("leech")) and me["hp"] > 0:
     me["hp"] = min(me["hp_max"], me["hp"] + v * cut)
   if (v := op["fx"].get("mirror")) and op["hp"] > 0 and cut > 0:
@@ -833,9 +834,12 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
     if crit:
       dmg *= c["crit_mul"]
     hit = _bulk(op, dmg * (c["read_mul"] if read else 1.0))
+    guts = op.get("guts")
     _land(me, op, hit, rng)
-    if (x := mx.get("gulp")) and 0 < op["hp"] <= op["hp_max"] * x:  # 呑舟: 弱った相手を、そのまま飲み込む
-      _hurt(op, op["hp"] + op.get("aegis", 0.0), rng)
+    # 呑舟: 弱った相手を、そのまま飲み込む（自分が水鏡で倒れたとき・相手がこの一撃を不屈で耐えたときは、飲み込めない）
+    if (x := mx.get("gulp")) and me["hp"] > 0 and op.get("guts") == guts and 0 < op["hp"] <= op["hp_max"] * x:
+      op["aegis"] = 0.0
+      _hurt(op, op["hp"], rng)
     if x := mx.get("bleed"):  # 裂傷: 当てた傷から、しばらく血が流れる
       op["wound"] = op.get("wound", 0.0) + hit * x
       op["wound_rate"] = op["wound"] / BLEED_TIME

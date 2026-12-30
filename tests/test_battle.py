@@ -1130,11 +1130,25 @@ class ArtTest(unittest.TestCase):
     me, op = B.fighter(st, arts={"jolt": 0.03}), B.fighter(TYPES["名将"])
     ev, gd, _ = self.rates(me, op)
     for roll, wait in ((ev - 0.001, 1.0), (ev + gd / 2, 1.0), (0.999, 1.0 + x), (0.999, 1.0)):
-      op["cm"], me["hp"] = 1.0, me["hp_max"]
+      op["cm"], op["near"], me["hp"] = 1.0, True, me["hp_max"]
       self.hit(me, op, FixedRng(roll))
       self.assertAlmostEqual(op["cm"], wait)
     B._clear(me)
     self.assertNotIn("jolted", me)
+
+  def test_jolt_before_the_foe_closes_in(self):
+    """震天（#861）: 縮地で先に攻めて当てても、遅れは消えず、相手が近間に入ったときの最初の一撃が遅れる。"""
+    st, c = TYPES["剣豪"], B.DEFAULT_COEF
+    waits = []
+    for arts in ({}, {"jolt": 0.03}):
+      me, op = B.fighter(st, arts=arts), B.fighter(TYPES["名将"])
+      B._ready(op, [me])
+      B._refresh(op, 0.0, c)
+      self.hit(me, op, FixedRng(0.999))
+      B._close_in(op, me, c["approach"], c)
+      waits.append(op["cm"])
+      self.assertNotIn("numb", op)
+    self.assertAlmostEqual(waits[1] - waits[0], 0.03 * (st["might"] + st["art"]) / 2)
 
   def test_shell_softens_the_counter(self):
     """水甲（#861）: かわされたときの反撃と、返刃で受けるダメージが value×(防御＋見切)÷2 の割合だけ軽い。ふつうの一撃は軽くならない。"""

@@ -638,6 +638,7 @@ def _close_in(me: dict, op: dict, t: float, c: dict) -> None:
     me["cm"] = _first_wait(me, op, c)
     if me.get("asleep"):  # 近間に入る前に、縮地の相手の夢幻で眠っていた
       me["cm"] += DREAM_DELAY
+    me["cm"] += me.pop("numb", 0.0)  # 近間に入る前に、縮地の相手の震天を受けていた
 
 
 def _attack(s: dict, c: dict) -> float:
@@ -798,7 +799,10 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
       op["cm"] += DREAM_DELAY
       op["asleep"] = True
     if (x := mx.get("jolt")) and not me.get("jolted"):  # 震天: 初めて当たった一撃で、相手の次の一撃が遅れる
-      op["cm"] = max(0.0, op["cm"]) + x
+      if op.get("near"):
+        op["cm"] = max(0.0, op["cm"]) + x
+      else:  # まだ近間に入っていなければ、入ったときの最初の一撃が遅れる（_close_in）
+        op["numb"] = x
       me["jolted"] = True
     if x := mx.get("chill"):  # 霜枯: 相手の攻撃が遅くなっていく（次の _refresh から効く）
       op["frost"] = min(CHILL_MAX, op.get("frost", 0.0) + x)
@@ -867,6 +871,7 @@ def _clear(f: dict) -> None:
     "missed",
     "climb",
     "jolted",
+    "numb",
     "frost",
     *TEAM_BOONS,
   ):

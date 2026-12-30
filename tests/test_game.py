@@ -1,8 +1,12 @@
-"""ゲームの進め方（scripts/game.py）のテスト: 能力とスキル・道場・戦い・依頼と高札・旅・状態の読み書き・総当たりの番付。"""
+"""ゲームの進め方（scripts/game.py）のテスト: 能力とスキル・道場・戦い・依頼と高札・旅・状態の読み書き・総当たりの番付。
+
+調練の型との模擬戦は、ふだんは軽くする（LIGHT_TRIALS）。勝つ割合の高い低いを見るテストだけ、full_trials() の中で
+本番の回数にする（#875）。"""
 
 import collections
 import copy
 import json
+import os
 import random
 import sys
 import tempfile
@@ -20,6 +24,18 @@ import world as W  # noqa: E402
 WORLD = W.load_world()
 DAY = date(2027, 1, 1)
 TOWN = WORLD["starts"][0]
+SWAP_TRIALS, LIGHT_TRIALS = game.SWAP_TRIALS, 5  # 調練の型 1 つと戦う回数（本番・ふだんのテスト）
+
+
+def setUpModule():
+  patcher = mock.patch.object(game, "SWAP_TRIALS", LIGHT_TRIALS)
+  patcher.start()
+  unittest.addModuleCleanup(patcher.stop)
+
+
+def full_trials():
+  """この中では、本番と同じ回数だけ戦わせる。"""
+  return mock.patch.object(game, "SWAP_TRIALS", SWAP_TRIALS)
 
 
 def hero(hid: str = "h1", **change) -> dict:
@@ -578,12 +594,13 @@ class DojoTest(unittest.TestCase):
     state = hero(stats={k: 50 for k in B.STATS} | {"spi": 60})
     state["hero"]["gold"] = 2000
     state["skills"] = [flat("vit", 20), flat("guard", 20), flat("wit", 1), flat("might", 20)]
-    with mock.patch.object(game.Day, "draw_skill", return_value=flat("vit", 25)):
+    with full_trials(), mock.patch.object(game.Day, "draw_skill", return_value=flat("vit", 25)):
       d = day_of(state)
       d.learn_skill(TOWN)
     self.assertEqual(state["skills"], [flat("vit", 20), flat("guard", 20), flat("vit", 25), flat("might", 20)])
     self.assertRegex(d.events[-1], r"〔軍略 \+1〕と付け替えた（調練の型に勝つ割合 [\d.]+% → [\d.]+%）")
 
+  @full_trials()
   def test_type_duels_repeat_with_the_seed(self):
     state = self.rich()
     base = game.type_duels(WORLD, state, state["skills"], "s")
@@ -591,6 +608,9 @@ class DojoTest(unittest.TestCase):
     strong = game.type_duels(WORLD, state, [*state["skills"], flat("might", 60)], "s")
     self.assertGreater(strong["wins"], base["wins"])
     self.assertTrue(0 <= base["wins"] <= base["fights"])
+    self.assertEqual(base["fights"], len(WORLD["season"]["types"]) * SWAP_TRIALS)
+    few = game.type_duels(WORLD, state, state["skills"], "s", 2)
+    self.assertEqual(few["fights"], len(WORLD["season"]["types"]) * 2)
 
   def test_keep_gold_for_the_inn(self):
     price, inn = WORLD["season"]["skills"]["price"], WORLD["season"]["inn"]["price"]
@@ -845,13 +865,6 @@ class TacticTest(unittest.TestCase):
     self.assertEqual(calls.call_count, 42 + 41 + 40 + 39)
     self.assertTrue(game.goals_ok(WORLD, got))  # 4 つ。禁呪は入らない
     self.assertEqual(state, before)  # 状態は変えない
-
-  def test_goals_really_fit_the_hero(self):
-    """残影（見切）は、見切の高い人の目標になり、見切のない人の目標にはならない（#776）。"""
-    quick = hero(stats=dict.fromkeys(B.STATS, 35) | {"sight": 155})
-    slow = hero(stats=dict.fromkeys(B.STATS, 57) | {"sight": 1})
-    self.assertIn("afterimage", game.choose_goals(WORLD, quick))
-    self.assertNotIn("afterimage", game.choose_goals(WORLD, slow))
 
   def test_goals_in_the_state(self):
     """目標のない #776 より前の状態や、壊れた・今の world/ で選べない目標は、まだ決めていないことにする。ほかは変えない。"""
@@ -2536,6 +2549,19 @@ class DuelTest(unittest.TestCase):
     s = hero()
     self.assertEqual(game.duel_ranking(WORLD, [s], DAY), [])
     self.assertIsNone(s["duel"])
+
+
+@unittest.skipUnless(os.environ.get("CRYEPIS_SLOW_TESTS"), "遅いテスト。CRYEPIS_SLOW_TESTS=1 で動かす")
+class BalanceTest(unittest.TestCase):
+  """強さの調整そのもの（本番の回数だけ戦わせて、選ばれるものを見る）。戦法や係数を変えたら変わるので、ふだんの CI では
+  動かさない。選ぶ手順は TacticTest.test_goals_are_chosen_by_training が確かめる（#875）。"""
+
+  def test_goals_really_fit_the_hero(self):
+    """残影（見切）は、見切の高い人の目標になり、見切のない人の目標にはならない（#776）。"""
+    quick = hero(stats=dict.fromkeys(B.STATS, 35) | {"sight": 155})
+    slow = hero(stats=dict.fromkeys(B.STATS, 57) | {"sight": 1})
+    self.assertIn("afterimage", game.choose_goals(WORLD, quick))
+    self.assertNotIn("afterimage", game.choose_goals(WORLD, slow))
 
 
 if __name__ == "__main__":

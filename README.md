@@ -17,7 +17,7 @@ GitHub Actions の実行（Cloudflare の Worker が時刻ごとに動かす）�
 
 ```sh
 python -m unittest discover -s tests   # テスト（標準ライブラリだけで動く）
-CRYEPIS_SLOW_TESTS=1 python -m unittest discover -s tests   # 遅いテスト（地図の生成のやり直し・強さの調整）も動かす（1 分ほど）
+CRYEPIS_SLOW_TESTS=1 python -m unittest discover -s tests   # 遅いテスト（地図の生成のやり直し・強さの調整）も動かす（3 分ほど）
 pip install ruff==0.17.4               # リンターとフォーマッター（開発と CI でだけ使う）
 ruff check .                           # リンター（--fix で直せるものは直す）
 ruff format .                          # フォーマッター（インデントはスペース 2。--check で確かめるだけ）
@@ -26,6 +26,16 @@ ruff format .                          # フォーマッター（インデント
 
 - 設定は `pyproject.toml`（Ruff）と `.editorconfig`（エディタ。インデントはスペース 2）
 - 遅いテスト（`RegenerationTest`）は、地図の生成（`tools/worldgen/make.py`）を一時ディレクトリの中だけで通しで動かし、コミット済みの `world/map.json`・`world/map-base.svg` と完全に一致するかを確かめる（乱数の種が決まっているので、同じ地図になる）。`tools/worldgen/` を直したときや、`world/map.json` を手で直したときに動かす。ふだんのテストでは飛ばす
+- テストの種類と、動かすとき（#875）。新しいテストは、どれを確かめるものかを決めてから書く
+
+  | 種類 | 確かめること | 模擬戦 | 動かすとき |
+  |---|---|---|---|
+  | 決まり | 計算や手順が仕様どおりか | しない、または数回 | PR のたび（ふだんのテスト） |
+  | つなぎ | 保存・順番・二重の実行・通しで壊れないか | 仮の結果に置き換えるか、回数を減らす | PR のたび（ふだんのテスト） |
+  | データの検査 | 地図・大物・戦法などの書き間違いがないか | しない | PR のたび（ふだんのテスト） |
+  | バランスの確認 | 強さや選ばれ方が狙いどおりか（`BalanceTest`） | 本番の回数 | 戦いの計算・戦法や大物の数値・目標の選び方を変えたとき（遅いテスト） |
+
+- CI のテストは `python tools/run_tests.py` で動かす。遅い順に 10 件を表示し、1 件 15 秒か合計 150 秒を超えたら警告を出す（失敗にはしない）。警告が出たら、テストの中で本番と同じ量の模擬戦をしていないかを見る
 - PR を作った・更新したとき（と master への push・毎日の実行のあと）に、サイト公開のワークフロー（`.github/workflows/pages.yml`）が CI としてリンター・フォーマット・テストを確かめる（PR では公開しない。同じリポジトリから master 宛ての PR だけは、プレビュー `pr-<番号>` を出す）
 
 ## コメントから Claude に頼む

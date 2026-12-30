@@ -333,11 +333,13 @@ def team_fighters(world: dict, states: list[dict], current: bool = False) -> lis
   return [fighter(world, s, s["hero"]["hp"] if current else None, team) for s in states]
 
 
-def type_duels(world: dict, state: dict, skills: list, seed: str, n: int = SWAP_TRIALS) -> dict:
-  """スキル skills を付けたもののふが、調練の型（season.json の types。型どおりの配分）と n 回ずつ一騎打ちをした合計。
+def type_duels(world: dict, state: dict, skills: list, seed: str, n: int | None = None) -> dict:
+  """スキル skills を付けたもののふが、調練の型（season.json の types。型どおりの配分）と n 回（なければ SWAP_TRIALS 回）ずつ
+  一騎打ちをした合計。
   生命が満タンから、先に動く側は交互。乱数は seed と型で決まる（比べる 2 つを同じ乱数で戦わせる）。
   戻り値: {fights: 戦った数, wins: 勝った数, kills: 時間切れでなく倒して勝った数, time: 戦った秒の合計,
   lost: 減った生命の割合（最大生命に対する）の合計}。"""
+  n = SWAP_TRIALS if n is None else n  # 呼ぶときに読む（テストで軽くできるように。#875）
   c, types = coef(world), world["season"]["types"]
   me = {**state, "skills": skills}
   out = {"fights": 0, "wins": 0, "kills": 0, "time": 0.0, "lost": 0.0}

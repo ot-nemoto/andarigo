@@ -865,7 +865,7 @@ class TacticTest(unittest.TestCase):
     with mock.patch.object(game, "type_duels", side_effect=duels) as calls:
       got = game.choose_goals(WORLD, state)
     self.assertEqual(got[:3], ["wall", "combo", "hex"])
-    self.assertEqual(calls.call_count, 44 + 43 + 42 + 41)
+    self.assertEqual(calls.call_count, 45 + 44 + 43 + 42)
     self.assertTrue(game.goals_ok(WORLD, got))  # 4 つ。禁呪は入らない
     self.assertEqual(state, before)  # 状態は変えない
 

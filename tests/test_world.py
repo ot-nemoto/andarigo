@@ -330,7 +330,7 @@ class ValidateTest(unittest.TestCase):
     self.assertEqual(world["places"]["sumoto"]["area"], "inland_sea")  # 淡路は、四国ではなく内海（#881）
     self.assertEqual([world["places"][t]["area"] for t in ("noshima", "shiwaku")], ["inland_sea"] * 2)  # #883
     shikoku = {t for t in world["towns"] if world["places"][t]["area"] == "shikoku"}
-    self.assertEqual(shikoku, {"shozui", "yuzuki", "oko"})
+    self.assertEqual(shikoku, {"shozui", "yuzuki", "oko", "nakamura"})
     # 霊場は海域を地方にもてない。町でも、ない海域は書けない
     dungeon = next(i for i, p in enumerate(RAW["map"]["places"]) if p["type"] == "dungeon")
     self.assertError(lambda r: r["map"]["places"][dungeon].update(area="pacific"), ["area", "地方"])
@@ -1039,6 +1039,7 @@ class BattleDataTest(unittest.TestCase):
       "kihachi": (15, 20, 95, 20, 210, 165, 100, 15),
       "notsugo": (120, 45, 60, 40, 75, 45, 110, 35),  # 四国の 3 体は #871
       "warai_onna": (50, 30, 60, 115, 75, 45, 125, 30),
+      "hari_onago": (45, 40, 105, 120, 60, 75, 45, 40),  # 中村は #885
       "akuru": (35, 120, 80, 35, 75, 40, 35, 110),  # 内海の 2 体は #872
       "shibaemon_tanuki": (45, 45, 60, 60, 60, 110, 45, 105),
       "tetsujin": (40, 125, 85, 35, 85, 35, 30, 95),  # 能島と塩飽は #883

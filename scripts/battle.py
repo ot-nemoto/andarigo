@@ -122,6 +122,8 @@ FADE = ("guard", "might", "art", "mob", "wit", "sight")  # 疲れで落ちる能
 #   bob        浮沈   相手の一撃をかわすかガードしたら、次の自分の一撃で会心の出る割合が value×(武芸＋軍略)÷2 上がる
 #                     （BOB_MAX まで。重ねて貯めない。その一撃がかわされても、ガードされても使い切る。
 #                     流水・飛翔で避けたときは付かない。#883）
+#   hook       逆鉤   一撃が当たったら（倒していなければ）、次の自分の一撃が value×(武芸＋武力)÷2 の割合で、かわされず、ガードもされない
+#                     （HOOK_MAX まで。読み打ちの割合は変わらない。連撃の 2 撃目が当たっても 1 回分。#885）
 # 禁呪（barrier・nectar）と、組に効く戦法（hex・rally・bind・aegis）は、大物・主との戦いでは組の全員にも効く。持ち主の能力で数に直し、
 # 組の中で一番大きい効きだけ（重ならない）。1 対 1 では持ち主にだけ効く（呪縛は相手を弱める）。
 ARTS = (
@@ -182,6 +184,7 @@ ARTS = (
   "leaf",
   "iron",
   "bob",
+  "hook",
 )
 # 同じ効き方の戦法を 2 つ以上持つときは足し合わせ、この上限で止める（#574）
 ART_CAPS = {
@@ -242,6 +245,7 @@ ART_CAPS = {
   "leaf": 0.005,
   "iron": 0.0125,
   "bob": 0.025,
+  "hook": 0.0125,
 }
 # 数に直した効きの上限
 GUTS_HP = 0.3  # 不屈で踏みとどまる HP（最大 HP の割合。一撃を受ける前の HP を超えない）
@@ -301,6 +305,7 @@ LEAF_LINE = 0.5  # 葉隠が効く HP（最大 HP の割合。これを切った
 LEAF_MAX = 0.4  # 葉隠で戻る HP（最大 HP の割合）
 IRON_MAX = 0.9  # 鉄身で、ガードの上から通る分と読み打ちが軽くなる割合
 BOB_MAX = 0.9  # 浮沈で、次の一撃の会心の割合が上がる分
+HOOK_MAX = 0.9  # 逆鉤で、次の一撃がかわされず、ガードもされない割合
 DREAM_DELAY = 2.0  # 夢幻で、相手の攻撃の待ちがのびる秒（眠った相手は、次に攻めるまで、もう眠らない）
 LINE = 40  # 猛進・鉄壁が効き始める能力（要の能力の平均）
 
@@ -368,7 +373,7 @@ def resolve(arts: dict, stats: dict) -> dict:
   daze, grit, bleed, swift, leech, dread, blitz, foxfire, discern, torrent, pursuit, dream,
   twin, mirror, grudge, sunder, ambush, hydra, morph, quake, sixarm, soar, evileye,
   siege, frenzy, omen, wisp, dusk, thunder, mimic, jolt, shell, steps, giant, tangle, chill, mire, laugh, ascend,
-  gulp, leaf, iron, bob}。効かないものは入れない）。"""
+  gulp, leaf, iron, bob, hook}。効かないものは入れない）。"""
   fx: dict = {}
   if v := arts.get("undying"):
     fx["guts"] = min(1.0, v * _avg(stats, "vit", "mob"))
@@ -472,6 +477,8 @@ def resolve(arts: dict, stats: dict) -> dict:
     fx["iron"] = min(IRON_MAX, v * _avg(stats, "guard", "sight"))
   if v := arts.get("bob"):
     fx["bob"] = min(BOB_MAX, v * _avg(stats, "art", "wit"))
+  if v := arts.get("hook"):
+    fx["hook"] = min(HOOK_MAX, v * _avg(stats, "art", "might"))
   return fx
 
 
@@ -759,7 +766,7 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   戦法（#584）: 猛進・返刃・残影・連撃・鉄壁・結界・仁王・虚実・不屈と、幻惑・反骨・裂傷・空蝉・吸命（#809）、威圧・瘴気（#828）、
   看破・奔流・追討・夢幻（#834）、双腕（#838）、水鏡（_land）・執念・破甲・不意・九首（#847）、化身・地鳴・六臂・飛翔・凶眼（#851）、
   籠城・怨火・夜陰（#860）、震天・水甲・巨体・髪縛・霜枯（#861）、哄笑・験力（#871）、
-  呑舟（#872）、鉄身・浮沈（#883）もここで効かせる。
+  呑舟（#872）、鉄身・浮沈（#883）、逆鉤（#885）もここで効かせる。
   加護（#684）: 剛撃・連閃・奇策（自分の次の一撃）と、流水・金剛（相手が次に受ける一撃）、気合（積み重なった重さ）もここで使う。"""
   if me["cm"] > 0 or me["hp"] <= 0:  # 裂傷の傷で倒れたら、もう攻めない
     return
@@ -770,6 +777,7 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   ready, oready = me.get("ready", {}), op.get("ready", {})
   power, feint = ready.pop("power", 1.0) * ready.pop("grit", 1.0), ready.pop("feint", 0.0)
   bob = ready.pop("bob", 0.0)  # 浮沈: この一撃は、会心が出やすい
+  hook = ready.pop("hook", 0.0)  # 逆鉤: 前の一撃で捕らえた相手は、かわせず、ガードもできない
   if (flurry := ready.pop("flurry", 0.0)) and rng.random() < flurry:  # 連閃: この一撃のあと、すぐにもう一撃
     me["cm"] = 0.0
   s, o = me["s"], op["s"]
@@ -792,7 +800,7 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
   if (x := ox.get("dusk")) and me.get("blows", 0) < DUSK_HITS:  # 夜陰: 相手の初めの何撃かを、かわしやすい
     ev += (1 - ev) * x
     gd, rd = gd * (1 - x), rd * (1 - x)
-  if again:
+  if again or (hook and rng.random() < hook):
     ev = gd = 0.0
   dmg = (c["dmg0"] + c["dmg"] * _attack(s, c)) * max(c["guard_min"], 1 - c["mel_guard"] * o["guard"])
   dmg *= _shield(op) * mx.get("dmg_mul", 1) * power * (1 + me.get("spirit", 0.0))
@@ -880,6 +888,8 @@ def _strike(me: dict, op: dict, rng: random.Random, c: dict) -> None:
       else:  # まだ近間に入っていなければ、入ったときの最初の一撃が遅れる（_close_in）
         op["numb"] = x
       me["jolted"] = True
+    if (x := mx.get("hook")) and op["hp"] > 0:  # 逆鉤: 髪の鉤で捕らえる
+      me.setdefault("ready", {})["hook"] = x
     if x := mx.get("chill"):  # 霜枯: 相手の攻撃が遅くなっていく（次の _refresh から効く）
       op["frost"] = min(CHILL_MAX, op.get("frost", 0.0) + x)
     if (k := mx.get("combo")) and op["hp"] > 0 and me["hp"] > 0 and rng.random() < k:  # 連撃: もう一撃

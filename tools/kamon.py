@@ -245,6 +245,10 @@ MARKS = {
     "笑う口と三日月",
     '<path d="M44 9A14 14 0 1 0 53 25A12 12 0 0 1 44 9Z"/><path fill-rule="evenodd" d="M10 34Q32 42 54 34Q50 56 32 57Q14 56 10 34ZM17 40Q20 50 32 51Q44 50 47 40Q32 46 17 40Z"/>',
   ),
+  "hari_onago": (
+    "鉤になった髪",
+    '<circle cx="32" cy="17" r="7"/><path fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M32 14V48Q32 54 27 53Q23 52 24 47M25 18Q16 26 17 39Q17 45 12 44M39 18Q48 26 47 39Q47 45 52 44"/>',
+  ),
   "akuru": (
     "船を飲む大魚",
     '<path fill-rule="evenodd" d="M9 27Q22 11 40 19L55 11 51 28 55 45 40 39Q34 45 24 46L32 34 12 36ZM24 22A2.8 2.8 0 1 0 24.01 22Z"/><path d="M9 41H25L21 48H13ZM16 32V39H18V32Z"/>',

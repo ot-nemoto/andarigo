@@ -177,10 +177,11 @@ class RunTest(unittest.TestCase):
     tmp = tempfile.TemporaryDirectory()
     self.addCleanup(tmp.cleanup)
     self.dir = Path(tmp.name)
-    self.played, self.ranked, self.broken = [], [], set()
+    self.played, self.ranked, self.broken, self.unranked = [], [], set(), set()
 
     def advance(world, state, today, actions=None, guild=None, upto=None):
       if state["id"] in self.broken:
+        state["hero"]["gold"] = 999  # 途中まで進めて失敗する
         raise ValueError("進められない")
       if state["last_date"] != today.isoformat():
         state.update(day=state["day"] + 1, last_date=today.isoformat(), slots=0)
@@ -190,6 +191,8 @@ class RunTest(unittest.TestCase):
       return True
 
     def ranking(world, states, day):
+      if day in self.unranked:
+        raise ValueError("番付が決まらない")
       self.ranked.append(day)
       for n, state in enumerate(states, 1):
         state["duel"] = {"date": day.isoformat(), "rank": n, "wins": 9 - n, "losses": n, "of": len(states)}
@@ -254,6 +257,10 @@ class RunTest(unittest.TestCase):
     self.played.clear()
     self.ranked.clear()
     self.assertEqual(self.run_batch(last + timedelta(days=2), "act", 1), 0)
+    # 残りの行動があった回は、切り替えて保存するところまで（制限時間を超えないように）
+    self.assertEqual(sorted({d for d, _ in self.played}), [last - timedelta(days=1), last])
+    self.assertEqual((self.state(1)["season"], self.state(1)["day"]), (2, 0))
+    self.assertEqual(self.run_batch(last + timedelta(days=2), "act", 1), 0)
     days = [last - timedelta(days=1), last, last + timedelta(days=1), last + timedelta(days=2)]
     self.assertEqual(sorted(set(self.played)), list(zip(days, (1, 1, 2, 2))))
     self.assertEqual(self.ranked, days[:3])  # 今日の番付は、番付のバッチで決める
@@ -269,6 +276,7 @@ class RunTest(unittest.TestCase):
     self.broken = {"h2"}
     self.assertEqual(self.run_batch(last + timedelta(days=1), "board", 0), 1)
     self.assertEqual([self.state(n)["season"] for n in (1, 2)], [2, 2])
+    self.assertEqual([self.state(n)["hero"]["gold"] for n in (1, 2)], [0, 0])  # 途中まで進めた分は取り消す
     self.broken = set()
     # 切り替えのときに読めなかったもののふは、次に読めたときに、順位なしで締める
     _, stale = pair(2, 1, kills=7)
@@ -277,6 +285,32 @@ class RunTest(unittest.TestCase):
     (done,) = self.state(2)["seasons"]
     self.assertEqual((done["rank"], done["record"]["kills"], done["end"]), (None, 7, last.isoformat()))
     self.assertEqual((self.state(2)["season"], self.state(2)["day"]), (2, 1))
+
+  def test_a_broken_date_does_not_stop_the_switch(self):
+    last = season.end(WORLD, FIRST)
+    self.play_until(last)
+    state = self.state(2)
+    state["last_date"] = "x"
+    game.save_state(state, store.hero_state_path("h2"))
+    self.assertEqual(self.run_batch(last + timedelta(days=1), "board", 0), 1)
+    self.assertEqual(
+      [(self.state(n)["season"], self.state(n)["last_date"]) for n in (1, 2)], [(2, last.isoformat())] * 2
+    )
+
+  def test_the_season_waits_for_its_last_ranking(self):
+    last = season.end(WORLD, FIRST)
+    self.play_until(last - timedelta(days=1))
+    self.unranked = {last}
+    morning = last + timedelta(days=1)
+    self.assertEqual(self.run_batch(morning, "board", 0), 1)
+    self.assertEqual(season.load(), FIRST)
+    self.assertEqual((self.state(1)["season"], self.state(1)["last_date"]), (1, last.isoformat()))  # 行動は保存する
+    self.assertEqual(self.run_batch(morning, "act", 1), 1)
+    self.assertEqual(self.state(1)["last_date"], last.isoformat())  # 決まるまで、次の日には進まない
+    self.unranked = set()
+    self.assertEqual(self.run_batch(morning, "act", 3), 0)
+    self.assertEqual((self.state(1)["season"], self.state(1)["slots"]), (2, 2))
+    self.assertEqual(self.state(1)["seasons"][0]["record"]["duel_wins"], 30 * 8)
 
   def test_a_new_hero_joins_the_current_season(self):
     self.run_batch(START, "all")

@@ -228,23 +228,40 @@ def advance_heroes(
   return errors
 
 
-def close_season(world: dict, pairs: list[tuple[dict, dict]], current: dict, today: date, guild: dict) -> dict:
-  """終わったシーズン current を締めて、today の入るシーズンに切り替える（#894）。pairs の状態と guild を書き換える。
-  最後の日までの行動と番付が残っていれば、先に済ませる。戻り値は、残りの行動を進められなかったもののふの ID → エラー
-  （そのもののふも、それまでの成績で締めて切り替える）。"""
-  last = season.end(world, current)
+def close_season(
+  world: dict, pairs: list[tuple[dict, dict]], current: dict, today: date, guild: dict
+) -> tuple[dict, bool, bool]:
+  """終わったシーズン current を締めて、today の入るシーズンに切り替える（#894）。pairs の状態・current・guild を書き換える。
+  最後の日までの行動と番付が残っていれば、先に済ませる。残りの行動を進められなかったもののふは、進める前の状態で締める。
+  最後の日の番付が決められなければ、切り替えない（次の実行でやり直す。順位が欠けたまま残らないように）。
+  戻り値は (進められなかったもののふの ID → エラー, 残りの行動を進めたか, 番付がすべて決まったか)。"""
+  last, start = season.end(world, current), current["start"]
   before = [(row, state) for row, state in pairs if state["season"] == current["number"]]
-  loaded = {state["id"]: (row, state, pending_days(world, state, last)) for row, state in before}
-  rank_missed_days(world, loaded, last, current["start"])
-  errors = advance_heroes(world, loaded, last, None, guild, "act")
-  rank_missed_days(world, loaded, last + timedelta(days=1), current["start"])  # 最後の日の番付
+  loaded, errors = {}, {}
+  for row, state in before:
+    try:
+      loaded[row["id"]] = (row, state, pending_days(world, state, last))
+    except (Exception, SystemExit) as e:  # noqa: BLE001  もののふごとに失敗を隔離する
+      errors[row["id"]] = e
+  ok = rank_missed_days(world, loaded, last, start)
+  caught_up = any(days for _, _, days in loaded.values())
+  if caught_up:
+    kept = {hid: copy.deepcopy(state) for hid, (_, state, _) in loaded.items()}
+    stopped = advance_heroes(world, loaded, last, None, guild, "act")
+    for hid in stopped:
+      loaded[hid][1].clear()
+      loaded[hid][1].update(kept[hid])
+    errors |= stopped
+  if not rank_missed_days(world, loaded, last + timedelta(days=1), start):  # 最後の日の番付
+    common.warn(f"第 {current['number']} シーズンの最後の番付が決まらないので、切り替えずに次の実行でやり直します")
+    return errors, caught_up, False
   new = season.following(world, current, today)
   season.switch(world, before, current, new)
   guild.clear()
   guild.update(game.new_guild())
   print(f"第 {current['number']} シーズンを締め、第 {new['number']} シーズン（{new['start']} から）にしました")
   current.update(new)
-  return errors
+  return errors, caught_up, ok
 
 
 def join_season(world: dict, pairs: list[tuple[dict, dict]], current: dict) -> None:
@@ -334,21 +351,27 @@ def advance_all(
   guild = store.load_guild()
   for eid in game.prune_guild(world, guild):  # 今の地図に合わない依頼は、糶より前に取り下げる（#714）
     print(f"今の決まりに合わない依頼 {eid} を高札から取り下げました")
+  closing = False  # シーズンの切り替えだけで終える（残りの行動と今日の行動を 1 回でまとめると、実行の制限時間を超える）
   if current:
     if today > season.end(world, current):
-      by_id = {hero["id"]: hero for hero, _ in ready}
-      for hid, e in close_season(world, ready, current, today, guild).items():
+      by_id, number = {hero["id"]: hero for hero, _ in ready}, current["number"]
+      stopped, caught_up, ranked = close_season(world, ready, current, today, guild)
+      for hid, e in stopped.items():
         fail(by_id[hid], e)
+      failed += not ranked
+      closing = caught_up or current["number"] == number
     join_season(world, ready, current)
   for hero, state in ready:
     try:
-      loaded[hero["id"]] = (hero, state, pending_days(world, state, today, upto))
+      loaded[hero["id"]] = (hero, state, {} if closing else pending_days(world, state, today, upto))
     except (Exception, SystemExit) as e:  # noqa: BLE001
       fail(hero, e)
   errors: dict = {}
-  if actions is None:  # 前の日の番付が抜けていれば、先に決める（試すときは除く。#645）
+  if actions is None and not closing:  # 前の日の番付が抜けていれば、先に決める（試すときは除く。#645）
     failed += not rank_missed_days(world, loaded, today, current and current["start"])
-  if batch == "board":
+  if closing:
+    print("シーズンの切り替えまでで終えます（今日の分は、次の行動のバッチが進めます）")
+  elif batch == "board":
     failed += not open_board(world, loaded, today, guild, period)
   elif batch == "duel":
     moved = [st for _, st, _ in loaded.values() if st["last_date"] == today.isoformat()]
@@ -372,7 +395,7 @@ def advance_all(
       fail(hero, errors[hero["id"]])
       continue
     _, state, days = loaded[hero["id"]]
-    if not days and batch in ("all", "act"):
+    if not days and not closing and batch in ("all", "act"):
       print(f"{hero['name']}: {today} の分は処理済みのため進めません")
     try:
       if not dry_run:  # 進めていなくても保存する（名簿で変えた名前を状態にも残す）

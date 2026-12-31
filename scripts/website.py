@@ -3,7 +3,7 @@
 
 ページ:
   index.html          諸国絵図（拡大・移動ができる。町や霊場にマウスを乗せると説明が出る）
-  ranking.html        総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順。その日と通算の勝敗・勝率も並べる）、依頼達成数・大物と主の討伐数・型ごとと地方ごとの討伐数の番付
+  ranking.html        総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順。シーズンとトータルの成績も並べる）、依頼達成数・大物と主の討伐数・型ごとと地方ごとの討伐数の番付
   heroes.html         旅をしているもののふの一覧（居場所・生命・お金と丸薬・能力）
   towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店と、町にいる・向かっているもののふ。指南所・護摩堂・祠のない町は「なし」、開放していない町には道場を出さない）
   monsters.html       物の怪（地方・海域ごとのタブ。街道の地形の割合・生息地・型・能力。地形で絞り込める）
@@ -103,6 +103,7 @@ h2 .when{display:inline-block}
 h3{font-size:16px;margin:0}
 a{color:var(--accent)}
 .note{color:var(--sub);font-size:13px}
+.season{margin:-8px 0 14px;font-weight:bold}
 .notice{margin:0 0 16px;padding:10px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
 td.hard{background:#fbe3e0}
 td.easy{background:#e2f1e4}
@@ -584,32 +585,99 @@ def win_loss(wins: int, losses: int) -> tuple[str, str]:
   return (f"{wins} 勝 {losses} 敗", f"{wins / (wins + losses):.0%}") if wins + losses else ("—", "—")
 
 
-def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date) -> str:
-  """総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順）と、記録の番付。
-  上に、見出しごとの目次を出す。見出しの段は手引きと同じ（ページの名前 → 項目のカード。#763）。"""
-  rows = []
-  for h, s in view.duel_table(entries):
-    d = s.get("duel")
-    record, rate = win_loss(d["wins"], d["losses"]) if d else ("—", "—")
-    total, total_rate = win_loss(s["record"]["duel_wins"], s["record"]["duel_losses"])  # 通算（#597）
-    rows.append(
-      f'<tr><td class="num">{d["rank"] if d else "—"}</td>'
-      f'<td><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a></td>'
-      f'<td class="num">{record}</td><td class="num">{rate}</td>'
-      f'<td class="num">{total}</td><td class="num">{total_rate}</td>'
-      f'<td class="num">{s.get("best_rank") or "—"}</td></tr>'
-    )
-  table = (
-    '<div class="scroll"><table class="wide-table"><colgroup><col style="width:3.5em"><col style="width:12em">'
-    '<col style="width:8em"><col style="width:4.5em"><col style="width:10em"><col style="width:4.5em">'
-    '<col style="width:4.5em"></colgroup>'
-    '<tr><th class="num">順位</th><th>もののふ</th><th class="num">勝敗</th><th class="num">勝率</th>'
-    '<th class="num">通算の勝敗</th><th class="num">通算の勝率</th><th class="num">最高</th></tr>'
-    + "".join(rows)
+def rank_table(heads: tuple[tuple[str, float], ...], rows: list[tuple]) -> str:
+  """番付の表。heads は (見出し, 列の幅（em）)、rows は 1 行ずつの中身（HTML）。「もののふ」の列だけ左に寄せる。"""
+  cls = ["" if name == "もののふ" else ' class="num"' for name, _ in heads]
+  line = lambda tag, cells: "".join(f"<{tag}{c}>{x}</{tag}>" for c, x in zip(cls, cells, strict=True))  # noqa: E731
+  return (
+    '<div class="scroll"><table class="wide-table"><colgroup>'
+    + "".join(f'<col style="width:{width}em">' for _, width in heads)
+    + f"</colgroup><tr>{line('th', [name for name, _ in heads])}</tr>"
+    + "".join(f"<tr>{line('td', row)}</tr>" for row in rows)
     + "</table></div>"
-    if rows
-    else '<p class="note">まだもののふがいません。</p>'
   )
+
+
+def hero_link(hero: dict) -> str:
+  return f'<a href="{hero_href(hero["id"])}">{escape(store.full_name(hero))}</a>'
+
+
+def duel_ranking_table(entries: list[tuple[dict, dict]]) -> str:
+  """総当たりの番付の表。シーズンのあるゲームは、シーズン成績の順にシーズンとトータルの成績を並べる（#894）。
+  ないゲームは、最後の番付の順に、その日と通算の成績を並べる。"""
+  if not entries:
+    return '<p class="note">まだもののふがいません。</p>'
+  if not any(s["season"] for _, s in entries):
+    heads = (("順位", 3.5), ("もののふ", 12), ("勝敗", 8), ("勝率", 4.5), ("通算の勝敗", 10), ("通算の勝率", 5.5))
+    rows = []
+    for h, s in view.duel_table(entries):
+      d = s.get("duel")
+      day = win_loss(d["wins"], d["losses"]) if d else ("—", "—")
+      rows.append((d["rank"] if d else "—", hero_link(h), *day, *win_loss(*game.total_duels(s))))
+    return rank_table(heads, rows)
+  heads = (
+    *(("順位", 3.5), ("もののふ", 12), ("シーズン成績", 9.5), ("勝率", 4.5)),
+    *(("トータル成績", 10), ("勝率", 4.5), ("最後の番付", 13)),
+  )
+  heroes, rows = {h["id"]: h for h, _ in entries}, []
+  for rank, s in season.standings([s for _, s in entries]):
+    record, d = s["record"], s.get("duel")
+    rows.append(
+      (
+        rank if d else "—",
+        hero_link(heroes[s["id"]]),
+        *win_loss(record["duel_wins"], record["duel_losses"]),
+        *win_loss(*game.total_duels(s)),
+        f"{d['rank']} 位（{d['wins']} 勝 {d['losses']} 敗）" if d else "—",
+      )
+    )
+  return rank_table(heads, rows)
+
+
+RESULT_HEADS = (  # 終わったシーズンの成績の列（番付のページと、もののふのページで同じ）
+  *(("順位", 3.5), ("総当たり", 9.5), ("勝率", 4.5), ("依頼達成", 5.5)),
+  *(("物の怪", 4.5), ("大物", 3.5), ("主", 3.5), ("力尽きた", 5.5)),
+)
+
+
+def result_cells(result: dict) -> tuple:
+  record = result["record"]
+  return (
+    result["rank"] or "—",
+    *win_loss(record["duel_wins"], record["duel_losses"]),
+    *(record[k] for k in ("quests_done", "kills", "elites_won", "bosses_won", "deaths")),
+  )
+
+
+def past_seasons(entries: list[tuple[dict, dict]]) -> str:
+  """終わったシーズンの成績（新しい順。開くと、順位の順に全員の表。#894）。まだなければ空。"""
+  seasons: dict[int, list] = {}
+  for h, s in entries:
+    for r in s["seasons"]:
+      seasons.setdefault(r["number"], []).append((h, r))
+  heads = (RESULT_HEADS[0], ("もののふ", 12), *RESULT_HEADS[1:])
+  parts = []
+  for number, results in sorted(seasons.items(), reverse=True):
+    results.sort(key=lambda x: x[1]["rank"] or len(entries) + 1)
+    first = results[0][1]
+    cells = [(result_cells(r), h) for h, r in results]
+    parts.append(
+      f'<details class="hp-more"><summary>第 {number} シーズン（{first["start"]} 〜 {first["end"]}）</summary>'
+      + rank_table(heads, [(c[0], hero_link(h), *c[1:]) for c, h in cells])
+      + "</details>"
+    )
+  return "".join(parts)
+
+
+def season_line(label: str) -> str:
+  """見出しの下の「第 1 シーズン 第 12 日」（シーズンのないゲームは空）。"""
+  return f'<p class="season">{escape(label)}</p>' if label else ""
+
+
+def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date, label: str = "") -> str:
+  """総当たりの番付（1 日 1 回、全員がほかの全員と戦う）と、記録の番付（今のシーズンの数）、終わったシーズンの成績。
+  上に、見出しごとの目次を出す。見出しの段は手引きと同じ（ページの名前 → 項目のカード。#763）。"""
+  table = duel_ranking_table(entries)
   sections = [("総当たりの番付", table)]
   for title, rankings in view.RANKINGS:
     sections.append((title, f'<div class="grid">{ranking_cards(entries, rankings)}</div>'))
@@ -618,8 +686,11 @@ def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date) ->
   sections.append(("型ごとの討伐数", f'<div class="grid">{cards}</div>' if cards else '<p class="note">まだいない</p>'))
   if cards := ranking_cards(entries, by_place, hide_zero=True):
     sections.append(("地方ごとの討伐数", f'<div class="grid">{cards}</div>'))
+  if past := past_seasons(entries):
+    sections.append(("終わったシーズン", past))
   body = (
     acted("番付", entries, today)
+    + season_line(label)
     + page_nav([(f"r{i}", h) for i, (h, _) in enumerate(sections)])
     + "".join(f'<div class="card" id="r{i}"><h3>{escape(h)}</h3>{inner}</div>' for i, (h, inner) in enumerate(sections))
   )
@@ -686,9 +757,9 @@ def card_stats(world: dict, state: dict) -> str:
   return '<div class="hc-stats">' + "".join(rows) + "</div>"
 
 
-def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date) -> str:
+def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date, label: str = "") -> str:
   """旅をしているもののふの一覧（居場所・生命・お金と丸薬・能力。名前から詳細のページへ。番付・スキル・出来事は詳細のページだけ。#813）。"""
-  body = [acted("もののふたち", entries, today)]
+  body = [acted("もののふたち", entries, today), season_line(label)]
   heroes = []
   for h, s in entries:
     hero, st = s["hero"], game.stats(world, s)
@@ -1642,7 +1713,15 @@ def guide_travel(world: dict) -> str:
     ("道中", *names.values()),
     [(what, *(share(cfg["road_events"][k], e) for e in names)) for k, what in doing.items()],
   )
+  days = cfg["season_days"]
   travel_rows = [
+    (
+      "シーズン",
+      f"{days} 日を 1 シーズンとする。順位は、その {days} 日の総当たりの勝ち数で決まる（同じなら、最後の番付が上の人が上）。"
+      f"{days} 日目の番付と行動が終わると、朝 {game.DAY_START_HOUR} 時から次のシーズンが始まる。"
+      "お金・丸薬・特性・戦法/禁呪・加護は引き継ぐ。討伐の数とそのほかの成績、はじめて討った大物・主の分の能力の伸びは 0 に戻り、"
+      "生命を満タンにして最初の町から始める",
+    ),
     ("1 日", f"{cfg['actions_per_day']} 回行動する（{FIRST_ACTION_HOUR} 時から {game.SLOT_HOURS} 時間ごとに 1 回）"),
     (
       "散策",
@@ -2103,8 +2182,8 @@ def hp_meter(label: str, value: int, top: int, cls: str = "") -> str:
   )
 
 
-def hero_head(world: dict, hero: dict, state: dict) -> str:
-  """見出し: 立ち絵・二つ名と名前・チップ（日数・番付）・居場所・生命・お金。"""
+def hero_head(world: dict, hero: dict, state: dict, label: str = "") -> str:
+  """見出し: 立ち絵・二つ名と名前・チップ（シーズンと日。シーズンのないゲームは日数。番付）・居場所・生命・お金。"""
   h, st = state["hero"], game.stats(world, state)
   por = portrait(hero, "l", depth=1)
   d = state.get("duel")
@@ -2116,9 +2195,8 @@ def hero_head(world: dict, hero: dict, state: dict) -> str:
     + (f'<div class="hp-sub">{escape(hero["title"])}</div>' if hero.get("title") else "")
     + f'<h2 class="hp-name">{escape(hero["name"])}</h2>'
     + '<div class="hp-chips">'
-    + f'<span class="hp-chip">{state["day"]}日目</span>'
+    + f'<span class="hp-chip">{escape(label) or f"{state['day']}日目"}</span>'
     + f'<span class="hp-chip">{escape(duel)}</span>'
-    + (f'<span class="hp-chip">最高 {state["best_rank"]} 位</span>' if state.get("best_rank") else "")
     + "</div>"
     + f'<div class="hp-loc">{escape(view.location(world, state))}</div>'
     + hp_meter("生命", h["hp"], st["max_hp"], "low" if h["hp"] * 3 < st["max_hp"] else "")
@@ -2307,13 +2385,28 @@ def hero_results(world: dict, state: dict) -> str:
   )
   d = state.get("duel")
   duel = f"最後の番付: {d['wins']} 勝 {d['losses']} 敗（{d['date']}）" if d else "まだ番付に出ていない"
+  in_season, total = win_loss(rec["duel_wins"], rec["duel_losses"]), win_loss(*game.total_duels(state))
+  duels = f"トータル成績: {total[0]}（勝率 {total[1]}）"
+  if state["season"]:
+    duels = f"シーズン成績: {in_season[0]}（勝率 {in_season[1]}）。{duels}"
   return (
-    '<section class="hp-sec"><h3>これまでの成績</h3><div class="hp-tiles">'
+    '<section class="hp-sec"><h3>'
+    + ("今のシーズンの成績" if state["season"] else "これまでの成績")
+    + '</h3><div class="hp-tiles">'
     + "".join(f'<div class="hp-tile"><div class="v">{v}</div><div class="k">{k}</div></div>' for k, v in tiles)
-    + f'</div><p class="note">学んだ特性 {rec["skills_learned"]} 回。{escape(duel)}</p>'
+    + f'</div><p class="note">学んだ特性 {rec["skills_learned"]} 回。{escape(duel)}</p><p class="note">総当たりの{duels}</p>'
     + hero_marks(world, state)
     + "</section>"
   )
+
+
+def hero_seasons(state: dict) -> str:
+  """終わったシーズンの成績（新しい順。#894）。まだなければ空。"""
+  if not state["seasons"]:
+    return ""
+  rows = [(f"第 {r['number']}", *result_cells(r)) for r in reversed(state["seasons"])]
+  table = rank_table((("シーズン", 5.5), *RESULT_HEADS), rows)
+  return f'<section class="hp-sec"><h3>終わったシーズンの成績</h3>{table}</section>'
 
 
 def hero_journal(state: dict) -> str:
@@ -2360,14 +2453,17 @@ def hero_nav(prev: dict | None, nxt: dict | None) -> str:
   )
 
 
-def build_hero(world: dict, hero: dict, state: dict, prev: dict | None = None, nxt: dict | None = None) -> str:
+def build_hero(
+  world: dict, hero: dict, state: dict, prev: dict | None = None, nxt: dict | None = None, label: str = ""
+) -> str:
   """もののふのページ。prev・nxt は一覧で前後のもののふ（名簿の行。省くとボタンを出さない）。"""
   body = (
-    hero_head(world, hero, state)
+    hero_head(world, hero, state, label)
     + f'<div class="hp-cols">{hero_today(state)}{hero_quest(world, state)}</div>'
     + f'<div class="hp-cols">{hero_stats(world, state)}{hero_skills(world, state)}</div>'
     + f'<div class="hp-cols">{hero_slain(world, state)}</div>'
     + hero_results(world, state)
+    + hero_seasons(state)
     + hero_journal(state)
     + '<p><a href="../heroes.html">もののふの一覧へ戻る</a></p>'
     + hero_nav(prev, nxt)
@@ -2420,9 +2516,11 @@ def write_site(
   skill_views: dict[str, dict] | None = None,
   skill_rules: str = "",
   starts: date | None = None,
+  label: str = "",
 ) -> list[Path]:
   """サイトを out に書き出す（out の中身は作り直す）。書き出したファイルの一覧を返す。
-  starts は、初期化したゲームがまだ始まっていないとき、その始まる日付（どのページの上にも知らせを出し、高札は出さない。#893）。"""
+  starts は、初期化したゲームがまだ始まっていないとき、その始まる日付（どのページの上にも知らせを出し、高札は出さない。#893）。
+  label は「第 1 シーズン 第 12 日」（番付ともののふのページに出す。#894）。"""
   check_out(out)
   if out.exists():
     shutil.rmtree(out)
@@ -2434,8 +2532,8 @@ def write_site(
   files = {
     "index.html": build_map(world),
     "map.html": MOVED_MAP,  # 前の地図のページ（ブックマーク・外からのリンク）は、絵図（index.html）へ移す
-    "ranking.html": build_ranking(world, entries, today),
-    "heroes.html": build_heroes(world, entries, today),
+    "ranking.html": build_ranking(world, entries, today, label),
+    "heroes.html": build_heroes(world, entries, today, label),
     "guild.html": build_empty_guild() if starts else build_guild(world, entries, today, guild),
     "monsters.html": build_monsters(world),
     "skills.html": build_skills(world, skill_views, skill_rules),
@@ -2446,7 +2544,7 @@ def write_site(
   for i, (hero, state) in enumerate(entries):  # 前後は一覧と同じ順。端は最初・最後につなぐ（#388）
     others = len(entries) > 1
     prev, nxt = (entries[i - 1][0], entries[(i + 1) % len(entries)][0]) if others else (None, None)
-    files[f"heroes/{hero['id']}.html"] = build_hero(world, hero, state, prev, nxt)
+    files[f"heroes/{hero['id']}.html"] = build_hero(world, hero, state, prev, nxt, label)
   written = []
   for rel, text in files.items():
     if starts:
@@ -2462,10 +2560,12 @@ def start_notice(starts: date) -> str:
   return f'<p class="notice">{starts.isoformat()} の {game.DAY_START_HOUR} 時から始まります。</p>'
 
 
-def shown_day(entries: list[tuple[dict, dict]]) -> date:
-  """サイトに出す日付: もののふを最後に進めた日（毎日の実行の前に公開されても、日付が先に進んで中身が空にならないように）。"""
+def shown_day(entries: list[tuple[dict, dict]], now: date | None = None, current: dict | None = None) -> date:
+  """サイトに出す日付: もののふを最後に進めた日（毎日の実行の前に公開されても、日付が先に進んで中身が空にならないように）。
+  切り替えたばかりで、まだだれも進んでいなければ、今のシーズンの 1 日目（始まっていれば。#894）。"""
   days = [s["last_date"] for _, s in entries if s.get("last_date")]
-  return date.fromisoformat(max(days)) if days else datetime.now(UTC).astimezone(common.JST).date()
+  shown = date.fromisoformat(max(days)) if days else datetime.now(UTC).astimezone(common.JST).date()
+  return max(shown, current["start"]) if current and now and now >= current["start"] else shown
 
 
 def main() -> int:
@@ -2492,11 +2592,11 @@ def main() -> int:
       ap.error("--training-cache は出力先のディレクトリの外に指定してください")
   world = W.load_world()
   entries = store.current_entries(world)
-  today = date.fromisoformat(a.date) if a.date else shown_day(entries)
   report = training.cached_report(world, a.training_cache)
   # 始まったかは、サイトに出す日付ではなく、今のゲームの日付で決める（0〜6 時は前の日付）
   now = date.fromisoformat(a.date) if a.date else season.game_today(datetime.now(UTC))
   current = season.load()
+  today = date.fromisoformat(a.date) if a.date else shown_day(entries, now, current)
   guild = store.load_guild()
   game.prune_guild(world, guild)  # もう受けられない依頼は出さない（#714）
   skill_views = skill_power.load(a.skill_power)
@@ -2511,6 +2611,7 @@ def main() -> int:
     skill_views=skill_views,
     skill_rules=skill_rules,
     starts=current["start"] if season.waiting(current, now) else None,
+    label=season.label(current, today),
   )
   print(f"{a.out} に {len(written)} ファイルを書き出しました")
   return 0

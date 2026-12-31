@@ -37,8 +37,8 @@ RECORD_KEYS = (
   "skills_learned",
   "elites_won",  # 討った大物（前の形式の組で討っても、1 人 1 体と数える）
   "bosses_won",  # 討った主
-  "duel_wins",  # 総当たりの番付で勝った回数の通算（#597 から数える）
-  "duel_losses",  # 総当たりの番付で負けた回数の通算
+  "duel_wins",  # 総当たりの番付で勝った回数（#597 から数える）
+  "duel_losses",  # 総当たりの番付で負けた回数
 )
 
 
@@ -463,7 +463,7 @@ def hero_titles(world: dict, rows: list[dict]) -> dict[str, str]:
 
 # ---- 状態 -----------------------------------------------------------------------------
 def new_record() -> dict:
-  """これまでの数（倒した物の怪・依頼の達成と失敗・討伐・配達・護衛ごとの達成・力尽きた回数・学んだスキル）。"""
+  """今のシーズンの数（シーズンのないゲームは、はじめからの通算。倒した物の怪・依頼の達成と失敗・討伐・配達・護衛ごとの達成・力尽きた回数・学んだスキル）。"""
   return dict.fromkeys(RECORD_KEYS, 0)
 
 
@@ -500,7 +500,8 @@ def new_state(world: dict, hero_id: str = "h1", name: str = "もののふ") -> d
     "record": new_record(),
     "slain": {},  # 倒した物の怪・討った大物・主 {ID: 回数}（物の怪は #556 から数える）
     "duel": None,  # 最後の総当たりの番付 {"date", "rank", "wins", "losses", "of"}
-    "best_rank": None,
+    "season": None,  # 何シーズン目の状態か（シーズンのないゲームは None。#894）
+    "seasons": [],  # 終わったシーズンの成績 {"number", "start", "end", "rank", "of", "record", "slain"}（古い順。#894）
     "last": None,
     "journal": [],
   }
@@ -526,8 +527,14 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
   gold = state["hero"].get("gold")
   state["hero"]["gold"] = gold if type(gold) is int and gold >= 0 else 0
   # 気質（#559・#564）と、力尽きたあとの休み（#611）はやめた（#680・#842）。前の状態に残っていれば捨てる
-  for key in ("temper", "temper_dealt", "rest"):
+  # 最高の番付（best_rank）は、シーズンを足したときにやめた（#894）
+  for key in ("temper", "temper_dealt", "rest", "best_rank"):
     state.pop(key, None)
+  if type(state["season"]) is not int:
+    state["season"] = None
+  state["seasons"] = (
+    [clean_result(r) for r in state["seasons"] if result_ok(r)] if isinstance(state["seasons"], list) else []
+  )
   # 1 日の行動の進み（#611）。前の形式（1 日分をまとめて進めていた）は、last_date の日を済ませたことにする
   slots = state.get("slots") if "slots" in loaded else None
   total = world["season"]["actions_per_day"]
@@ -553,10 +560,7 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
   state["tactic_declined"] = {
     k: v for k, v in declined.items() if k in tactics(world) and isinstance(v, str) and v.startswith(MARK_HEAD)
   }
-  record = state.get("record") if isinstance(state.get("record"), dict) else {}
-  state["record"] = {k: record.get(k, 0) if type(record.get(k)) is int else 0 for k in RECORD_KEYS}
-  slain = state.get("slain") if isinstance(state.get("slain"), dict) else {}
-  state["slain"] = {k: v for k, v in slain.items() if isinstance(k, str) and type(v) is int and v > 0}
+  state["record"], state["slain"] = clean_record(state.get("record")), clean_slain(state.get("slain"))
   fallback = start_town(world, state["id"])
   places = world["places"]
   if state["place"] not in world["towns"]:
@@ -586,6 +590,60 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
   hp_max = stats(world, state)["max_hp"]
   state["hero"]["hp"] = max(0, min(state["hero"]["hp"], hp_max))
   return state
+
+
+def clean_record(record) -> dict:
+  """成績の、足りない・壊れた数を 0 にする。"""
+  record = record if isinstance(record, dict) else {}
+  return {k: record.get(k, 0) if type(record.get(k)) is int else 0 for k in RECORD_KEYS}
+
+
+def clean_slain(slain) -> dict:
+  slain = slain if isinstance(slain, dict) else {}
+  return {k: v for k, v in slain.items() if isinstance(k, str) and type(v) is int and v > 0}
+
+
+def result_ok(result) -> bool:
+  """終わったシーズンの成績の形が正しいか（番号と日付が読めるか）。"""
+  try:
+    return type(result["number"]) is int and bool(
+      date.fromisoformat(result["start"]) and date.fromisoformat(result["end"])
+    )
+  except (KeyError, TypeError, ValueError):
+    return False
+
+
+def clean_result(result: dict) -> dict:
+  whole = {k: v if type(v := result.get(k)) is int else None for k in ("rank", "of")}
+  return {**result, **whole, "record": clean_record(result.get("record")), "slain": clean_slain(result.get("slain"))}
+
+
+def begin_season(world: dict, state: dict, number: int, start: date) -> None:
+  """状態を、start の朝から始まるシーズンの 1 日目の前にする（1 日目の実行が抜けても、その日から進むように、前の日を済ませたことにする）。"""
+  state.update(
+    season=number,
+    last_date=(start - timedelta(days=1)).isoformat(),
+    slots=world["season"]["actions_per_day"],
+  )
+
+
+def next_season(world: dict, state: dict, first: dict, result: dict, number: int, start: date) -> dict:
+  """シーズンを切り替えた状態を作る（#894）。result は終わったシーズンの成績、first は最初の状態（store.new_state）。
+  引き継ぐのは、もとの能力・目標の戦法・お金・丸薬・特性・戦法/禁呪・加護と、終わったシーズンの成績。ほかは最初に戻す
+  （討伐数が 0 に戻るので、はじめて討った大物・主の分の能力も戻る）。"""
+  new = {**first, **{k: state[k] for k in ("stats", "goals", "skills", "tactics", "blessings")}}
+  new["seasons"] = [*state["seasons"], result]
+  new["hero"] = {"hp": stats(world, new)["max_hp"], **{k: state["hero"][k] for k in ("gold", "potions")}}
+  begin_season(world, new, number, start)
+  rank = f"（前のシーズンは {result['rank']} 位）" if result["rank"] else ""
+  new["inbox"] = [f"第 {number} シーズンが始まった{rank}"]
+  return new
+
+
+def total_duels(state: dict) -> tuple[int, int]:
+  """総当たりのトータル成績（勝ち, 負け）: 終わったシーズンと、今のシーズンの合計（#894）。"""
+  records = [*(r["record"] for r in state["seasons"]), state["record"]]
+  return sum(r["duel_wins"] for r in records), sum(r["duel_losses"] for r in records)
 
 
 def migrate(world: dict, old: dict, hero_id: str, name: str) -> dict:
@@ -2229,8 +2287,8 @@ def add_journal_line(state: dict, d: date, text: str) -> None:
 
 def duel_ranking(world: dict, states: list[dict], d: date) -> list[dict]:
   """日付 d の総当たりの番付。全員がほかの全員と duel で戦い、勝ち数の多い順に並べる（同じ勝ち数は同じ順位）。
-  各もののふの状態の duel・best_rank と、成績の通算の勝敗（duel_wins・duel_losses。#597）を書き換え
-  （同じ日をもう一度すると、前の結果を引いてから足すので、通算は二重にならない）、
+  各もののふの状態の duel と、今のシーズンの成績の勝敗（duel_wins・duel_losses。#597）を書き換え
+  （同じ日をもう一度すると、前の結果を引いてから足すので、二重にならない）、
   その日の日誌の最後に順位を足す。番付の表（順位の順）を返す。"""
   if len(states) < 2:
     return []
@@ -2250,7 +2308,7 @@ def duel_ranking(world: dict, states: list[dict], d: date) -> list[dict]:
   for s in ordered:
     row = table[s["id"]]
     old = s.get("duel")
-    if isinstance(old, dict) and old.get("date") == d.isoformat():  # 同じ日をもう一度: 前の結果を通算から引く
+    if isinstance(old, dict) and old.get("date") == d.isoformat():  # 同じ日をもう一度: 前の結果を引く
       s["record"]["duel_wins"] = max(0, s["record"]["duel_wins"] - old.get("wins", 0))
       s["record"]["duel_losses"] = max(0, s["record"]["duel_losses"] - old.get("losses", 0))
     s["record"]["duel_wins"] += row["wins"]
@@ -2262,7 +2320,5 @@ def duel_ranking(world: dict, states: list[dict], d: date) -> list[dict]:
       "losses": row["losses"],
       "of": len(rows),
     }
-    if s.get("best_rank") is None or row["rank"] < s["best_rank"]:
-      s["best_rank"] = row["rank"]
     add_journal_line(s, d, f"総当たりの番付: {row['rank']} 位（{row['wins']} 勝 {row['losses']} 敗）")
   return rows

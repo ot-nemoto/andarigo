@@ -1,4 +1,7 @@
-"""シーズンの状態（.state/season.json）と、ゲームの初期化（#893）。
+"""シーズンの状態（.state/season.json）・切り替え（#894）と、ゲームの初期化（#893）。
+
+1 シーズンは season.json（world/）の season_days 日。終わると、次の実行（rpg.advance_all）が成績を締めて次のシーズンにする。
+決まりは docs/SEASON.md。
 
 初期化は、もののふ・高札・加わった記録をまっさらにして、次の朝（DAY_START_HOUR 時）から新しく始める。
 GitHub の Actions の *Reset game*（.github/workflows/reset-game.yml）が動かす。初期化したことのないゲームには season.json がない。"""
@@ -56,12 +59,68 @@ def next_start(now: datetime) -> date:
   return game_today(now) + timedelta(days=1)
 
 
+def end(world: dict, season: dict) -> date:
+  """そのシーズンの最後の日。"""
+  return season["start"] + timedelta(days=world["season"]["season_days"] - 1)
+
+
+def following(world: dict, season: dict, today: date) -> dict:
+  """season の次の、today が入るシーズン。間のシーズンをまるごと休んでいたら、その分は番号を進めない。"""
+  days = world["season"]["season_days"]
+  first = season["start"] + timedelta(days=days)
+  return {"number": season["number"] + 1, "start": first + timedelta(days=(today - first).days // days * days)}
+
+
+def label(season: dict | None, day: date) -> str:
+  """「第 1 シーズン 第 12 日」（シーズンのないゲームと、始まる前は空）。"""
+  if season is None or day < season["start"]:
+    return ""
+  return f"第 {season['number']} シーズン 第 {(day - season['start']).days + 1} 日"
+
+
+def standings(states: list[dict]) -> list[tuple[int, dict]]:
+  """今のシーズンの順位の順に (順位, 状態)。総当たりの勝ち数の多い順で、同じなら最後の番付が上の人が上。それも同じなら同じ順位。"""
+
+  def key(state: dict) -> tuple:
+    return -state["record"]["duel_wins"], (state.get("duel") or {}).get("rank", len(states) + 1)
+
+  rows: list[tuple[int, dict]] = []
+  for n, state in enumerate(sorted(states, key=key), 1):  # 同じ順位の中は、渡された順（名簿の順）
+    rows.append((rows[-1][0] if rows and key(rows[-1][1]) == key(state) else n, state))
+  return rows
+
+
+def result(world: dict, season: dict, state: dict, rank: int | None, of: int | None) -> dict:
+  """終わったシーズンの、もののふ 1 人の成績（状態の seasons に積む）。"""
+  dates = {"start": season["start"].isoformat(), "end": end(world, season).isoformat()}
+  return {
+    "number": season["number"],
+    **dates,
+    "rank": rank,
+    "of": of,
+    "record": state["record"],
+    "slain": state["slain"],
+  }
+
+
+def switch(world: dict, pairs: list[tuple[dict, dict]], old: dict, new: dict) -> None:
+  """(名簿の行, 状態) の状態を、old のシーズンの成績を締めて、new のシーズンのものに書き換える。"""
+  ranks = {state["id"]: rank for rank, state in standings([state for _, state in pairs])}
+  for row, state in pairs:
+    done = result(world, old, state, ranks[state["id"]], len(pairs))
+    state_new = game.next_season(world, state, store.new_state(world, row), done, new["number"], new["start"])
+    state.clear()
+    state.update(state_new)
+
+
 def reset(world: dict, now: datetime) -> dict:
   """ゲームを初期化して、新しいシーズンの状態を返す。名簿の全員を最初の状態にし、前の状態は読まない（壊れていても初期化できる）。
   消す前に、新しい状態をすべて作る（名簿の誤りなどで失敗したら、前の状態を変えない）。"""
   roster = store.load_roster(world)
   states = [(row, store.new_state(world, row)) for row in roster]
   season = {"number": 1, "start": next_start(now)}
+  for _, state in states:
+    game.begin_season(world, state, season["number"], season["start"])
   if store.HERO_DIR.is_dir():
     for path in store.HERO_DIR.glob("*.json"):
       path.unlink()

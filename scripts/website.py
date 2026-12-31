@@ -2662,6 +2662,8 @@ def main() -> int:
   report = training.cached_report(world, a.training_cache)
   # 始まったかは、サイトに出す日付ではなく、今のゲームの日付で決める（0〜6 時は前の日付）
   current = season.load()
+  # その日の高札がまだなければ、ゲームが張り出すものと同じ高札を見せる（build_guild。#917）
+  world = {**world, "seed": season.seed(current)}
   now = date.fromisoformat(a.date) if a.date else season.game_today(datetime.now(UTC), current)
   today = date.fromisoformat(a.date) if a.date else shown_day(entries, now, current)
   guild = store.load_guild()

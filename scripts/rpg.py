@@ -105,11 +105,11 @@ def posting_at(world: dict, hours: int) -> int:
   return min(hours // (SLOT_HOURS * game.auction_period(world)), game.postings_per_day(world) - 1)
 
 
-def day_order(loaded: dict, day: date) -> list[str]:
+def day_order(world: dict, loaded: dict, day: date) -> list[str]:
   """日付 day の、もののふを進める順番（名簿の全員を、日ごとに混ぜる）。糶と行動、どのバッチでも同じ順番にする
   （バッチを分けても、まとめたときと同じ結果になるように。#610・#611）。"""
   order = sorted(loaded)
-  random.Random(f"order-{day.isoformat()}").shuffle(order)
+  random.Random(game.seed_key(world, f"order-{day.isoformat()}")).shuffle(order)
   return order
 
 
@@ -194,7 +194,7 @@ def advance_heroes(
       end = slot + 1
       order = [
         hid
-        for hid in day_order(loaded, day)
+        for hid in day_order(world, loaded, day)
         if hid not in errors
         and (day in loaded[hid][2] or trial)
         and game.slots_done(loaded[hid][1], day) < min(end, target[hid])
@@ -294,6 +294,7 @@ def advance_all(
   if season.waiting(current, today):
     print(f"初期化したゲームは {current['start']} の {DAY_START_HOUR} 時から始まるので、まだ進めません")
     return 0
+  world = {**world, "seed": season.seed(current)}  # 開発は、本番と違う展開にする（#917）
   roster = store.load_roster(world)
   stray = store.stray_states(roster)
   if stray:  # 引退はない。名簿から消すと、そのもののふの依頼や記録の扱いが決まらないので止める

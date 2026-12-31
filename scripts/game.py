@@ -42,6 +42,13 @@ RECORD_KEYS = (
 )
 
 
+# ---- 乱数の種 ---------------------------------------------------------------------------
+def seed_key(world: dict, key: str) -> str:
+  """ゲームが進むときの乱数の種。key（ゲームの日付・町や ID・行動の回）の頭に、world の seed（環境の印。season.seed。#917）を付ける。
+  印のない world では key のまま。環境によらず同じにするもの（もとの能力・最初の町・大物・主へ向かう道など）には使わない。"""
+  return world.get("seed", "") + key
+
+
 # ---- 能力とスキル ------------------------------------------------------------------------
 def random_stats(world: dict, hero_id: str) -> dict[str, int]:
   """もののふの 8 つの能力。合計 hero.total（400）を、もののふの ID で決まる乱数で配る（整数。合計はちょうど total）。
@@ -767,7 +774,7 @@ def draw_quests(world: dict, town: str, d: date, n: int, exclude: set | None = N
   """町 town に、日付 d に新しく出す依頼を n 件まで作る（全員共通。日付と町で決まる）。
   町の依頼は高札に 1 度に 1 つだけ出て（exclude は高札に残っている町の依頼の ID）、枠ごとに 8 割で町の依頼を優先する。
   足りない枠には共通の依頼（templates。重みで選ぶ）が入る。"""
-  rng = random.Random(f"board-{d.isoformat()}{f'-{period}' if period else ''}-{town}")
+  rng = random.Random(seed_key(world, f"board-{d.isoformat()}{f'-{period}' if period else ''}-{town}"))
   own = [q for q in world["town_quests"].get(town, []) if q["id"] not in (exclude or set())]
   quests = []
   for i in range(n):
@@ -948,7 +955,7 @@ def post_party_quests(world: dict, guild: dict, town: str, kept: list[dict], d: 
   new = []
   kinds = {e.get("type") for e in kept}
   elite = next((m for m in world["elites"].values() if m["town"] == town), None)
-  rng = random.Random(f"elite-{d.isoformat()}{f'-{period}' if period else ''}-{town}")
+  rng = random.Random(seed_key(world, f"elite-{d.isoformat()}{f'-{period}' if period else ''}-{town}"))
   if elite and "elite" not in kinds and rng.random() < party_cfg(world, "elite")["post_chance"]:
     new.append(party_entry(world, "elite", elite, d, period))
   areas = guild.setdefault("areas", {})
@@ -1440,7 +1447,7 @@ def auction_for_slot(
       rnd += 1
       bids: dict[str, list[str]] = {}
       for hid in left:
-        rng = random.Random(f"auction-{d.isoformat()}-{slot}-{hid}-{rnd}")
+        rng = random.Random(seed_key(world, f"auction-{d.isoformat()}-{slot}-{hid}-{rnd}"))
         # 大物・主を望むのは最初の回だけ（外れたもののふは、あとの回でふつうの依頼から選び直す）
         e = pick_bid(world, states[hid], [e for e in board_ if e["id"] in free], rng, rnd == 1)
         if e is not None:
@@ -1448,7 +1455,7 @@ def auction_for_slot(
         elif hid in lost:
           note(hid, f"{name}の糶で、くじに外れ続け、受けられる依頼がなくなった")
       left = []
-      rng = random.Random(f"auction-{d.isoformat()}-{slot}-{town}-{rnd}")
+      rng = random.Random(seed_key(world, f"auction-{d.isoformat()}-{slot}-{town}-{rnd}"))
       for eid, bidders in bids.items():
         e = next(x for x in board_ if x["id"] == eid)
         rng.shuffle(bidders)
@@ -1472,7 +1479,7 @@ def auction_for_slot(
   for hid in auction["bidders"]:
     if hid in auction["won"]:
       continue
-    to = trip_town(world, states[hid], spare, random.Random(f"trip-{d.isoformat()}-{slot}-{hid}"))
+    to = trip_town(world, states[hid], spare, random.Random(seed_key(world, f"trip-{d.isoformat()}-{slot}-{hid}")))
     if to is not None:
       auction["trips"][hid] = to
       spare[to] -= 1
@@ -1506,7 +1513,7 @@ def party_road(world: dict, quest: dict) -> tuple[str, str] | None:
 
 def party_fights_of(world: dict, quest: dict, members: list[dict], d: date) -> dict[str, dict]:
   """組の members（状態）が、大物・主と今の生命で戦った結果（もののふの ID → 依頼に持つ battle）。"""
-  rng = random.Random(f"party-{d.isoformat()}-{quest['id']}")
+  rng = random.Random(seed_key(world, f"party-{d.isoformat()}-{quest['id']}"))
   result = party_battle(world, foe_of(world, quest), members, rng, current=True)
   names = {m["id"]: m["name"] for m in members}
   return {
@@ -1678,7 +1685,7 @@ class Day:
       skills.append(skill)
       self.log(f"{head}。特性に付けた（{len(skills)}/{size}）")
       return
-    seed = f"swap-{self.state['id']}-{self.today.isoformat()}"
+    seed = seed_key(self.world, f"swap-{self.state['id']}-{self.today.isoformat()}")
     me = with_goals(self.world, self.state)
     before, shown = swap_measure(self.world, me, skills, seed)
     tried: dict = {}  # 同じ特性と入れ替えるときは 1 度だけ比べる
@@ -1760,7 +1767,7 @@ class Day:
         state["tactics"].append(tid)
         self.log(f"{where}で、{what}を{verb}（{t['text']}。{len(same) + 1}/{size}）")
         return
-      seed = f"tactic-{state['id']}-{self.today.isoformat()}"
+      seed = seed_key(self.world, f"tactic-{state['id']}-{self.today.isoformat()}")
       slots = [i for i, x in enumerate(state["tactics"]) if x in same]
       out, odds = self.swap_in(tid, "tactics", slots, state["tactic_declined"], seed)
       if out:
@@ -1796,7 +1803,7 @@ class Day:
         held.append(bid)
         self.log(f"{head}（{len(held)}/{size}）")
         return
-      seed = f"bless-{state['id']}-{self.today.isoformat()}"
+      seed = seed_key(self.world, f"bless-{state['id']}-{self.today.isoformat()}")
       out, odds = self.swap_in(bid, "blessings", list(range(len(held))), state["blessing_declined"], seed)
       if out:
         self.log(f"{head}。{blessing_name(self.world, out)}と入れ替えた{odds}")
@@ -2239,7 +2246,7 @@ def advance(
     not isinstance(state.get("last"), dict) or state["last"].get("date") != iso
   ):  # その日の記録がない（壊れた状態など）
     state["last"] = {"date": iso, "actions": state["slots"], "events": []}
-  day = Day(world, state, today, random.Random(f"{iso}-{state['id']}"), guild)
+  day = Day(world, state, today, random.Random(seed_key(world, f"{iso}-{state['id']}")), guild)
   day.events = state["last"]["events"]
   if new_day and state["day"] == 1 and not state["road"]:
     day.visit_town(state["place"])  # 旅立ちの日は最初の町で支度する
@@ -2251,7 +2258,7 @@ def advance(
     state["taken"] = []  # 依頼は行動ごとに受けられる（#612）
     if slot % period == 0:  # 張り出しの回の始め: 道場で学ぶのは、この回にもう 1 回できる
       state["turn"] = {}
-    day.rng = random.Random(f"{iso}-{state['id']}-{slot}")
+    day.rng = random.Random(seed_key(world, f"{iso}-{state['id']}-{slot}"))
     if not day.act():
       day.fall()
     state["slots"] = slot + 1
@@ -2292,7 +2299,7 @@ def duel_ranking(world: dict, states: list[dict], d: date) -> list[dict]:
   その日の日誌の最後に順位を足す。番付の表（順位の順）を返す。"""
   if len(states) < 2:
     return []
-  rng = random.Random(f"duel-{d.isoformat()}")
+  rng = random.Random(seed_key(world, f"duel-{d.isoformat()}"))
   ordered = sorted(states, key=lambda s: s["id"])
   table = {s["id"]: {"id": s["id"], "wins": 0, "losses": 0} for s in ordered}
   for i, a in enumerate(ordered):

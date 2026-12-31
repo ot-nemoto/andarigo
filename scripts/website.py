@@ -209,6 +209,30 @@ padding:6px 12px;margin-bottom:-2px;cursor:pointer}
 h2.area{font-size:17px;margin:6px 0 10px;border-left:0;padding-left:0}
 h3.sub{font-size:15px;margin:18px 0 0}
 .guide th:first-child,.guide td:first-child{width:9em;white-space:nowrap}
+@media (max-width:600px){
+  .stack,.stack tbody{display:block}
+  .stack tr{display:flex;flex-wrap:wrap;gap:2px 9px;padding:8px 0;border-bottom:1px solid var(--line)}
+  .stack tr:first-child{display:none}
+  .stack td,.stack td:first-child{width:auto;padding:0;border:0;text-align:left}
+  .stack td:first-child,.stack td:last-child:not(.num),.long4 td:nth-child(4){flex:0 0 100%}
+  .stack td:first-child{font-weight:bold}
+  .stack td:not(:first-child)::before{margin-right:5px;font-size:12px;color:var(--sub)}
+  .stack td:nth-child(2)::before{content:var(--h2,none)}
+  .stack td:nth-child(3)::before{content:var(--h3,none)}
+  .stack td:nth-child(4)::before{content:var(--h4,none)}
+  .stack td:nth-child(5)::before{content:var(--h5,none)}
+  .stack td:nth-child(6)::before{content:var(--h6,none)}
+  .stack td:nth-child(7)::before{content:var(--h7,none)}
+  .stack td:nth-child(8)::before{content:var(--h8,none)}
+  .stack td:nth-child(9)::before{content:var(--h9,none)}
+  .stack td:nth-child(10)::before{content:var(--h10,none)}
+  .stack td:nth-child(11)::before{content:var(--h11,none)}
+  .stack td:nth-child(12)::before{content:var(--h12,none)}
+  .stack td:nth-child(13)::before{content:var(--h13,none)}
+  .guide:not(.stack) th:first-child{width:auto;position:sticky;left:0;background:var(--card)}
+  .guide:not(.stack) td{white-space:nowrap}
+  .guide:not(.stack) :is(th,td){padding-inline:3px}
+}
 .card h3+p,.card h3+.scroll{margin-top:8px}
 .icon{text-align:center;white-space:nowrap}
 .roads{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 16px;margin-top:8px}
@@ -1392,15 +1416,19 @@ def trail_text(world: dict) -> str:
 FIRST_ACTION_HOUR = game.DAY_START_HOUR + 1  # 1 回目の行動の時刻（1 日の始まりの 1 時間後。rpg.due_slots）
 
 
-def guide_table(head: tuple[str, ...], rows: list[tuple[str, ...]], num: int = 0) -> str:
-  """手引きの表。rows は HTML（エスケープ済み）。num なら、最後の num 列を数の列（右寄せ）にする（#712）。"""
+def guide_table(head: tuple[str, ...], rows: list[tuple[str, ...]], num: int = 0, long: int = 0) -> str:
+  """手引きの表。rows は HTML（エスケープ済み）。num なら、最後の num 列を数の列（右寄せ）にする（#712）。
+  long なら、狭い画面でその列（いまは 4 だけ）に 1 行を使う（#919）。"""
   start = len(head) - num
+  # 狭い画面では行を縦に積むので、列の見出しを CSS に渡して、中身の前に出す。2 列の表は 1 列目が見出しになるので要らない
+  labels = "".join(f"--h{i}:'{h}';" for i, h in enumerate(head[1:], 2)) if len(head) > 2 else ""
+  style = f' style="{labels}"' if labels else ""
 
   def cell(tag: str, i: int, c: str) -> str:
     return f'<{tag} class="num">{c}</{tag}>' if i >= start else f"<{tag}>{c}</{tag}>"
 
   return (
-    '<div class="scroll"><table class="guide"><tr>'
+    f'<div class="scroll"><table class="guide stack{f" long{long}" if long else ""}"{style}><tr>'
     + "".join(cell("th", i, h) for i, h in enumerate(head))
     + "</tr>"
     + "".join("<tr>" + "".join(cell("td", i, c) for i, c in enumerate(r)) + "</tr>" for r in rows)
@@ -1453,7 +1481,7 @@ def guide_types(world: dict) -> str:
     "表の「型」の名前は、調練で試すもののふ（その型の配分のもののふ）の呼び名。"
     f"物の怪・大物・主の能力の合計は、種類ごとに一律（{totals_text(world)}）。"
     "物の怪は、その合計を、その敵の型の条件に合うまでランダムに配ったもの（同じ型でも敵ごとに違う）。"
-    "大物・主は、1 体ずつ決めた値（図鑑）。"
+    '大物・主は、1 体ずつ決めた値（<a href="monsters.html">物の怪</a>のページ）。'
     f"型の条件: 型の要の能力（配分の上位 2 つ）が、どちらも能力の上位 {rule['top']} つに入る。"
     "合計が同じでも、配分によって手強い型・倒しやすい型が自然に出る。"
     "型どうしの相性と、敵の型ごと・組み合わせごとの手強さは"
@@ -1462,6 +1490,7 @@ def guide_types(world: dict) -> str:
       ("型", "物の怪の型", "要の能力", "戦い方", *(B.STAT_NAMES[k] for k in B.STATS), "合計"),
       type_rows,
       num=len(B.STATS) + 1,
+      long=4,
     )
   )
 
@@ -1561,8 +1590,7 @@ def skills_tactics(world: dict) -> str:
         if (foe := game.tactic_foe(world, tid))
       ],
     )
-    + '<p class="note">効きは、持ち主の能力で決まる（どの能力かは、表の「効き」のとおり）。呪縛は、戦う相手を弱める。'
-    f"物の怪の討伐数は {SLAIN_SINCE} から数えている。</p>"
+    + '<p class="note">効きは、持ち主の能力で決まる（どの能力かは、表の「効き」のとおり）。</p>'
   )
 
 
@@ -1597,6 +1625,7 @@ def skills_blessings(world: dict) -> str:
         )
         for b, x in bl["list"].items()
       ],
+      long=4,
     )
     + "".join(
       f'<p class="note">{escape("・".join(names))}{text}</p>'
@@ -1641,7 +1670,7 @@ def guide_rules(world: dict) -> str:
     ("生命", "戦いのあとも減ったまま。旅籠か野宿で休むか、丸薬を使うと戻る（戦いの中では丸薬を使わない）"),
     (
       "番付の一騎打ち",
-      "総当たりの番付では、生命が満タンから戦う（冒険の生命には響かない）。時間切れなら、残り生命の割合が多いほうの勝ち",
+      "毎日 2 時に、全員が総当たりで戦って番付を決める。生命が満タンから戦う（冒険の生命には響かない）。時間切れなら、残り生命の割合が多いほうの勝ち",
     ),
   ]
   return guide_table(("決まり", "説明"), rules)
@@ -1877,7 +1906,7 @@ def guide_flow(world: dict) -> str:
   ]
   grow_steps = [
     "依頼の報酬で、お金（文）をためる",
-    f"町の道場で、{sk['price']:,}文で特性を学ぶ（持てるのは {sk['size']} つまで。埋まったら、強くなるときだけ付け替える）",
+    f"町の道場で、{sk['price']:,}文で特性を学ぶ（持てるのは {sk['size']} つまで。埋まったら、強くなるときか、同じ能力でより大きく上がる特性のときに付け替える）",
     f"町に出ていれば、大物の依頼に 1 人で挑む。はじめて討つと、その型の要の能力 2 つが +{tac['first_kill']['elite']} 上がる",
     f"大物と同じ型の物の怪を {tac['kills']['elite']} 体倒していれば、大物のいる町の指南所で、その大物の戦法を覚える（{tac['size']['elite']} つまで。"
     "埋まったら、強くなるときだけ入れ替える。その大物を討っていなくてもよい）",
@@ -2033,6 +2062,7 @@ def skill_section(world: dict, views: dict[str, dict], rules: str) -> tuple[str,
     for v, x in shown.items()
   )
   kinds = {k: f"{name} {sum(x['kind'] == k for x in known.values())}" for k, name in SKILL_KINDS.items()}
+  people = max(len(x["people"]) for x in shown.values())
   grown = f"{skill_power.GROWN * world['season']['hero']['total']:g}"
   blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
   how = '<p class="sp-how"><b>こう読む</b>'
@@ -2050,7 +2080,7 @@ def skill_section(world: dict, views: dict[str, dict], rules: str) -> tuple[str,
     "<li>何度も戦わせた平均なので、少し揺れる。一騎打ちの全員の平均は ±1、型ごとの値は ±3、1 人ごとの値は ±5 ほど。戦う数の少ない主は、もっと揺れる。それより小さい差は、同じと見てよい</li>"
     "<li>1 つだけ付けた値。いくつか組み合わせたときの強さは、足し算にはならない</li>"
     f"<li>大物・主には、旅立ったばかりではほとんど勝てないので、能力の合計を {grown} まで伸ばして（育ったつもりで）戦わせる</li>"
-    "<li>「合う人」「合わない人」は、上がり幅の大きいほう・小さいほうから 6 分の 1 ずつ（60 人なら 10 人）の平均。たまたま高く出た人も入るので、幅は少し広めに出る</li>"
+    f"<li>「合う人」「合わない人」は、上がり幅の大きいほう・小さいほうから 6 分の 1 ずつ（{people} 人なら {people // skill_power.EDGE} 人）の平均。たまたま高く出た人も入るので、幅は少し広めに出る</li>"
     "</ul></details></section>"
     '<noscript><p class="card">図を見るには JavaScript が要ります。</p></noscript>'
     '<div id="skills"><div id="sp-app" hidden>'
@@ -2309,9 +2339,6 @@ def hero_quest(world: dict, state: dict) -> str:
     + '<div class="hp-chips"><span class="hp-chip">'
     + f"報酬 {quest['reward']['gold']}文</span></div></section>"
   )
-
-
-SLAIN_SINCE = "2026-12-16"  # 物の怪を種類ごとに数え始めた日（#556）
 
 
 def hero_slain(world: dict, state: dict) -> str:

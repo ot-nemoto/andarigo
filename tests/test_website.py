@@ -1040,6 +1040,18 @@ class PagesTest(unittest.TestCase):
     self.assertTrue(all(escape(t) in skills and escape(t) not in guide for t in text))
     self.assertIn("まだ測っていません", skills)  # 測った結果がなくても、一覧は出る
 
+  def test_reference_pages_match_the_game(self):
+    """スキル・手引きに、今のゲームと合わない文を残さない。狭い画面で縦に積む表は、列の見出しを CSS に渡す（#919）。"""
+    skills, guide = website.build_skills(WORLD), website.build_guide(WORLD)
+    for gone in ("最大 HP", "2026-12-16", "図鑑", "呪縛は、戦う相手を弱める"):
+      self.assertNotIn(gone, skills + guide)
+    self.assertIn("同じ能力でより大きく上がる特性のときに付け替える", guide)
+    self.assertIn("毎日 2 時に、全員が総当たりで戦って番付を決める", guide)
+    self.assertIn("--h2:'町';--h3:'大物・主';--h4:'型';--h5:'要る数';--h6:'効き';", skills)
+    self.assertIn('<table class="guide stack"><tr><th>場面</th><th>どうなるか</th></tr>', guide)  # 2 列の表は要らない
+    widest = max(len(re.findall("<th", x.split("</tr>")[0])) for x in (skills + guide).split('class="guide stack')[1:])
+    self.assertIn(f".stack td:nth-child({widest})::before", website.CSS)
+
   def test_guide_page(self):
     html = website.build_guide(WORLD) + website.build_skills(WORLD)
     for t in WORLD["season"]["types"].values():  # もののふの型と、物の怪の型の対応

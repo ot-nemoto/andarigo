@@ -35,6 +35,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import common  # noqa: E402
 import game  # noqa: E402
 import mapsvg  # noqa: E402
+import season  # noqa: E402
 import store  # noqa: E402
 import view  # noqa: E402
 import world as W  # noqa: E402
@@ -102,11 +103,6 @@ def posting_at(world: dict, hours: int) -> int:
   """1 日の始まりから hours 時間目の張り出しが、その日の何回目（0 から）か。張り出しは 1 回目の行動の前と、そのあと
   actions_per_auction 回の行動ごと（6・12・18・0 時。#612）。"""
   return min(hours // (SLOT_HOURS * game.auction_period(world)), game.postings_per_day(world) - 1)
-
-
-def game_today(now: datetime) -> date:
-  """now（日時）のゲームの日付。1 日は DAY_START_HOUR 時の高札で始まるので、それより前は前の日付（#609）。"""
-  return (now.astimezone(common.JST) - timedelta(hours=DAY_START_HOUR)).date()
 
 
 def day_order(loaded: dict, day: date) -> list[str]:
@@ -239,6 +235,10 @@ def advance_all(
   hours は、ゲームの 1 日の始まりから何時間目の実行か（行動のバッチが進める回と、糶のバッチの回を決める）。
   名簿に足したもののふは、ここで状態を作って加える（その日から進む）。
   1 人が失敗しても残りは続け、1 つでも失敗したら終了コード 1。"""
+  current = season.load()
+  if season.waiting(current, today):
+    print(f"初期化したゲームは {current['start']} の {DAY_START_HOUR} 時から始まるので、まだ進めません")
+    return 0
   roster = store.load_roster(world)
   stray = store.stray_states(roster)
   if stray:  # 引退はない。名簿から消すと、そのもののふの依頼や記録の扱いが決まらないので止める
@@ -386,7 +386,7 @@ def main() -> int:
     hours = (a.hour - DAY_START_HOUR) % 24 if a.hour is not None else 23
   else:
     now = datetime.now(UTC)
-    today, hours = game_today(now), hours_into_day(now)
+    today, hours = season.game_today(now), hours_into_day(now)
   return advance_all(world, today, a.actions, a.dry_run, a.batch, hours)
 
 

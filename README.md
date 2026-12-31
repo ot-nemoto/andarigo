@@ -151,11 +151,13 @@ MAP の上でもののふたちが毎日それぞれ動き、町の口入れ屋�
 | `scripts/mapsvg.py` | 地図の画像（SVG）を描く。ベースの地図（`layout.background`）があれば一番下に敷く。作り方は [docs/BASE_MAP.md](docs/BASE_MAP.md) |
 | `scripts/website.py` | サイト（絵図・番付・もののふ・町・口入れ屋・物の怪・スキル・手引き・調練・もののふの詳細の HTML）を書き出す（冒険は進めない） |
 | `scripts/rpg.py` | 名簿のもののふを 1 日分ずつ進めて（名簿に足したもののふは加える）、総当たりの番付をして、状態を保存する（`--batch` で高札の張り出し・行動（糶を含む）・番付を別々に動かせる） |
+| `scripts/season.py` | シーズンの状態（`.state/season.json`）と、ゲームの初期化（*Reset game* が動かす。[docs/SETUP.md](docs/SETUP.md)） |
 | `scripts/view.py` | もののふの見た目（カードやページに出す文章・番付の並べ方）。状態を読むだけで、ファイルも API も触らない。`rpg.py` と `website.py` の両方から使う |
 | `scripts/store.py` | 名簿（`world/roster.json`）の読み込みと検証、もののふの状態・口入れ屋の高札（`.state/`）の読み書き。`rpg.py` と `website.py` の両方から使う |
 | `world/roster.json` | もののふの名簿（ID・名前・立ち絵・背景。手で付ける二つ名） |
 | `.state/guild.json`（R2） | 町ごとの口入れ屋の高札（日をまたいで残る。受付中・受注中・達成・失敗） |
 | `.state/heroes/<id>.json`（R2） | もののふごとの状態・スキル・日誌・番付（形式は [docs/STATE_FORMAT.md](docs/STATE_FORMAT.md)） |
+| `.github/workflows/reset-game.yml` | 手で動かし、選んだブランチのゲームを初期化する（season.py。[docs/SETUP.md](docs/SETUP.md)） |
 | `.github/workflows/adventure.yml` | rpg.py を動かし、起動したブランチ（develop・master）のゲームを進めて状態を R2 に保存する。Worker が、本番は master、開発は develop で、バッチごとに動かす |
 | `.github/workflows/skill-power.yml` | skill_power.py を動かし、起動したブランチのスキルの強さを測って、結果を R2 に置く（毎日 4:17。ゲームは進めない） |
 | `cloudflare/scheduler/` | 本番と開発の毎日の実行を `workflow_dispatch` で動かす Cloudflare の Worker（Cron ごとに動かすバッチを決める）。GitHub のトークンの期限が近いと `token-expiry.yml` を動かす |

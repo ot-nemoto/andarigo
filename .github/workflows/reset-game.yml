@@ -1,0 +1,46 @@
+name: Reset game
+
+# ゲームを初期化する（#893）。もののふ・高札・成績をすべて最初に戻し、次の朝 6 時（JST）から始める。
+# どちらを初期化するかは、起動するときに選ぶブランチで決める（master が本番、develop が開発）。
+# 手で動かすだけで、Worker からは動かさない。手順と、元に戻す方法は docs/SETUP.md の「ゲームを初期化する」。
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "確認: 初期化するブランチの名前（master が本番、develop が開発）を入力する"
+        type: string
+        required: true
+
+run-name: Reset game (${{ github.ref_name }})
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check the confirmation
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ "$CONFIRM" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::確認の言葉が、選んだブランチ（$GITHUB_REF_NAME）と違うので、初期化しません"
+            exit 1
+          fi
+
+  reset:
+    needs: check
+    # 毎日の実行と同じ組にして、同じゲームを同時に動かさない
+    concurrency:
+      group: hero-adventure-${{ github.ref_name }}
+      cancel-in-progress: false
+    uses: ./.github/workflows/update-game-state.yml
+    with:
+      branch: ${{ github.ref_name }}
+      operation: reset
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

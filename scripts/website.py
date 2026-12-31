@@ -197,6 +197,7 @@ h3.sub{font-size:15px;margin:18px 0 0}
 .card h3+p,.card h3+.scroll{margin-top:8px}
 .icon{text-align:center;white-space:nowrap}
 .roads{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 16px;margin-top:8px}
+.road-card summary{cursor:pointer;font-weight:bold;color:var(--accent)}
 .road{display:flex;gap:10px;align-items:center}
 .road svg{width:64px;height:64px;flex:none}
 .road .name{font-weight:bold;font-size:14px}
@@ -1125,7 +1126,10 @@ def build_monsters(world: dict) -> str:
     if not routes:
       return ""
     items = "".join(road_item(a, b) for a, b in routes if world["road_info"][(a, b)]["monsters"])
-    return f'<div class="card"><h3>{title}</h3><div class="roads">{items}</div></div>' if items else ""
+    if not items:
+      return ""
+    # 本数が多く、物の怪の表が遠くなるので、折り畳んで最初は閉じておく（#887）
+    return f'<details class="card road-card"><summary>{title}の地形の割合</summary><div class="roads">{items}</div></details>'
 
   def area_panel(aid: str, members: list[str]) -> str:
     routes = [
@@ -1173,7 +1177,7 @@ def build_monsters(world: dict) -> str:
   chips += [(k, f'<span class="habitat">{v}</span>') for k, v in FOE_KINDS.items() if k in shown]  # 大物・主
   body = [
     "<h2>物の怪の情報</h2>",
-    '<p class="note">道で戦いになると、道の両端の町がある地方の物の怪のうち、道の地形（街道の円グラフ）に住む物の怪が出る'
+    '<p class="note">道で戦いになると、道の両端の町がある地方の物の怪のうち、道の地形（下の「街道の地形の割合」）に住む物の怪が出る'
     "（航路では、その海域の物の怪）。型と戦い方は"
     '<a href="guide.html">手引き</a>、型どうしの相性は<a href="training.html">調練</a>。</p>',
     chip_filter("生息地", chips, "条件に合う物の怪はいません。"),

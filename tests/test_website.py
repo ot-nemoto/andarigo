@@ -764,6 +764,9 @@ class PagesTest(unittest.TestCase):
         self.assertIn(row, html)
       self.assertIn(f'class="chip" data-f="{kind}"', html)  # 絞り込みのボタン
     self.assertIn("高札に出る依頼を 1 人で受けて戦う", html)  # #726
+    for aid, title in (("bando", "街道"), ("pacific", "航路")):  # 道の地形の割合は折り畳み、最初は閉じておく（#887）
+      card = html.split(f'id="panel-{aid}"')[1].split("<table")[0]
+      self.assertIn(f'<details class="card road-card"><summary>{title}の地形の割合</summary><div class="roads">', card)
     self.assertNotIn("お金", html)  # お金が入るのは高札の依頼の報酬だけなので、物の怪の表には出さない（#730）
     for table in re.findall(r"<table.*?</table>", html, re.S):  # 列の幅の指定・見出し・各行の列の数がそろう
       columns = 4 + len(website.B.STATS)  # 名前・生息地・型・生命と、能力

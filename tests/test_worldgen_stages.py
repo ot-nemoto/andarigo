@@ -531,6 +531,7 @@ class LinesStageTest(unittest.TestCase):
       self.assertEqual(lines.misplaced([(100, 20), (120, 60), (100, 100)], False), [])
       self.assertTrue(lines.misplaced([(100, 20), (40, 60), (100, 100)], False))  # 街道が海の上
       self.assertTrue(lines.misplaced([(60, 10), (60, 40), (120, 60), (60, 80), (60, 110)], True))  # 航路が陸の上
+      self.assertTrue(lines.misplaced([(60, 10), (140, 60), (60, 110)], True))  # 最初と最後の区間だけの航路も見る
 
   def test_main_refuses_a_misplaced_line(self):
     with mock.patch.object(lines, "misplaced", return_value=[(1, 2)]), self.assertRaises(AssertionError) as cm:

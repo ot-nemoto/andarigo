@@ -294,13 +294,14 @@ def sea_line(a, b, coast):
 def misplaced(pts, water):
   """絵図に描かれる線のうち、通ってはいけない所にある点。
 
-  街道（water=False）は海の上（海峡のほか）、航路（water=True）は陸の上。町の印の下と、航路の最初と最後の区間は除く。"""
-  dots = curve(pts)
+  街道（water=False）は海の上（海峡のほか）、航路（water=True）は陸の上。町の印の下と、航路が一番近い浜へ出るまでは除く。"""
+  reach = [MARK, MARK]
   if water:
-    dots = dots[12:-13]
+    shores = [sea.nearest_water(*p) for p in (pts[0], pts[-1])]
+    reach = [max(MARK, math.dist(p, (G.cx(i), G.cy(j)))) for p, (i, j) in zip((pts[0], pts[-1]), shores)]
   out = []
-  for p in dots:
-    if min(math.dist(p, pts[0]), math.dist(p, pts[-1])) <= MARK + 2:
+  for p in curve(pts):
+    if math.dist(p, pts[0]) <= reach[0] + 2 or math.dist(p, pts[-1]) <= reach[1] + 2:
       continue
     if (terrain_at(p) in WATER) != water and G.cell(*p) not in roads.STRAIT_CELLS:
       out.append(p)

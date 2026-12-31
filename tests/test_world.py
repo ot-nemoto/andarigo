@@ -324,11 +324,25 @@ class ValidateTest(unittest.TestCase):
       self.assertTrue(p["en"])
     self.assertEqual(
       {world["places"][t]["area"] for t in world["towns"]},
-      {"bando", "tosan", "tokai", "hokuriku", "kinai", "saigoku", "shikoku", "kyushu", "pacific", "inland_sea"},
+      {
+        "bando",
+        "tosan",
+        "tokai",
+        "hokuriku",
+        "kinai",
+        "saigoku",
+        "shikoku",
+        "kyushu",
+        "pacific",
+        "inland_sea",
+        "south_sea",
+      },
     )
     self.assertEqual(world["places"]["oshima"]["area"], "pacific")
     self.assertEqual(world["places"]["sumoto"]["area"], "inland_sea")  # 淡路は、四国ではなく内海（#881）
     self.assertEqual([world["places"][t]["area"] for t in ("noshima", "shiwaku")], ["inland_sea"] * 2)  # #883
+    self.assertEqual(world["places"]["tanegashima"]["area"], "south_sea")  # 島の町なので、九州ではなく南海（#890）
+    self.assertEqual(world["season"]["dojo"]["stats"]["south_sea"], world["season"]["dojo"]["stats"]["kyushu"])
     shikoku = {t for t in world["towns"] if world["places"][t]["area"] == "shikoku"}
     self.assertEqual(shikoku, {"shozui", "yuzuki", "oko", "nakamura"})
     # 霊場は海域を地方にもてない。町でも、ない海域は書けない
@@ -864,9 +878,10 @@ class BattleDataTest(unittest.TestCase):
     self.assertEqual([e for e in errors_after(closed_area_without_stat) if "dojo" in e], [])
     self.assertError(lambda r: dojo(r)["stats"].update(bando="luck"), ["dojo", "stats"])
     self.assertError(lambda r: dojo(r)["stats"].update(moon="might"), ["dojo", "stats"])  # 地方・海域でない
-    self.assertError(lambda r: dojo(r)["stats"].update(south_sea="might"), ["dojo", "stats"])  # 町のない海域
+    self.assertError(lambda r: dojo(r)["stats"].update(sea_of_japan="might"), ["dojo", "stats"])  # 町のない海域
     self.assertError(lambda r: dojo(r)["stats"].pop("pacific"), ["dojo", "stats", "oshima"])  # 大島の地方（#669）
     self.assertError(lambda r: dojo(r)["stats"].pop("inland_sea"), ["dojo", "stats", "sumoto"])  # 洲本の地方（#881）
+    self.assertError(lambda r: dojo(r)["stats"].pop("south_sea"), ["dojo", "stats", "tanegashima"])  # #890
     for bad in (-1, "3", True, None, float("inf"), float("nan")):  # 高い能力の重み（#682・#776）
       self.assertError(lambda r, bad=bad: dojo(r).update(top_weight=bad), ["dojo", "top_weight"])
     for bad in (0, 9, 2.5, "3", True, None):  # 学びやすい能力の数

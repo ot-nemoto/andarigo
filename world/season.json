@@ -28,7 +28,7 @@
  "dojo": {
   "top": 3,
   "top_weight": 3,
-  "stats": {"bando": "might", "tosan": "vit", "tokai": "mob", "hokuriku": "guard", "kinai": "art", "saigoku": "wit", "shikoku": "wit", "kyushu": "spi", "pacific": "sight", "inland_sea": "wit"}
+  "stats": {"bando": "might", "tosan": "vit", "tokai": "mob", "hokuriku": "guard", "kinai": "art", "saigoku": "wit", "shikoku": "wit", "kyushu": "spi", "pacific": "sight", "inland_sea": "wit", "south_sea": "spi"}
  },
  "type_rule": {"top": 2},
  "combat": {

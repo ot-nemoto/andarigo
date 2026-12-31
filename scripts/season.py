@@ -12,7 +12,7 @@ import argparse
 import json
 import os
 import sys
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 sys.path.insert(0, os.path.dirname(__file__))
 import common  # noqa: E402
@@ -25,22 +25,28 @@ OLD_FILES = ("last-run", "heroes.json", "board.json")  # 前の形式の残り�
 
 
 def load() -> dict | None:
-  """シーズンの状態 {"number": 何シーズン目か, "start": その 1 日目の日付（date）}。初期化したことのないゲームは None。"""
+  """シーズンの状態 {"number": 何シーズン目か, "start": その 1 日目の日付（date）}。初期化したことのないゲームは None。
+  速く進めるゲーム（開発。#895）には、速さ "speed"（倍）と、実際の時刻とそろえた朝の日付 "since"（date）もある（game_now）。"""
   try:
     data = json.loads(SEASON_PATH.read_text(encoding="utf-8"))
     number, start = data["number"], date.fromisoformat(data["start"])
     if type(number) is not int or number < 1:
       raise ValueError(f"number が正しくありません: {number!r}")
+    clock = {}
+    if "speed" in data:
+      clock = {"speed": data["speed"], "since": date.fromisoformat(data["since"])}
+      if type(clock["speed"]) is not int or clock["speed"] < 1:
+        raise ValueError(f"speed が正しくありません: {clock['speed']!r}")
   except FileNotFoundError:
     return None
   except (ValueError, KeyError, TypeError) as e:
     raise SystemExit(f"{SEASON_PATH} が正しくありません（R2 のスナップショットから戻してください）: {e}") from e
-  return {"number": number, "start": start}
+  return {"number": number, "start": start, **clock}
 
 
 def save(season: dict) -> None:
   SEASON_PATH.parent.mkdir(parents=True, exist_ok=True)
-  data = {**season, "start": season["start"].isoformat()}
+  data = {k: v.isoformat() if isinstance(v, date) else v for k, v in season.items()}
   SEASON_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
@@ -49,9 +55,19 @@ def waiting(season: dict | None, today: date) -> bool:
   return season is not None and today < season["start"]
 
 
-def game_today(now: datetime) -> date:
+def game_now(now: datetime, season: dict | None = None) -> datetime:
+  """now（日時）の、ゲームの日時（JST）。ふつうは実際の時刻と同じ。速く進めるゲーム（season の speed）では、
+  since の朝（DAY_START_HOUR 時）から speed 倍で進む（2 倍なら、朝と夕方の 6 時に 1 日が始まる。#895）。"""
+  jst = now.astimezone(common.JST)
+  if not season or "speed" not in season:
+    return jst
+  origin = datetime.combine(season["since"], time(game.DAY_START_HOUR), common.JST)
+  return origin + (jst - origin) * season["speed"]
+
+
+def game_today(now: datetime, season: dict | None = None) -> date:
   """now（日時）のゲームの日付。1 日は DAY_START_HOUR 時の高札で始まるので、それより前は前の日付（#609）。"""
-  return (now.astimezone(common.JST) - timedelta(hours=game.DAY_START_HOUR)).date()
+  return (game_now(now, season) - timedelta(hours=game.DAY_START_HOUR)).date()
 
 
 def next_start(now: datetime) -> date:
@@ -113,12 +129,15 @@ def switch(world: dict, pairs: list[tuple[dict, dict]], old: dict, new: dict) ->
     state.update(state_new)
 
 
-def reset(world: dict, now: datetime) -> dict:
+def reset(world: dict, now: datetime, speed: int = 1) -> dict:
   """ゲームを初期化して、新しいシーズンの状態を返す。名簿の全員を最初の状態にし、前の状態は読まない（壊れていても初期化できる）。
-  消す前に、新しい状態をすべて作る（名簿の誤りなどで失敗したら、前の状態を変えない）。"""
+  消す前に、新しい状態をすべて作る（名簿の誤りなどで失敗したら、前の状態を変えない）。
+  speed は、実際の時間の何倍で進めるか（#895。1 なら season.json に書かない）。"""
   roster = store.load_roster(world)
   states = [(row, store.new_state(world, row)) for row in roster]
   season = {"number": 1, "start": next_start(now)}
+  if speed != 1:
+    season |= {"speed": speed, "since": season["start"]}
   for _, state in states:
     game.begin_season(world, state, season["number"], season["start"])
   if store.HERO_DIR.is_dir():
@@ -137,9 +156,14 @@ def reset(world: dict, now: datetime) -> dict:
 def main() -> int:
   ap = argparse.ArgumentParser(description="ゲームを初期化する（.state/ のもののふ・高札をすべて最初に戻す）")
   ap.add_argument("--reset", action="store_true", required=True, help="初期化する（元に戻せないので、必ず付ける）")
-  ap.parse_args()
-  season = reset(W.load_world(), datetime.now(UTC))
-  print(f"ゲームを初期化しました。{season['start']} の {game.DAY_START_HOUR} 時から始まります")
+  ap.add_argument("--speed", type=int, default=1, help="実際の時間の何倍で進めるか（既定は 1。開発は 2）")
+  a = ap.parse_args()
+  if a.speed < 1:
+    ap.error("--speed は 1 以上にしてください")
+  season = reset(W.load_world(), datetime.now(UTC), a.speed)
+  print(
+    f"ゲームを初期化しました。{season['start']} の {game.DAY_START_HOUR} 時から{f'、{a.speed} 倍の速さで' if a.speed > 1 else ''}始まります"
+  )
   return 0
 
 

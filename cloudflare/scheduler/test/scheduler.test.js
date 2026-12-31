@@ -37,13 +37,13 @@ describe("daysLeft", () => {
 });
 
 describe("jobsAt", () => {
-  it("JST の時刻ごとに、本番と開発の同じものを動かす", () => {
+  it("本番は JST の時刻ごとに決まったものを、開発は毎時、行動のバッチを動かす", () => {
     const jst = {};
     for (let utc = 0; utc < 24; utc++) {
-      const jobs = jobsAt(utc);
-      const batches = [...new Set(jobs.map((j) => j.inputs?.batch ?? j.workflow))];
-      if (jobs.length) assert.deepEqual(jobs.map((j) => j.ref), ["master", "develop"]);
-      jst[(utc + 9) % 24] = batches;
+      const names = (ref) => jobsAt(utc).filter((j) => j.ref === ref).map((j) => j.inputs?.batch ?? j.workflow);
+      jst[(utc + 9) % 24] = names("master");
+      assert.deepEqual(names("develop"), utc === 19 ? ["skill-power.yml", "act"] : ["act"]); // JST 4 時は測定も
+      assert.ok(jobsAt(utc).every((j) => ["master", "develop"].includes(j.ref)));
     }
     assert.deepEqual(jst, {
       0: ["board"],
@@ -75,18 +75,18 @@ describe("jobsAt", () => {
 });
 
 describe("jobsAt のジョブ", () => {
-  it("本番も開発も、adventure.yml をそのブランチでバッチ付きで動かす", () => {
+  it("本番も開発も、adventure.yml をそのブランチでバッチ付きで動かす（本番が先）", () => {
     assert.deepEqual(jobsAt(22), [
       { workflow: "adventure.yml", ref: "master", inputs: { batch: "act" } },
       { workflow: "adventure.yml", ref: "develop", inputs: { batch: "act" } },
     ]);
     assert.deepEqual(jobsAt(21), [
       { workflow: "adventure.yml", ref: "master", inputs: { batch: "board" } },
-      { workflow: "adventure.yml", ref: "develop", inputs: { batch: "board" } },
+      { workflow: "adventure.yml", ref: "develop", inputs: { batch: "act" } },
     ]);
     assert.deepEqual(jobsAt(17), [
       { workflow: "adventure.yml", ref: "master", inputs: { batch: "duel" } },
-      { workflow: "adventure.yml", ref: "develop", inputs: { batch: "duel" } },
+      { workflow: "adventure.yml", ref: "develop", inputs: { batch: "act" } },
     ]);
   });
 
@@ -94,6 +94,7 @@ describe("jobsAt のジョブ", () => {
     assert.deepEqual(jobsAt(19), [
       { workflow: "skill-power.yml", ref: "master" },
       { workflow: "skill-power.yml", ref: "develop" },
+      { workflow: "adventure.yml", ref: "develop", inputs: { batch: "act" } },
     ]);
   });
 
@@ -161,9 +162,12 @@ describe("run", () => {
     );
   });
 
-  it("動かすもののない時は、何も動かさない", async () => {
+  it("本番に動かすもののない時は、開発だけを動かす", async () => {
     await run(env, new Date("2027-01-01T01:17:00Z")); // JST 10:17
-    assert.deepEqual(calls, []);
+    assert.deepEqual(
+      calls.map((c) => c.body),
+      [{ ref: "develop", inputs: { batch: "act" } }],
+    );
   });
 
   it("wrangler.toml の Cron は毎時 1 つ", () => {

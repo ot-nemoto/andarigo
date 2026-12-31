@@ -276,6 +276,15 @@ class HeroesTest(unittest.TestCase):
     self.daily("2026-12-04")
     self.assertEqual((load("h1")["day"], load("h2")["day"]), (1, 1))
 
+  def test_reset_with_a_speed(self):
+    self.write_roster([row(1, "アリス")])
+    now = datetime(2026, 12, 3, 12, 0, tzinfo=common.JST)
+    current = season.reset(WORLD, now, 2)
+    self.assertEqual(current, {"number": 1, "start": date(2026, 12, 4), "speed": 2, "since": date(2026, 12, 4)})
+    self.assertEqual(season.load(), current)
+    season.reset(WORLD, now)  # 速さを書かずに初期化すると、ふつうの速さに戻る
+    self.assertEqual(season.load(), {"number": 1, "start": date(2026, 12, 4)})
+
   def test_a_failed_reset_keeps_the_game(self):
     self.new_game("アリス")
     self.daily("2026-12-01")

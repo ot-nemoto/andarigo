@@ -256,6 +256,14 @@ class RunTest(unittest.TestCase):
     current = season.load()
     return self.run_batch(season.game_today(now, current), "act", rpg.hours_into_day(now, current))
 
+  def test_only_a_fast_game_has_its_own_seed(self):
+    """乱数の種に環境の印が付くのは、速く進めるゲーム（開発）だけ。本番の種は変わらない（#917）。"""
+    self.assertEqual(
+      [season.seed(s) for s in (None, FIRST, {**FIRST, "speed": 2, "since": START})], ["", "", "develop-"]
+    )
+    self.assertEqual(game.seed_key(WORLD, "duel-2027-01-10"), "duel-2027-01-10")
+    self.assertEqual(game.seed_key({**WORLD, "seed": "develop-"}, "duel-2027-01-10"), "develop-duel-2027-01-10")
+
   def test_a_fast_game_plays_two_days_in_a_day(self):
     season.save({**FIRST, "speed": 2, "since": START})
     start = datetime(START.year, START.month, START.day, 6, 17, tzinfo=common.JST)

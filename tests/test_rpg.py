@@ -285,6 +285,26 @@ class HeroesTest(unittest.TestCase):
     season.reset(WORLD, now)  # 速さを書かずに初期化すると、ふつうの速さに戻る
     self.assertEqual(season.load(), {"number": 1, "start": date(2026, 12, 4)})
 
+  def test_a_fast_game_takes_its_own_course(self):
+    """速く進めるゲーム（開発）は、同じ日付から始まる本番と違う展開になる。1 行動ずつでも、まとめてでも、同じ結果になる（#917）。"""
+    self.write_roster([row(n, f"も{n}") for n in range(1, 5)])
+    now = datetime(2026, 12, 3, 12, 0, tzinfo=common.JST)
+
+    def play(speed, *runs):
+      season.reset(WORLD, now, speed)
+      start = [load(f"h{n}") for n in range(1, 5)]
+      for argv in runs:
+        self.assertEqual(self.run_main(["--date", "2026-12-04", *argv]), 0)
+      return start, [load(f"h{n}") for n in range(1, 5)], store.load_guild()
+
+    day = [["--batch", "act"], ["--batch", "duel"]]
+    steps = [["--batch", "act", "--hour", str((7 + 2 * i) % 24)] for i in range(12)] + [["--batch", "duel"]]
+    real, fast = play(1, *day), play(2, *day)
+    self.assertEqual(real[0], fast[0])  # 始まりの状態（能力・最初の町）は同じ
+    self.assertNotEqual([s["journal"] for s in real[1]], [s["journal"] for s in fast[1]])
+    self.assertNotEqual(real[2]["towns"], fast[2]["towns"])
+    self.assertEqual(play(2, *steps), fast)
+
   def test_a_failed_reset_keeps_the_game(self):
     self.new_game("アリス")
     self.daily("2026-12-01")

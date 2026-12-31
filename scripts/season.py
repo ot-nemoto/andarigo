@@ -55,6 +55,12 @@ def waiting(season: dict | None, today: date) -> bool:
   return season is not None and today < season["start"]
 
 
+def seed(season: dict | None) -> str:
+  """乱数の種の頭に付ける、環境の印（game.seed_key）。速く進めるゲーム（開発）だけ "develop-"。本番と同じ日付から始まっても、
+  本番と違う展開にし、本番の結果を先に見せない（#917）。ほかのゲーム（本番など）は空で、種は変わらない。"""
+  return "develop-" if season and "speed" in season else ""
+
+
 def game_now(now: datetime, season: dict | None = None) -> datetime:
   """now（日時）の、ゲームの日時（JST）。ふつうは実際の時刻と同じ。速く進めるゲーム（season の speed）では、
   since の朝（DAY_START_HOUR 時）から speed 倍で進む（2 倍なら、朝と夕方の 6 時に 1 日が始まる。#895）。"""

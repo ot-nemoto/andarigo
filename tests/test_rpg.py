@@ -365,8 +365,8 @@ class HeroesTest(unittest.TestCase):
     world = WORLD
     html = website.build_heroes(world, store.current_entries(world), date(2026, 12, 2))
     # 進められなかったもののふも、保存してある状態でもののふ一覧に載る。
-    self.assertIn('<a href="heroes/h1.html">アリス</a>', html)
-    self.assertIn('<a href="heroes/h2.html">ボブ</a>', html)
+    for hid, name in (("h1", "アリス"), ("h2", "ボブ")):
+      self.assertRegex(html, rf'<a href="heroes/{hid}\.html"><span class="face">.*?</span><span>{name}</span></a>')
 
   def test_failed_heros_changes_to_the_guild_are_undone(self):
     guild = game.new_guild()

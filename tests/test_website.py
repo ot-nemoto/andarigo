@@ -320,41 +320,38 @@ class SiteTest(unittest.TestCase):
     self.assertNotIn('class="hn-side', (self.out / "heroes" / "h1.html").read_text())
 
   def test_hero_portraits(self):
-    """名簿に立ち絵があれば、一覧（64×96）ともののふのページ（176×264）に、背景 → 立ち絵 → オブジェクトの順に重ねて出す
-    （#374・#399）。"""
+    """名簿に立ち絵があれば、もののふのページ（176×264）に、背景 → 立ち絵 → オブジェクトの順に重ねて出す（#374・#399）。
+    一覧には、立ち絵を切り抜いた顔アイコンを出す（#909）。"""
     entries, _, today = party(2, 2)
     (h1, s1), (h2, s2) = entries[:2]
     h1 = {**h1, "portrait": "female-13-tsuru", "background": "08-pampas-moon"}
     h2 = {k: v for k, v in h2.items() if k not in ("portrait", "background")}
-    html = website.build_heroes(WORLD, [(h1, s1), (h2, s2)], today)
-    name = escape(store.full_name(h1))
-    bg, fg = "img/backgrounds/08-pampas-moon.webp", "img/foregrounds/08-pampas-moon.webp"
     por = "img/portraits/female-13-tsuru"
-    small = website.portrait(h1, "s")
-    self.assertIn(f'<div class="card hcard">{small}<div class="txt"><h3><a href="heroes/{h1["id"]}.html">', html)
-    self.assertIn(f'<div class="card"><h3><a href="heroes/{h2["id"]}.html">', html)  # 立ち絵がなければ今までどおり
-    self.assertEqual(html.count('class="por '), 1)
-    page_ = website.build_hero(WORLD, h1, s1)
-    large = website.portrait(h1, "l", 1)
-    self.assertIn(f'<div class="hp-head">{large}<div>', page_)
-    # 背景 → 立ち絵 → オブジェクトの順に重ね、大きく見るリンクは幅 352 の立ち絵。一覧は 64×96、ページは 176×264
-    for html_, up, size, (w, h) in ((small, "", "s", (64, 96)), (large, "../", "l", (176, 264))):
-      self.assertTrue(html_.startswith(f'<a class="por por-{size}" href="{up}{por}-352.webp" '), html_)
-      self.assertIn(f'style="background-image:url({up}{bg})" data-bg="{up}{bg}" data-fg="{up}{fg}"', html_)
-      self.assertIn(f'data-name="{name}" aria-label="{name}の立ち絵を大きく見る">', html_)
-      self.assertLess(html_.index(f'<img src="{up}{por}-176.webp"'), html_.index(f'<img class="fg" src="{up}{fg}"'))
-      self.assertEqual(html_.count(f'width="{w}" height="{h}"'), 2)
-      # 飾りの画像なので alt は空（名前は aria-label）
-      self.assertEqual((html_.count("<img "), html_.count('alt=""')), (2, 2))
-      self.assertTrue(html_.endswith("</a>"))
-    self.assertEqual(small.count('loading="lazy"'), 2)  # 一覧は遅れて読む
-    self.assertNotIn("srcset", small)
-    self.assertNotIn('loading="lazy"', large)
-    self.assertIn(f'srcset="../{por}-176.webp 1x, ../{por}-352.webp 2x"', large)  # ページは高解像度の画面に 352
+    html = website.build_heroes(WORLD, [(h1, s1), (h2, s2)], today)
+    self.assertIn(
+      f'<a href="heroes/{h1["id"]}.html"><span class="face"><img src="{por}-176.webp" alt="" width="176" height="264"'
+      f' loading="lazy"></span><span>{escape(store.full_name(h1))}</span></a>',
+      html,
+    )
+    self.assertIn(f'<a href="heroes/{h2["id"]}.html"><span class="face"></span><span>', html)  # 立ち絵がなければ空の丸
+    name = escape(store.full_name(h1))
+    bg, fg = "../img/backgrounds/08-pampas-moon.webp", "../img/foregrounds/08-pampas-moon.webp"
+    large = website.portrait(h1, 1)
+    self.assertIn(f'<div class="hp-head">{large}<div>', website.build_hero(WORLD, h1, s1))
+    # 背景 → 立ち絵 → オブジェクトの順に重ね、大きく見るリンクは幅 352 の立ち絵
+    self.assertTrue(large.startswith(f'<a class="por por-l" href="../{por}-352.webp" '), large)
+    self.assertIn(f'style="background-image:url({bg})" data-bg="{bg}" data-fg="{fg}"', large)
+    self.assertIn(f'data-name="{name}" aria-label="{name}の立ち絵を大きく見る">', large)
+    self.assertLess(large.index(f'<img src="../{por}-176.webp"'), large.index(f'<img class="fg" src="{fg}"'))
+    self.assertEqual(large.count('width="176" height="264"'), 2)
+    # 飾りの画像なので alt は空（名前は aria-label）
+    self.assertEqual((large.count("<img "), large.count('alt=""')), (2, 2))
+    self.assertTrue(large.endswith("</a>"))
+    self.assertIn(f'srcset="../{por}-176.webp 1x, ../{por}-352.webp 2x"', large)  # 高解像度の画面には 352
     self.assertNotIn('<a class="por', website.build_hero(WORLD, h2, s2))
     # 背景がなければ、立ち絵だけを出す（オブジェクトも出さない）
-    only = website.build_heroes(WORLD, [({**h2, "portrait": "male-01-matsu"}, s2)], today)
-    self.assertIn('<a class="por por-s" href="img/portraits/male-01-matsu-352.webp" data-name=', only)
+    only = website.build_hero(WORLD, {**h2, "portrait": "male-01-matsu"}, s2)
+    self.assertIn('<a class="por por-l" href="../img/portraits/male-01-matsu-352.webp" data-name=', only)
     self.assertNotIn('class="fg"', only)
 
   def test_portrait_zoom(self):
@@ -362,16 +359,17 @@ class SiteTest(unittest.TestCase):
     entries, _, today = party(1, 1)
     (h1, s1) = entries[0]
     with_por = {**h1, "portrait": "female-13-tsuru", "background": "08-pampas-moon"}
-    for html in (website.build_heroes(WORLD, [(with_por, s1)], today), website.build_hero(WORLD, with_por, s1)):
-      self.assertEqual(html.count('<dialog id="pz"'), 1)
-      self.assertIn(website.PORTRAIT_ZOOM_JS, html)
-    for html in (website.build_heroes(WORLD, [(h1, s1)], today), website.build_hero(WORLD, h1, s1)):
+    html = website.build_hero(WORLD, with_por, s1)
+    self.assertEqual(html.count('<dialog id="pz"'), 1)
+    self.assertIn(website.PORTRAIT_ZOOM_JS, html)
+    # 立ち絵のないもののふのページと、一覧（顔アイコンだけ。#909）には置かない
+    for html in (website.build_hero(WORLD, h1, s1), website.build_heroes(WORLD, [(with_por, s1)], today)):
       self.assertNotIn('<dialog id="pz"', html)
       self.assertNotIn(website.PORTRAIT_ZOOM_JS, html)
     # 名前に記号があっても、属性を壊さない
     odd = {**with_por, "name": '"><b>悪'}
-    html = website.build_heroes(WORLD, [(odd, s1)], today)
-    self.assertNotIn('"><b>悪', html)
+    html = website.build_hero(WORLD, odd, s1)
+    self.assertNotIn('"><b>悪', html + website.build_heroes(WORLD, [(odd, s1)], today))
     self.assertIn('data-name="&quot;&gt;&lt;b&gt;悪"', html)
 
   def test_site_until_the_reset_game_starts(self):
@@ -420,9 +418,9 @@ class SiteTest(unittest.TestCase):
       for ref in re.findall(r'(?:src="|href="|data-bg="|data-fg="|url\(|, )([^"),]*\.webp)', text):
         self.assertTrue((path.parent / ref.split(" ")[0]).resolve().is_file(), (path, ref))
         found += 1
-    # 一覧 6（立ち絵 2・背景 2・オブジェクト 2）＋ページ 7（立ち絵 3・背景 2・オブジェクト 2）。
+    # 一覧 1（顔アイコン。#909）＋ページ 7（立ち絵 3・背景 2・オブジェクト 2）。
     # 立ち絵の href（大きく見る）と、背景の data-bg・オブジェクトの data-fg も数える（#399）
-    self.assertGreaterEqual(found, len(entries) * 13)
+    self.assertGreaterEqual(found, len(entries) * 8)
 
   def test_pie_and_terrain_shares(self):
     shares = website.terrain_shares(WORLD["monsters"], WORLD["road_info"][("fukashi", "nagano")]["monsters"])
@@ -642,16 +640,16 @@ class PagesTest(unittest.TestCase):
     self.assertNotIn("あと少しの加護", html)
 
   def test_gold_is_shown(self):
-    """お金（#588）: 詳細の見出しと一覧のカードに所持金を出す。"""
+    """お金（#588）: 詳細の見出しと一覧に所持金を出す。"""
     entries, _, today = party(2, 1)
     hero, state = entries[0]
     state["hero"]["gold"] = 160
     html = website.build_hero(WORLD, hero, state)
     self.assertIn("お金 <b>160</b>文", html)
     entries[1][1]["hero"]["gold"] = 0
-    card = website.build_heroes(WORLD, entries, today)
-    self.assertIn("160文", card)
-    self.assertIn("0文", card)
+    rows = website.build_heroes(WORLD, entries, today).split("<tr>")[2:]
+    for row, (_, s) in zip(rows, entries, strict=True):
+      self.assertIn(f"</small></td><td>{s['hero']['gold']}</td><td>{s['hero']['potions']}</td>", row)
 
   def test_goals_stay_in_the_log_and_roles_are_gone(self):
     """目標の戦法（#776）: 毎日のログだけに出し、もののふのページには出さない（#781）。役割（槍・盾・旗）と気質は、どこにも出さない。"""
@@ -737,33 +735,71 @@ class PagesTest(unittest.TestCase):
     self.assertIn("まだない", sec)  # 地方・海域は、討ったところがなければ「まだない」
 
   def test_heroes_page(self):
+    """もののふの一覧: 1 人 1 行で、列の数がそろい、能力は上がった分も入れた値。内訳とスキルは詳細のページだけ（#813・#909）。"""
     entries, _, today = party(2, 1)
     state = entries[0][1]
     state["skills"] = [{"stat": "wit", "kind": "flat", "value": 20}]
     state["hero"] |= {"hp": 1, "gold": 47, "potions": 2}
+    state |= {"place": "edo", "road": {"to": "odawara", "left": 2}}
+    entries[1][1].update(place="edo", road=None)
     html = website.build_heroes(WORLD, entries, today)
-    card = html.split('<div class="card')[1]
+    head, *rows = html.split("<tr>")[1:]
+    self.assertEqual(len(rows), 2)
+    self.assertEqual({row.count("<td") for row in rows}, {head.count("<th") - head.count("<thead")})
     st = game.stats(WORLD, state)
-    self.assertIn(f"1/{st['max_hp']}</div><div>47文　💊💊</div>", card)  # 丸薬は、持っている数だけ並べる
-    # もとの値と上がった分を、棒の色と数値で分ける。棒は 200 でいっぱい（#813・#819）
-    for k, name in view.STAT_SHORT.items():
-      v = state["stats"][k]
-      up, plus = ('<i class="up" style="width:10.0%"></i>', "+20") if k == "wit" else ("", "")
-      self.assertIn(
-        f'<div>{name}<span class="hc-bar"><i style="width:{v / 200:.1%}"></i>{up}</span><b>{v}</b><small>{plus}</small></div>',
-        card,
-      )
-    for word in ("番付", "スキル", "今日:", 'class="sk"'):  # 詳細のページだけに出す（#813）
-      self.assertNotIn(word, card)
+    self.assertIn(f"1<small>/{st['max_hp']}</small></td><td>47</td><td>2</td>", rows[0])
+    self.assertIn('<td class="loc">江戸<small>→小田原</small></td>', rows[0])
+    self.assertIn('<td class="loc">江戸</td>', rows[1])
+    stats = {k: v + (20 if k == "wit" else 0) for k, v in state["stats"].items()}
+    self.assertIn(
+      "".join(f'<td class="st">{stats[k]}<i style="width:{stats[k] / 200:.0%}"></i></td>' for k in view.STAT_SHORT)
+      + f"<td>{sum(stats.values())}</td></tr>",
+      rows[0],
+    )
+    self.assertNotIn('class="sk"', rows[0])
+    for name in (
+      "お金",
+      "丸薬",
+      "能力の合計",
+      *view.B.STAT_NAMES.values(),
+    ):  # 1 文字の見出しにも、読み上げる名前を付ける
+      self.assertIn(f'aria-label="{name}"', head)
+    self.assertIn(website.SORT_JS, html)
     page = website.build_hero(WORLD, *entries[0])
     self.assertIn("番付", page)
     self.assertIn('<span class="sk"><b>軍略</b><s> </s><i>+20</i></span>', page)
 
-  def test_hero_card_bars(self):
-    """一覧の生命の色は 6 割・3 割が境目。能力の棒は、上限を超えたら全体の色を変える（#813・#819）。"""
+  def test_heroes_page_ranks(self):
+    """一覧の順位は、番付のページの表と同じ（シーズンの順位。#909）。番付がまだなら「—」。"""
+    entries, _, today = party(3, 1)
+    states = [s for _, s in entries]
+
+    def ranks(html):
+      return dict(re.findall(r'<a href="heroes/(\w+)\.html">.*?</a></td><td>([^<]+)</td>', html))
+
+    for s in states:
+      s.pop("duel", None)
+    self.assertEqual(set(ranks(website.build_heroes(WORLD, entries, today)).values()), {"—"})
+    for s, wins, last in zip(states, (5, 9, 9), (1, 3, 2), strict=True):
+      s["record"].update(duel_wins=wins, duel_losses=10 - wins)
+      s["duel"] = {"date": today.isoformat(), "rank": last, "wins": 1, "losses": 1, "of": 3}
+    for number, expected in ((1, ["3", "2", "1"]), (None, ["1", "3", "2"])):  # シーズンのないゲームは、最後の番付
+      for s in states:
+        s["season"] = number
+      got = ranks(website.build_heroes(WORLD, entries, today))
+      self.assertEqual([got[s["id"]] for s in states], expected)
+      table = website.duel_ranking_table(entries)
+      for s in states:
+        row = next(r for r in table.split("<tr>") if f"heroes/{s['id']}.html" in r)
+        self.assertEqual(re.search(r"<td[^>]*>([^<]+)</td>", row)[1], got[s["id"]])
+
+  def test_hero_bars(self):
+    """一覧の生命の色は 6 割・3 割が境目。もののふのページの能力の棒は、上限を超えたら全体の色を変える（#813・#819）。"""
     for hp, color in ((100, "high"), (60, "high"), (59, "mid"), (30, "mid"), (29, "low"), (0, "low")):
-      self.assertIn(f'<i class="{color}" style="width:{hp:.1f}%">', website.card_life(hp, 100))
-    self.assertIn('<i class="low" style="width:2.0%"></i></span>1/800', website.card_life(1, 800))  # 残っていれば見える
+      self.assertIn(f'<i class="{color}" style="width:{hp:.1f}%">', website.life_cell(hp, 100))
+    self.assertIn(
+      '<i class="low" style="width:2.0%"></i></span>1<small>/800', website.life_cell(1, 800)
+    )  # 残っていれば見える
     self.assertEqual(website.stat_bar(190, 10, 200), '<i style="width:95.0%"></i><i class="up" style="width:5.0%"></i>')
     self.assertEqual(website.stat_bar(200, 0, 200), '<i style="width:100.0%"></i>')  # ちょうどなら、まだ変えない
     self.assertEqual(website.stat_bar(190, 11, 200), '<i class="over" style="width:100.0%"></i>')

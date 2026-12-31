@@ -2517,12 +2517,10 @@ def write_site(
   skill_rules: str = "",
   starts: date | None = None,
   label: str = "",
-  speed: int = 1,
 ) -> list[Path]:
   """サイトを out に書き出す（out の中身は作り直す）。書き出したファイルの一覧を返す。
   starts は、初期化したゲームがまだ始まっていないとき、その始まる日付（どのページの上にも知らせを出し、高札は出さない。#893）。
-  label は「第 1 シーズン 第 12 日」（番付ともののふのページに出す。#894）。
-  speed は、実際の時間の何倍で進むゲームか（1 でなければ、どのページの上にも出す。#895）。"""
+  label は「第 1 シーズン 第 12 日」（番付ともののふのページに出す。#894）。"""
   check_out(out)
   if out.exists():
     shutil.rmtree(out)
@@ -2549,8 +2547,8 @@ def write_site(
     files[f"heroes/{hero['id']}.html"] = build_hero(world, hero, state, prev, nxt, label)
   written = []
   for rel, text in files.items():
-    if notices := (start_notice(starts) if starts else "") + speed_notice(speed):
-      text = text.replace('<main class="wrap">', f'<main class="wrap">{notices}', 1)
+    if starts:
+      text = text.replace('<main class="wrap">', f'<main class="wrap">{start_notice(starts)}', 1)
     path = out / rel
     path.write_text(text, encoding="utf-8")
     written.append(path)
@@ -2560,13 +2558,6 @@ def write_site(
 def start_notice(starts: date) -> str:
   """初期化したあと、まだ始まっていない間のお知らせ（#893）。"""
   return f'<p class="notice">{starts.isoformat()} の {game.DAY_START_HOUR} 時から始まります。</p>'
-
-
-def speed_notice(speed: int) -> str:
-  """速く進めるゲーム（開発）のお知らせ（#895）。本番の速さなら空。"""
-  if speed == 1:
-    return ""
-  return f'<p class="notice">このゲームは、本番の {speed} 倍の速さで進みます（日付と時刻はゲームの中のもの）。</p>'
 
 
 def shown_day(entries: list[tuple[dict, dict]], now: date | None = None, current: dict | None = None) -> date:
@@ -2621,7 +2612,6 @@ def main() -> int:
     skill_rules=skill_rules,
     starts=current["start"] if season.waiting(current, now) else None,
     label=season.label(current, today),
-    speed=(current or {}).get("speed", 1),
   )
   print(f"{a.out} に {len(written)} ファイルを書き出しました")
   return 0

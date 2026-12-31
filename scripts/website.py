@@ -129,9 +129,9 @@ td.easy{background:#e2f1e4}
 .hl th.who{z-index:3}
 .hl .who a{display:flex;align-items:center;gap:8px;font-weight:bold;text-decoration:none}
 .hl .who a>span:last-child{width:8.2em;line-height:1.3;white-space:normal}
-/* 顔: 幅 176 の立ち絵の、頭のある 94px 四方（左と上から 58px）を切り抜く（#909） */
+/* 顔: 幅 176 の立ち絵の 94px 四方（FACE_SIZE）を切り抜く。位置は立ち絵ごと（face。#911） */
 .face{position:relative;flex:none;width:40px;height:40px;border-radius:50%;overflow:hidden;background:var(--line)}
-.face img{position:absolute;left:-61.7%;top:-61.7%;width:187.2%;max-width:none;height:auto}
+.face img{position:absolute;width:187.2%;max-width:none;height:auto}
 .hl small{color:var(--sub);font-size:12px}
 .hl .loc{padding-inline:6px;line-height:1.3;text-align:left}
 .hl .loc small{display:block;line-height:1.2}
@@ -520,13 +520,25 @@ def portrait(hero: dict, depth: int = 0) -> str:
   )
 
 
+FACE_SIZE = 94  # 顔アイコンに切り抜く、幅 176 の立ち絵の中の一辺（CSS の .face img の幅 187.2% は 176 / 94）
+
+
+@functools.cache
+def face_centers() -> dict[str, list[int]]:
+  """立ち絵の名前 → 幅 176 の立ち絵の中の、顔の中央 [x, y]（#911）。"""
+  return json.loads((store.IMG_DIR / "faces.json").read_text(encoding="utf-8"))
+
+
 def face(hero: dict) -> str:
-  """もののふの一覧の顔アイコン（立ち絵の頭の所を CSS で切り抜く。名簿に portrait がなければ、空の丸。#909）。"""
+  """もののふの一覧の顔アイコン（立ち絵の顔の所を、顔の中央が丸の中央に来るように CSS で切り抜く。
+  名簿に portrait がなければ、空の丸。#909・#911）。"""
   name = hero.get("portrait")
   if not name:
     return '<span class="face"></span>'
   src = f"img/portraits/{escape(name)}-176.webp"
-  return f'<span class="face"><img src="{src}" alt="" width="176" height="264" loading="lazy"></span>'
+  left, top = ((FACE_SIZE / 2 - c) / FACE_SIZE for c in face_centers()[name])
+  style = f"left:{left:.1%};top:{top:.1%}"
+  return f'<span class="face"><img src="{src}" alt="" width="176" height="264" loading="lazy" style="{style}"></span>'
 
 
 # 立ち絵を大きく見るモーダル（#376）。立ち絵のあるページにだけ置く
@@ -2568,7 +2580,7 @@ def write_site(
   if (
     store.IMG_DIR.is_dir()
   ):  # もののふの絵（立ち絵と背景。#374）と家紋（#725。まだ登場しない大物・主の drafts は出さない）
-    shutil.copytree(store.IMG_DIR, out / "img", ignore=shutil.ignore_patterns("*.md", "drafts"))
+    shutil.copytree(store.IMG_DIR, out / "img", ignore=shutil.ignore_patterns("*.md", "*.json", "drafts"))
   files = {
     "index.html": build_map(world),
     "map.html": MOVED_MAP,  # 前の地図のページ（ブックマーク・外からのリンク）は、絵図（index.html）へ移す

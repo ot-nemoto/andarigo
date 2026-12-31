@@ -1,5 +1,5 @@
 """地図の生成（tools/worldgen）の各手順（地形・陸路・航路・行動回数・SVG・world/map.json・make.py）のテスト。
-本物の生成は 45 秒ほどかかるので、小さな地形と小さな表に差し替えて動かす（本物の .cache/ や world/ には触らない）。
+本物の生成は 1 分ほどかかるので、小さな地形と小さな表に差し替えて動かす（本物の .cache/ や world/ には触らない）。
 本物の生成を通しで動かして、コミット済みの world/map.json・map-base.svg と一致するかは、遅いテスト（CRYEPIS_SLOW_TESTS=1）。"""
 
 import contextlib
@@ -23,6 +23,7 @@ from worldgen_helper import (  # noqa: E402  地形を読み込むモジュー�
   actions,
   build_world,
   land,
+  lines,
   paths,
   roads,
   sea,
@@ -87,6 +88,7 @@ def toy_world(kind=None):
         REPO=tmp / "repo",
         ROADS=tmp / "roads.json",
         SEA=tmp / "sea.json",
+        LINES=tmp / "lines.json",
         BASE_SVG=tmp / "map-base.svg",
         TERRAIN=tmp / "terrain.pkl",
       )
@@ -442,6 +444,101 @@ class VectorizeMainTest(unittest.TestCase):
     self.assertGreater(vectorize.area(big), vectorize.MIN_AREA)
 
 
+class LinesStageTest(unittest.TestCase):
+  """絵図に描く道の線（lines.py。#903）。"""
+
+  @contextlib.contextmanager
+  def world(self, kind=None, **tables):
+    kind = kind or toy_kind()
+    pos = {**{n: (x, y) for n, x, y in TOWNS + DUNGEONS}, **PORTS}
+    names = {"OPEN": list(pos), "VIA": {}, "DRAW_VIA": {}, "TRAILS": [("東の洞", "東の町")], "pos": pos, **tables}
+    flat = [[0.0] * GW for _ in range(GH)]
+    with toy_world(kind), mock.patch.multiple(lines, kind=kind, height=flat, GH=GH, GW=GW, **names):
+      yield
+
+  def run_lines(self, kind=None, **tables):
+    with self.world(kind, **tables):
+      roads.main()
+      sea.main()
+      lines.main()
+      return {(r["from"], r["to"]): r["path"] for r in json.loads(paths.LINES.read_text(encoding="utf-8"))}
+
+  def test_draws_open_roads_and_sea_routes_only(self):
+    out = self.run_lines()
+    self.assertEqual(set(out), {("北の町", "東の町"), ("北の町", "南の町"), ("港 A", "港 B")})  # 山道は引かない
+    self.assertEqual((out["北の町", "南の町"][0], out["北の町", "南の町"][-1]), ([120, 40], [120, 90]))
+    out = self.run_lines(OPEN=["北の町", "東の町", "港 A"])
+    self.assertEqual(set(out), {("北の町", "東の町")})  # 開放していない町の道は引かない
+
+  def test_distances_to_the_sea(self):
+    with self.world():
+      shore = lines.distances(lambda k: k in lines.WATER)
+    self.assertEqual((shore[30][39], shore[30][40], shore[30][50]), (0, STEP, 11 * STEP))
+
+  def test_roads_keep_away_from_the_shore(self):
+    """海岸ぞいの町どうしの道は、海岸から離れて通る。"""
+    towns = {"浜 A": (90, 10), "浜 B": (90, 110)}
+    with self.world(pos=towns, TRAILS=[]):
+      pts = lines.land_line("浜 A", "浜 B", lines.distances(lambda k: k in lines.WATER), list(towns.values()))
+    self.assertGreater(max(x for x, _ in pts), 80 + lines.SHORE / 2)
+
+  def test_long_detours_are_shortened(self):
+    """山を避ける道が長くなりすぎるときは、避ける強さを弱めて山を通る。"""
+    kind = [["plain"] * GW for _ in range(GH)]
+    for j in range(45):  # 南の端だけ開いた、幅の狭い山
+      kind[j][48:52] = ["snowcap"] * 4
+    towns = {"西": (60, 20), "東": (140, 20)}
+    with self.world(kind, pos=towns, TRAILS=[]):
+      shore, base = lines.distances(lambda k: k in lines.WATER), list(towns.values())
+      detour, line = lines.land_try("西", "東", shore, 1), lines.land_line("西", "東", shore, base)
+    self.assertGreater(lines.length(detour), lines.STRETCH * 80)
+    self.assertLessEqual(lines.length(line), lines.STRETCH * 80)
+
+  def test_roads_go_through_the_drawing_points(self):
+    via = (140, 70)
+    out = self.run_lines(DRAW_VIA={("北の町", "東の町"): [via]})
+    self.assertLess(sea.clearance(out["北の町", "東の町"], [via]), 12)
+
+  def test_a_road_that_cannot_be_drawn_stops(self):
+    kind = toy_kind()
+    for row in kind:
+      row[70:74] = ["sea"] * 4  # 北の町と東の町の間を、海で分ける
+    with self.world(kind), self.assertRaises(SystemExit) as cm:
+      lines.land_try("北の町", "東の町", lines.distances(lambda k: k in lines.WATER), 1)
+    self.assertIn("北の町 から 東の町", str(cm.exception))
+
+  def test_sea_line_leaves_from_the_nearest_shore_of_an_inland_town(self):
+    """浜が印の外にある町からの航路は、一番近い浜へまっすぐ出る（陸を横切って別の浜に出ない）。"""
+    with self.world(pos={"奥の町": (100, 40), "港 B": PORTS["港 B"]}), mock.patch.dict(sea.pos, {"奥の町": (100, 40)}):
+      pts = lines.sea_line("奥の町", "港 B", lines.distances(lambda k: k not in lines.WATER))
+      water = lines.G.cell(*pts[1])
+      self.assertEqual(pts[0], (100, 40))
+      self.assertTrue(water in sea.OCEAN, water)
+      self.assertLess(abs(pts[1][1] - 40), 10)
+      self.assertEqual(lines.misplaced(pts, True), [])
+
+  def test_sea_line_stops_when_towns_close_the_way(self):
+    kind = toy_kind()
+    for j in range(30, 33):  # 海を横切る陸。西の端の 3 列だけ海峡として開ける
+      kind[j][3:41] = ["plain"] * 38
+    towns = {**PORTS, "海峡の町": (3, 62)}
+    with self.world(kind, pos=towns), self.assertRaises(SystemExit) as cm:
+      lines.sea_line("港 A", "港 B", lines.distances(lambda k: k not in lines.WATER))
+    self.assertIn("港 A-港 B", str(cm.exception))
+
+  def test_misplaced_finds_lines_on_the_wrong_side(self):
+    with self.world():
+      self.assertEqual(lines.misplaced([(100, 20), (120, 60), (100, 100)], False), [])
+      self.assertTrue(lines.misplaced([(100, 20), (40, 60), (100, 100)], False))  # 街道が海の上
+      self.assertTrue(lines.misplaced([(60, 10), (60, 40), (120, 60), (60, 80), (60, 110)], True))  # 航路が陸の上
+      self.assertTrue(lines.misplaced([(60, 10), (140, 60), (60, 110)], True))  # 最初と最後の区間だけの航路も見る
+
+  def test_main_refuses_a_misplaced_line(self):
+    with mock.patch.object(lines, "misplaced", return_value=[(1, 2)]), self.assertRaises(AssertionError) as cm:
+      self.run_lines()
+    self.assertIn("海の上", str(cm.exception))
+
+
 class BuildWorldMainTest(unittest.TestCase):
   def setup_files(self, tmp):
     path = [[100, 100], [200, 120], [400, 300]]
@@ -464,7 +561,9 @@ class BuildWorldMainTest(unittest.TestCase):
       encoding="utf-8",
     )
     paths.BASE_SVG.write_text("<svg/>", encoding="utf-8")
+    paths.LINES.write_text(json.dumps(self.LINES), encoding="utf-8")
 
+  LINES = [{"from": "大坂", "to": "勝瑞", "path": [[100, 100], [250, 260], [400, 300]]}]  # 絵図の線（#903）
   # 試しの航路 2 本の海域（#347）。CLOSED は今は空なので、閉じる道の書き出しを見るために 1 本閉じる
   SEAS = [
     ("inland_sea", "内海", "Inner Sea", [("大坂", "勝瑞")]),
@@ -508,6 +607,7 @@ class BuildWorldMainTest(unittest.TestCase):
     self.assertEqual([s["id"] for s in mp["seas"]], ["inland_sea", "pacific"])
     self.assertEqual(land_road["terrain"], [["plain", 100]])  # 全部が草原の地形
     self.assertEqual(land_road["path"], [[100, 100], [200, 120], [400, 300]])
+    self.assertEqual(sea_road["path"], [[100, 100], [250, 260], [400, 300]])  # 絵図の線があれば、それを描く（#903）
     self.assertNotIn("closed", sea_road)
     self.assertEqual(
       (closed_road["from"], closed_road["to"], closed_road["closed"]), ("ujiyamada", "edo", True)
@@ -555,6 +655,7 @@ class MakeStepsTest(unittest.TestCase):
       "terrain": terrain_mod,
       "roads": self.fake("roads", calls),
       "sea": self.fake("sea", calls),
+      "lines": self.fake("lines", calls),
       "actions": self.fake("actions", calls),
       "vectorize": self.fake("vectorize", calls),
       "build_world": self.fake("build_world", calls),
@@ -569,6 +670,7 @@ class MakeStepsTest(unittest.TestCase):
         ("terrain", "generate", ()),
         ("roads", "main", ()),
         ("sea", "main", ()),
+        ("lines", "main", ()),
         ("actions", "main", ()),
         ("vectorize", "main", (base_svg,)),  # ベースの地図は、.cache に書き出す
         ("build_world", "main", ()),
@@ -577,7 +679,7 @@ class MakeStepsTest(unittest.TestCase):
     self.assertEqual(
       saved, {"kind": [["plain"]], "height": [[0.0]], "rivers": [[(1, 2)]], "origin": (-4, -6)}
     )  # 地形・高さ・川・マス目の原点を .cache に残す
-    for label in ("地形", "陸路", "航路", "行動回数", "SVG", "world/"):
+    for label in ("地形", "陸路", "航路", "絵図の線", "行動回数", "SVG", "world/"):
       self.assertIn(label, text)
     self.assertIn("python -m unittest", text)
 
@@ -586,7 +688,7 @@ class MakeStepsTest(unittest.TestCase):
     self.assertRegex(text, r"手順: \d+\.\d 秒")
 
 
-@unittest.skipUnless(os.environ.get("CRYEPIS_SLOW_TESTS"), "遅いテスト（45 秒ほど）。CRYEPIS_SLOW_TESTS=1 で動かす")
+@unittest.skipUnless(os.environ.get("CRYEPIS_SLOW_TESTS"), "遅いテスト（1 分ほど）。CRYEPIS_SLOW_TESTS=1 で動かす")
 class RegenerationTest(unittest.TestCase):
   """本物の生成を通しで動かして、コミット済みの world/map.json・map-base.svg と完全に一致することを確かめる
   （乱数の種が決まっているので、同じ地図になる）。一時ディレクトリの中だけで動かし、リポジトリのファイルは書き換えない。"""
@@ -599,7 +701,7 @@ sys.path.insert(0, sys.argv[2])
 import paths
 paths.CACHE = tmp / "cache"; paths.REPO = tmp / "repo"
 paths.TERRAIN = paths.CACHE / "terrain.pkl"; paths.ROADS = paths.CACHE / "roads.json"
-paths.SEA = paths.CACHE / "sea.json"; paths.BASE_SVG = paths.CACHE / "map-base.svg"
+paths.SEA = paths.CACHE / "sea.json"; paths.LINES = paths.CACHE / "lines.json"; paths.BASE_SVG = paths.CACHE / "map-base.svg"
 (paths.REPO / "world").mkdir(parents=True); paths.CACHE.mkdir(parents=True)
 import make
 make.main()

@@ -28,6 +28,7 @@ __all__ = [  # テストファイルが、ここから読み込むもの
   "actions",
   "build_world",
   "land",
+  "lines",
   "lore",
   "names",
   "paths",
@@ -53,13 +54,14 @@ def import_with_toy_terrain():
     paths.TERRAIN = toy
     try:
       import build_world
+      import lines
       import roads
       import sea
       import vectorize
     finally:
       paths.TERRAIN = original
       sys.setrecursionlimit(recursion)  # vectorize は、読み込むときに再帰の上限を上げる（ほかのテストに持ち込まない）
-  return build_world, roads, sea, vectorize
+  return build_world, lines, roads, sea, vectorize
 
 
-build_world, roads, sea, vectorize = import_with_toy_terrain()
+build_world, lines, roads, sea, vectorize = import_with_toy_terrain()

@@ -193,6 +193,7 @@ class PageTest(unittest.TestCase):
       "何を測ったか",
       "+7 なら、100 回戦って勝つ数が 7 回増える",
       "読むときの注意",
+      f"（{len(self.views['base']['people'])} 人なら {len(self.views['base']['people']) // P.EDGE} 人）",
       "何人に合うか",
       "こう読む",
     ):

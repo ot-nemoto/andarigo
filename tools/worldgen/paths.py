@@ -9,6 +9,7 @@ CACHE = DIR / ".cache"
 TERRAIN = CACHE / "terrain.pkl"  # 地形のマス目・高さ・川の線（terrain.py）
 ROADS = CACHE / "roads.json"  # 陸路と霊場への道（roads.py）
 SEA = CACHE / "sea.json"  # 航路（sea.py）
+LINES = CACHE / "lines.json"  # 絵図に描く道の線（lines.py）
 BASE_SVG = CACHE / "map-base.svg"  # ベースの地図（vectorize.py）
 
 

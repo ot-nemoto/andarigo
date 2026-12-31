@@ -153,6 +153,11 @@ sequenceDiagram
 - 取得した状態で `.state/` を置き換える手順は、run-game と、サイトの書き出し（`pages.yml` の cloudflare-build）で同じ（`.github/actions/restore-state`）
 - スナップショットは 30 日で消える（ライフサイクルルール）
 
+### ゲームの初期化
+
+*Reset game*（`reset-game.yml`。手で動かすだけ）は、毎日の実行と同じ `update-game-state.yml` を `operation: reset` で動かす（#893）。`run-game` が `rpg.py` の代わりに `scripts/season.py --reset` で `.state/` を作り直し、`save-state` が、取得した前の状態を `before-reset/` に残してから最新を置き換える。`run-game` が失敗したら保存しない。
+毎日の実行と同じ `concurrency` の組なので、同じゲームで同時には動かない。使い方は [SETUP.md](SETUP.md) の「ゲームを初期化する」。
+
 ## もののふを足す・変える
 
 もののふは名簿（`world/roster.json`）を PR で直して足す・変える。次の実行で反映される。

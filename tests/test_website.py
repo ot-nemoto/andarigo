@@ -373,6 +373,18 @@ class SiteTest(unittest.TestCase):
     self.assertNotIn('"><b>悪', html)
     self.assertIn('data-name="&quot;&gt;&lt;b&gt;悪"', html)
 
+  def test_notice_until_the_reset_game_starts(self):
+    """初期化したあと、始まる朝まで、どのページにも始まる日を出す（#893）。"""
+    entries, guild, today = party()
+    current = {"number": 1, "start": today + timedelta(days=1)}
+    notice = website.start_notice(current, today)
+    self.assertIn(f"{current['start']:%Y-%m-%d} の 6 時から", notice)
+    for path in website.write_site(WORLD, entries, today, guild, self.out, notice=notice):
+      if path.name != "map.html":  # 絵図へ移すだけのページ
+        self.assertEqual(path.read_text(encoding="utf-8").count(notice), 1, path)
+    self.assertEqual(website.start_notice({**current, "start": today}, today), "")
+    self.assertEqual(website.start_notice(None, today), "")
+
   def test_portrait_files_are_copied_and_resolve(self):
     """書き出したサイトに絵をコピーし、一覧ともののふのページの画像がどれもある（#374）。"""
     entries, guild, today = party()

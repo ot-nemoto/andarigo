@@ -35,6 +35,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import common  # noqa: E402
 import game  # noqa: E402
 import mapsvg  # noqa: E402
+import season  # noqa: E402
 import store  # noqa: E402
 import view  # noqa: E402
 import world as W  # noqa: E402
@@ -239,6 +240,10 @@ def advance_all(
   hours は、ゲームの 1 日の始まりから何時間目の実行か（行動のバッチが進める回と、糶のバッチの回を決める）。
   名簿に足したもののふは、ここで状態を作って加える（その日から進む）。
   1 人が失敗しても残りは続け、1 つでも失敗したら終了コード 1。"""
+  current = season.load()
+  if season.waiting(current, today):
+    print(f"初期化したゲームは {current['start']} の {DAY_START_HOUR} 時から始まるので、まだ進めません")
+    return 0
   roster = store.load_roster(world)
   stray = store.stray_states(roster)
   if stray:  # 引退はない。名簿から消すと、そのもののふの依頼や記録の扱いが決まらないので止める

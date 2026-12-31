@@ -40,6 +40,7 @@ import battle as B  # noqa: E402
 import common  # noqa: E402
 import game  # noqa: E402
 import mapsvg  # noqa: E402
+import season  # noqa: E402
 import skill_power  # noqa: E402
 import store  # noqa: E402
 import training  # noqa: E402
@@ -102,6 +103,7 @@ h2 .when{display:inline-block}
 h3{font-size:16px;margin:0}
 a{color:var(--accent)}
 .note{color:var(--sub);font-size:13px}
+.notice{margin:0 0 16px;padding:10px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
 td.hard{background:#fbe3e0}
 td.easy{background:#e2f1e4}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:10px 0}
@@ -2411,8 +2413,10 @@ def write_site(
   training_report: dict | None = None,
   skill_views: dict[str, dict] | None = None,
   skill_rules: str = "",
+  notice: str = "",
 ) -> list[Path]:
-  """サイトを out に書き出す（out の中身は作り直す）。書き出したファイルの一覧を返す。"""
+  """サイトを out に書き出す（out の中身は作り直す）。書き出したファイルの一覧を返す。
+  notice は、どのページの上にも出すお知らせ。"""
   check_out(out)
   if out.exists():
     shutil.rmtree(out)
@@ -2439,10 +2443,19 @@ def write_site(
     files[f"heroes/{hero['id']}.html"] = build_hero(world, hero, state, prev, nxt)
   written = []
   for rel, text in files.items():
+    if notice:
+      text = text.replace('<main class="wrap">', f'<main class="wrap"><p class="notice">{escape(notice)}</p>', 1)
     path = out / rel
     path.write_text(text, encoding="utf-8")
     written.append(path)
   return written
+
+
+def start_notice(current: dict | None, today: date) -> str:
+  """初期化したあと、まだ始まっていない間のお知らせ（始まっていれば空。#893）。"""
+  if not season.waiting(current, today):
+    return ""
+  return f"{current['start']:%Y-%m-%d} の {game.DAY_START_HOUR} 時から始まります。"
 
 
 def shown_day(entries: list[tuple[dict, dict]]) -> date:
@@ -2482,7 +2495,15 @@ def main() -> int:
   skill_views = skill_power.load(a.skill_power)
   skill_rules = skill_power.rules(world, store.load_roster(world)) if skill_views else ""
   written = write_site(
-    world, entries, today, guild, out, training_report=report, skill_views=skill_views, skill_rules=skill_rules
+    world,
+    entries,
+    today,
+    guild,
+    out,
+    training_report=report,
+    skill_views=skill_views,
+    skill_rules=skill_rules,
+    notice=start_notice(season.load(), today),
   )
   print(f"{a.out} に {len(written)} ファイルを書き出しました")
   return 0

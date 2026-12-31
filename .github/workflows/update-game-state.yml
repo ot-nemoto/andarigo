@@ -1,6 +1,6 @@
 name: Update game state
 
-# ゲームの状態（.state/）を読み、rpg.py で進めて、保存する（もののふは名簿 world/roster.json で投入する。#328）。
+# ゲームの状態（.state/）を読み、rpg.py で進めて（reset なら season.py で初期化して。#893）、保存する（もののふは名簿 world/roster.json で投入する。#328）。
 # 状態は Cloudflare R2 に置く（#301）。R2 の最新（<branch>/latest.tar.gz）を取得し、保存するときはスナップショットを残してから
 # 最新を置き換える。ブランチにはコミットしない（#630）。
 
@@ -10,7 +10,7 @@ on:
       branch:
         required: true
         type: string
-      # 毎日の実行（advance）だけ。adventure.yml が渡す（保存の記録の名前に使う）
+      # advance（毎日の実行。adventure.yml）か reset（初期化。reset-game.yml）。保存の記録の名前にも使う
       operation:
         required: false
         type: string
@@ -94,15 +94,20 @@ jobs:
       # develop・master は、ルールセットで lint・test の成功を要する。#607）
       - id: advance
         name: Advance game
-        if: inputs.branch == 'master' || inputs.branch == 'develop'
+        if: inputs.operation == 'advance' && (inputs.branch == 'master' || inputs.branch == 'develop')
         env:
           BATCH: ${{ inputs.batch }}
         run: python scripts/rpg.py --batch "$BATCH"
 
-      # 一部のもののふが失敗しても、進められた分の日次セーブは渡す。
+      - id: reset
+        name: Reset game
+        if: inputs.operation == 'reset' && (inputs.branch == 'master' || inputs.branch == 'develop')
+        run: python scripts/season.py --reset
+
+      # 一部のもののふが失敗しても、進められた分の日次セーブは渡す。初期化は、失敗したら渡さない（前の状態のまま残す）。
       - id: upload
         uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() && (success() || steps.advance.outcome != 'skipped') }}
+        if: ${{ !cancelled() && (success() || (inputs.operation == 'advance' && steps.advance.outcome != 'skipped')) }}
         with:
           name: game-state-${{ inputs.branch }}-${{ github.run_attempt }}
           path: .state/
@@ -134,6 +139,23 @@ jobs:
 
       - name: Pack state
         run: tar -czf "$RUNNER_TEMP/state.tar.gz" -C "$RUNNER_TEMP/state-output" .
+
+      # 初期化の前の状態は、30 日で消えるスナップショットとは別に残す。残せなければ、初期化しない
+      - if: inputs.operation == 'reset'
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.load-state.outputs.artifact }}
+          path: ${{ runner.temp }}/state-before
+
+      - name: Keep the state before the reset
+        if: inputs.operation == 'reset'
+        uses: ./.github/actions/r2-state
+        with:
+          mode: keep
+          branch: ${{ inputs.branch }}
+          file: ${{ runner.temp }}/state-before/state.tar.gz
+          api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
 
       # 取得した時点の最新の ETag と R2 の最新が違えば（別の実行が先に保存していたら）、保存しない
       - name: Save state to R2

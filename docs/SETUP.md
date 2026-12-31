@@ -84,6 +84,7 @@ R2 の読み書きは `.github/actions/r2-state`、取得した状態で `.state
 | 最新 | `<ゲーム>/latest.tar.gz`（`.state/` の中身を tar.gz にしたもの） |
 | スキルの強さ | `<ゲーム>/skill-power.json`（1 日 1 回測った結果。#821。なくなっても、次の測定で作り直される） |
 | スナップショット | `<ゲーム>/snapshots/<日時（JST）>-<操作>.tar.gz`（例: `develop/snapshots/2026-11-28T071702+0900-advance.tar.gz`）。保存のたびに先に書き、そのあと最新を置き換える。最新を置き換えられなかったときは消す |
+| 初期化の前の状態 | `<ゲーム>/before-reset/<日時（JST）>.tar.gz`（*Reset game* が残す。自動では消えない。#893） |
 | 残す期間 | スナップショットはライフサイクルルールで 30 日後に消える（`master/snapshots/`・`develop/snapshots/` だけ。最新は消えない） |
 | 認証 | Secret `CLOUDFLARE_API_TOKEN`（**Workers R2 Storage / Edit** を加える）と `CLOUDFLARE_ACCOUNT_ID`。S3 互換 API のキーはトークンから作る（Access Key ID はトークンの ID、Secret Access Key はトークンの値の SHA-256） |
 | 重なりの防止 | 同じゲームの実行は `concurrency` で直列にする。そのうえで、取得したときの最新の ETag を `If-Match` に付けて置き換え、別の実行が先に保存していたら止める |
@@ -112,6 +113,21 @@ python scripts/rpg.py --dry-run --actions 4
 npx wrangler r2 object get "andarigo-state/develop/snapshots/2026-11-28T071702+0900-advance.tar.gz" --file state.tar.gz --remote
 npx wrangler r2 object put andarigo-state/develop/latest.tar.gz --file state.tar.gz --remote
 ```
+
+初期化の前の状態は `before-reset/<日時（JST）>.tar.gz` にあり、30 日たっても消えない。同じ手順で、`snapshots/…` の代わりにこれを `latest.tar.gz` に置くと、初期化の前に戻る。
+
+### ゲームを初期化する
+
+もののふ（能力の伸び・特性・戦法・禁呪・加護・お金・丸薬・居場所・依頼・成績・日誌・番付・目標）と高札を、すべて最初に戻す（#893）。名簿と、もとの能力は変わらない。
+
+1. https://github.com/ot-nemoto/andarigo/actions/workflows/reset-game.yml を開き、**Run workflow** を押す
+2. **Use workflow from** で、初期化するゲームのブランチを選ぶ（`master` が本番、`develop` が開発）
+3. **確認** の欄に、選んだブランチの名前（`master` か `develop`）を入力して、緑の **Run workflow** を押す。違う名前なら、何もせずに失敗する
+
+- いつ動かしてもよい。そのあと最初の朝 6 時（JST）から、1 日目が始まる。それまでの行動・番付のバッチは何もせず、サイトには始まる日が出る
+- 初期化の前の状態は、R2 の `<ゲーム>/before-reset/` に残る。残せなかったときは初期化しない。戻し方は「前の状態に戻す」
+- 目標の戦法は、始まってから 1 回の実行で 5 人ずつ決め直す（150 人で 30 回）
+- 本番で使えるのは、このワークフローを master にリリースしてから
 
 ## 5. 毎日の実行を動かす Worker
 

@@ -6,7 +6,7 @@ import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
@@ -14,6 +14,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+import common  # noqa: E402
 import game  # noqa: E402
 import rpg  # noqa: E402
 import store  # noqa: E402
@@ -373,17 +374,33 @@ class SiteTest(unittest.TestCase):
     self.assertNotIn('"><b>悪', html)
     self.assertIn('data-name="&quot;&gt;&lt;b&gt;悪"', html)
 
-  def test_notice_until_the_reset_game_starts(self):
-    """初期化したあと、始まる朝まで、どのページにも始まる日を出す（#893）。"""
-    entries, guild, today = party()
-    current = {"number": 1, "start": today + timedelta(days=1)}
-    notice = website.start_notice(current, today)
-    self.assertIn(f"{current['start']:%Y-%m-%d} の 6 時から", notice)
-    for path in website.write_site(WORLD, entries, today, guild, self.out, notice=notice):
-      if path.name != "map.html":  # 絵図へ移すだけのページ
-        self.assertEqual(path.read_text(encoding="utf-8").count(notice), 1, path)
-    self.assertEqual(website.start_notice({**current, "start": today}, today), "")
-    self.assertEqual(website.start_notice(None, today), "")
+  def test_site_until_the_reset_game_starts(self):
+    """初期化したあと、始まる朝の 6 時まで、どのページにも始まる日を出し、口入れ屋に高札を出さない（#893）。"""
+    current = {"number": 1, "start": DAY + timedelta(days=1)}
+    entries = [({"id": "h1", "name": "アリス", "title": ""}, game.new_state(WORLD, "h1", "アリス"))]
+
+    def site(day, hour):
+      now = datetime(day.year, day.month, day.day, hour, 30, tzinfo=common.JST)
+      with (
+        mock.patch.object(website, "datetime", mock.Mock(now=lambda tz: now)),
+        mock.patch.object(website.season, "load", lambda: current),
+        mock.patch.object(website.store, "load_guild", game.new_guild),
+        mock.patch.object(website.store, "current_entries", lambda world: entries),
+        mock.patch.object(website.training, "cached_report", lambda *a: None),
+        mock.patch.object(sys, "argv", ["website.py", str(self.out)]),
+        mock.patch("sys.stdout"),
+      ):
+        self.assertEqual(website.main(), 0)
+      return {p.name: p.read_text(encoding="utf-8") for p in self.out.rglob("*.html") if p.name != "map.html"}
+
+    notice = website.start_notice(current["start"])
+    for day, hour in ((DAY, 13), (current["start"], 3)):  # 0〜6 時は、まだ始まっていない
+      pages = site(day, hour)
+      self.assertEqual([n for n, text in pages.items() if text.count(notice) != 1], [])
+      self.assertNotIn("受付中", pages["guild.html"])
+    pages = site(current["start"], 6)
+    self.assertFalse(any(notice in text for text in pages.values()))
+    self.assertIn("受付中", pages["guild.html"])
 
   def test_portrait_files_are_copied_and_resolve(self):
     """書き出したサイトに絵をコピーし、一覧ともののふのページの画像がどれもある（#374）。"""

@@ -46,9 +46,14 @@ def waiting(season: dict | None, today: date) -> bool:
   return season is not None and today < season["start"]
 
 
+def game_today(now: datetime) -> date:
+  """now（日時）のゲームの日付。1 日は DAY_START_HOUR 時の高札で始まるので、それより前は前の日付（#609）。"""
+  return (now.astimezone(common.JST) - timedelta(hours=game.DAY_START_HOUR)).date()
+
+
 def next_start(now: datetime) -> date:
   """now（日時）のあと、はじめて来る朝（DAY_START_HOUR 時）に始まるゲームの日付。"""
-  return (now.astimezone(common.JST) - timedelta(hours=game.DAY_START_HOUR)).date() + timedelta(days=1)
+  return game_today(now) + timedelta(days=1)
 
 
 def reset(world: dict, now: datetime) -> dict:

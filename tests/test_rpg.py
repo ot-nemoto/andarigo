@@ -623,9 +623,9 @@ class HeroesTest(unittest.TestCase):
 
   def test_game_today_starts_at_six(self):
     jst = common.JST
-    self.assertEqual(rpg.game_today(datetime(2026, 12, 2, 5, 59, tzinfo=jst)), date(2026, 12, 1))
-    self.assertEqual(rpg.game_today(datetime(2026, 12, 2, 6, 0, tzinfo=jst)), date(2026, 12, 2))
-    self.assertEqual(rpg.game_today(datetime(2026, 12, 1, 17, 17, tzinfo=UTC)), date(2026, 12, 1))  # 2:17 JST
+    self.assertEqual(season.game_today(datetime(2026, 12, 2, 5, 59, tzinfo=jst)), date(2026, 12, 1))
+    self.assertEqual(season.game_today(datetime(2026, 12, 2, 6, 0, tzinfo=jst)), date(2026, 12, 2))
+    self.assertEqual(season.game_today(datetime(2026, 12, 1, 17, 17, tzinfo=UTC)), date(2026, 12, 1))  # 2:17 JST
 
   def test_quests_are_held_by_one_hero(self):
     for name in ("アリス", "ボブ", "キャロル", "デイブ", "イブ", "フランク"):

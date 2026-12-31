@@ -832,6 +832,12 @@ def guild_status(world: dict, e: dict, today: date, period: int | None = None) -
   return f'<span class="open">受付中</span><div class="note">{end.month}/{end.day} {hour} 時まで</div>'
 
 
+def build_empty_guild() -> str:
+  """初期化したゲームがまだ始まっていないときの、口入れ屋のページ（高札は、始まる朝に張り出す。#893）。"""
+  body = '<h2>町の口入れ屋の高札</h2><p class="note">まだ高札はありません。</p>'
+  return page("口入れ屋", body, "guild.html")
+
+
 def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guild: dict) -> str:
   """町ごとの口入れ屋の高札（日をまたいで残る。依頼は糶で決まる。#426。張り出しは 1 日 4 回。#612）。地方ごとのタブで、依頼の種類で絞り込める。"""
   if not guild.get("towns") or any(guild.get("refreshed", {}).get(t, "") < today.isoformat() for t in world["towns"]):
@@ -2413,10 +2419,10 @@ def write_site(
   training_report: dict | None = None,
   skill_views: dict[str, dict] | None = None,
   skill_rules: str = "",
-  notice: str = "",
+  starts: date | None = None,
 ) -> list[Path]:
   """サイトを out に書き出す（out の中身は作り直す）。書き出したファイルの一覧を返す。
-  notice は、どのページの上にも出すお知らせ。"""
+  starts は、初期化したゲームがまだ始まっていないとき、その始まる日付（どのページの上にも知らせを出し、高札は出さない。#893）。"""
   check_out(out)
   if out.exists():
     shutil.rmtree(out)
@@ -2430,7 +2436,7 @@ def write_site(
     "map.html": MOVED_MAP,  # 前の地図のページ（ブックマーク・外からのリンク）は、絵図（index.html）へ移す
     "ranking.html": build_ranking(world, entries, today),
     "heroes.html": build_heroes(world, entries, today),
-    "guild.html": build_guild(world, entries, today, guild),
+    "guild.html": build_empty_guild() if starts else build_guild(world, entries, today, guild),
     "monsters.html": build_monsters(world),
     "skills.html": build_skills(world, skill_views, skill_rules),
     "guide.html": build_guide(world),
@@ -2443,19 +2449,17 @@ def write_site(
     files[f"heroes/{hero['id']}.html"] = build_hero(world, hero, state, prev, nxt)
   written = []
   for rel, text in files.items():
-    if notice:
-      text = text.replace('<main class="wrap">', f'<main class="wrap"><p class="notice">{escape(notice)}</p>', 1)
+    if starts:
+      text = text.replace('<main class="wrap">', f'<main class="wrap">{start_notice(starts)}', 1)
     path = out / rel
     path.write_text(text, encoding="utf-8")
     written.append(path)
   return written
 
 
-def start_notice(current: dict | None, today: date) -> str:
-  """初期化したあと、まだ始まっていない間のお知らせ（始まっていれば空。#893）。"""
-  if not season.waiting(current, today):
-    return ""
-  return f"{current['start']:%Y-%m-%d} の {game.DAY_START_HOUR} 時から始まります。"
+def start_notice(starts: date) -> str:
+  """初期化したあと、まだ始まっていない間のお知らせ（#893）。"""
+  return f'<p class="notice">{starts.isoformat()} の {game.DAY_START_HOUR} 時から始まります。</p>'
 
 
 def shown_day(entries: list[tuple[dict, dict]]) -> date:
@@ -2490,6 +2494,9 @@ def main() -> int:
   entries = store.current_entries(world)
   today = date.fromisoformat(a.date) if a.date else shown_day(entries)
   report = training.cached_report(world, a.training_cache)
+  # 始まったかは、サイトに出す日付ではなく、今のゲームの日付で決める（0〜6 時は前の日付）
+  now = date.fromisoformat(a.date) if a.date else season.game_today(datetime.now(UTC))
+  current = season.load()
   guild = store.load_guild()
   game.prune_guild(world, guild)  # もう受けられない依頼は出さない（#714）
   skill_views = skill_power.load(a.skill_power)
@@ -2503,7 +2510,7 @@ def main() -> int:
     training_report=report,
     skill_views=skill_views,
     skill_rules=skill_rules,
-    notice=start_notice(season.load(), today),
+    starts=current["start"] if season.waiting(current, now) else None,
   )
   print(f"{a.out} に {len(written)} ファイルを書き出しました")
   return 0

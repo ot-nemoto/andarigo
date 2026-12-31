@@ -105,11 +105,6 @@ def posting_at(world: dict, hours: int) -> int:
   return min(hours // (SLOT_HOURS * game.auction_period(world)), game.postings_per_day(world) - 1)
 
 
-def game_today(now: datetime) -> date:
-  """now（日時）のゲームの日付。1 日は DAY_START_HOUR 時の高札で始まるので、それより前は前の日付（#609）。"""
-  return (now.astimezone(common.JST) - timedelta(hours=DAY_START_HOUR)).date()
-
-
 def day_order(loaded: dict, day: date) -> list[str]:
   """日付 day の、もののふを進める順番（名簿の全員を、日ごとに混ぜる）。糶と行動、どのバッチでも同じ順番にする
   （バッチを分けても、まとめたときと同じ結果になるように。#610・#611）。"""
@@ -391,7 +386,7 @@ def main() -> int:
     hours = (a.hour - DAY_START_HOUR) % 24 if a.hour is not None else 23
   else:
     now = datetime.now(UTC)
-    today, hours = game_today(now), hours_into_day(now)
+    today, hours = season.game_today(now), hours_into_day(now)
   return advance_all(world, today, a.actions, a.dry_run, a.batch, hours)
 
 

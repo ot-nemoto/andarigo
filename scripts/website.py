@@ -127,10 +127,10 @@ td.easy{background:#e2f1e4}
 .hl th[aria-sort=ascending] button::after{content:"▲"}
 .hl .who{position:sticky;left:0;z-index:1;background:var(--card);text-align:left}
 .hl th.who{z-index:3}
-.hl .who a{display:flex;align-items:center;gap:8px;font-weight:bold;text-decoration:none}
-.hl .who a>span:last-child{width:8.2em;line-height:1.3;white-space:normal}
+.hl .who div{display:flex;align-items:center;gap:8px}
+.hl .name{width:8.2em;font-weight:bold;line-height:1.3;text-decoration:none;white-space:normal}
 /* 顔: 幅 176 の立ち絵の 94px 四方（FACE_SIZE）を切り抜く。位置は立ち絵ごと（face。#911） */
-.face{position:relative;flex:none;width:40px;height:40px;border-radius:50%;overflow:hidden;background:var(--line)}
+.face{display:block;position:relative;flex:none;width:40px;height:40px;border-radius:50%;overflow:hidden;background:var(--line)}
 .face img{position:absolute;width:187.2%;max-width:none;height:auto}
 .hl small{color:var(--sub);font-size:12px}
 .hl .loc{padding-inline:6px;line-height:1.3;text-align:left}
@@ -144,7 +144,7 @@ td.easy{background:#e2f1e4}
 .hl .st i{display:block;height:3px;border-radius:2px;background:var(--accent);opacity:.7}
 .hl td.on{background:color-mix(in srgb,var(--accent) 12%,var(--card));font-weight:bold}
 .hl tbody tr:hover td{background:color-mix(in srgb,var(--accent) 8%,var(--card))}
-@media (max-width:600px){.hl .who a{gap:6px}.hl .who a>span:last-child{width:4.6em;font-size:13px}.face{width:34px;height:34px}}
+@media (max-width:600px){.hl .who div{gap:6px}.hl .name{width:4.6em;font-size:13px}.face{width:34px;height:34px}}
 #pz{padding:0;border:0;background:none;overflow:visible;max-width:none;max-height:none}
 #pz:not([open]){display:none}
 #pz::backdrop{background:rgba(0,0,0,.7)}
@@ -498,6 +498,19 @@ def hero_href(hero_id: str, depth: int = 0) -> str:
   return "../" * depth + f"heroes/{hero_id}.html"
 
 
+def zoom_link(hero: dict, depth: int, css: str, inner: str, style: str = "") -> str:
+  """押すと立ち絵をモーダルで大きく見せるリンク（PORTRAIT_ZOOM_JS。もののふのページの立ち絵と、一覧の顔アイコン。#915）。
+  背景があれば、背景とオブジェクトの URL も持たせる。JavaScript が動かなければ、幅 352 の立ち絵を開く。"""
+  img = "../" * depth + "img"
+  bg = hero.get("background")
+  layers = f' data-bg="{img}/backgrounds/{escape(bg)}.webp" data-fg="{img}/foregrounds/{escape(bg)}.webp"' if bg else ""
+  full = escape(store.full_name(hero))
+  return (
+    f'<a class="{css}" href="{img}/portraits/{escape(hero["portrait"])}-352.webp"{style}{layers} data-name="{full}"'
+    f' aria-label="{full}の立ち絵を大きく見る">{inner}</a>'
+  )
+
+
 def portrait(hero: dict, depth: int = 0) -> str:
   """もののふのページの立ち絵（176×264）を、背景 → 立ち絵 → オブジェクト（背景と組の、手前に重ねる絵。#399）の順に重ねた HTML
   （名簿に portrait がなければ空。#374）。立ち絵は幅 176 と 352 の 2 枚があり、高解像度の画面には 352 を出す。
@@ -511,13 +524,10 @@ def portrait(hero: dict, depth: int = 0) -> str:
   bg = hero.get("background")
   bg_url = f"{up}img/backgrounds/{escape(bg)}.webp" if bg else ""
   fg_url = f"{up}img/foregrounds/{escape(bg)}.webp" if bg else ""
-  style = f' style="background-image:url({bg_url})" data-bg="{bg_url}" data-fg="{fg_url}"' if bg else ""
-  full = escape(store.full_name(hero))
+  style = f' style="background-image:url({bg_url})"' if bg else ""
   fg = f'<img class="fg" src="{fg_url}" alt="" width="176" height="264">' if bg else ""
-  return (
-    f'<a class="por por-l" href="{src}-352.webp"{style} data-name="{full}" aria-label="{full}の立ち絵を大きく見る">'
-    f'<img src="{src}-176.webp" srcset="{src}-176.webp 1x, {src}-352.webp 2x" alt="" width="176" height="264">{fg}</a>'
-  )
+  img = f'<img src="{src}-176.webp" srcset="{src}-176.webp 1x, {src}-352.webp 2x" alt="" width="176" height="264">'
+  return zoom_link(hero, depth, "por por-l", img + fg, style)
 
 
 FACE_SIZE = 94  # 顔アイコンに切り抜く、幅 176 の立ち絵の中の一辺（CSS の .face img の幅 187.2% は 176 / 94）
@@ -532,7 +542,7 @@ def face_centers() -> dict[str, list[int]]:
 
 def face(hero: dict) -> str:
   """もののふの一覧の顔アイコン（立ち絵の顔の所を、顔の中央が丸の中央より少し右に来るように CSS で切り抜く。
-  名簿に portrait がなければ、空の丸。#909・#911・#913）。"""
+  押すと、立ち絵をモーダルで大きく見せる。名簿に portrait がなければ、空の丸。#909・#911・#913・#915）。"""
   name = hero.get("portrait")
   if not name:
     return '<span class="face"></span>'
@@ -540,7 +550,8 @@ def face(hero: dict) -> str:
   x, y = face_centers()[name]
   left, top = FACE_SIZE / 2 + FACE_RIGHT - x, FACE_SIZE / 2 - y
   style = f"left:{left / FACE_SIZE:.1%};top:{top / FACE_SIZE:.1%}"
-  return f'<span class="face"><img src="{src}" alt="" width="176" height="264" loading="lazy" style="{style}"></span>'
+  img = f'<img src="{src}" alt="" width="176" height="264" loading="lazy" style="{style}">'
+  return zoom_link(hero, 0, "face", img)
 
 
 # 立ち絵を大きく見るモーダル（#376）。立ち絵のあるページにだけ置く
@@ -551,7 +562,7 @@ PORTRAIT_ZOOM = (
 PORTRAIT_ZOOM_JS = """
 (()=>{const d=document.getElementById('pz');if(!d||!d.showModal)return;
 const box=d.querySelector('.pz-por'),img=box.querySelector('img'),fg=box.querySelector('.pz-fg'),cap=d.querySelector('figcaption');
-document.addEventListener('click',e=>{const a=e.target.closest('a.por');
+document.addEventListener('click',e=>{const a=e.target.closest('a.por,a.face');
 if(!a||e.button||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();
 img.removeAttribute('src');img.src=a.getAttribute('href');box.style.backgroundImage=a.dataset.bg?'url('+a.dataset.bg+')':'';
 fg.removeAttribute('src');fg.hidden=!a.dataset.fg;if(a.dataset.fg)fg.src=a.dataset.fg;
@@ -562,8 +573,9 @@ d.querySelector('.pz-close').addEventListener('click',()=>d.close());})();
 
 
 def with_zoom(body: str) -> tuple[str, str]:
-  """立ち絵があれば、モーダルとその JavaScript を足す（ページの中身, script）。"""
-  return (body + PORTRAIT_ZOOM, PORTRAIT_ZOOM_JS) if 'class="por ' in body else (body, "")
+  """立ち絵か顔アイコンのリンクがあれば、モーダルとその JavaScript を足す（ページの中身, script）。"""
+  found = '<a class="por ' in body or '<a class="face"' in body
+  return (body + PORTRAIT_ZOOM, PORTRAIT_ZOOM_JS) if found else (body, "")
 
 
 def dated(title: str, day: date, hour: int | None = None) -> str:
@@ -810,7 +822,7 @@ def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date, lab
     stats = [W.half_up(st[k]) for k in view.STAT_SHORT]
     to = f"<small>→{escape(world['places'][s['road']['to']]['name'])}</small>" if s["road"] else ""
     rows.append(
-      f'<tr><td class="who"><a href="{hero_href(h["id"])}">{face(h)}<span>{escape(store.full_name(h))}</span></a></td>'
+      f'<tr><td class="who"><div>{face(h)}<a class="name" href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a></div></td>'
       f"<td>{ranks.get(h['id'], '—')}</td>"
       f'<td class="loc">{escape(world["places"][s["place"]]["name"])}{to}</td>'
       f"{life_cell(hero['hp'], st['max_hp'])}<td>{hero['gold']}</td><td>{hero['potions']}</td>"
@@ -828,7 +840,8 @@ def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date, lab
     up = ' data-first="up"' if text == "順位" else ""  # 初めに押したとき、小さい順に並べる
     cells.append(f'<th{up}><button type="button" title="{name}" aria-label="{name}">{text}</button></th>')
   table = f'<table class="hl"><thead><tr>{"".join(cells)}</tr></thead><tbody>{"".join(rows)}</tbody></table>'
-  return page("もののふ", f'{top}<div class="hl-box">{table}</div>', "heroes.html", script=SORT_JS)
+  html, script = with_zoom(f'{top}<div class="hl-box">{table}</div>')
+  return page("もののふ", html, "heroes.html", script=SORT_JS + script)
 
 
 # ---- タブと絞り込み（町・物の怪・口入れ屋のページで使う）------------------------------------------

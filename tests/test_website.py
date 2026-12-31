@@ -329,14 +329,17 @@ class SiteTest(unittest.TestCase):
     por = "img/portraits/female-13-tsuru"
     html = website.build_heroes(WORLD, [(h1, s1), (h2, s2)], today)
     x, y = website.face_centers()["female-13-tsuru"]  # 顔の中央が、丸の中央より 8px 右に来る（#911・#913）
-    self.assertIn(
-      f'<a href="heroes/{h1["id"]}.html"><span class="face"><img src="{por}-176.webp" alt="" width="176" height="264"'
-      f' loading="lazy" style="left:{(55 - x) / 94:.1%};top:{(47 - y) / 94:.1%}"></span>'
-      f"<span>{escape(store.full_name(h1))}</span></a>",
+    name = escape(store.full_name(h1))
+    self.assertIn(  # 顔を押すと立ち絵を大きく見て、名前を押すとページへ移る（#915）
+      f'<div><a class="face" href="{por}-352.webp" data-bg="img/backgrounds/08-pampas-moon.webp"'
+      f' data-fg="img/foregrounds/08-pampas-moon.webp" data-name="{name}" aria-label="{name}の立ち絵を大きく見る">'
+      f'<img src="{por}-176.webp" alt="" width="176" height="264" loading="lazy"'
+      f' style="left:{(55 - x) / 94:.1%};top:{(47 - y) / 94:.1%}"></a>'
+      f'<a class="name" href="heroes/{h1["id"]}.html">{name}</a></div>',
       html,
     )
-    self.assertIn(f'<a href="heroes/{h2["id"]}.html"><span class="face"></span><span>', html)  # 立ち絵がなければ空の丸
-    name = escape(store.full_name(h1))
+    # 立ち絵がなければ空の丸（押せない）
+    self.assertIn(f'<div><span class="face"></span><a class="name" href="heroes/{h2["id"]}.html">', html)
     bg, fg = "../img/backgrounds/08-pampas-moon.webp", "../img/foregrounds/08-pampas-moon.webp"
     large = website.portrait(h1, 1)
     self.assertIn(f'<div class="hp-head">{large}<div>', website.build_hero(WORLD, h1, s1))
@@ -366,22 +369,21 @@ class SiteTest(unittest.TestCase):
       self.assertTrue(half <= x - right <= 176 - half and half <= y <= 264 - half, (name, x, y))
 
   def test_portrait_zoom(self):
-    """立ち絵のあるページにだけ、立ち絵を大きく見るモーダルを置く（#376）。"""
+    """立ち絵のあるページにだけ、立ち絵を大きく見るモーダルを置く（もののふのページと一覧。#376・#915）。"""
     entries, _, today = party(1, 1)
     (h1, s1) = entries[0]
     with_por = {**h1, "portrait": "female-13-tsuru", "background": "08-pampas-moon"}
-    html = website.build_hero(WORLD, with_por, s1)
-    self.assertEqual(html.count('<dialog id="pz"'), 1)
-    self.assertIn(website.PORTRAIT_ZOOM_JS, html)
-    # 立ち絵のないもののふのページと、一覧（顔アイコンだけ。#909）には置かない
-    for html in (website.build_hero(WORLD, h1, s1), website.build_heroes(WORLD, [(with_por, s1)], today)):
+    for html in (website.build_hero(WORLD, with_por, s1), website.build_heroes(WORLD, [(with_por, s1)], today)):
+      self.assertEqual(html.count('<dialog id="pz"'), 1)
+      self.assertIn(website.PORTRAIT_ZOOM_JS, html)
+    for html in (website.build_hero(WORLD, h1, s1), website.build_heroes(WORLD, [(h1, s1)], today)):
       self.assertNotIn('<dialog id="pz"', html)
       self.assertNotIn(website.PORTRAIT_ZOOM_JS, html)
     # 名前に記号があっても、属性を壊さない
     odd = {**with_por, "name": '"><b>悪'}
-    html = website.build_hero(WORLD, odd, s1)
-    self.assertNotIn('"><b>悪', html + website.build_heroes(WORLD, [(odd, s1)], today))
-    self.assertIn('data-name="&quot;&gt;&lt;b&gt;悪"', html)
+    for html in (website.build_hero(WORLD, odd, s1), website.build_heroes(WORLD, [(odd, s1)], today)):
+      self.assertNotIn('"><b>悪', html)
+      self.assertIn('data-name="&quot;&gt;&lt;b&gt;悪"', html)
 
   def test_site_until_the_reset_game_starts(self):
     """初期化したあと、始まる朝の 6 時まで、どのページにも始まる日を出し、口入れ屋に高札を出さない（#893）。"""
@@ -429,9 +431,9 @@ class SiteTest(unittest.TestCase):
       for ref in re.findall(r'(?:src="|href="|data-bg="|data-fg="|url\(|, )([^"),]*\.webp)', text):
         self.assertTrue((path.parent / ref.split(" ")[0]).resolve().is_file(), (path, ref))
         found += 1
-    # 一覧 1（顔アイコン。#909）＋ページ 7（立ち絵 3・背景 2・オブジェクト 2）。
+    # 一覧 4（顔アイコンとモーダルの立ち絵・背景・オブジェクト。#915）＋ページ 7（立ち絵 3・背景 2・オブジェクト 2）。
     # 立ち絵の href（大きく見る）と、背景の data-bg・オブジェクトの data-fg も数える（#399）
-    self.assertGreaterEqual(found, len(entries) * 8)
+    self.assertGreaterEqual(found, len(entries) * 11)
 
   def test_pie_and_terrain_shares(self):
     shares = website.terrain_shares(WORLD["monsters"], WORLD["road_info"][("fukashi", "nagano")]["monsters"])
@@ -786,7 +788,7 @@ class PagesTest(unittest.TestCase):
     states = [s for _, s in entries]
 
     def ranks(html):
-      return dict(re.findall(r'<a href="heroes/(\w+)\.html">.*?</a></td><td>([^<]+)</td>', html))
+      return dict(re.findall(r'<a class="name" href="heroes/(\w+)\.html">[^<]*</a></div></td><td>([^<]+)</td>', html))
 
     for s in states:
       s.pop("duel", None)

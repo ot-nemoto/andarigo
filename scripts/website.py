@@ -4,7 +4,7 @@
 ページ:
   index.html          諸国絵図（拡大・移動ができる。町や霊場にマウスを乗せると説明が出る）
   ranking.html        総当たりの番付（1 日 1 回、全員がほかの全員と戦った勝ち数の順。シーズンとトータルの成績も並べる）、依頼達成数・大物と主の討伐数・型ごとと地方ごとの討伐数の番付
-  heroes.html         旅をしているもののふの一覧（居場所・生命・お金と丸薬・能力）
+  heroes.html         旅をしているもののふの一覧（1 人 1 行の表。順位・居場所・生命・お金と丸薬・能力。列の見出しで並び替えられる）
   towns.html          町の情報（全部の町を地方ごとのタブで切り替える。説明・口入れ屋の規模・道場・指南所・護摩堂・祠・旅籠・店と、町にいる・向かっているもののふ。指南所・護摩堂・祠のない町は「なし」、開放していない町には道場を出さない）
   monsters.html       物の怪（地方・海域ごとのタブ。街道の地形の割合・生息地・型・能力。地形で絞り込める）
   skills.html         スキル（特性・戦法/禁呪・加護の説明と一覧、強さのシミュレーション。skill_power.py）
@@ -114,25 +114,37 @@ td.easy{background:#e2f1e4}
   box-shadow:0 1px 2px rgba(0,0,0,.15)}
 .por img{display:block;width:100%;height:100%;object-fit:contain;object-position:center bottom}
 .por .fg,.pz-por .pz-fg{position:absolute;inset:0;pointer-events:none;object-fit:cover;object-position:center}
-.por-s{width:64px;height:96px}
 .por-l{width:176px;height:264px}
-.hcard{display:flex;gap:12px;align-items:flex-start}
-.hcard>.txt{min-width:0;flex:1}
-.hc-life{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
-.hc-bar{flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
-.hc-bar i{display:block;height:100%;border-radius:4px;background:var(--accent)}
-.hc-life .high{background:var(--plus)}
-.hc-life .mid{background:#d98a1f}
-.hc-life .low{background:var(--minus)}
-.hc-stats{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;margin-top:4px;font-size:11px;line-height:1.55;color:var(--sub)}
-.hc-stats>div{display:flex;align-items:center;gap:6px}
-.hc-stats .hc-bar{height:6px}
-.hc-stats .hc-bar{display:flex}
-.hc-stats .hc-bar i{flex:none;border-radius:0}
-.hc-stats .hc-bar i.up{background:var(--plus)}
-.hc-stats .hc-bar i.over{background:var(--over)}
-.hc-stats b{width:21px;font-weight:normal;text-align:right;font-variant-numeric:tabular-nums}
-.hc-stats small{width:20px;margin-left:-4px;font-size:10px;color:var(--plus);font-variant-numeric:tabular-nums}
+.hl-box{overflow:auto;max-height:80vh;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.hl{min-width:1010px;font-size:14px;font-variant-numeric:tabular-nums;border-collapse:separate;border-spacing:0}
+.hl th,.hl td{padding:3px 6px;vertical-align:middle;white-space:nowrap;text-align:right}
+.hl th{position:sticky;top:0;z-index:2;padding:0;background:var(--card)}
+.hl th button{width:100%;height:38px;padding:0 6px;border:0;background:none;color:inherit;font:inherit;text-align:inherit;
+  white-space:nowrap;cursor:pointer}
+.hl th button:hover{color:var(--ink)}
+.hl th[aria-sort] button{color:var(--ink);font-weight:bold}
+.hl th[aria-sort] button::after{content:"▼";font-size:9px}
+.hl th[aria-sort=ascending] button::after{content:"▲"}
+.hl .who{position:sticky;left:0;z-index:1;background:var(--card);text-align:left}
+.hl th.who{z-index:3}
+.hl .who a{display:flex;align-items:center;gap:8px;font-weight:bold;text-decoration:none}
+.hl .who a>span:last-child{width:8.2em;line-height:1.3;white-space:normal}
+/* 顔: 幅 176 の立ち絵の、頭のある 94px 四方（左と上から 58px）を切り抜く（#909） */
+.face{position:relative;flex:none;width:40px;height:40px;border-radius:50%;overflow:hidden;background:var(--line)}
+.face img{position:absolute;left:-61.7%;top:-61.7%;width:187.2%;max-width:none;height:auto}
+.hl small{color:var(--sub);font-size:12px}
+.hl .loc{padding-inline:6px;line-height:1.3;text-align:left}
+.hl .loc small{display:block;line-height:1.2}
+.hl .bar{display:block;height:5px;border-radius:3px;background:var(--line);overflow:hidden}
+.hl .bar i{display:block;height:100%}
+.hl .high{background:var(--plus)}
+.hl .mid{background:#d98a1f}
+.hl .low{background:var(--minus)}
+.hl .st{width:44px}
+.hl .st i{display:block;height:3px;border-radius:2px;background:var(--accent);opacity:.7}
+.hl td.on{background:color-mix(in srgb,var(--accent) 12%,var(--card));font-weight:bold}
+.hl tbody tr:hover td{background:color-mix(in srgb,var(--accent) 8%,var(--card))}
+@media (max-width:600px){.hl .who a{gap:6px}.hl .who a>span:last-child{width:4.6em;font-size:13px}.face{width:34px;height:34px}}
 #pz{padding:0;border:0;background:none;overflow:visible;max-width:none;max-height:none}
 #pz:not([open]){display:none}
 #pz::backdrop{background:rgba(0,0,0,.7)}
@@ -486,10 +498,9 @@ def hero_href(hero_id: str, depth: int = 0) -> str:
   return "../" * depth + f"heroes/{hero_id}.html"
 
 
-def portrait(hero: dict, size: str, depth: int = 0) -> str:
-  """もののふの立ち絵を、背景 → 立ち絵 → オブジェクト（背景と組の、手前に重ねる絵。#399）の順に重ねた HTML
-  （名簿に portrait がなければ空。#374）。size は s（一覧の 64×96）か
-  l（もののふのページの 176×264）。立ち絵は幅 176 と 352 の 2 枚があり、l では高解像度の画面に 352 を出す。
+def portrait(hero: dict, depth: int = 0) -> str:
+  """もののふのページの立ち絵（176×264）を、背景 → 立ち絵 → オブジェクト（背景と組の、手前に重ねる絵。#399）の順に重ねた HTML
+  （名簿に portrait がなければ空。#374）。立ち絵は幅 176 と 352 の 2 枚があり、高解像度の画面には 352 を出す。
   幅 352 の立ち絵へのリンクにし、PORTRAIT_ZOOM_JS がクリックでモーダル（PORTRAIT_ZOOM）に背景・オブジェクトと重ねて出す
   （JavaScript が動かなければ、画像を開く。#376）。"""
   name = hero.get("portrait")
@@ -501,15 +512,21 @@ def portrait(hero: dict, size: str, depth: int = 0) -> str:
   bg_url = f"{up}img/backgrounds/{escape(bg)}.webp" if bg else ""
   fg_url = f"{up}img/foregrounds/{escape(bg)}.webp" if bg else ""
   style = f' style="background-image:url({bg_url})" data-bg="{bg_url}" data-fg="{fg_url}"' if bg else ""
-  w, h = (64, 96) if size == "s" else (176, 264)
-  srcset = f' srcset="{src}-176.webp 1x, {src}-352.webp 2x"' if size == "l" else ""
-  lazy = ' loading="lazy"' if size == "s" else ""
   full = escape(store.full_name(hero))
-  fg = f'<img class="fg" src="{fg_url}" alt="" width="{w}" height="{h}"{lazy}>' if bg else ""
+  fg = f'<img class="fg" src="{fg_url}" alt="" width="176" height="264">' if bg else ""
   return (
-    f'<a class="por por-{size}" href="{src}-352.webp"{style} data-name="{full}" aria-label="{full}の立ち絵を大きく見る">'
-    f'<img src="{src}-176.webp"{srcset} alt="" width="{w}" height="{h}"{lazy}>{fg}</a>'
+    f'<a class="por por-l" href="{src}-352.webp"{style} data-name="{full}" aria-label="{full}の立ち絵を大きく見る">'
+    f'<img src="{src}-176.webp" srcset="{src}-176.webp 1x, {src}-352.webp 2x" alt="" width="176" height="264">{fg}</a>'
   )
+
+
+def face(hero: dict) -> str:
+  """もののふの一覧の顔アイコン（立ち絵の頭の所を CSS で切り抜く。名簿に portrait がなければ、空の丸。#909）。"""
+  name = hero.get("portrait")
+  if not name:
+    return '<span class="face"></span>'
+  src = f"img/portraits/{escape(name)}-176.webp"
+  return f'<span class="face"><img src="{src}" alt="" width="176" height="264" loading="lazy"></span>'
 
 
 # 立ち絵を大きく見るモーダル（#376）。立ち絵のあるページにだけ置く
@@ -718,13 +735,13 @@ def ranking_cards(entries: list[tuple[dict, dict]], rankings, hide_zero: bool = 
 
 
 # ---- もののふ ---------------------------------------------------------------------------------
-def card_life(hp: int, hp_max: int) -> str:
-  """一覧のカードの生命（横棒と数値）。6 割以上は緑、3 割以上は橙、それより下は赤。1 でも残っていれば、棒が見えるだけの幅（2%）を付ける（#813）。"""
+def life_cell(hp: int, hp_max: int) -> str:
+  """一覧の生命（横棒と数値）。6 割以上は緑、3 割以上は橙、それより下は赤。1 でも残っていれば、棒が見えるだけの幅（2%）を付ける（#813）。"""
   rate = hp / hp_max
   color = "high" if rate >= 0.6 else "mid" if rate >= 0.3 else "low"
   return (
-    f'<div class="hc-life" title="生命"><span class="hc-bar"><i class="{color}" style="width:{max(rate, 0.02 if hp else 0):.1%}"></i></span>'
-    f"{hp}/{hp_max}</div>"
+    f'<td><span class="bar"><i class="{color}" style="width:{max(rate, 0.02 if hp else 0):.1%}"></i></span>'
+    f"{hp}<small>/{hp_max}</small></td>"
   )
 
 
@@ -743,38 +760,61 @@ def stat_bar(base: int, plus: int, full: int) -> str:
   )
 
 
-def card_stats(world: dict, state: dict) -> str:
-  """一覧のカードの 8 つの能力（2 列の横棒と、もとの値・上がった分。棒は、もとの能力の上限（200）でいっぱいで、超えたら色を変える。#813・#819）。"""
-  full = world["season"]["hero"]["stat_max"]
-  parts = stat_parts(world, state)
-  rows = []
-  for k, name in view.STAT_SHORT.items():
-    base, plus = parts[k]
-    up = f"+{plus}" if plus else ""  # 上がっていなくても欄は残し、棒の長さをそろえる
-    rows.append(
-      f'<div>{name}<span class="hc-bar">{stat_bar(base, plus, full)}</span><b>{base}</b><small>{up}</small></div>'
-    )
-  return '<div class="hc-stats">' + "".join(rows) + "</div>"
+def season_ranks(entries: list[tuple[dict, dict]]) -> dict[str, int]:
+  """もののふの ID → 番付のページの表と同じ順位（シーズンの順位。シーズンのないゲームは最後の番付の順位）。番付がまだなら入れない。"""
+  states = [s for _, s in entries]
+  if any(s["season"] for s in states):
+    return {s["id"]: rank for rank, s in season.standings(states) if s.get("duel")}
+  return {s["id"]: s["duel"]["rank"] for s in states if s.get("duel")}
+
+
+# 一覧の並び替え（#909）。列の見出しを押すと多い順（順位は 1 位から）、もう一度押すと逆の順。「もののふ」でもとの順。
+# 値は、そのセルの文字のはじめの数。数のないもの（番付がまだのときの順位）は、どちらの順でも最後
+SORT_JS = """
+(()=>{const body=document.querySelector('.hl tbody'),heads=[...document.querySelectorAll('.hl th')];if(!body)return;
+const first=[...body.rows];let col=0,dir=1;
+const val=tr=>parseInt(tr.cells[col].textContent,10);
+const draw=()=>{const rows=first.map(tr=>[tr,col?val(tr):0]);
+rows.sort(([,a],[,b])=>isNaN(a)||isNaN(b)?isNaN(a)-isNaN(b):(a-b)*dir);
+rows.forEach(([tr])=>{[...tr.cells].forEach((c,i)=>c.classList.toggle('on',i>0&&i===col));body.append(tr);});
+heads.forEach((h,i)=>{if(i&&i===col)h.setAttribute('aria-sort',dir>0?'ascending':'descending');else h.removeAttribute('aria-sort');});};
+heads.forEach((h,i)=>{const b=h.querySelector('button');if(b)b.addEventListener('click',()=>{
+if(i&&i===col)dir=-dir;else{col=i;dir=h.dataset.first==='up'?1:-1;}draw();});});})();
+"""
 
 
 def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date, label: str = "") -> str:
-  """旅をしているもののふの一覧（居場所・生命・お金と丸薬・能力。名前から詳細のページへ。番付・スキル・出来事は詳細のページだけ。#813）。"""
-  body = [acted("もののふたち", entries, today), season_line(label)]
-  heroes = []
+  """旅をしているもののふの一覧（1 人 1 行の表。顔と名前・シーズンの順位・居場所・生命・お金と丸薬・能力。名前から詳細のページへ。
+  能力は上がった分も入れた値で、内訳・スキル・目当て・出来事は詳細のページだけ。#813・#909）。"""
+  top = acted("もののふたち", entries, today) + season_line(label)
+  if not entries:
+    return page("もののふ", top + '<p class="note">まだもののふがいません。</p>', "heroes.html")
+  full, ranks = world["season"]["hero"]["stat_max"], season_ranks(entries)
+  rows = []
   for h, s in entries:
     hero, st = s["hero"], game.stats(world, s)
-    por = portrait(h, "s")
-    heroes.append(
-      (f'<div class="card hcard">{por}<div class="txt">' if por else '<div class="card">')
-      + f'<h3><a href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a></h3>'
-      f"<div>{escape(view.location(world, s))}</div>"
-      f"{card_life(hero['hp'], st['max_hp'])}"
-      f"<div>{hero['gold']}文　{'💊' * hero['potions']}</div>"
-      f"{card_stats(world, s)}</div>" + ("</div>" if por else "")
+    stats = [W.half_up(st[k]) for k in view.STAT_SHORT]
+    to = f"<small>→{escape(world['places'][s['road']['to']]['name'])}</small>" if s["road"] else ""
+    rows.append(
+      f'<tr><td class="who"><a href="{hero_href(h["id"])}">{face(h)}<span>{escape(store.full_name(h))}</span></a></td>'
+      f"<td>{ranks.get(h['id'], '—')}</td>"
+      f'<td class="loc">{escape(world["places"][s["place"]]["name"])}{to}</td>'
+      f"{life_cell(hero['hp'], st['max_hp'])}<td>{hero['gold']}</td><td>{hero['potions']}</td>"
+      + "".join(f'<td class="st">{v}<i style="width:{min(v / full, 1):.0%}"></i></td>' for v in stats)
+      + f"<td>{sum(stats)}</td></tr>"
     )
-  body.append('<div class="grid">' + ("".join(heroes) or '<p class="note">まだもののふがいません。</p>') + "</div>")
-  html, script = with_zoom("".join(body))
-  return page("もののふ", html, "heroes.html", script=script)
+  heads = [("順位", "シーズンの順位" if label else "順位"), None, ("生命", "生命"), ("文", "お金"), ("💊", "丸薬")]
+  heads += [(short, B.STAT_NAMES[k]) for k, short in view.STAT_SHORT.items()] + [("計", "能力の合計")]
+  cells = ['<th class="who"><button type="button">もののふ</button></th>']
+  for head in heads:
+    if head is None:
+      cells.append('<th class="loc">居場所</th>')
+      continue
+    text, name = head
+    up = ' data-first="up"' if text == "順位" else ""  # 初めに押したとき、小さい順に並べる
+    cells.append(f'<th{up}><button type="button" title="{name}" aria-label="{name}">{text}</button></th>')
+  table = f'<table class="hl"><thead><tr>{"".join(cells)}</tr></thead><tbody>{"".join(rows)}</tbody></table>'
+  return page("もののふ", f'{top}<div class="hl-box">{table}</div>', "heroes.html", script=SORT_JS)
 
 
 # ---- タブと絞り込み（町・物の怪・口入れ屋のページで使う）------------------------------------------
@@ -2185,7 +2225,7 @@ def hp_meter(label: str, value: int, top: int, cls: str = "") -> str:
 def hero_head(world: dict, hero: dict, state: dict, label: str = "") -> str:
   """見出し: 立ち絵・二つ名と名前・チップ（シーズンと日。シーズンのないゲームは日数。番付）・居場所・生命・お金。"""
   h, st = state["hero"], game.stats(world, state)
-  por = portrait(hero, "l", depth=1)
+  por = portrait(hero, depth=1)
   d = state.get("duel")
   duel = f"番付 {d['rank']} 位 / {d['of']} 人" if d else "番付 —"
   return (

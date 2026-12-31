@@ -279,7 +279,10 @@ class SiteTest(unittest.TestCase):
     self.assertIn('<button id="tcost" class="wide" aria-pressed="true"', html)
     self.assertIn('<button id="tname" class="wide" aria-pressed="true"', html)
     self.assertIn("#map.no-cost .road-cost,#map.no-name .place-name{display:none}", html)
-    self.assertIn("['tcost','no-cost'],['tname','no-name']", html)
+    self.assertIn("['tcost','no-cost'],['tname','no-name'],['ticon','no-icon']", html)
+    # 印は、消すと点に替わる。印は透明にして残し、マウスで説明が出る範囲を変えない（#888）
+    self.assertIn('<button id="ticon" class="wide" aria-pressed="true"', html)
+    self.assertIn("#map.no-icon .place-icon{opacity:0}#map.no-icon .place-dot{display:inline}", html)
     self.assertIn('class="road-cost"', html)
     self.assertIn('class="place-name"', html)
     self.assertNotIn("localStorage", html)  # 切り替えた状態は覚えない
@@ -764,6 +767,9 @@ class PagesTest(unittest.TestCase):
         self.assertIn(row, html)
       self.assertIn(f'class="chip" data-f="{kind}"', html)  # 絞り込みのボタン
     self.assertIn("高札に出る依頼を 1 人で受けて戦う", html)  # #726
+    for aid, title in (("bando", "街道"), ("pacific", "航路")):  # 道の地形の割合は折り畳み、最初は閉じておく（#887）
+      card = html.split(f'id="panel-{aid}"')[1].split("<table")[0]
+      self.assertIn(f'<details class="card road-card"><summary>{title}の地形の割合</summary><div class="roads">', card)
     self.assertNotIn("お金", html)  # お金が入るのは高札の依頼の報酬だけなので、物の怪の表には出さない（#730）
     for table in re.findall(r"<table.*?</table>", html, re.S):  # 列の幅の指定・見出し・各行の列の数がそろう
       columns = 4 + len(website.B.STATS)  # 名前・生息地・型・生命と、能力
@@ -886,7 +892,8 @@ class PagesTest(unittest.TestCase):
     # タブの並びは物の怪のページと同じ: 陸の地方（開いた町のある地方が先）のあとに海域（#671）
     tabs = re.findall(r'role="tab"[^>]*>([^<]+)', html)
     self.assertEqual(
-      tabs, ["坂東", "東山", "東海", "北陸", "畿内", "中国", "四国", "九州", "奥羽", "蝦夷", "琉球", "大海", "内海"]
+      tabs,
+      ["坂東", "東山", "東海", "北陸", "畿内", "中国", "四国", "九州", "奥羽", "蝦夷", "琉球", "大海", "内海", "南海"],
     )
     monster_tabs = re.findall(r'role="tab"[^>]*>([^<]+)', website.build_monsters(WORLD))
     self.assertEqual(tabs, [t for t in monster_tabs if t in tabs])
@@ -901,6 +908,11 @@ class PagesTest(unittest.TestCase):
     self.assertEqual(re.findall(r'class="card[^"]*" id="(\w+)"', inland), ["noshima", "shiwaku", "sumoto"])
     self.assertIn("<th>祠</th><td>なし</td>", inland)
     self.assertNotIn('id="sumoto"', html.split('id="panel-shikoku"')[1].split("</section>")[0])
+    # 種子島は、九州ではなく南海の町（#890）。祠はない
+    south = html.split('id="panel-south_sea"')[1].split("</section>")[0]
+    self.assertEqual(re.findall(r'class="card[^"]*" id="(\w+)"', south), ["tanegashima"])
+    self.assertIn("<th>祠</th><td>なし</td>", south)
+    self.assertNotIn('id="tanegashima"', html.split('id="panel-kyushu"')[1].split("</section>")[0])
     self.assertNotIn('id="oshima"', html.split('id="panel-tokai"')[1].split("</section>")[0])
     self.assertEqual(edo.count('class="sk art"'), 0)  # 道場は特性だけ（戦法は指南所。#671）
     edo_shinanjo = re.search(r"<th>指南所</th><td>(.*?)</td>", card).group(1)

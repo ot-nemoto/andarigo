@@ -197,6 +197,7 @@ h3.sub{font-size:15px;margin:18px 0 0}
 .card h3+p,.card h3+.scroll{margin-top:8px}
 .icon{text-align:center;white-space:nowrap}
 .roads{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 16px;margin-top:8px}
+.road-card summary{cursor:pointer;font-weight:bold;color:var(--accent)}
 .road{display:flex;gap:10px;align-items:center}
 .road svg{width:64px;height:64px;flex:none}
 .road .name{font-weight:bold;font-size:14px}
@@ -263,6 +264,8 @@ touch-action:pan-y;cursor:grab}
 font-size:18px;cursor:pointer}
 .zoom button.wide{width:auto;padding:0 10px;font-size:13px}
 .zoom button[aria-pressed="true"]{background:#6b4a1f;border-color:#6b4a1f;color:#fffaf0}
+/* 印は透明にするだけで残す（点は小さいので、マウスで説明を出す範囲を印の大きさのままにする。#888） */
+#map.no-icon .place-icon{opacity:0}#map.no-icon .place-dot{display:inline}
 #map.no-cost .road-cost,#map.no-name .place-name{display:none}
 .map-legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin:6px 0 0;font-size:13px;color:#3f2f22}
 .map-legend span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
@@ -390,8 +393,8 @@ box.addEventListener('pointerup',end);box.addEventListener('pointercancel',end);
 document.getElementById('zin').onclick=()=>zoom(0.7);document.getElementById('zout').onclick=()=>zoom(1/0.7);
 document.getElementById('zhome').onclick=()=>{v=home.slice();set();};
 document.getElementById('zall').onclick=()=>{v=[0,0,wmax,wmax*r0];clamp();set();};
-// 行動回数の札と、町・霊場の名前の出し分け（#338。押されている＝出ている。状態は覚えない）
-for(const[id,cls]of[['tcost','no-cost'],['tname','no-name']]){const b=document.getElementById(id);
+// 行動回数の札と、町・霊場の名前・印の出し分け（#338。印は点に替わる。#888。押されている＝出ている。状態は覚えない）
+for(const[id,cls]of[['tcost','no-cost'],['tname','no-name'],['ticon','no-icon']]){const b=document.getElementById(id);
 b.onclick=()=>{const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(on));box.classList.toggle(cls,!on);};}})();
 """
 
@@ -553,12 +556,14 @@ def build_map(world: dict) -> str:
       '<button id="zout" title="縮小">－</button><button id="zhome" class="wide" title="最初の範囲に戻す">戻す</button>'
       '<button id="zall" class="wide" title="北海道・沖縄まで、地図の全体を見せる">全体</button>'
       '<button id="tcost" class="wide" aria-pressed="true" title="道の上の行動回数を出す・消す">行動回数</button>'
-      '<button id="tname" class="wide" aria-pressed="true" title="町と霊場の名前を出す・消す">名前</button></div></div>'
+      '<button id="tname" class="wide" aria-pressed="true" title="町と霊場の名前を出す・消す">名前</button>'
+      '<button id="ticon" class="wide" aria-pressed="true" title="町と霊場の印を出す・点に替える">印</button></div></div>'
       + mapsvg.legend_html()
       + '<p class="note">ホイールやボタンで拡大・縮小、ドラッグで移動できます。縮小すると北海道・沖縄まで見られます（「全体」で地図の全体、「戻す」で最初の範囲）。町や霊場の印にマウスを乗せると説明が出ます。'
       f"道の上の数字は移動にかかる行動回数です（もののふは 1 日に {world['season']['actions_per_day']} 回行動します）。"
       "霊場への山道は点線です。"
-      "「行動回数」「名前」のボタンで、道の上の数字と、町・霊場の名前を出したり消したりできます。</p>"
+      "「行動回数」「名前」のボタンで、道の上の数字と、町・霊場の名前を出したり消したりできます。"
+      "「印」のボタンで、町・霊場の印を小さな点（町は茶色の丸、霊場は赤いひし形）に替えられます。</p>"
     )
   else:
     body.append('<p class="note">絵図はまだありません。</p>')
@@ -1125,7 +1130,10 @@ def build_monsters(world: dict) -> str:
     if not routes:
       return ""
     items = "".join(road_item(a, b) for a, b in routes if world["road_info"][(a, b)]["monsters"])
-    return f'<div class="card"><h3>{title}</h3><div class="roads">{items}</div></div>' if items else ""
+    if not items:
+      return ""
+    # 本数が多く、物の怪の表が遠くなるので、折り畳んで最初は閉じておく（#887）
+    return f'<details class="card road-card"><summary>{title}の地形の割合</summary><div class="roads">{items}</div></details>'
 
   def area_panel(aid: str, members: list[str]) -> str:
     routes = [
@@ -1173,7 +1181,7 @@ def build_monsters(world: dict) -> str:
   chips += [(k, f'<span class="habitat">{v}</span>') for k, v in FOE_KINDS.items() if k in shown]  # 大物・主
   body = [
     "<h2>物の怪の情報</h2>",
-    '<p class="note">道で戦いになると、道の両端の町がある地方の物の怪のうち、道の地形（街道の円グラフ）に住む物の怪が出る'
+    '<p class="note">道で戦いになると、道の両端の町がある地方の物の怪のうち、道の地形（下の「街道の地形の割合」）に住む物の怪が出る'
     "（航路では、その海域の物の怪）。型と戦い方は"
     '<a href="guide.html">手引き</a>、型どうしの相性は<a href="training.html">調練</a>。</p>',
     chip_filter("生息地", chips, "条件に合う物の怪はいません。"),

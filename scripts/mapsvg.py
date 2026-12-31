@@ -332,6 +332,8 @@ def render(world: dict, entries: list[tuple[dict, dict]], grid: bool = False, le
     way = access.get(pid)
     out.append(f'<g id="place-{escape(pid)}"><title>{escape(place_title(p, way))}</title>')
     town = p["type"] == "town"
+    # 印は g.place-icon にまとめ、代わりの点（.place-dot）は隠して入れておく（サイトの絵図で、印を点に替えられるように。#888）
+    out.append('<g class="place-icon">')
     if town:
       out.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="13" fill="#fff3c4" stroke="#6b4a1f" stroke-width="2.5"/>')
       out.append(
@@ -342,6 +344,13 @@ def render(world: dict, entries: list[tuple[dict, dict]], grid: bool = False, le
         f'<path d="M{x:.0f},{y - 12:.0f} L{x + 11:.0f},{y:.0f} L{x:.0f},{y + 12:.0f} '
         f'L{x - 11:.0f},{y:.0f} Z" fill="#3a1414" stroke="#e8c070" stroke-width="2.5"/>'
       )
+    out.append("</g>")
+    shape = (
+      f'<circle cx="{x:.0f}" cy="{y:.0f}" r="4.5" fill="#6b4a1f"'
+      if town
+      else f'<path d="M{x:.0f},{y - 6:.0f} l5.5,6 l-5.5,6 l-5.5,-6 Z" fill="#8c1f1f"'
+    )
+    out.append(f'{shape} class="place-dot" display="none" stroke="#fff6e0" stroke-width="1.5"/>')
     out += place_label(p, x, y)
     if grid:  # 確認用: 場所の ID と座標
       px, py = p["pos"]

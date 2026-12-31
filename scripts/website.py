@@ -521,6 +521,7 @@ def portrait(hero: dict, depth: int = 0) -> str:
 
 
 FACE_SIZE = 94  # 顔アイコンに切り抜く、幅 176 の立ち絵の中の一辺（CSS の .face img の幅 187.2% は 176 / 94）
+FACE_RIGHT = 8  # 顔の中央を、丸の中央よりどれだけ右に置くか（全員が右を向いていて、左に後ろ髪があるので、頭全体のつり合いを取る。#913）
 
 
 @functools.cache
@@ -530,14 +531,15 @@ def face_centers() -> dict[str, list[int]]:
 
 
 def face(hero: dict) -> str:
-  """もののふの一覧の顔アイコン（立ち絵の顔の所を、顔の中央が丸の中央に来るように CSS で切り抜く。
-  名簿に portrait がなければ、空の丸。#909・#911）。"""
+  """もののふの一覧の顔アイコン（立ち絵の顔の所を、顔の中央が丸の中央より少し右に来るように CSS で切り抜く。
+  名簿に portrait がなければ、空の丸。#909・#911・#913）。"""
   name = hero.get("portrait")
   if not name:
     return '<span class="face"></span>'
   src = f"img/portraits/{escape(name)}-176.webp"
-  left, top = ((FACE_SIZE / 2 - c) / FACE_SIZE for c in face_centers()[name])
-  style = f"left:{left:.1%};top:{top:.1%}"
+  x, y = face_centers()[name]
+  left, top = FACE_SIZE / 2 + FACE_RIGHT - x, FACE_SIZE / 2 - y
+  style = f"left:{left / FACE_SIZE:.1%};top:{top / FACE_SIZE:.1%}"
   return f'<span class="face"><img src="{src}" alt="" width="176" height="264" loading="lazy" style="{style}"></span>'
 
 

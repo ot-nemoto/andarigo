@@ -328,10 +328,10 @@ class SiteTest(unittest.TestCase):
     h2 = {k: v for k, v in h2.items() if k not in ("portrait", "background")}
     por = "img/portraits/female-13-tsuru"
     html = website.build_heroes(WORLD, [(h1, s1), (h2, s2)], today)
-    x, y = website.face_centers()["female-13-tsuru"]  # 顔の中央が、丸の中央に来る（#911）
+    x, y = website.face_centers()["female-13-tsuru"]  # 顔の中央が、丸の中央より 8px 右に来る（#911・#913）
     self.assertIn(
       f'<a href="heroes/{h1["id"]}.html"><span class="face"><img src="{por}-176.webp" alt="" width="176" height="264"'
-      f' loading="lazy" style="left:{(47 - x) / 94:.1%};top:{(47 - y) / 94:.1%}"></span>'
+      f' loading="lazy" style="left:{(55 - x) / 94:.1%};top:{(47 - y) / 94:.1%}"></span>'
       f"<span>{escape(store.full_name(h1))}</span></a>",
       html,
     )
@@ -357,13 +357,13 @@ class SiteTest(unittest.TestCase):
     self.assertNotIn('class="fg"', only)
 
   def test_every_portrait_has_a_face_center(self):
-    """すべての立ち絵に顔の中央の位置があり、切り抜く四角が絵からほとんどはみ出さない（2px まで。#911）。"""
+    """すべての立ち絵に顔の中央の位置があり、切り抜く四角が絵からはみ出さない（#911）。"""
     names = {p.name.removesuffix("-176.webp") for p in (store.IMG_DIR / "portraits").glob("*-176.webp")}
     centers = website.face_centers()
     self.assertEqual(set(centers), names)
-    half = website.FACE_SIZE / 2 - 2
+    half, right = website.FACE_SIZE / 2, website.FACE_RIGHT
     for name, (x, y) in centers.items():
-      self.assertTrue(half <= x <= 176 - half and half <= y <= 264 - half, (name, x, y))
+      self.assertTrue(half <= x - right <= 176 - half and half <= y <= 264 - half, (name, x, y))
 
   def test_portrait_zoom(self):
     """立ち絵のあるページにだけ、立ち絵を大きく見るモーダルを置く（#376）。"""

@@ -153,14 +153,17 @@ def rank_day(world: dict, states: list[dict], day: date) -> bool:
     return False
 
 
-def rank_missed_days(world: dict, loaded: dict, today: date) -> bool:
+def rank_missed_days(world: dict, loaded: dict, today: date, since: date | None = None) -> bool:
   """前の日の番付が抜けていれば決める（番付のバッチが失敗した・抜けたとき。#645）。
   最後に進めた日が今日より前で、その日の行動が終わっていて、その日の番付がまだのもののふを、その日ごとに番付する
-  （行動が残っている日は、行動のバッチがさかのぼって進めたときに決める）。決められなかった日があれば False。"""
+  （行動が残っている日は、行動のバッチがさかのぼって進めたときに決める）。決められなかった日があれば False。
+  since（今のシーズンの 1 日目）より前の日は決めない（切り替えた状態は、1 日目の前の日を済ませたことになっている。#894）。"""
   total = world["season"]["actions_per_day"]
   days: dict[str, list[dict]] = {}
   for _, state, _ in loaded.values():
     last = state["last_date"]
+    if since and last and last < since.isoformat():
+      continue
     if last and last < today.isoformat() and state["slots"] >= total:
       days.setdefault(last, []).append(state)
   ok = True
@@ -225,6 +228,41 @@ def advance_heroes(
   return errors
 
 
+def close_season(world: dict, pairs: list[tuple[dict, dict]], current: dict, today: date, guild: dict) -> dict:
+  """終わったシーズン current を締めて、today の入るシーズンに切り替える（#894）。pairs の状態と guild を書き換える。
+  最後の日までの行動と番付が残っていれば、先に済ませる。戻り値は、残りの行動を進められなかったもののふの ID → エラー
+  （そのもののふも、それまでの成績で締めて切り替える）。"""
+  last = season.end(world, current)
+  before = [(row, state) for row, state in pairs if state["season"] == current["number"]]
+  loaded = {state["id"]: (row, state, pending_days(world, state, last)) for row, state in before}
+  rank_missed_days(world, loaded, last, current["start"])
+  errors = advance_heroes(world, loaded, last, None, guild, "act")
+  rank_missed_days(world, loaded, last + timedelta(days=1), current["start"])  # 最後の日の番付
+  new = season.following(world, current, today)
+  season.switch(world, before, current, new)
+  guild.clear()
+  guild.update(game.new_guild())
+  print(f"第 {current['number']} シーズンを締め、第 {new['number']} シーズン（{new['start']} から）にしました")
+  current.update(new)
+  return errors
+
+
+def join_season(world: dict, pairs: list[tuple[dict, dict]], current: dict) -> None:
+  """今のシーズンの状態でないもののふを、今のシーズンに入れる（#894）。名簿に足したばかりなら番号を付けるだけ。
+  前のシーズンのまま残っていれば（切り替えのときに読めなかった）、順位なしで締める。"""
+  for row, state in pairs:
+    if state["season"] is None:
+      state["season"] = current["number"]
+    elif state["season"] < current["number"]:
+      days = timedelta(days=world["season"]["season_days"])
+      gap = current["number"] - state["season"]
+      old = {"number": state["season"], "start": current["start"] - days * gap}
+      done = season.result(world, old, state, None, None)
+      new = game.next_season(world, state, store.new_state(world, row), done, current["number"], current["start"])
+      state.clear()
+      state.update(new)
+
+
 GOALS_PER_RUN = 5  # 1 回の実行で目標の戦法を決める人数（1 人に 30 秒ほど。残りは次の実行で決める。#776・#862）
 
 
@@ -248,7 +286,7 @@ def advance_all(
   if not roster:
     print("名簿にもののふがいません（world/roster.json に書きます）")
     return 0
-  failed, loaded = 0, {}
+  failed, ready, loaded = 0, [], {}
   period = posting_at(world, hours)
   upto = {  # 進める日の、その日の何回目まで（張り出しは、その回の始めまでに済ませているはずの行動）
     "all": None,
@@ -290,15 +328,26 @@ def advance_all(
       store.apply_roster(world, hero, state, rename)
       if any(state is x for x in undecided):  # 目標の戦法（もとの能力だけで決まるので、1 度だけ）
         state["goals"] = game.choose_goals(world, state)
-      loaded[hero["id"]] = (hero, state, pending_days(world, state, today, upto))
+      ready.append((hero, state))
     except (Exception, SystemExit) as e:  # noqa: BLE001
       fail(hero, e)
   guild = store.load_guild()
   for eid in game.prune_guild(world, guild):  # 今の地図に合わない依頼は、糶より前に取り下げる（#714）
     print(f"今の決まりに合わない依頼 {eid} を高札から取り下げました")
+  if current:
+    if today > season.end(world, current):
+      by_id = {hero["id"]: hero for hero, _ in ready}
+      for hid, e in close_season(world, ready, current, today, guild).items():
+        fail(by_id[hid], e)
+    join_season(world, ready, current)
+  for hero, state in ready:
+    try:
+      loaded[hero["id"]] = (hero, state, pending_days(world, state, today, upto))
+    except (Exception, SystemExit) as e:  # noqa: BLE001
+      fail(hero, e)
   errors: dict = {}
   if actions is None:  # 前の日の番付が抜けていれば、先に決める（試すときは除く。#645）
-    failed += not rank_missed_days(world, loaded, today)
+    failed += not rank_missed_days(world, loaded, today, current and current["start"])
   if batch == "board":
     failed += not open_board(world, loaded, today, guild, period)
   elif batch == "duel":
@@ -334,6 +383,8 @@ def advance_all(
     except (Exception, SystemExit) as e:  # noqa: BLE001
       fail(hero, e)
   if not dry_run:
+    if current:
+      season.save(current)
     store.save_guild(guild)
     # 状態があるもののふだけを記録する（失敗したもののふの日誌の前の名前も、次に読んだときに置き換えられる）
     store.record_names(members, roster, existing)

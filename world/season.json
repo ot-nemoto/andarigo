@@ -143,6 +143,7 @@
  "prep": {"inn_below": 0.5, "potion_below": 0.3, "hunt_below": 0.7, "hunt_count": 3},
  "potion": {"price": 10, "heal_rate": 0.5, "keep": 3},
  "rest_heal_rate": 0.25,
+ "season_days": 30,
  "actions_per_day": 12,
  "actions_per_auction": 3,
  "quest_open_days": 3,

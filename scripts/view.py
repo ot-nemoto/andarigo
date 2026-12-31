@@ -225,13 +225,13 @@ def build_text(world: dict, state: dict) -> str:
     if quest.get("text"):
       detail.append(f"「{quest['text']}」（{world['places'][quest['town']]['name']}の口入れ屋）")
     detail.append(f"進み具合 {quest['progress']}/{quest['count']}  報酬 {quest['reward']['gold']}文")
-  best = state.get("best_rank")
+  wins, losses = game.total_duels(state)
   detail += [
     "",
-    "── これまでの成績 ──",
+    f"── {'今のシーズンの' if state['season'] else 'これまでの'}成績 ──",
     f"依頼達成 {rec['quests_done']}  依頼失敗 {rec['quests_failed']}  倒した物の怪 {rec['kills']}  "
     f"大物討伐 {rec['elites_won']}  主討伐 {rec['bosses_won']}  "
-    f"力尽きた回数 {rec['deaths']}  学んだ特性 {rec['skills_learned']}  最高の番付 {best if best else '—'} 位",
+    f"力尽きた回数 {rec['deaths']}  学んだ特性 {rec['skills_learned']}  総当たりのトータル {wins} 勝 {losses} 敗",
   ]
   if slain := slain_text(world, state):
     detail.append(f"討った大物・主: {slain}")

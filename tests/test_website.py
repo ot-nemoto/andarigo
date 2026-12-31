@@ -413,8 +413,14 @@ class SiteTest(unittest.TestCase):
     self.assertFalse(any(notice in text for text in pages.values()))
     self.assertIn("受付中", pages["guild.html"])
     self.assertFalse(any('class="notice"' in text for text in pages.values()))
+    normal = pages["guild.html"]
+    self.assertEqual(normal, website.build_guild(WORLD, [], current["start"], game.new_guild()))
     current |= {"speed": 2, "since": current["start"]}  # 速く進めるゲーム（開発）でも、速さは知らせない（#907）
     pages = site(current["start"], 6)
+    # まだ張り出していない日の高札は、ゲームが張り出すもの（環境の印を付けた種。#917）と同じ
+    seeded = {**WORLD, "seed": website.season.seed(current)}
+    self.assertEqual(pages["guild.html"], website.build_guild(seeded, [], current["start"], game.new_guild()))
+    self.assertNotEqual(pages["guild.html"], normal)
     self.assertFalse(any('class="notice"' in text for text in pages.values()))
 
   def test_portrait_files_are_copied_and_resolve(self):

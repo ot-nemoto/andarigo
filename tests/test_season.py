@@ -2,12 +2,13 @@ import json
 import sys
 import tempfile
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+import common  # noqa: E402
 import game  # noqa: E402
 import rpg  # noqa: E402
 import season  # noqa: E402
@@ -67,6 +68,29 @@ class SeasonTest(unittest.TestCase):
     self.assertEqual(
       following(last + timedelta(days=DAYS + 1)), {"number": 2, "start": second["start"] + timedelta(days=DAYS)}
     )
+
+  def test_the_clock(self):
+    at = lambda d, h: datetime(d.year, d.month, d.day, h, 17, tzinfo=common.JST)  # noqa: E731
+    fast = {**FIRST, "speed": 2, "since": START}
+    for hour in range(24):  # 本番は、実際の時刻のまま
+      now = at(START, hour)
+      for current in (None, FIRST):
+        self.assertEqual(season.game_now(now, current), now)
+        self.assertEqual(season.game_today(now, current), START if hour >= 6 else START - timedelta(days=1))
+    self.assertTrue(season.waiting(fast, season.game_today(at(START, 5), fast)))
+    self.assertEqual(season.game_today(at(START, 6), fast), START)
+    self.assertEqual(season.game_today(at(START, 17), fast), START)
+    self.assertEqual(season.game_today(at(START, 18), fast), START + timedelta(days=1))
+    self.assertEqual(season.game_today(at(START + timedelta(days=15), 6), fast), START + timedelta(days=30))
+    with tempfile.TemporaryDirectory() as tmp, mock.patch.object(season, "SEASON_PATH", Path(tmp) / "season.json"):
+      season.save(fast)
+      self.assertEqual(season.load(), fast)
+      for broken in ({"speed": 0}, {"speed": "2"}, {"since": "x"}):
+        season.SEASON_PATH.write_text(
+          json.dumps({"number": 1, "start": "2027-01-10", "speed": 2, "since": "2027-01-10"} | broken)
+        )
+        with self.assertRaises(SystemExit):
+          season.load()
 
   def test_standings(self):
     states = [pair(n, duel_wins=w)[1] for n, w in ((1, 5), (2, 9), (3, 5), (4, 5), (5, 0))]
@@ -226,6 +250,42 @@ class RunTest(unittest.TestCase):
 
   def state(self, n):
     return game.load_state(WORLD, store.hero_state_path(f"h{n}"), f"h{n}")
+
+  def run_hour(self, now):
+    """now に動く、開発の実行（Worker は毎時、行動のバッチを動かす）。"""
+    current = season.load()
+    return self.run_batch(season.game_today(now, current), "act", rpg.hours_into_day(now, current))
+
+  def test_a_fast_game_plays_two_days_in_a_day(self):
+    season.save({**FIRST, "speed": 2, "since": START})
+    start = datetime(START.year, START.month, START.day, 6, 17, tzinfo=common.JST)
+    boards = []
+    refresh = game.refresh_guild
+    self.enterContext(
+      mock.patch.object(game, "refresh_guild", lambda w, g, d, r, p: (boards.append((d, p)), refresh(w, g, d, r, p))[1])
+    )
+    self.assertEqual(self.run_hour(start - timedelta(hours=1)), 0)  # まだ始まっていない
+    self.assertEqual(self.played, [])
+    done = []
+    for hour in range(25):
+      self.assertEqual(self.run_hour(start + timedelta(hours=hour)), 0)
+      done.append(self.state(1)["record"]["kills"])
+    self.assertEqual(done, list(range(25)))  # 毎時 1 回、24 時間で 24 回
+    self.assertEqual(self.ranked, [START, START + timedelta(days=1)])
+    self.assertEqual(len(set(boards)), 8)
+    for hour in (30, 31):  # 5 回分が抜けても、次の実行で追いつく
+      self.run_hour(start + timedelta(hours=hour))
+      self.assertEqual(self.state(1)["record"]["kills"], hour)
+
+  def test_a_fast_game_ends_its_season_in_half_the_time(self):
+    season.save({**FIRST, "speed": 2, "since": START})
+    self.play_until(season.end(WORLD, FIRST) - timedelta(days=1))
+    start = datetime(START.year, START.month, START.day, 6, 17, tzinfo=common.JST) + timedelta(days=14, hours=12)
+    for hour in range(14):
+      self.assertEqual(self.run_hour(start + timedelta(hours=hour)), 0)
+    self.assertEqual(season.load(), {"number": 2, "start": date(2027, 2, 9), "speed": 2, "since": START})
+    self.assertEqual((self.state(1)["season"], self.state(1)["slots"]), (2, 1))
+    self.assertEqual(self.state(1)["seasons"][0]["record"]["kills"], self.kills(30))
 
   def play_until(self, last):
     for i in range((last - START).days + 1):

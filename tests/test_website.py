@@ -401,6 +401,10 @@ class SiteTest(unittest.TestCase):
     pages = site(current["start"], 6)
     self.assertFalse(any(notice in text for text in pages.values()))
     self.assertIn("受付中", pages["guild.html"])
+    self.assertFalse(any('class="notice"' in text for text in pages.values()))
+    current |= {"speed": 2, "since": current["start"]}  # 速く進めるゲーム（開発）は、どのページにも知らせる（#895）
+    pages = site(current["start"], 6)
+    self.assertEqual([n for n, text in pages.items() if text.count(website.speed_notice(2)) != 1], [])
 
   def test_portrait_files_are_copied_and_resolve(self):
     """書き出したサイトに絵をコピーし、一覧ともののふのページの画像がどれもある（#374）。"""

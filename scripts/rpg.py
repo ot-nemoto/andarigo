@@ -89,9 +89,9 @@ def pending_days(world: dict, state: dict, today: date, upto: int | None = None)
   return days
 
 
-def hours_into_day(now: datetime) -> int:
-  """now（日時）が、ゲームの 1 日の始まり（DAY_START_HOUR 時）から何時間目か（0〜23）。"""
-  return (now.astimezone(common.JST) - timedelta(hours=DAY_START_HOUR)).hour
+def hours_into_day(now: datetime, current: dict | None = None) -> int:
+  """now（日時）が、ゲームの 1 日の始まり（DAY_START_HOUR 時）から何時間目か（0〜23。ゲームの時計で数える。season.game_now）。"""
+  return (season.game_now(now, current) - timedelta(hours=DAY_START_HOUR)).hour
 
 
 def due_slots(world: dict, hours: int) -> int:
@@ -459,8 +459,8 @@ def main() -> int:
     today = date.fromisoformat(a.date)
     hours = (a.hour - DAY_START_HOUR) % 24 if a.hour is not None else 23
   else:
-    now = datetime.now(UTC)
-    today, hours = season.game_today(now), hours_into_day(now)
+    now, current = datetime.now(UTC), season.load()
+    today, hours = season.game_today(now, current), hours_into_day(now, current)
   return advance_all(world, today, a.actions, a.dry_run, a.batch, hours)
 
 

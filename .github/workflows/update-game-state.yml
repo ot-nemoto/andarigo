@@ -102,7 +102,10 @@ jobs:
       - id: reset
         name: Reset game
         if: inputs.operation == 'reset' && (inputs.branch == 'master' || inputs.branch == 'develop')
-        run: python scripts/season.py --reset
+        env:
+          # 開発は、本番の 2 倍の速さで進める（#895。速さは season.json に残り、次の初期化まで変わらない）
+          SPEED: ${{ inputs.branch == 'develop' && '2' || '1' }}
+        run: python scripts/season.py --reset --speed "$SPEED"
 
       # 一部のもののふが失敗しても、進められた分の日次セーブは渡す。初期化は、失敗したら渡さない（前の状態のまま残す）。
       - id: upload

@@ -238,12 +238,14 @@ class ActionsMainTest(unittest.TestCase):
     with toy_world():
       roads_in = [{"km": 30, "kind": "road"}, {"km": 100, "kind": "road"}, {"km": 100, "kind": "trail"}]
       paths.ROADS.write_text(json.dumps(roads_in), encoding="utf-8")
-      paths.SEA.write_text(json.dumps([{"km": 10}, {"km": 300}]), encoding="utf-8")
+      a, b = actions.SHORT[0]
+      sea_in = [{"from": "甲", "to": "乙", "km": km} for km in (10, 300)] + [{"from": a, "to": b, "km": 10}]
+      paths.SEA.write_text(json.dumps(sea_in), encoding="utf-8")
       actions.main()
       roads_out = json.loads(paths.ROADS.read_text(encoding="utf-8"))
       sea_out = json.loads(paths.SEA.read_text(encoding="utf-8"))
     self.assertEqual([r["actions"] for r in roads_out], [2, 6, 10])  # 山道は街道より遅い
-    self.assertEqual([r["actions"] for r in sea_out], [4, 9])
+    self.assertEqual([r["actions"] for r in sea_out], [4, 9, 2])  # 島づたいの短い渡りは、最低 2 回（#883）
     self.assertEqual([r["km"] for r in roads_out], [30, 100, 100])  # もとの値は残る
 
 
@@ -486,7 +488,7 @@ class BuildWorldMainTest(unittest.TestCase):
   def test_writes_map_json_and_copies_the_base_map(self):
     text, mp, raw, svg = self.run_main()
     self.assertEqual(svg, "<svg/>")
-    self.assertIn("町・霊場 67、道 4", text)
+    self.assertIn("町・霊場 70、道 4", text)
     self.assertEqual([p["id"] for p in mp["places"]], [p["id"] for p in build_world.build_places()])
     self.assertEqual(
       mp["layout"], {"size": [1600, 1000], "bounds": [-360, -440, 2080, 1480], "background": "map-base.svg"}

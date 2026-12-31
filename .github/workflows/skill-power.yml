@@ -63,7 +63,7 @@ jobs:
   measure:
     needs: load
     runs-on: ubuntu-latest
-    timeout-minutes: 120  # 人数・スキル・大物と主の数に比例してのびる（#862。docs/BALANCE.md の「スキルの強さの測り方」）
+    timeout-minutes: 180  # 人数・スキル・大物と主の数に比例してのびる（#862・#892。docs/BALANCE.md の「スキルの強さの測り方」）
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:

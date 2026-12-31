@@ -84,6 +84,7 @@ R2 の読み書きは `.github/actions/r2-state`、取得した状態で `.state
 | 最新 | `<ゲーム>/latest.tar.gz`（`.state/` の中身を tar.gz にしたもの） |
 | スキルの強さ | `<ゲーム>/skill-power.json`（1 日 1 回測った結果。#821。なくなっても、次の測定で作り直される） |
 | スナップショット | `<ゲーム>/snapshots/<日時（JST）>-<操作>.tar.gz`（例: `develop/snapshots/2026-11-28T071702+0900-advance.tar.gz`）。保存のたびに先に書き、そのあと最新を置き換える。最新を置き換えられなかったときは消す |
+| 初期化の前の状態 | `<ゲーム>/before-reset/<日時（JST）>.tar.gz`（*Reset game* が残す。自動では消えない。#893） |
 | 残す期間 | スナップショットはライフサイクルルールで 30 日後に消える（`master/snapshots/`・`develop/snapshots/` だけ。最新は消えない） |
 | 認証 | Secret `CLOUDFLARE_API_TOKEN`（**Workers R2 Storage / Edit** を加える）と `CLOUDFLARE_ACCOUNT_ID`。S3 互換 API のキーはトークンから作る（Access Key ID はトークンの ID、Secret Access Key はトークンの値の SHA-256） |
 | 重なりの防止 | 同じゲームの実行は `concurrency` で直列にする。そのうえで、取得したときの最新の ETag を `If-Match` に付けて置き換え、別の実行が先に保存していたら止める |
@@ -113,25 +114,41 @@ npx wrangler r2 object get "andarigo-state/develop/snapshots/2026-11-28T071702+0
 npx wrangler r2 object put andarigo-state/develop/latest.tar.gz --file state.tar.gz --remote
 ```
 
+初期化の前の状態は `before-reset/<日時（JST）>.tar.gz` にあり、30 日たっても消えない。同じ手順で、`snapshots/…` の代わりにこれを `latest.tar.gz` に置くと、初期化の前に戻る。
+
+### ゲームを初期化する
+
+もののふ（能力の伸び・特性・戦法・禁呪・加護・お金・丸薬・居場所・依頼・成績・日誌・番付・目標）と高札を、すべて最初に戻す（#893）。名簿と、もとの能力は変わらない。
+
+1. https://github.com/ot-nemoto/andarigo/actions/workflows/reset-game.yml を開き、**Run workflow** を押す
+2. **Use workflow from** で、初期化するゲームのブランチを選ぶ（`master` が本番、`develop` が開発）
+3. **確認** の欄に、選んだブランチの名前（`master` か `develop`）を入力して、緑の **Run workflow** を押す。違う名前なら、何もせずに失敗する
+
+- いつ動かしてもよい。そのあと最初の朝 6 時（JST）から、1 日目が始まる。それまでの行動・番付のバッチは何もせず、サイトには始まる日が出る
+- 初期化の前の状態は、R2 の `<ゲーム>/before-reset/` に残る。残せなかったときは初期化しない。戻し方は「前の状態に戻す」
+- 目標の戦法は、始まってから 1 回の実行で 5 人ずつ決め直す（150 人で 30 回）
+- 開発は、初期化すると本番の 2 倍の速さで進む（[DATA_FLOW.md](DATA_FLOW.md) の「開発のゲームは 2 倍の速さ」。#895）。速さを変えるときは、`update-game-state.yml` の `SPEED` を直して、もう一度初期化する
+- 本番で使えるのは、このワークフローを master にリリースしてから
+
 ## 5. 毎日の実行を動かす Worker
 
 本番と開発の毎日の実行は、Cloudflare Workers の Cron Trigger から動かす（`cloudflare/scheduler`）。GitHub Actions の `schedule` は使わない。
 `schedule` は、公開リポジトリに 60 日動きがないと止まり、開始もいつも数時間遅れていたため。
 
 - Cron は毎時 17 分の 1 つ（`17 * * * *`）。動かすものは時刻で決める（`src/scheduler.js` の `jobsAt`）
-  - ジョブごとに、動かすワークフローと起動するブランチ（`workflow_dispatch` の ref）と入力を持つ。`adventure.yml`（`WORKFLOW`）を、本番は master、開発は develop で（`GAMES`）、同じバッチを付けて動かす（#637）。JST 4:17（`SKILL_HOUR`）は、代わりに `skill-power.yml`（スキルの強さの測定。#821）を動かす
-  - どの時刻にどのバッチを動かすかは [DATA_FLOW.md](DATA_FLOW.md) の「ゲームのバッチ」。片方が失敗しても、もう片方は動かす。バッチのない時刻は何もしない
+  - ジョブごとに、動かすワークフローと起動するブランチ（`workflow_dispatch` の ref）と入力を持つ。`adventure.yml`（`WORKFLOW`）を、本番は master（`PRODUCTION`）で時刻ごとのバッチを、開発は develop（`DEVELOPMENT`）で毎時 `act` を付けて動かす（#637・#895）。JST 4:17（`SKILL_HOUR`）は、どちらも `skill-power.yml`（スキルの強さの測定。#821）を動かす
+  - どの時刻にどのバッチを動かすかは [DATA_FLOW.md](DATA_FLOW.md) の「ゲームのバッチ」。片方が失敗しても、もう片方は動かす。本番にバッチのない時刻は、開発だけを動かす
   - トークンの期限は、JST 7:17（`DAILY_HOUR`）に確かめる
 - 設定は `cloudflare/scheduler/wrangler.toml`（リポジトリ・Cron）。URL では呼べない（`workers_dev = false`）
 - GitHub のトークンは fine-grained PAT。権限は、このリポジトリの Actions の Read and write だけ。Worker の Secret `GITHUB_TOKEN` に置き、リポジトリには置かない
 - トークンの期限まで 30 日を切ると、Worker が `token-expiry.yml` を動かし、Issue「毎日の実行を動かす Worker の GitHub のトークンを作り直す」を作らせる（開いていれば作らない。Issue は `GITHUB_TOKEN` で作るので、PAT に Issues の権限は要らない）
-- 費用は無料プランの範囲（Cron Trigger はアカウントごとに 5 つまで。この Worker は 1 つ使う。呼び出しは 1 日 24 回で、ワークフローを動かすのは 1 日 36 回（バッチのある 18 の時刻で、本番と開発を 1 回ずつ）。期限が近いときは `token-expiry.yml` も）
+- 費用は無料プランの範囲（Cron Trigger はアカウントごとに 5 つまで。この Worker は 1 つ使う。呼び出しは 1 日 24 回で、ワークフローを動かすのは 1 日 43 回（本番のバッチ 17 回・開発のバッチ 24 回・スキルの測定 2 回）。期限が近いときは `token-expiry.yml` も）
 - Worker は、develop に `cloudflare/scheduler/` の変更が入ると、*Deploy scheduler Worker*（`deploy-scheduler.yml`）がテスト（`npm test`）のあとでデプロイする。Actions から手で動かすこともできる（develop だけ）
   - master への push ではデプロイしない（Worker は 1 つで develop の内容を出す。リリースのマージで古い Worker に戻さないため）
   - デプロイには、Secret `CLOUDFLARE_API_TOKEN`（「3. Cloudflare Pages への公開」と同じトークン）を使う。**Workers Scripts / Edit** が要る。今のトークンには、ほかに **Account Settings / Read**・**Workers Observability / Edit** も付いている（この 2 つが要るかは確かめていない）
   - develop 以外のブランチから手で動かすと、ジョブは skipped になり、デプロイしない（実行は成功の表示になる）
   - Worker の Secret `GITHUB_TOKEN` はデプロイでは変わらない。初めてのデプロイと Secret を置くのは、手元で行う（下の「初めてデプロイする」）
-- ワークフローのファイル名や起動するブランチを変えたら `src/scheduler.js` の `WORKFLOW`・`GAMES`、リポジトリの名前を変えたら `wrangler.toml` の `REPOSITORY` とトークンの対象を直す
+- ワークフローのファイル名や起動するブランチを変えたら `src/scheduler.js` の `WORKFLOW`・`PRODUCTION`・`DEVELOPMENT`、リポジトリの名前を変えたら `wrangler.toml` の `REPOSITORY` とトークンの対象を直す
 
 ### 初めてデプロイする
 

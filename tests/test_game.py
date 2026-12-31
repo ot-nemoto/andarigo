@@ -266,6 +266,9 @@ class StateTest(unittest.TestCase):
       ("hiroshima", "yuzuki", True),
       ("osaka", "shozui", False),  # #872 で、洲本と鞆で 2 つに分けた
       ("bizen_fukuoka", "hiroshima", False),
+      ("tomo", "yuzuki", False),  # #883 で、能島と塩飽で 2 つに分けた
+      ("tomo", "shozui", False),
+      ("tomo", "noshima", True),
     ):
       state = hero()
       state.update(place=place, road={"to": to, "left": 2})
@@ -303,8 +306,8 @@ class StateTest(unittest.TestCase):
     self.assertEqual((state["day"], state["last_date"]), (120, "2026-12-01"))
     self.assertEqual(state["journal"], old["journal"])
     self.assertIsNone(state["quest"])
-    for key in ("season", "inventory"):
-      self.assertNotIn(key, state)
+    self.assertIsNone(state["season"])  # 昔のシーズンは引き継がない
+    self.assertNotIn("inventory", state)
     self.assertNotIn("level", state["hero"])
     self.assertTrue(state["inbox"])  # 次の日の日誌に、決まりが変わったことを書く
 
@@ -862,7 +865,7 @@ class TacticTest(unittest.TestCase):
     with mock.patch.object(game, "type_duels", side_effect=duels) as calls:
       got = game.choose_goals(WORLD, state)
     self.assertEqual(got[:3], ["wall", "combo", "hex"])
-    self.assertEqual(calls.call_count, 42 + 41 + 40 + 39)
+    self.assertEqual(calls.call_count, 45 + 44 + 43 + 42)
     self.assertTrue(game.goals_ok(WORLD, got))  # 4 つ。禁呪は入らない
     self.assertEqual(state, before)  # 状態は変えない
 
@@ -2521,7 +2524,6 @@ class DuelTest(unittest.TestCase):
     for s in states:
       d = s["duel"]
       self.assertEqual((d["of"], d["wins"] + d["losses"]), (5, 4 * bouts))
-      self.assertEqual(s["best_rank"], d["rank"])
       self.assertIn(f"総当たりの番付: {d['rank']} 位", s["last"]["events"][-1])
       self.assertIn("総当たりの番付", s["journal"][0]["text"])
     self.assertEqual(rows, game.duel_ranking(WORLD, copy.deepcopy(states), DAY))  # 日付で決まる
@@ -2538,12 +2540,6 @@ class DuelTest(unittest.TestCase):
     self.assertEqual(totals, [(s["record"]["duel_wins"], s["record"]["duel_losses"]) for s in states])
     game.duel_ranking(WORLD, states, DAY + timedelta(days=1))
     self.assertTrue(all(s["record"]["duel_wins"] + s["record"]["duel_losses"] == 2 * 3 * bouts for s in states))
-
-  def test_best_rank_keeps_the_best(self):
-    states = [hero("h1"), hero("h2")]
-    states[0]["best_rank"] = 1
-    game.duel_ranking(WORLD, states, DAY)
-    self.assertEqual(states[0]["best_rank"], 1)
 
   def test_one_hero_has_no_ranking(self):
     s = hero()

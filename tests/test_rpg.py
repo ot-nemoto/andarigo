@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import common  # noqa: E402
 import game  # noqa: E402
 import rpg  # noqa: E402
+import season  # noqa: E402
 import store  # noqa: E402
 import website  # noqa: E402
 
@@ -78,6 +79,7 @@ class HeroesTest(unittest.TestCase):
       (store, "HERO_DIR", self.dir / "heroes"),
       (store, "GUILD_PATH", self.dir / "guild.json"),
       (store, "MEMBERS_PATH", self.dir / "members.json"),
+      (season, "SEASON_PATH", self.dir / "season.json"),
       (game, "choose_goals", light_goals),  # 目標の戦法を選ぶ模擬戦は、しない（選び方は test_game。#875）
       (game, "SWAP_TRIALS", 5),  # スキルを付け替えるか決める模擬戦も、少なくする
     ):
@@ -248,6 +250,58 @@ class HeroesTest(unittest.TestCase):
       self.assertEqual(self.daily("2026-12-02"), 1)
     warn.assert_called_once()
     self.assertEqual(load("h2")["day"], 2)
+
+  def test_reset_starts_the_game_over_from_the_next_morning(self):
+    """初期化すると全員が最初の状態に戻り、始まる朝までは進まず、始まったら 1 日目から進む（#893）。"""
+    self.write_roster([{**row(1, "アリス"), "start": "oko"}, row(2, "ボブ")])
+    self.daily("2026-12-01")
+    (self.dir / "last-run").write_text("x")
+    current = season.reset(WORLD, datetime(2026, 12, 3, 5, 0, tzinfo=common.JST))  # 6 時の前なら、その日の朝から
+    self.assertEqual(current, {"number": 1, "start": date(2026, 12, 3)})
+    current = season.reset(WORLD, datetime(2026, 12, 3, 6, 0, tzinfo=common.JST))
+    self.assertEqual(season.load(), {"number": 1, "start": date(2026, 12, 4)})
+    self.assertEqual(current, season.load())
+    for r in store.load_roster(WORLD):
+      self.assertEqual(load(r["id"]), game.load_state(WORLD, store.hero_state_path(r["id"])))
+      self.assertEqual(load(r["id"])["stats"], game.random_stats(WORLD, r["id"]))
+      self.assertEqual((load(r["id"])["day"], load(r["id"])["journal"], load(r["id"])["goals"]), (0, [], None))
+    self.assertEqual(load("h1")["place"], "oko")
+    self.assertEqual(json.loads(store.MEMBERS_PATH.read_text())["heroes"], {"h1": ["アリス"], "h2": ["ボブ"]})
+    self.assertEqual(store.load_guild(), {**game.new_guild(), "areas": {}})
+    self.assertFalse((self.dir / "last-run").exists())
+    before = {p: p.read_bytes() for p in self.dir.rglob("*.json")}
+    for batch in ("act", "duel"):
+      self.assertEqual(self.run_main(["--date", "2026-12-03", "--batch", batch]), 0)
+    self.assertEqual({p: p.read_bytes() for p in self.dir.rglob("*.json")}, before)
+    self.daily("2026-12-04")
+    self.assertEqual((load("h1")["day"], load("h2")["day"]), (1, 1))
+
+  def test_reset_with_a_speed(self):
+    self.write_roster([row(1, "アリス")])
+    now = datetime(2026, 12, 3, 12, 0, tzinfo=common.JST)
+    current = season.reset(WORLD, now, 2)
+    self.assertEqual(current, {"number": 1, "start": date(2026, 12, 4), "speed": 2, "since": date(2026, 12, 4)})
+    self.assertEqual(season.load(), current)
+    season.reset(WORLD, now)  # 速さを書かずに初期化すると、ふつうの速さに戻る
+    self.assertEqual(season.load(), {"number": 1, "start": date(2026, 12, 4)})
+
+  def test_a_failed_reset_keeps_the_game(self):
+    self.new_game("アリス")
+    self.daily("2026-12-01")
+    before = {p: p.read_bytes() for p in self.dir.rglob("*.json")}
+    self.write_roster([row(1, "アリス"), row(1, "ボブ")])  # 名簿の誤り
+    before[store.ROSTER_PATH] = store.ROSTER_PATH.read_bytes()
+    with self.assertRaises(SystemExit):
+      season.reset(WORLD, datetime(2026, 12, 3, 12, 0, tzinfo=common.JST))
+    self.assertEqual({p: p.read_bytes() for p in self.dir.rglob("*.json")}, before)
+
+  def test_a_broken_season_stops_the_daily(self):
+    self.new_game("アリス")
+    for text in ("{", "[]", '{"number": 1}', '{"number": 0, "start": "2026-12-01"}', '{"number": 1, "start": "x"}'):
+      season.SEASON_PATH.write_text(text)
+      with self.assertRaises(SystemExit) as e:
+        self.daily("2026-12-01")
+      self.assertIn("season.json", str(e.exception))
 
   def test_a_state_missing_from_the_roster_stops_the_daily(self):
     self.new_game("アリス")
@@ -578,9 +632,9 @@ class HeroesTest(unittest.TestCase):
 
   def test_game_today_starts_at_six(self):
     jst = common.JST
-    self.assertEqual(rpg.game_today(datetime(2026, 12, 2, 5, 59, tzinfo=jst)), date(2026, 12, 1))
-    self.assertEqual(rpg.game_today(datetime(2026, 12, 2, 6, 0, tzinfo=jst)), date(2026, 12, 2))
-    self.assertEqual(rpg.game_today(datetime(2026, 12, 1, 17, 17, tzinfo=UTC)), date(2026, 12, 1))  # 2:17 JST
+    self.assertEqual(season.game_today(datetime(2026, 12, 2, 5, 59, tzinfo=jst)), date(2026, 12, 1))
+    self.assertEqual(season.game_today(datetime(2026, 12, 2, 6, 0, tzinfo=jst)), date(2026, 12, 2))
+    self.assertEqual(season.game_today(datetime(2026, 12, 1, 17, 17, tzinfo=UTC)), date(2026, 12, 1))  # 2:17 JST
 
   def test_quests_are_held_by_one_hero(self):
     for name in ("アリス", "ボブ", "キャロル", "デイブ", "イブ", "フランク"):

@@ -3,10 +3,12 @@
 // トークンの期限が近いと、token-expiry.yml を動かして「トークンを作り直す」Issue を作らせる（PAT に Issues の権限を持たせないため）。
 
 // ジョブは { workflow, ref, inputs }。workflow_dispatch は、ref（ブランチ）にあるワークフローのファイルで動く。
-// adventure.yml は、起動したブランチのゲームを進める（#636）。本番（master）と開発（develop）を、同じ時刻に同じバッチで動かす（#637）
+// adventure.yml は、起動したブランチのゲームを進める（#636）。本番（master）は時刻ごとのバッチで、
+// 開発（develop）は毎時、行動のバッチで動かす（#637・#895）
 export const WORKFLOW = "adventure.yml";
 // 動かすゲームのブランチ（本番を先に動かす）
-export const GAMES = ["master", "develop"];
+export const PRODUCTION = "master";
+export const DEVELOPMENT = "develop";
 // token-expiry.yml を動かすブランチ（デフォルトブランチ）
 export const DEFAULT_REF = "develop";
 // スキルの強さを測るワークフロー（#821）と、動かす時（UTC 19 時 = JST 4:17。番付と次の行動の間）
@@ -17,15 +19,20 @@ export const CRON = "17 * * * *";
 // トークンの期限を確かめる時（UTC 22 時 = JST 7:17。1 日の 1 回目の行動）
 export const DAILY_HOUR = 22;
 
-/** UTC の hour 時に動かすジョブ（{ workflow, ref, inputs }）の一覧（ない時は空）。 */
+/** UTC の hour 時に動かすジョブ（{ workflow, ref, inputs }）の一覧。 */
 export function jobsAt(hour) {
-  if (hour === SKILL_HOUR) return GAMES.map((ref) => ({ workflow: SKILL_WORKFLOW, ref }));
+  // 開発は、ゲームの時計が 2 倍の速さで進む（1 行動が 1 時間。scripts/season.py の game_now）ので、毎時、行動のバッチを動かす。
+  // 張り出しと番付は、行動のバッチが足りない分として済ませる
+  const jobs = [{ workflow: WORKFLOW, ref: DEVELOPMENT, inputs: { batch: "act" } }];
+  if (hour === SKILL_HOUR) {
+    return [...[PRODUCTION, DEVELOPMENT].map((ref) => ({ workflow: SKILL_WORKFLOW, ref })), ...jobs];
+  }
   const batch =
     hour % 2 === 0
       ? "act" // JST の奇数時（7・9・…・5 時）: 行動
       : { 21: "board", 3: "board", 9: "board", 15: "board", 17: "duel" }[hour]; // 6・12・18・0 時 高札の張り出し・2 時 番付（#612）
-  if (!batch) return [];
-  return GAMES.map((ref) => ({ workflow: WORKFLOW, ref, inputs: { batch } }));
+  if (batch) jobs.unshift({ workflow: WORKFLOW, ref: PRODUCTION, inputs: { batch } });
+  return jobs;
 }
 
 export const EXPIRY_WORKFLOW = "token-expiry.yml";
@@ -79,10 +86,6 @@ async function dispatch(env, { workflow, ref, inputs }) {
 export async function run(env, now = new Date()) {
   const hour = now.getUTCHours();
   const jobs = jobsAt(hour);
-  if (!jobs.length) {
-    console.log(`UTC ${hour} 時に動かすものはありません`);
-    return;
-  }
   const errors = [];
   let expiration = null;
   // 片方が失敗しても、もう片方は動かす。期限は失敗した応答からも読む（ブランチにワークフローがないなどで、トークンは有効なとき）

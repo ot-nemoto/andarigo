@@ -6,16 +6,16 @@ description: >-
 
 inputs:
   mode:
-    description: "get（最新を取得する）、etag（最新の ETag だけを調べる）、put（スナップショットを残してから最新を置き換える）、get-skills・put-skills（スキルの強さの結果を取得する・置き換える。状態には触らない）"
+    description: "get（最新を取得する）、etag（最新の ETag だけを調べる）、put（スナップショットを残してから最新を置き換える）、keep（初期化の前の状態を、消えない場所 before-reset/ に残す。#893）、get-skills・put-skills（スキルの強さの結果を取得する・置き換える。状態には触らない）"
     required: true
   branch:
     description: "ゲーム（master または develop）"
     required: true
   file:
-    description: "get は保存先、put は保存する tar.gz（etag では使わない）。get-skills・put-skills は JSON"
+    description: "get は保存先、put・keep は保存する tar.gz（etag では使わない）。get-skills・put-skills は JSON"
     default: ""
   operation:
-    description: "put のとき、スナップショットの名前に付ける操作（advance。#328 より前は new-game・retire もあった）"
+    description: "put のとき、スナップショットの名前に付ける操作（advance・reset。#328 より前は new-game・retire もあった）"
     default: ""
   etag:
     description: "put のとき、取得した時点の最新の ETag。R2 の最新がこれと違えば保存しない"
@@ -100,7 +100,7 @@ runs:
             ;;
           put)
             [ -n "$ETAG" ] || { echo "::error::取得した時点の ETag がありません"; exit 1; }
-            case "$OPERATION" in advance|new-game|retire) ;; *) echo "::error::操作が正しくありません: $OPERATION"; exit 1 ;; esac
+            case "$OPERATION" in advance|reset) ;; *) echo "::error::操作が正しくありません: $OPERATION"; exit 1 ;; esac
             tar -tzf "$FILE" > /dev/null
             hash=$(sha256sum "$FILE" | cut -d' ' -f1)
             # 例: develop/snapshots/2026-11-28T071702+0900-advance.tar.gz（URL では + を %2B にする）
@@ -121,6 +121,15 @@ runs:
             [ "$code" = 200 ] || fail "最新の状態を保存できませんでした" "$code"
             echo "R2 に保存しました: $BRANCH/latest.tar.gz、$BRANCH/${snapshot/\%2B/+}"
             ;;
+          keep)
+            tar -tzf "$FILE" > /dev/null
+            hash=$(sha256sum "$FILE" | cut -d' ' -f1)
+            stamp=$(TZ=Asia/Tokyo date +%Y-%m-%dT%H%M%S%z)
+            kept="before-reset/${stamp/+/%2B}.tar.gz"
+            code=$(s3 -T "$FILE" -H "x-amz-content-sha256: $hash" -H 'If-None-Match: *' "$base/$kept")
+            [ "$code" = 200 ] || fail "初期化の前の状態を残せませんでした" "$code"
+            echo "R2 に残しました: $BRANCH/${kept/\%2B/+}"
+            ;;
           get-skills)
             # まだ測っていなければ、ファイルを作らずに終える
             code=$(s3 -H "x-amz-content-sha256: $empty" "$base/skill-power.json")
@@ -139,7 +148,7 @@ runs:
             echo "R2 に保存しました: $BRANCH/skill-power.json"
             ;;
           *)
-            echo "::error::mode は get・etag・put・get-skills・put-skills のどれかです: $MODE"
+            echo "::error::mode は get・etag・put・keep・get-skills・put-skills のどれかです: $MODE"
             exit 1
             ;;
         esac

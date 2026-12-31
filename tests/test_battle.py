@@ -272,6 +272,9 @@ ART_OWNER = {
   "ascend": "僧兵",
   "gulp": "名将",
   "leaf": "忍び",
+  "iron": "名将",
+  "bob": "兵法者",
+  "hook": "剣豪",
 }
 
 
@@ -1257,6 +1260,94 @@ class ArtTest(unittest.TestCase):
       self.assertAlmostEqual(self.hit(me, foes[1], Rolls(*rolls, 0.0))[0], normal)  # 笑い声で、急所を外す
       self.assertAlmostEqual(self.hit(me, foes[1], Rolls(*rolls, 0.9999))[0], normal * k)  # 効かないこともある
     self.assertAlmostEqual(self.hit(me, foes[1], Rolls(0.9999, 0.9999, 0.0))[0], normal)
+
+  def test_iron_blunts_guarded_and_read_hits(self):
+    """鉄身（#883）: ガードして通ってくるダメージと読み打ちが、value×(防御＋見切)÷2 の割合（IRON_MAX まで）だけ軽い。"""
+    st = TYPES["名将"]
+    self.assertAlmostEqual(B.resolve({"iron": 0.005}, st)["iron"], 0.005 * (st["guard"] + st["sight"]) / 2)
+    self.assertEqual(B.resolve({"iron": 1.0}, st)["iron"], B.IRON_MAX)
+    x = B.fighter(st, arts={"iron": 0.005})["fx"]["iron"]
+    c = B.DEFAULT_COEF
+    for arts in ({}, {"quake": 0.006}):  # 地鳴で余分に通る分も軽い
+      ev, gd, rd = self.rates(B.fighter(TYPES["剣豪"], arts=arts), B.fighter(st))
+
+      def damage(iron: dict, *rolls: float) -> float:
+        me, op = B.fighter(TYPES["剣豪"], arts=arts), B.fighter(st, arts=iron)  # noqa: B023
+        return self.hit(me, op, mock.Mock(random=mock.Mock(side_effect=[*rolls, 0.9999])))[0]
+
+      normal = damage({}, 0.9999, 0.9999)
+      self.assertAlmostEqual(damage({"iron": 0.005}, 0.9999, 0.9999), normal)  # ふつうに当たった一撃は、軽くならない
+      guard, read = (ev + gd / 2,), (ev + gd + rd / 2, 0.9999)
+      self.assertAlmostEqual(damage({}, *read), normal * c["read_mul"])
+      self.assertGreaterEqual(damage({}, *guard), normal * c["gd_through"] - 1e-9)
+      for rolls in (guard, read):
+        self.assertAlmostEqual(damage({"iron": 0.005}, *rolls), damage({}, *rolls) * (1 - x))
+
+  def test_bob_sharpens_the_next_strike(self):
+    """浮沈（#883）: 相手の一撃をかわすかガードすると、次の一撃だけ会心の割合が value×(武芸＋軍略)÷2（BOB_MAX まで）上がる。"""
+    st = TYPES["兵法者"]
+    x = 0.01 * (st["art"] + st["wit"]) / 2
+    self.assertAlmostEqual(B.resolve({"bob": 0.01}, st)["bob"], min(B.BOB_MAX, x))
+    self.assertEqual(B.resolve({"bob": 1.0}, st)["bob"], B.BOB_MAX)
+    ev, gd, _ = self.rates(B.fighter(TYPES["剣豪"]), B.fighter(st))
+    x, crit = 0.005 * (st["art"] + st["wit"]) / 2, B.DEFAULT_COEF["crit"] * st["wit"]
+
+    def rolls(*xs):
+      return mock.Mock(random=mock.Mock(side_effect=[*xs, 0.9999]))
+
+    def after(r: float, *crits: float, times: int = 1) -> list[float]:
+      """相手の攻め（乱数 r）を times 回受けたあと、続けて攻めたときのダメージ。"""
+      me, op = B.fighter(st, arts={"bob": 0.005}), B.fighter(TYPES["剣豪"])
+      for _ in range(times):
+        self.hit(op, me, rolls(r, 0.9999))
+        me["hp"], op["missed"] = me["hp_max"], 0
+      out = []
+      for y in crits:
+        op["hp"] = op["hp_max"]
+        out.append(self.hit(me, op, rolls(0.9999, y))[0])
+      return out
+
+    mul = B.DEFAULT_COEF["crit_mul"]
+    normal = after(0.9999, 0.9999)[0]
+    self.assertAlmostEqual(after(0.9999, crit + 0.001)[0], normal)  # 当たったときは、付かない
+    for r in (ev / 2, ev + gd / 2):  # かわす・ガードする
+      first, second = after(r, crit + x - 0.001, crit + x - 0.001)
+      self.assertAlmostEqual(first, normal * mul)
+      self.assertAlmostEqual(second, normal)  # 次の一撃だけ
+      self.assertAlmostEqual(after(r, crit + x + 0.001, times=2)[0], normal)  # 重ねて貯まらない
+    me = B.fighter(st, arts={"bob": 0.005})
+    me["hp"] = 0.001
+    self.hit(B.fighter(TYPES["剣豪"]), me, rolls(ev + gd / 2))  # ガードしても倒れたら、付かない
+    self.assertLess(me["hp"], 0)
+    self.assertNotIn("bob", me.get("ready", {}))
+
+  def test_hook_makes_the_next_strike_sure(self):
+    """逆鉤（#885）: 一撃が当たると、value×(武芸＋武力)÷2 の割合（HOOK_MAX まで）で、次の一撃がかわされず、ガードもされない。"""
+    st = TYPES["剣豪"]
+    x = 0.005 * (st["art"] + st["might"]) / 2
+    self.assertAlmostEqual(B.resolve({"hook": 0.005}, st)["hook"], x)
+    self.assertEqual(B.resolve({"hook": 1.0}, st)["hook"], B.HOOK_MAX)
+    ev, gd, rd = self.rates(B.fighter(st), B.fighter(TYPES["兵法者"]))
+
+    def strikes(*turns: tuple, hp: float | None = None) -> list[float]:
+      """turns（1 撃ごとの乱数）のとおりに続けて攻めたときの、1 撃ずつのダメージ。"""
+      me, op = B.fighter(st, arts={"hook": 0.005}), B.fighter(TYPES["兵法者"])
+      out = []
+      for t in turns:
+        op["hp"], me["hp"] = hp or op["hp_max"], me["hp_max"]
+        out.append(self.hit(me, op, mock.Mock(random=mock.Mock(side_effect=[*t, 0.9999])))[0])
+      self.assertEqual("hook" in me.get("ready", {}), out[-1] > 0 and op["hp"] > 0)  # 当たって、倒していないとき
+      return out
+
+    normal = strikes((0.9999, 0.9999))[0]
+    dodge, guard, hit = ev / 2, ev + gd / 2, (0.9999, 0.9999)
+    self.assertGreater(guard, rd)  # 捕らえたあとは、この乱数がふつうの一撃になる
+    self.assertAlmostEqual(strikes(hit, (x - 0.001, guard, 0.9999))[1], normal)  # ガードされない
+    self.assertEqual(strikes(hit, (x + 0.001, dodge))[1], 0)  # 捕らえられないこともある
+    self.assertGreater(strikes(hit, (x - 0.001, dodge, 0.9999))[1], 0)  # かわされない
+    self.assertEqual(strikes((dodge,), (dodge,)), [0, 0])  # 当たらなければ、捕らえない
+    self.assertEqual(strikes(hit, (x + 0.001, dodge), (dodge,))[2], 0)  # 使うのは、次の一撃だけ
+    strikes(hit, hp=0.001)  # 倒したら、付かない
 
   def test_ascend_sharpens_with_time(self):
     """禁呪・験力（#871）: 1 秒ごとに、会心の出る割合が value×(気力＋体力)÷2 ずつ上がる（ASCEND_MAX まで）。"""

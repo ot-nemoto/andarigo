@@ -133,12 +133,12 @@ class DisplayTest(unittest.TestCase):
     state = play(3)
     state["skills"] = [{"stat": "might", "kind": "flat", "value": 10}]
     state["duel"] = {"date": "2026-12-03", "rank": 2, "wins": 5, "losses": 3, "of": 5}
-    state["best_rank"] = 1
+    state["record"].update(duel_wins=5, duel_losses=3)
     text = view.build_text(WORLD, state)
     self.assertIn("── 特性 ──\n武力 +10（1/4）", text)
     self.assertIn(f"武力 {state['stats']['might'] + 10}（もと {state['stats']['might']}）", text)
     self.assertIn("番付 2/5 位（5 勝 3 敗）", text.splitlines()[0])
-    self.assertIn("最高の番付 1 位", text)
+    self.assertIn("総当たりのトータル 5 勝 3 敗", text)
     self.assertIn("特性: 武力 +10（1/4）  戦法: なし（戦法 0/4・禁呪 0/2）", text.splitlines()[3])
     state["tactics"] = ["wall"]
     state["slain"]["rock_golem"] = 1

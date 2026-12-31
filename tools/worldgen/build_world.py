@@ -270,6 +270,13 @@ def build_places():
 def main():
   places = build_places()
   roads = []
+  with open(paths.LINES, encoding="utf-8") as f:
+    lines = {(r["from"], r["to"]): r["path"] for r in json.load(f)}
+
+  def drawn(r):
+    """絵図に描く線（lines.py が引いた線。なければ、計算の線）。"""
+    return [[round(x), round(y)] for x, y in lines.get((r["from"], r["to"]), r["path"])]
+
   with open(paths.ROADS, encoding="utf-8") as f:
     land_roads = json.load(f)
   for r in land_roads:
@@ -281,7 +288,7 @@ def main():
         "distance": r["actions"],
         "kind": kind_,
         "terrain": terrain_mix(r["path"]),
-        "path": [[round(x), round(y)] for x, y in r["path"]],
+        "path": drawn(r),
       }
     )
   with open(paths.SEA, encoding="utf-8") as f:
@@ -299,7 +306,7 @@ def main():
         "kind": "sea",
         "sea": sea_of[ends],
         "terrain": [["sea", 100]],
-        "path": [[round(x), round(y)] for x, y in r["path"]],
+        "path": drawn(r),
       }
     )
   missing_routes = set(sea_of) - {frozenset((r["from"], r["to"])) for r in roads if r["kind"] == "sea"}

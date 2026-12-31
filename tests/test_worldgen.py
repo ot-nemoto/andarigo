@@ -5,6 +5,7 @@
 
 import json
 import math
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -18,6 +19,7 @@ from worldgen_helper import (  # noqa: E402  地形を読み込むモジュー�
   actions,
   build_world,
   land,
+  lines,
   lore,
   names,
   paths,
@@ -28,8 +30,10 @@ from worldgen_helper import (  # noqa: E402  地形を読み込むモジュー�
   vectorize,
 )
 
+sys.path.insert(0, str(ROOT / "scripts"))
 import grid  # noqa: E402  worldgen_helper が tools/worldgen を sys.path に入れてから読む
 import japan  # noqa: E402
+import mapsvg  # noqa: E402
 
 MAP = json.loads((ROOT / "world" / "map.json").read_text(encoding="utf-8"))
 MAP_PLACES = {p["id"]: p for p in MAP["places"]}
@@ -143,6 +147,24 @@ class CommittedMapTest(unittest.TestCase):
       self.assertEqual(r["kind"] == "trail", bool({r["from"], r["to"]} & dungeons), r)  # 霊場への道だけ trail
     self.assertEqual(len(MAP["roads"]), len({frozenset((r["from"], r["to"])) for r in MAP["roads"]}))  # 重複なし
 
+  def test_drawing_points_belong_to_roads(self):
+    """絵図の線だけの通る点（places.DRAW_VIA）も、ある道にだけ書く（#903）。"""
+    self.assertLessEqual(set(places.DRAW_VIA), set(places.LAND_ROADS))
+
+  def test_drawn_lines_are_not_octilinear(self):
+    """開放中の道の線は、縦・横・斜め 45 度の区間が目立たない（マス目の跡が残らない。#903）。"""
+    opened, straight, total = set(MAP["open"]), 0.0, 0.0
+    for r in MAP["roads"]:
+      if r["kind"] == "trail" or not {r["from"], r["to"]} <= opened:
+        continue
+      self.assertEqual([r["path"][0], r["path"][-1]], [MAP_PLACES[r["from"]]["pos"], MAP_PLACES[r["to"]]["pos"]])
+      for (x0, y0), (x1, y1) in zip(r["path"], r["path"][1:]):
+        dx, dy = abs(x1 - x0), abs(y1 - y0)
+        total += math.hypot(dx, dy)
+        if 0 in (dx, dy) or dx == dy:
+          straight += math.hypot(dx, dy)
+    self.assertLess(straight / total, 0.25)
+
   def test_sea_roads_keep_clear_of_other_places(self):
     """航路の線は、両端以外の町・霊場の印から sea.CLEAR 以上離れる（途中の町に寄ったように見えない）。"""
     for r in MAP["roads"]:
@@ -220,6 +242,33 @@ class SimplifyTest(unittest.TestCase):
     out = roads.simplify(pts, eps=1.0)
     self.assertEqual((out[0], out[-1]), (pts[0], pts[-1]))
     self.assertTrue(set(out) <= set(pts))
+
+
+class LineShapeTest(unittest.TestCase):
+  """絵図の線をならす関数（lines.py。#903）。"""
+
+  def test_resample_puts_points_at_even_gaps(self):
+    out = lines.resample([(0, 0), (12, 0), (12, 8)], 5)
+    self.assertEqual(out, [(0, 0), (5.0, 0.0), (10.0, 0.0), (12.0, 3.0), (12, 8)])
+    self.assertEqual(lines.resample([(0, 0), (1, 0)], 5), [(0, 0), (1, 0)])
+
+  def test_relax_smooths_corners_but_keeps_the_ends(self):
+    pts = [(0, 0), (4, 4), (8, 0)]
+    self.assertEqual(lines.relax(pts, lambda p: True, 1), [(0, 0), (4.0, 2.0), (8, 0)])
+    self.assertEqual(lines.relax(pts, lambda p: False, 3), pts)  # 動かせない所では、そのまま
+
+  def test_uncover_drops_points_under_the_marks(self):
+    self.assertEqual(lines.uncover([(0, 0), (5, 0), (50, 0), (95, 0), (100, 0)]), [(0, 0), (50, 0), (100, 0)])
+
+  def test_curve_is_the_line_drawn_on_the_map(self):
+    """検査に使う曲線は、絵図の線（mapsvg.smooth）と同じ制御点を使う。"""
+    pts = [(0, 0), (30, 60), (90, 60)]
+    out = lines.curve(pts, 2)
+    self.assertEqual((out[0], out[2], out[-1]), ((0, 0), (30, 60), (90, 60)))
+    d = [float(v) for v in re.findall(r"-?\d+(?:\.\d+)?", mapsvg.smooth(pts))]
+    (x0, y0), (x1, y1), (x2, y2), (x3, y3) = d[0:2], d[2:4], d[4:6], d[6:8]
+    mid = ((x0 + 3 * x1 + 3 * x2 + x3) / 8, (y0 + 3 * y1 + 3 * y2 + y3) / 8)
+    self.assertLess(math.dist(out[1], mid), 1)
 
 
 class DijkstraTest(unittest.TestCase):

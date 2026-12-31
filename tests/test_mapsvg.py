@@ -43,6 +43,19 @@ class RenderTest(unittest.TestCase):
       self.assertEqual([t.text for t in names.iter(f"{NS}text")], [p["name"]] + sub)
       self.assertTrue(any(c.tag in (f"{NS}circle", f"{NS}path") for c in place))  # 印は名前の外
 
+  def test_every_place_has_a_hidden_dot(self):
+    """印は g.place-icon にまとめ、代わりの点は隠しておく（サイトで印を点に替えられるように。#888）。"""
+    root = ET.fromstring(mapsvg.render(WORLD, []))
+    groups = {g.get("id"): g for g in root.iter(f"{NS}g") if (g.get("id") or "").startswith("place-")}
+    for pid, p in WORLD["places"].items():
+      if "pos" not in p:
+        continue
+      g = groups[f"place-{pid}"]
+      self.assertEqual(sum(c.get("class") == "place-icon" for c in g), 1)
+      (dot,) = [c for c in g if c.get("class") == "place-dot"]
+      self.assertEqual(dot.get("display"), "none")
+      self.assertEqual(dot.tag, f"{NS}circle" if p["type"] == "town" else f"{NS}path")
+
   def test_every_road_shows_its_cost(self):
     root = ET.fromstring(mapsvg.render(WORLD, []))
     costs = [g for g in root.iter(f"{NS}g") if g.get("class") == "road-cost"]

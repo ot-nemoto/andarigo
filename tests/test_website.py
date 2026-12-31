@@ -279,7 +279,10 @@ class SiteTest(unittest.TestCase):
     self.assertIn('<button id="tcost" class="wide" aria-pressed="true"', html)
     self.assertIn('<button id="tname" class="wide" aria-pressed="true"', html)
     self.assertIn("#map.no-cost .road-cost,#map.no-name .place-name{display:none}", html)
-    self.assertIn("['tcost','no-cost'],['tname','no-name']", html)
+    self.assertIn("['tcost','no-cost'],['tname','no-name'],['ticon','no-icon']", html)
+    # 印は、消すと点に替わる。印は透明にして残し、マウスで説明が出る範囲を変えない（#888）
+    self.assertIn('<button id="ticon" class="wide" aria-pressed="true"', html)
+    self.assertIn("#map.no-icon .place-icon{opacity:0}#map.no-icon .place-dot{display:inline}", html)
     self.assertIn('class="road-cost"', html)
     self.assertIn('class="place-name"', html)
     self.assertNotIn("localStorage", html)  # 切り替えた状態は覚えない

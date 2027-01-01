@@ -95,11 +95,13 @@ class RosterTest(unittest.TestCase):
   def test_the_roster_is_valid_and_balanced(self):
     rows = store.load_roster(WORLD)
     self.assertEqual(len(rows), store.MAX_HEROES)
-    self.assertEqual(store.roster_errors(WORLD, {"heroes": rows}), [])
-    # 二つ名は、もとの能力で決まり、重ならない（名簿には書いていない）
-    self.assertEqual(
-      [r["title"] for r in rows], list(game.hero_titles(WORLD, [{"id": r["id"]} for r in rows]).values())
-    )
+    raw = json.loads(store.ROSTER_PATH.read_text(encoding="utf-8"))["heroes"]
+    self.assertEqual(store.roster_errors(WORLD, {"heroes": raw}), [])
+    # 二つ名は、もとの能力で決まり、重ならない（名簿に書くのは銭六だけ。同点を直しても、ほかの人の名を変えないため。#939）
+    self.assertEqual([r["id"] for r in raw if "title" in r], ["h17"])
+    for r, title in zip(rows, game.hero_titles(WORLD, raw).values(), strict=True):
+      self.assertEqual(r["title"], title)
+      self.assertIn(title, game.title_pool(WORLD, game.random_stats(WORLD, r["id"])))
     self.assertEqual(len({r["title"] for r in rows}), len(rows))
     titles = WORLD["season"]["titles"]
     self.assertIn(rows[9]["title"], titles["flat"])  # 甚八: いちばん高い能力が 66（平らな型）
@@ -108,6 +110,11 @@ class RosterTest(unittest.TestCase):
     stats = [game.random_stats(WORLD, r["id"]) for r in rows]
     self.assertEqual(len({tuple(s.values()) for s in stats}), len(rows))
     self.assertGreater(len({max(s, key=s.get) for s in stats}), 3)
+    # 背景は、いちばん高い能力で決まる。同点の人はいない（#939）
+    for r, s in zip(rows, stats, strict=True):
+      self.assertEqual(r["background"], store.BACKGROUNDS[max(s, key=s.get)])
+      self.assertTrue(store.background_file(r["background"]).is_file())
+      self.assertEqual(list(s.values()).count(max(s.values())), 1, r["id"])
     # 上限（200）に届く能力はなく、上限を入れる前と同じ配分（上限なしで配ったものと同じ）
     free = copy.deepcopy(WORLD)
     free["season"]["hero"]["stat_max"] = free["season"]["hero"]["total"]
@@ -147,24 +154,19 @@ class RosterTest(unittest.TestCase):
     self.assertEqual({**got, "place": plain["place"], "home_town": plain["home_town"]}, plain)
 
   def test_image_errors(self):
-    """立ち絵（portrait）と背景（background）は、assets/img にあるものだけ。立ち絵は重ならない（#374）。"""
+    """立ち絵（portrait）は、assets/img にあるものだけで、重ならない（#374）。背景は名簿に書かない（#939）。"""
 
     def errors(*rows):
       return store.roster_errors(WORLD, {"heroes": list(rows)})
 
-    a = {**row(1, "アリス"), "portrait": "female-01-matsu", "background": "01-pine-crane"}
-    b = {**row(2, "ボブ"), "portrait": "male-01-matsu", "background": "01-pine-crane"}  # 背景は重なってよい
+    a = {**row(1, "アリス"), "portrait": "female-01-matsu"}
+    b = {**row(2, "ボブ"), "portrait": "male-01-matsu"}
     self.assertEqual(errors(a, b), [])
     self.assertEqual(errors(row(1, "アリス")), [])  # 書かなければ絵を出さない
     self.assertTrue(errors(a, {**b, "portrait": "female-01-matsu"}))  # 立ち絵が重なる
     for bad in ("female-99-nope", "../portraits/female-01-matsu", "Female-01-matsu", "", None, ["male-01-matsu"]):
       self.assertTrue(errors({**a, "portrait": bad}), bad)
-      self.assertTrue(errors({**a, "background": bad}), bad)
-    self.assertTrue(errors({**a, "background": "female-01-matsu"}))  # 立ち絵の名前は背景にならない
-    self.assertTrue(errors({**row(1, "アリス"), "background": "01-pine-crane"}))  # 背景だけでは出せない
-    self.assertTrue(store.foreground_file("01-pine-crane").is_file())  # 背景と組のオブジェクト（#399）
-    with mock.patch.object(store, "foreground_file", lambda name: store.IMG_DIR / "nope.webp"):
-      self.assertTrue(errors(a))  # オブジェクトの絵がなければ使えない
+    self.assertTrue(errors({**a, "background": "sakura-torii"}))
     self.assertEqual(len(list((store.IMG_DIR / "portraits").glob("male-*-352.webp"))), 120)  # 男性 120 種・女性 30 種
     self.assertEqual(len(list((store.IMG_DIR / "portraits").glob("female-*-352.webp"))), 30)
 

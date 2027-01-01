@@ -15,9 +15,11 @@
 from __future__ import annotations
 
 import copy
+import functools
 import json
 import math
 import random
+import re
 from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
@@ -42,13 +44,83 @@ RECORD_KEYS = (
 )
 
 
+# ---- 乱数の種 ---------------------------------------------------------------------------
+def seed_key(world: dict, key: str) -> str:
+  """ゲームが進むときの乱数の種。key（ゲームの日付・町や ID・行動の回）の頭に、world の seed（環境の印。season.seed。#917）を付ける。
+  印のない world では key のまま。環境によらず同じにするもの（もとの能力・最初の町・大物・主へ向かう道など）には使わない。"""
+  return world.get("seed", "") + key
+
+
 # ---- 能力とスキル ------------------------------------------------------------------------
 def random_stats(world: dict, hero_id: str) -> dict[str, int]:
   """もののふの 8 つの能力。合計 hero.total（400）を、もののふの ID で決まる乱数で配る（整数。合計はちょうど total）。
   能力ごとの重みはガンマ分布（形 2）で、平均は total / 8。0 の能力も、100 を超える能力も出る。
-  1 つの能力は hero.stat_max（200）まで。超えた分は、上限に届いていない能力に、重みの割合で配り直す。"""
+  1 つの能力は hero.stat_max（200）まで。超えた分は、上限に届いていない能力に、重みの割合で配り直す。
+  いちばん高い能力は 1 つだけにする（untie）。h151（BALANCED_FROM）からは、いちばん高い能力が偏らないように、
+  番号順で前のもののふ（h1〜）に少ない能力がいちばん高くなるよう、値を入れ替える（#939）。"""
   total, cap = world["season"]["hero"]["total"], world["season"]["hero"]["stat_max"]
-  return W.whole_stats(W.deal_shares(total, cap, random.Random(f"stats-{hero_id}")), total, cap)
+  n = int(hero_id[1:]) if re.fullmatch(r"h[1-9][0-9]*", hero_id) else 0
+  return balanced_stats(total, cap, n) if n >= BALANCED_FROM else dealt_stats(total, cap, hero_id)
+
+
+RAISED = {
+  "h17": "vit"
+}  # 同点のうち、先のものでなくこちらを高くする人（銭六。武芸の人が多く、体力の人が少ないため。#939）
+BALANCED_FROM = 151  # いちばん高い能力のつり合いを取り始める番号（前からいる h1〜h150 の能力は変えない）
+
+
+def dealt_stats(total: int, cap: int, hero_id: str) -> dict[str, int]:
+  """ID で決まる乱数で配ったままの能力（同点だけ直す）。"""
+  return untie(
+    W.whole_stats(W.deal_shares(total, cap, random.Random(f"stats-{hero_id}")), total, cap), cap, RAISED.get(hero_id)
+  )
+
+
+def best_stat(stats: dict) -> str:
+  """いちばん高い能力（同じ値なら、能力の順で先のもの）。"""
+  return max(B.STATS, key=lambda k: stats[k])
+
+
+def untie(stats: dict[str, int], cap: int, raised: str | None = None) -> dict[str, int]:
+  """いちばん高い能力が 2 つ以上あれば、1 だけずらして 1 つにする（合計は変えない。#939）。同点のうち raised
+  （なければ、能力の順で先のもの）を +1、次のものを -1。上限 cap に届いていて足せなければ、そのほかを -1 し、その分を
+  いちばん低い能力に足す。"""
+  best = best_stat(stats)
+  if raised and stats[raised] == stats[best]:
+    best = raised
+  top, out = stats[best], dict(stats)
+  tied = [k for k in B.STATS if stats[k] == top and k != best]
+  if tied and top < cap:
+    out[best] += 1
+    out[tied[0]] -= 1
+    return out
+  for k in tied:
+    low = min(B.STATS, key=lambda x: out[x])
+    if out[low] + 1 >= top:  # 足せる能力がない（上限が小さく、ほとんどが上限のとき）
+      break
+    out[k] -= 1
+    out[low] += 1
+  return out
+
+
+@functools.lru_cache(maxsize=4)
+def _bests(total: int, cap: int) -> list[str]:
+  """h1 から番号順の、いちばん高い能力（balanced_stats が後ろに足していく）。"""
+  return [best_stat(dealt_stats(total, cap, f"h{i}")) for i in range(1, BALANCED_FROM)]
+
+
+def balanced_stats(total: int, cap: int, n: int) -> dict[str, int]:
+  """h{n}（BALANCED_FROM から）の能力。h1〜h{n-1} に、いちばん高い人がいちばん少ない能力（同じなら ID で決まる乱数で選ぶ）を、
+  いちばん高くする。配った値のうちいちばん高い値を、その能力の値と入れ替える（値の散らばり方は変わらない）。"""
+  bests = _bests(total, cap)
+  while len(bests) < n:
+    count, rng = Counter(bests), random.Random(f"best-h{len(bests) + 1}")
+    few = min(count[k] for k in B.STATS)
+    bests.append(rng.choice([k for k in B.STATS if count[k] == few]))
+  stats, want = dealt_stats(total, cap, f"h{n}"), bests[n - 1]
+  best = best_stat(stats)
+  stats[best], stats[want] = stats[want], stats[best]
+  return stats
 
 
 def stats_ok(world: dict, value) -> bool:
@@ -434,7 +506,7 @@ def title_pool(world: dict, stats: dict) -> list[str]:
   2. 平らな型: いちばん高い能力が flat_max 以下なら、平らな型の名（flat）
   3. それ以外は、いちばん高い能力の名（stat。同じ値なら能力の順で先のもの）"""
   titles = world["season"]["titles"]
-  best = max(B.STATS, key=lambda k: stats[k])  # 同じ値なら能力の順で先のもの
+  best = best_stat(stats)
   if stats[best] >= titles["top_min"]:
     return titles["top"][best]
   if stats[best] <= titles["flat_max"]:
@@ -523,6 +595,8 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
   if not stats_ok(world, loaded.get("stats")):  # 前の形式（レベル制。master の v0.6.0 の状態）
     return migrate(world, loaded, hero_id, name)
   state = {**new_state(world, hero_id, name), **loaded}
+  # 同点をなくす前に配った能力（#939）
+  state["stats"] = untie(state["stats"], world["season"]["hero"]["stat_max"], RAISED.get(hero_id))
   state["hero"] = {**new_state(world, hero_id, name)["hero"], **state["hero"]}
   gold = state["hero"].get("gold")
   state["hero"]["gold"] = gold if type(gold) is int and gold >= 0 else 0
@@ -767,7 +841,7 @@ def draw_quests(world: dict, town: str, d: date, n: int, exclude: set | None = N
   """町 town に、日付 d に新しく出す依頼を n 件まで作る（全員共通。日付と町で決まる）。
   町の依頼は高札に 1 度に 1 つだけ出て（exclude は高札に残っている町の依頼の ID）、枠ごとに 8 割で町の依頼を優先する。
   足りない枠には共通の依頼（templates。重みで選ぶ）が入る。"""
-  rng = random.Random(f"board-{d.isoformat()}{f'-{period}' if period else ''}-{town}")
+  rng = random.Random(seed_key(world, f"board-{d.isoformat()}{f'-{period}' if period else ''}-{town}"))
   own = [q for q in world["town_quests"].get(town, []) if q["id"] not in (exclude or set())]
   quests = []
   for i in range(n):
@@ -821,12 +895,6 @@ def clock(d: date, hour: int) -> tuple[date, int]:
 def action_time(d: date, n: int) -> tuple[date, int]:
   """ゲームの日 d の n 回目（1 から）の行動の、暦の (日付, 時)（JST。1 回目は 7 時、10〜12 回目は次の暦の日。#765）。"""
   return clock(d, DAY_START_HOUR + 1 + (n - 1) * SLOT_HOURS)
-
-
-def posting_time(world: dict, t: int) -> tuple[date, int]:
-  """通し番号 t の張り出しの、暦の (日付, 時)（JST。0 時の張り出しは、次の暦の日）。"""
-  d, period = tick_date(world, t)
-  return clock(d, DAY_START_HOUR + period * SLOT_HOURS * auction_period(world))
 
 
 def postings_per_day(world: dict) -> int:
@@ -948,7 +1016,7 @@ def post_party_quests(world: dict, guild: dict, town: str, kept: list[dict], d: 
   new = []
   kinds = {e.get("type") for e in kept}
   elite = next((m for m in world["elites"].values() if m["town"] == town), None)
-  rng = random.Random(f"elite-{d.isoformat()}{f'-{period}' if period else ''}-{town}")
+  rng = random.Random(seed_key(world, f"elite-{d.isoformat()}{f'-{period}' if period else ''}-{town}"))
   if elite and "elite" not in kinds and rng.random() < party_cfg(world, "elite")["post_chance"]:
     new.append(party_entry(world, "elite", elite, d, period))
   areas = guild.setdefault("areas", {})
@@ -1440,7 +1508,7 @@ def auction_for_slot(
       rnd += 1
       bids: dict[str, list[str]] = {}
       for hid in left:
-        rng = random.Random(f"auction-{d.isoformat()}-{slot}-{hid}-{rnd}")
+        rng = random.Random(seed_key(world, f"auction-{d.isoformat()}-{slot}-{hid}-{rnd}"))
         # 大物・主を望むのは最初の回だけ（外れたもののふは、あとの回でふつうの依頼から選び直す）
         e = pick_bid(world, states[hid], [e for e in board_ if e["id"] in free], rng, rnd == 1)
         if e is not None:
@@ -1448,7 +1516,7 @@ def auction_for_slot(
         elif hid in lost:
           note(hid, f"{name}の糶で、くじに外れ続け、受けられる依頼がなくなった")
       left = []
-      rng = random.Random(f"auction-{d.isoformat()}-{slot}-{town}-{rnd}")
+      rng = random.Random(seed_key(world, f"auction-{d.isoformat()}-{slot}-{town}-{rnd}"))
       for eid, bidders in bids.items():
         e = next(x for x in board_ if x["id"] == eid)
         rng.shuffle(bidders)
@@ -1472,7 +1540,7 @@ def auction_for_slot(
   for hid in auction["bidders"]:
     if hid in auction["won"]:
       continue
-    to = trip_town(world, states[hid], spare, random.Random(f"trip-{d.isoformat()}-{slot}-{hid}"))
+    to = trip_town(world, states[hid], spare, random.Random(seed_key(world, f"trip-{d.isoformat()}-{slot}-{hid}")))
     if to is not None:
       auction["trips"][hid] = to
       spare[to] -= 1
@@ -1506,7 +1574,7 @@ def party_road(world: dict, quest: dict) -> tuple[str, str] | None:
 
 def party_fights_of(world: dict, quest: dict, members: list[dict], d: date) -> dict[str, dict]:
   """組の members（状態）が、大物・主と今の生命で戦った結果（もののふの ID → 依頼に持つ battle）。"""
-  rng = random.Random(f"party-{d.isoformat()}-{quest['id']}")
+  rng = random.Random(seed_key(world, f"party-{d.isoformat()}-{quest['id']}"))
   result = party_battle(world, foe_of(world, quest), members, rng, current=True)
   names = {m["id"]: m["name"] for m in members}
   return {
@@ -1678,7 +1746,7 @@ class Day:
       skills.append(skill)
       self.log(f"{head}。特性に付けた（{len(skills)}/{size}）")
       return
-    seed = f"swap-{self.state['id']}-{self.today.isoformat()}"
+    seed = seed_key(self.world, f"swap-{self.state['id']}-{self.today.isoformat()}")
     me = with_goals(self.world, self.state)
     before, shown = swap_measure(self.world, me, skills, seed)
     tried: dict = {}  # 同じ特性と入れ替えるときは 1 度だけ比べる
@@ -1760,7 +1828,7 @@ class Day:
         state["tactics"].append(tid)
         self.log(f"{where}で、{what}を{verb}（{t['text']}。{len(same) + 1}/{size}）")
         return
-      seed = f"tactic-{state['id']}-{self.today.isoformat()}"
+      seed = seed_key(self.world, f"tactic-{state['id']}-{self.today.isoformat()}")
       slots = [i for i, x in enumerate(state["tactics"]) if x in same]
       out, odds = self.swap_in(tid, "tactics", slots, state["tactic_declined"], seed)
       if out:
@@ -1796,7 +1864,7 @@ class Day:
         held.append(bid)
         self.log(f"{head}（{len(held)}/{size}）")
         return
-      seed = f"bless-{state['id']}-{self.today.isoformat()}"
+      seed = seed_key(self.world, f"bless-{state['id']}-{self.today.isoformat()}")
       out, odds = self.swap_in(bid, "blessings", list(range(len(held))), state["blessing_declined"], seed)
       if out:
         self.log(f"{head}。{blessing_name(self.world, out)}と入れ替えた{odds}")
@@ -2239,7 +2307,7 @@ def advance(
     not isinstance(state.get("last"), dict) or state["last"].get("date") != iso
   ):  # その日の記録がない（壊れた状態など）
     state["last"] = {"date": iso, "actions": state["slots"], "events": []}
-  day = Day(world, state, today, random.Random(f"{iso}-{state['id']}"), guild)
+  day = Day(world, state, today, random.Random(seed_key(world, f"{iso}-{state['id']}")), guild)
   day.events = state["last"]["events"]
   if new_day and state["day"] == 1 and not state["road"]:
     day.visit_town(state["place"])  # 旅立ちの日は最初の町で支度する
@@ -2251,7 +2319,7 @@ def advance(
     state["taken"] = []  # 依頼は行動ごとに受けられる（#612）
     if slot % period == 0:  # 張り出しの回の始め: 道場で学ぶのは、この回にもう 1 回できる
       state["turn"] = {}
-    day.rng = random.Random(f"{iso}-{state['id']}-{slot}")
+    day.rng = random.Random(seed_key(world, f"{iso}-{state['id']}-{slot}"))
     if not day.act():
       day.fall()
     state["slots"] = slot + 1
@@ -2292,7 +2360,7 @@ def duel_ranking(world: dict, states: list[dict], d: date) -> list[dict]:
   その日の日誌の最後に順位を足す。番付の表（順位の順）を返す。"""
   if len(states) < 2:
     return []
-  rng = random.Random(f"duel-{d.isoformat()}")
+  rng = random.Random(seed_key(world, f"duel-{d.isoformat()}"))
   ordered = sorted(states, key=lambda s: s["id"])
   table = {s["id"]: {"id": s["id"], "wins": 0, "losses": 0} for s in ordered}
   for i, a in enumerate(ordered):

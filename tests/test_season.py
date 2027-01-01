@@ -169,7 +169,7 @@ class SeasonTest(unittest.TestCase):
     self.assertIn("トータル成績", table)
     self.assertEqual(table.index("heroes/h1.html"), min(table.index(f"heroes/h{n}.html") for n in (1, 2, 3)))
     self.assertIn("159 勝", table)  # 99 + 前のシーズンの 60
-    self.assertIn("第 1 シーズン（2027-01-10 〜 2027-02-08）", past)
+    self.assertIn("<summary>第 1 シーズン</summary>", past)
     self.assertLess(past.index("heroes/h3.html"), past.index("heroes/h1.html"))  # 前のシーズンの順位の順
     self.assertNotIn("最高", html)
     self.assertIn(label, website.build_heroes(WORLD, pairs, second["start"], label))
@@ -255,6 +255,14 @@ class RunTest(unittest.TestCase):
     """now に動く、開発の実行（Worker は毎時、行動のバッチを動かす）。"""
     current = season.load()
     return self.run_batch(season.game_today(now, current), "act", rpg.hours_into_day(now, current))
+
+  def test_only_a_fast_game_has_its_own_seed(self):
+    """乱数の種に環境の印が付くのは、速く進めるゲーム（開発）だけ。本番の種は変わらない（#917）。"""
+    self.assertEqual(
+      [season.seed(s) for s in (None, FIRST, {**FIRST, "speed": 2, "since": START})], ["", "", "develop-"]
+    )
+    self.assertEqual(game.seed_key(WORLD, "duel-2027-01-10"), "duel-2027-01-10")
+    self.assertEqual(game.seed_key({**WORLD, "seed": "develop-"}, "duel-2027-01-10"), "develop-duel-2027-01-10")
 
   def test_a_fast_game_plays_two_days_in_a_day(self):
     season.save({**FIRST, "speed": 2, "since": START})

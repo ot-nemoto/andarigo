@@ -374,7 +374,7 @@ class SiteTest(unittest.TestCase):
     x, y = website.face_centers()["female-13-tsuru"]  # 顔の中央が、丸の中央より 8px 右に来る（#911・#913）
     name = escape(store.full_name(h1))
     self.assertIn(  # 顔を押すと立ち絵を大きく見て、名前を押すとページへ移る（#915）
-      f'<div><a class="face" href="{por}-352.webp" data-bg="img/backgrounds/08-pampas-moon.webp"'
+      f'<div><a class="face" href="{por}-352.webp" style="--fill:#bd1201;--rim:#b81200" data-bg="img/backgrounds/08-pampas-moon.webp"'
       f' data-fg="img/foregrounds/08-pampas-moon.webp" data-name="{name}" aria-label="{name}の立ち絵を大きく見る">'
       f'<img src="{por}-176.webp" alt="" width="176" height="264" loading="lazy"'
       f' style="left:{(55 - x) / 94:.1%};top:{(47 - y) / 94:.1%}"></a>'
@@ -401,6 +401,12 @@ class SiteTest(unittest.TestCase):
     only = website.build_hero(WORLD, {**h2, "portrait": "male-01-matsu"}, s2)
     self.assertIn('<a class="por por-l" href="../img/portraits/male-01-matsu-352.webp" data-name=', only)
     self.assertNotIn('class="fg"', only)
+
+  def test_every_background_has_face_colors(self):
+    """顔アイコンの色は、背景の絵のすべてにあり、縁の色はどれも違う（#937）。"""
+    names = {p.stem for p in (website.store.IMG_DIR / "backgrounds").glob("*.webp")}
+    self.assertEqual(set(website.FACE_COLORS), names)
+    self.assertEqual(len({rim for _, rim in website.FACE_COLORS.values()}), len(names))
 
   def test_every_portrait_has_a_face_center(self):
     """すべての立ち絵に顔の中央の位置があり、切り抜く四角が絵からはみ出さない（#911）。"""

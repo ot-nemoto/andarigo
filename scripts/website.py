@@ -214,7 +214,7 @@ h3.sub{font-size:15px;margin:18px 0 0}
   .stack tr{display:flex;flex-wrap:wrap;gap:2px 9px;padding:8px 0;border-bottom:1px solid var(--line)}
   .stack tr:first-child{display:none}
   .stack td,.stack td:first-child{width:auto;padding:0;border:0;text-align:left}
-  .stack td:first-child,.stack td:last-child:not(.num),.long4 td:nth-child(4){flex:0 0 100%}
+  .stack td:first-child,.stack td:last-child:not(.num),.long4 td:nth-child(4),.both td:nth-child(2){flex:0 0 100%}
   .stack td:first-child{font-weight:bold}
   .stack td:not(:first-child)::before{margin-right:5px;font-size:12px;color:var(--sub)}
   .stack td:nth-child(2)::before{content:var(--h2,none)}
@@ -234,6 +234,9 @@ h3.sub{font-size:15px;margin:18px 0 0}
   .guide:not(.stack) :is(th,td){padding-inline:3px}
 }
 .card h3+p,.card h3+.scroll{margin-top:8px}
+.more{margin-top:10px}
+.more summary{cursor:pointer;color:var(--accent);font-size:14px}
+.more[open] summary{margin-bottom:4px}
 .icon{text-align:center;white-space:nowrap}
 .roads{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 16px;margin-top:8px}
 .road-card summary{cursor:pointer;font-weight:bold;color:var(--accent)}
@@ -1416,9 +1419,11 @@ def trail_text(world: dict) -> str:
 FIRST_ACTION_HOUR = game.DAY_START_HOUR + 1  # 1 回目の行動の時刻（1 日の始まりの 1 時間後。rpg.due_slots）
 
 
-def guide_table(head: tuple[str, ...], rows: list[tuple[str, ...]], num: int = 0, long: int = 0) -> str:
+def guide_table(
+  head: tuple[str, ...], rows: list[tuple[str, ...]], num: int = 0, long: int = 0, both: bool = False
+) -> str:
   """手引きの表。rows は HTML（エスケープ済み）。num なら、最後の num 列を数の列（右寄せ）にする（#712）。
-  long なら、狭い画面でその列（いまは 4 だけ）に 1 行を使う（#919）。"""
+  long なら、狭い画面でその列（いまは 4 だけ）に 1 行を使う（#919）。both は 2 つを左右に比べる 3 列の表（狭い画面では上下に並べる。#921）。"""
   start = len(head) - num
   # 狭い画面では行を縦に積むので、列の見出しを CSS に渡して、中身の前に出す。2 列の表は 1 列目が見出しになるので要らない
   labels = "".join(f"--h{i}:'{h}';" for i, h in enumerate(head[1:], 2)) if len(head) > 2 else ""
@@ -1428,12 +1433,22 @@ def guide_table(head: tuple[str, ...], rows: list[tuple[str, ...]], num: int = 0
     return f'<{tag} class="num">{c}</{tag}>' if i >= start else f"<{tag}>{c}</{tag}>"
 
   return (
-    f'<div class="scroll"><table class="guide stack{f" long{long}" if long else ""}"{style}><tr>'
+    f'<div class="scroll"><table class="guide stack{f" long{long}" if long else ""}{" both" if both else ""}"{style}><tr>'
     + "".join(cell("th", i, h) for i, h in enumerate(head))
     + "</tr>"
     + "".join("<tr>" + "".join(cell("td", i, c) for i, c in enumerate(r)) + "</tr>" for r in rows)
     + "</table></div>"
   )
+
+
+def html_list(*items: str, tag: str = "ul") -> str:
+  """箇条書き（items は HTML）。tag を "ol" にすると番号付き。"""
+  return f"<{tag}>" + "".join(f"<li>{x}</li>" for x in items) + f"</{tag}>"
+
+
+def more(inner: str) -> str:
+  """畳んで見せる「細かい決まり」（手引きとスキル。#921）。大事なことは畳む前に書く。"""
+  return f'<details class="more"><summary>細かい決まり</summary>{inner}</details>'
 
 
 def guide_stats(world: dict) -> str:
@@ -1447,8 +1462,7 @@ def guide_stats(world: dict) -> str:
     "art_pct": coef["art_share"],
   }
   return (
-    f"<p>もののふの能力は 8 つ。旅立つときに、合計 {cfg['hero']['total']} をランダムに配る（もののふごとに決まり、変わらない）。"
-    "強くなるのは、町の道場で特性を、指南所で戦法を、護摩堂で禁呪を、祠で加護を身につけたときと、大物・主をはじめて討ったときだけ。</p>"
+    f"<p>もののふの能力は 8 つ。旅立つときに、合計 {cfg['hero']['total']} をランダムに配る（もののふごとに決まり、変わらない）。</p>"
     + guide_table(
       ("能力", "効き目"), [(escape(B.STAT_NAMES[k]), escape(STAT_TEXTS[k].format(**values))) for k in B.STATS]
     )
@@ -1476,21 +1490,22 @@ def guide_types(world: dict) -> str:
     for tid, t in types.items()
   ]
   return (
-    f"<p>能力の配分の例。もののふには型はなく、能力は合計 {cfg['hero']['total']} をランダムに配ったもの（1 つの能力は {cfg['hero']['stat_max']} まで。スキルの分は別）。"
-    f"物の怪・大物・主は、{len(cfg['types'])} つの型のどれか（物の怪には、物の怪の型の名前で出す）。"
-    "表の「型」の名前は、調練で試すもののふ（その型の配分のもののふ）の呼び名。"
-    f"物の怪・大物・主の能力の合計は、種類ごとに一律（{totals_text(world)}）。"
-    "物の怪は、その合計を、その敵の型の条件に合うまでランダムに配ったもの（同じ型でも敵ごとに違う）。"
-    '大物・主は、1 体ずつ決めた値（<a href="monsters.html">物の怪</a>のページ）。'
-    f"型の条件: 型の要の能力（配分の上位 2 つ）が、どちらも能力の上位 {rule['top']} つに入る。"
-    "合計が同じでも、配分によって手強い型・倒しやすい型が自然に出る。"
-    "型どうしの相性と、敵の型ごと・組み合わせごとの手強さは"
-    '<a href="training.html">調練</a>。</p>'
+    f"<p>能力の配分の {len(types)} つの例。<b>物の怪・大物・主は、どれかの型を持つ</b>。"
+    "もののふに型はなく、型の強さを調べるときの見本として、型ごとに名前を付けている。"
+    '型どうしの相性は<a href="training.html">調練</a>のページ。</p>'
     + guide_table(
       ("型", "物の怪の型", "要の能力", "戦い方", *(B.STAT_NAMES[k] for k in B.STATS), "合計"),
       type_rows,
       num=len(B.STATS) + 1,
       long=4,
+    )
+    + more(
+      html_list(
+        f"能力の合計は、もののふ {cfg['hero']['total']}（1 つの能力は {cfg['hero']['stat_max']} まで。スキルの分は別）・{totals_text(world)}。"
+        "合計が同じでも、配分によって手強い型・倒しやすい型が出る",
+        f"物の怪の能力は、その型の要の能力 2 つが、どちらも上位 {rule['top']} つに入るように、ランダムに配る（同じ型でも、物の怪ごとに違う）",
+        '大物・主の能力は、1 体ずつ決めてある（<a href="monsters.html">物の怪</a>のページ）',
+      )
     )
   )
 
@@ -1546,14 +1561,34 @@ def skills_traits(world: dict) -> str:
   cfg = world["season"]
   sk = cfg["skills"]
   return (
-    f"<p>特性は、能力を底上げするスキル。町の道場で、{sk['price']:,}文で 1 つ学ぶ（張り出しの回ごと（3 行動ごと）に 1 回。払っても旅籠 1 泊分のお金が残るときだけ。行動回数は使わない）。"
-    f"学べる特性の能力は、町の地方の能力（町の情報）か、もとの能力の高いほうから {cfg['dojo']['top']} つのどれかで、1 : {cfg['dojo']['top_weight']} の割合で高い能力になる（地方の能力が高い能力でもあれば、その能力が出やすい）。値は運しだいで、下の確率で出る（同じ吹き出しの中の値は、どれも同じ確率）。"
-    f"特性は {sk['size']} つまで持てる（同じ能力が重なってもよい）。{sk['size']} つに満たなければ、そのまま付ける。"
-    "埋まっていれば、今の自分と、今の特性 1 つずつと入れ替えた自分を調練で比べ、"
-    "いちばん高くなる 1 つと入れ替える（同じなら、上がる量の少ない特性と。どれと替えても強くならなければ、同じ能力で上がる量の少ない特性と入れ替え、それもなければ付けず、捨てる）。"
-    f'<a href="training.html">調練</a>の {len(cfg["types"])} つの型と {game.SWAP_TRIALS} 回ずつ戦わせ、勝つ割合の高いほうを選ぶ。'
-    "まだ覚えていない目標の戦法（戦法/禁呪）も、枠が空いていれば持っているつもりで戦わせる。"
-    "武具そのものはない。</p>" + skill_odds(world)
+    "<p>能力を底上げする。町の道場で学ぶ。</p>"
+    + guide_table(
+      ("項目", "決まり"),
+      [
+        ("値段", f"{sk['price']:,}文"),
+        ("持てる数", f"{sk['size']} つ（同じ能力が重なってもよい）"),
+        (
+          "上がる能力",
+          f"町のある地方ごとに決まった能力か、自分の得意な能力（もとの能力の高いほうから {cfg['dojo']['top']} つ）。得意な能力のほうが出やすい",
+        ),
+        ("上がる量", "運しだい（下の図。同じ吹き出しの中の値は、どれも同じ確率）"),
+        (
+          "埋まっていたら",
+          "強くなるときだけ、どれか 1 つと付け替える。同じ能力でより大きく上がるものなら、強さの差が出なくても替える",
+        ),
+      ],
+    )
+    + skill_odds(world)
+    + more(
+      html_list(
+        f"学ぶのは、張り出しの回（{game.auction_period(world)} 行動）ごとに 1 回まで。旅籠 1 泊分のお金が残るときだけ。行動回数は使わない",
+        f"地方の能力と得意な能力は、1 : {cfg['dojo']['top_weight']} の割合で出る。地方の能力が得意な能力でもあれば、その能力が出やすい",
+        f'強くなるかは、<a href="training.html">調練</a>の {len(cfg["types"])} つの型と {game.SWAP_TRIALS} 回ずつ戦わせて、勝つ割合で決める。'
+        "今の特性 1 つずつと入れ替えた自分を比べ、いちばん高くなる 1 つと替える（同じなら、上がる量の少ない特性と）",
+        "比べるときは、まだ覚えていない目標の戦法も、枠が空いていれば持っているつもりで戦わせる",
+        "どれとも替えなければ、学んだ特性は付けずに捨てる",
+      )
+    )
   )
 
 
@@ -1562,19 +1597,29 @@ def skills_tactics(world: dict) -> str:
   cfg = world["season"]
   tac = cfg["tactics"]
   return (
-    "<p>戦法は、能力を上げず、戦い方を変えるスキル。大物・主ごとに 1 つ決まっていて、その大物のいる町の指南所で覚える。"
-    f"主の戦法は{game.FORBIDDEN}と呼ばれ、大物の戦法より強い。{game.FORBIDDEN}は、その主の依頼を貼る町の{game.GOMADO}で授かる。"
-    f"枠は戦法 {tac['size']['elite']}・{game.FORBIDDEN} {tac['size']['boss']} で、はじめから空いている。"
-    f"その大物・主と同じ型の物の怪（どの地方・海域でもよい。大物・主は数えない）を、大物の戦法なら {tac['kills']['elite']} 体、"
-    f"主の禁呪なら {tac['kills']['boss']} 体倒していれば、"
-    f"その町の{game.SHINANJO}（{game.FORBIDDEN}なら{game.GOMADO}）で覚えられる（その大物・主を討っていなくてもよい）。"
-    f"お金は使わない。高札の張り出しの回（{game.auction_period(world)} 行動）ごとに 1 つまで。"
-    "枠が埋まっていれば、1 つずつ入れ替えた自分を比べ（特性と同じく、調練の型に勝つ割合）、強くなるときだけ入れ替える。"
-    f"大物・主をはじめて討つと、その型の要の能力 2 つが、大物なら +{tac['first_kill']['elite']}、"
-    f"主なら +{tac['first_kill']['boss']} 上がる（同じ相手は何度討っても 1 回。二つ名は変わらない）。"
-    "2 つ覚えられるときは、目標の戦法を先に覚える（目標でないものも、枠が空いていれば覚える）。</p>"
-    f"<p>目標の戦法は、もののふごとに {tac['size']['elite']} つ。もとの能力だけで調練の型と戦わせ、勝つ割合がいちばん高くなる大物の戦法を 1 つずつ選んで決める（変わらない）。"
-    "入れ替えて強くなるなら、目標の戦法でなくても入れ替える。</p>"
+    f"<p>能力は上げず、戦い方を変える。大物が 1 つずつ持つ技が<b>戦法</b>、主が 1 つずつ持つ技が<b>{game.FORBIDDEN}</b>で、{game.FORBIDDEN}のほうが強い。</p>"
+    + guide_table(
+      ("項目", "戦法", game.FORBIDDEN),
+      [
+        ("覚える場所", f"その大物のいる町の{game.SHINANJO}", f"その主の依頼を貼る町の{game.GOMADO}"),
+        ("条件", *(f"同じ型の物の怪を {tac['kills'][k]} 体倒す" for k in ("elite", "boss"))),
+        ("持てる数", *(f"{tac['size'][k]} つ" for k in ("elite", "boss"))),
+      ],
+      both=True,
+    )
+    + "<p>その大物・主を討っていなくても覚えられる。お金は使わない。埋まっていたら、強くなるときだけ入れ替える。</p>"
+    + more(
+      html_list(
+        "倒した数は、どの地方・海域の物の怪でも数える。大物・主は数えない",
+        f"覚えるのは、高札の張り出しの回（{game.auction_period(world)} 行動）ごとに 1 つまで",
+        f"<b>目標の戦法</b>は、もののふごとに {tac['size']['elite']} つ。もとの能力だけで調練の型と戦わせ、勝つ割合がいちばん高くなる大物の戦法を 1 つずつ選んで決める（変わらない）",
+        "2 つ覚えられるときは、目標の戦法を先に覚える。目標でないものも、枠が空いているか、入れ替えて強くなるなら覚える",
+        "入れ替えるかは、特性と同じように、調練の型に勝つ割合で決める",
+        f"大物・主をはじめて討つと、その型の要の能力 2 つが上がる（大物 +{tac['first_kill']['elite']}・主 +{tac['first_kill']['boss']}）。"
+        "同じ相手は何度討っても 1 回だけ。二つ名は変わらない",
+      )
+    )
+    + "<p><b>効き</b>は、持ち主の能力で決まる（どの能力かは、表の「効き」のとおり）。</p>"
     + guide_table(
       ("戦法/禁呪", "町", "大物・主", "型", "要る数", "効き"),
       [
@@ -1590,7 +1635,6 @@ def skills_tactics(world: dict) -> str:
         if (foe := game.tactic_foe(world, tid))
       ],
     )
-    + '<p class="note">効きは、持ち主の能力で決まる（どの能力かは、表の「効き」のとおり）。</p>'
   )
 
 
@@ -1604,15 +1648,27 @@ def skills_blessings(world: dict) -> str:
     (r["name"], rid in opened) for rid, r in [*world["areas"].items(), *world["seas"].items()] if rid not in bl["list"]
   ]  # 加護のない地方・海域
   return (
-    "<p>加護は、地方・海域ごとに 1 つ決まっていて、能力は上げず、戦いの初めから数えて "
-    f"{B.BOON_PERIOD:g} 秒ごとに 1 度発動するスキル（回数の上限はない）。中身は、その地方・海域の道場の能力に沿っていて、"
-    f"効きは、持ち主のその能力が {B.BOON_BASE:g} を超えるぶんに比例する（{B.BOON_BASE:g} 以下なら効かない。"
-    "その能力が特徴のもののふほどよく効く）。「次の一撃」「次に受ける一撃」の効きは、発動のあとの 1 回だけに効き、重ねて貯めない。"
-    f"その地方・海域の物の怪を {bl['kills']} 体倒していれば、その加護の祠のある町に着いたときに受ける"
-    "（祠は地方・海域ごとに 1 つ。祠のない地方・海域の加護は、まだ受けられない）。"
-    f"お金は使わない。高札の張り出しの回ごとに 1 つまで。持てるのは {bl['size']} つまでで、枠は最初から空いている。"
-    "埋まっていれば、今の自分と、加護を 1 つずつ入れ替えた自分を比べ、調練の型に勝つ割合がいちばん高くなる 1 つと入れ替える。"
-    "どれと替えても強くならなければ受けない（特性・戦法/禁呪・加護が変わるまでは、もう一度は試さない。入れ替えて外した加護も同じ）。</p>"
+    f"<p>戦いの間、{B.BOON_PERIOD:g} 秒ごとに 1 度効く。能力は上げない。地方・海域ごとに 1 つある。</p>"
+    + guide_table(
+      ("項目", "決まり"),
+      [
+        ("受ける場所", "その加護の祠のある町（祠は地方・海域ごとに 1 つ）"),
+        ("条件", f"その地方・海域の物の怪を {bl['kills']} 体倒す"),
+        ("持てる数", f"{bl['size']} つ"),
+        (
+          "効き",
+          f"その地方・海域の道場の能力が、{B.BOON_BASE:g} を超えるぶんだけ強くなる（{B.BOON_BASE:g} 以下なら効かない）",
+        ),
+        ("埋まっていたら", "強くなるときだけ入れ替える"),
+      ],
+    )
+    + more(
+      html_list(
+        f"お金は使わない。受けるのは、高札の張り出しの回（{game.auction_period(world)} 行動）ごとに 1 つまで",
+        f"戦いの初めから数えて {B.BOON_PERIOD:g} 秒ごとに発動する（回数の上限はない）。「次の一撃」「次に受ける一撃」の効きは、発動のあとの 1 回だけで、重ねて貯めない",
+        "入れ替えるかは、特性と同じように、調練の型に勝つ割合で決める。受けなかった加護と、入れ替えて外した加護は、特性・戦法/禁呪・加護が変わるまで試さない",
+      )
+    )
     + guide_table(
       ("加護", "地方・海域", "道場の能力", "効き", "祠のある町"),
       [
@@ -1682,205 +1738,118 @@ def urgent_text(world: dict) -> str:
   return f"{low}〜{high}" if low < high else f"{low}"
 
 
-def guide_quests(world: dict) -> str:
-  """手引きの「依頼」。"""
-  cfg = world["season"]
-  dv = world.get("deliveries") or {}
-  dangers = "・".join(f"{d['power']:g} 倍" for d in dv.get("dangers", []))
-  qr = world["quest_reward"]
-  quest_rows = [
-    (
-      "糶",
-      f"高札は 1 日 {game.postings_per_day(world)} 回（{hours_text(posting_hours(world))}）張り出す"
-      "（はがす・空いた枠に貼る）。"
-      "依頼は、行動のたびに、その前の糶で、町にいて依頼を持たないもののふが一斉に選ぶ（町に戻ったら、次の行動で受けられる。その行動で旅籠か野宿で休むもののふは、糶に出ない）。"
-      "どのもののふも高札から 1 つ希望を出し、"
-      "重なった依頼はくじで決める。外れたもののふは、残りの依頼から選び直す。最後まで外れたもののふは、となりの町のうち、依頼の余っている町へ旅に出る",
-    ),
-    (
-      "討伐",
-      f"町から狩り場への移動 {game.HUNT_TRIP} ＋ 討伐 1 行動。討伐では目当ての物の怪と続けて戦う。"
-      "目当ての数を倒したら達成で、報酬を受け取り、すぐに町へ戻る。"
-      "逃げられ続けると、あきらめて失敗になる",
-    ),
-    ("配達", f"届け先の町へ荷を運ぶ。危ない荷を運んでいる間は、道の物の怪が強い（能力 {escape(dangers)}）"),
-    (
-      "護衛",
-      "人を、ほかの町まで送る。道のりは配達と同じで、隣町より先のこともある。荷はないが、物の怪に出会いやすい（割合は「旅」の表）",
-    ),
-    (
-      "途中の町",
-      f"配達・護衛の途中で寄った町では、丸薬を買い足し、生命が最大生命の {cfg['prep']['inn_below']:.0%} を下回っていたら休んでから進む",
-    ),
-    (
-      "緊急依頼",
-      f"旅や散策の途中で、急に頼まれる討伐。その場で物の怪 {urgent_text(world)} 体と続けて戦い、その 1 行動で終わる。"
-      f"報酬は、同じ数の討伐の依頼の {cfg['urgent']['reward_rate']:.0%}。"
-      f"生命が最大生命の {cfg['prep']['hunt_below']:.0%} を下回っていれば見送る。達成・失敗は、討伐の依頼と同じく数える",
-    ),
-    (
-      "報酬",
-      f"お金（文）。討伐は {qr['action'] * game.HUNT_PAY:g} ＋ {qr['kill']:g} × 倒す数、"
-      f"配達は {qr['action']:g} × 行動回数（距離）× 危なさの倍率、護衛は {qr['escort']:g} × 行動回数（距離）",
-    ),
-    (
-      "依頼の失敗",
-      "報酬はもらえない。高札の依頼は次の行動の糶の前に、受付中に戻る（大物・主は戻らず、次の張り出しではがす）",
-    ),
-    (
-      "長くいた町",
-      f"すぐ覚えられる戦法/禁呪・加護がほかの町にあれば、待たずに旅に出る。なければ、町に着いてから、高札が {cfg['stay_periods']} 回張り出されたら、依頼を受けず、となりの町へ旅に出る"
-      "（その張り出しの回に依頼から帰ってきたばかりなら、旅に出るのは次の回）",
-    ),
-    ("依頼の選び方", "行動指針のとおり（大物・主 → 集めたい型の討伐 → 1 行動あたりのお金のよい依頼）"),
-    (
-      "旅の行き先",
-      "すぐ覚えられる戦法/禁呪・加護があれば、その町にいちばん近づくとなりの町へ向かう。なければ、受けられる依頼がなくて出る旅では、"
-      "となりの町のうち、依頼の余り（受付中の依頼の数から、いる人・向かっている人の数を引いたもの）がいちばん多い町へ向かう。"
-      "余りが同じときと、長くいた町を出る旅では、まだ覚えていない目標の戦法を"
-      f"覚えられる町（{game.SHINANJO}）を、みな覚えていれば、枠の空いている戦法/禁呪の町（{game.SHINANJO}・{game.GOMADO}）を、同じように目指す"
-      "（それもなければ、また、その町にいれば、となりの町のどれか）",
-    ),
-  ]
-  for kind in ("elite", "boss"):
-    pc = game.party_cfg(world, kind)
-    who = cfg["combat"]["standards"][kind]["name"]
-    posted = (
-      f"{who}のいる町に、その{who}が貼られていなければ（受けられている間も含む）、張り出しのたびに {pc['post_chance']:.0%} の割合で貼る"
-      f"（受付は張り出し {cfg['quest_open_days']} 回まで）"
-      if kind == "elite"
-      else f"主のいる地方で大物が {pc['wake_after']} 体討たれると、主が目覚めて（何体もいる地方では、長く眠っているほうから）、主の町に貼る"
-      f"（受付は張り出し {pc['open_days']} 回まで）"
-    )
-    quest_rows.append(
+def guide_intro(world: dict) -> str:
+  """手引きの「はじめに」: どんなゲームか（#921）。"""
+  return html_list(
+    f"{len(store.load_roster(world))} 人のもののふが、自分で考えて諸国を旅するゲーム。<b>操作はなく、見て楽しむ</b>",
+    "町で依頼を受け、物の怪を倒し、お金とスキルを得て強くなる",
+    "町を脅かす<b>大物</b>や、地方の<b>主</b>に 1 人で挑む",
+    f"毎日の総当たりで番付を決め、{world['season']['season_days']} 日（1 シーズン）の勝ち数で順位を競う",
+  )
+
+
+def guide_day(world: dict) -> str:
+  """手引きの「1 日の流れ」。"""
+  return guide_table(
+    ("いつ", "すること"),
+    [
+      (hours_text(posting_hours(world)), "町の高札の依頼を貼り替える（張り出し）"),
       (
-        who,
-        f"{posted}。1 人で挑む。"
-        f"受付中なら、町にいて依頼を持たないもののふが、みな糶の最初のくじで望む（勝てる見込みは考えない）。何人もいれば、くじで 1 人に決める"
-        "（くじに外れた人は、ほかの依頼を選び直す）。"
-        f"同じ町に大物と主が両方貼られていれば、試しに {game.BID_TRIALS} 回ずつ戦わせて（今の生命と能力で。生命は減らない）、勝つ割合の高いほうを望む。"
-        f"{steps_text(pc['steps'])}{trail_text(world) if kind == 'boss' else ''}。行きは、ほかの道と同じく 1 行動ごとに道の出来事が起きる"
-        f"（{'霊場への山道' if kind == 'boss' else '町から出る道の 1 つ'}の物の怪）。"
-        f"戦いは、そのときの生命で挑む（{who}の生命は満タン）。{who}は、自分の{'禁呪' if kind == 'boss' else '戦法'}を使う。"
-        f"挑めるのは 1 回だけで、勝っても負けても（行きの道で力尽きても）、次の張り出しではがす。終わったら、すぐに町へ戻る。"
-        f"報酬は {pc['reward']['gold']}文",
-      )
-    )
-  return guide_table(("場面", "どうなるか"), quest_rows)
+        f"{FIRST_ACTION_HOUR} 時から {game.SLOT_HOURS} 時間ごと",
+        f"もののふが 1 回ずつ行動する（1 日 {world['season']['actions_per_day']} 回）",
+      ),
+      ("2 時", "全員が総当たりで戦い、番付を決める"),
+    ],
+  )
 
 
 def guide_policy(world: dict) -> str:
-  """手引きの「行動指針」（#749）。"""
+  """手引きの「行動の決め方」: 1 回の行動の順番と、依頼の選び方（#749・#921）。"""
   cfg = world["season"]
-  prep, tac = cfg["prep"], cfg["tactics"]
-  aims = [
+  prep = cfg["prep"]
+  rows = [
     (
-      "挑む",
-      "町に大物・主の依頼が出ていれば、勝てる見込みに関係なく挑む。"
-      f"ただし、生命が最大生命の {prep['inn_below']:.0%} を下回っていれば、先に休む",
+      "依頼の決め方",
+      "行動のたびに、その前に、町にいて依頼を持たない全員が、高札から 1 つずつ希望を出す（糶）。重なった依頼は、くじで決める。外れたら、残りの依頼から選び直す。"
+      "町に戻ったら、次の行動から受けられる。その行動で休むもののふは、糶に出ない",
     ),
     (
-      "集める",
-      "覚えたい戦法/禁呪に討伐の数が足りない型の討伐を受ける（数の多いものから）。"
-      "先に目標の戦法（「戦法/禁呪」）、みな覚えたら、枠の空いている戦法/禁呪",
-    ),
-    ("育てる", "どちらもなければ、1 行動あたりのお金がいちばんよい依頼を受ける。お金は、道場で特性を学ぶのに使う"),
-  ]
-  return (
-    "<p>もののふは、強くなることを目指して動く。町で依頼を選ぶときは、上から順に見て、最初に当てはまるものを望む。</p>"
-    + guide_table(("順", "選び方"), aims)
-    + f"<p>生命が最大生命の {prep['hunt_below']:.0%} を下回っていれば、{prep['hunt_count']} 体より多い討伐と、護衛は避ける（ほかに依頼がなければ受ける）。"
-    f"型の討伐の数（戦法 {tac['kills']['elite']} 体・{game.FORBIDDEN} {tac['kills']['boss']} 体）や、"
-    f"地方・海域の討伐の数（加護 {cfg['blessings']['kills']} 体）がそろったら、依頼を受けずに、覚えられる町へ向かう。</p>"
-  )
-
-
-def guide_travel(world: dict) -> str:
-  """手引きの「旅」。"""
-  cfg = world["season"]
-
-  names = {"battle": "物の怪", "nothing": "なし", "urgent": "緊急依頼"}
-  doing = {"hunt": "討伐・大物・主", "travel": "旅・散策", "deliver": "配達", "escort": "護衛"}
-
-  def share(table_: dict, key: str) -> str:
-    return f"{table_.get(key, 0) / sum(table_.values()):.0%}" if table_.get(key) else "—"
-
-  events = guide_table(
-    ("道中", *names.values()),
-    [(what, *(share(cfg["road_events"][k], e) for e in names)) for k, what in doing.items()],
-  )
-  days = cfg["season_days"]
-  travel_rows = [
-    (
-      "シーズン",
-      f"{days} 日を 1 シーズンとする。順位は、その {days} 日の総当たりの勝ち数で決まる（同じなら、最後の番付が上の人が上）。"
-      f"{days} 日目の番付と行動が終わると、朝 {game.DAY_START_HOUR} 時から次のシーズンが始まる。"
-      "お金・丸薬・特性・戦法/禁呪・加護は引き継ぐ。討伐の数とそのほかの成績、はじめて討った大物・主の分の能力の伸びは 0 に戻り、"
-      "生命を満タンにして最初の町から始める",
-    ),
-    ("1 日", f"{cfg['actions_per_day']} 回行動する（{FIRST_ACTION_HOUR} 時から {game.SLOT_HOURS} 時間ごとに 1 回）"),
-    (
-      "散策",
-      "町で依頼を受けず、旅にも出ないとき（糶に出ていなかった・"
-      "長くいた町を離れるのを次の張り出しの回にする）は、町の周りを散策する（出来事の割合は、旅と同じ）",
+      "休む",
+      f"依頼を持っていないときと、配達・護衛の途中の町で、生命が最大生命の {prep['inn_below']:.0%} を下回っていたら休む。"
+      "討伐と、大物・主に向かう途中では休まない",
     ),
     (
-      "お金",
-      "単位は文。どの町でも使える。依頼の報酬で入り、道場・旅籠・丸薬に使うと減る。物の怪を倒しても、お金は入らない",
+      "無理をしない",
+      f"生命が最大生命の {prep['hunt_below']:.0%} を下回っていれば、{prep['hunt_count']} 体より多い討伐と、護衛は避ける（ほかに依頼がなければ受ける）",
+    ),
+    ("覚えたい戦法", "先に目標の戦法。みな覚えたら、枠の空いている戦法/禁呪。倒した数の多い型から集める"),
+    (
+      "長くいた町",
+      f"町に着いてから、高札が {cfg['stay_periods']} 回張り出されたら、依頼を受けず、となりの町へ旅に出る"
+      "（その張り出しの回に依頼から帰ってきたばかりなら、旅に出るのは次の回）",
     ),
     (
-      "丸薬",
-      f"町に着くと、どの町の店でも {cfg['potion']['price']}文で、{cfg['potion']['keep']} つになるまで買う（旅籠 1 泊分のお金は残す）。"
-      f"物の怪との戦いのあと、生命が最大生命の {cfg['prep']['potion_below']:.0%} を下回っていたら 1 つ使い、"
-      f"最大生命の {cfg['potion']['heal_rate']:.0%} 戻る（行動回数は使わない。戦いの中や、大物・主との戦いでは使わない）",
+      "旅の行き先",
+      "すぐ覚えられる戦法/禁呪・加護があれば、その町に近づくとなりの町。"
+      "受けられる依頼がなくて出る旅では、となりの町のうち、依頼の余り（受付中の依頼の数から、いる人・向かっている人の数を引いたもの）がいちばん多い町。"
+      "余りが同じときと、長くいた町を出る旅では、まだ覚えていない目標の戦法の町、"
+      "みな覚えていれば、枠の空いている戦法/禁呪の町に近づく。それもなければ、となりの町のどれか",
     ),
+    ("散策", "町で依頼を受けず、旅にも出ないときは、町の周りを散策する（出来事の割合は、旅と同じ）"),
     (
-      "旅籠",
-      f"依頼を持っていないときと、配達・護衛の途中の町で、生命が最大生命の {cfg['prep']['inn_below']:.0%} を下回っていたら、"
-      f"休む。{cfg['inn']['price']}文で旅籠に泊まれば、1 行動で生命が全回復する。"
-      f"お金が足りなければ野宿で、1 行動で最大生命の {cfg['rest_heal_rate']:.0%} 回復",
-    ),
-    (
-      "力尽きた",
-      "最後に寄った町で、生命 1 で目を覚ます（お金・特性・戦法は減らない）。受けていた依頼は失敗になる。"
-      "次の行動から、また動く（まず旅籠か野宿で休む）",
+      "町に着いたら",
+      "依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 指南所で戦法を覚える・護摩堂で禁呪を授かる → 祠で加護を受ける、の順にする（どれも行動回数は使わない）",
     ),
   ]
   return (
-    "<p>道を 1 行動進むごとに、道中でしていること（受けている依頼）に合わせて、次の割合で出来事が起きる。</p>"
-    + events
-    + "<p>「物の怪」は、その道に出る 1 体との戦い。「緊急依頼」は、その場で終わる小さな討伐（「依頼」の「緊急依頼」）。宝箱やお金は落ちていない。</p>"
-    + guide_table(("場面", "どうなるか"), travel_rows)
+    "<p>行動のたびに、上から順に見て、最初に当てはまることをする。</p>"
+    + html_list(
+      "<b>道の途中</b>なら、次の町へ進む（生命が減っても引き返さない）",
+      f"<b>生命が {prep['inn_below']:.0%} を下回っていたら</b>、町で休む",
+      "依頼を持っていなくて、<b>すぐ覚えられる戦法/禁呪・加護がほかの町にあれば</b>、そこへ向かう",
+      "<b>依頼を受けて進める</b>。終わったら町へ戻る",
+      "<b>受けられる依頼がなければ</b>、となりの町へ旅に出る",
+      tag="ol",
+    )
+    + "<p>依頼は、次の順で選ぶ。</p>"
+    + html_list(
+      "<b>大物・主</b>の依頼（勝てる見込みに関係なく挑む）",
+      "<b>覚えたい戦法/禁呪</b>に、倒した数が足りない型の討伐",
+      "<b>お金</b>が、1 行動あたりでいちばん多くもらえる依頼",
+      tag="ol",
+    )
+    + more(guide_table(("場面", "どうなるか"), rows))
   )
 
 
-def guide_skills(world: dict) -> str:
-  """手引きの「スキル」: 種類ごとのあらまし（説明と一覧はスキルのページ。#823）。"""
+def guide_grow(world: dict) -> str:
+  """手引きの「強くなり方」: スキルの種類ごとのあらまし（くわしい説明と一覧はスキルのページ。#823・#921）。"""
   cfg = world["season"]
   sk, tac, bl = cfg["skills"], cfg["tactics"], cfg["blessings"]
   return (
-    '<p>もののふが身につけるもの。4 種類ある。説明と一覧、強さのシミュレーションは<a href="skills.html">スキル</a>のページ。</p>'
+    "<p>もとの能力は旅立つときに決まり、変わらない。強くなるのは、<b>スキル</b>を身につけたときと、大物・主をはじめて討ったときだけ。"
+    'スキルのくわしい決まりと一覧は<a href="skills.html">スキル</a>のページ。</p>'
     + guide_table(
-      ("種類", "中身", "身につける場所", "条件", "持てる数"),
+      ("スキル", "中身", "場所", "条件", "持てる数"),
       [
-        ("特性", "能力を底上げする", "町の道場", f"{sk['price']:,}文", f"{sk['size']}"),
+        ("特性", "能力が上がる", "町の道場", f"{sk['price']:,}文", f"{sk['size']}"),
         (
           "戦法",
-          "戦い方を変える",
+          "戦い方が変わる",
           f"大物のいる町の{game.SHINANJO}",
           f"同じ型の物の怪を {tac['kills']['elite']} 体倒す",
           f"{tac['size']['elite']}",
         ),
         (
           game.FORBIDDEN,
-          "戦い方を変える（戦法より強い）",
+          "戦い方が変わる（戦法より強い）",
           f"主の依頼を貼る町の{game.GOMADO}",
           f"同じ型の物の怪を {tac['kills']['boss']} 体倒す",
           f"{tac['size']['boss']}",
         ),
         (
           "加護",
-          f"戦いの間、{B.BOON_PERIOD:g} 秒ごとに発動する",
+          f"戦いの間、{B.BOON_PERIOD:g} 秒ごとに効く",
           "町の祠",
           f"その地方・海域の物の怪を {bl['kills']} 体倒す",
           f"{bl['size']}",
@@ -1888,62 +1857,162 @@ def guide_skills(world: dict) -> str:
       ],
       num=1,
     )
+    + f"<p>大物・主を<b>はじめて討つ</b>と、その型の要の能力 2 つが上がる（大物 +{tac['first_kill']['elite']}・主 +{tac['first_kill']['boss']}）。</p>"
   )
 
 
-def guide_flow(world: dict) -> str:
-  """手引きの「流れ」。"""
+def guide_quests(world: dict) -> str:
+  """手引きの「依頼」。"""
   cfg = world["season"]
-  sk, tac = cfg["skills"], cfg["tactics"]
-  prep, party = cfg["prep"], cfg["combat"]["party"]
-  act_steps = [
-    "道の途中なら、次の町へ進む（生命が減っても引き返さない）",
-    f"依頼を持っていなくて、生命が最大生命の {prep['inn_below']:.0%} を下回っていたら、旅籠か野宿で休む",
-    "依頼を持っていなければ、行動の前の糶で決まった依頼を受ける（行動回数は使わない）。"
-    "受けられる依頼がなければ、となりの町へ旅に出るか、町の周りを散策する",
-    f"配達・護衛の途中の町にいて、生命が最大生命の {prep['inn_below']:.0%} を下回っていたら、休む",
-    "依頼を進める（討伐・大物・主・配達・護衛）。終わったら、町へ戻る",
-  ]
-  grow_steps = [
-    "依頼の報酬で、お金（文）をためる",
-    f"町の道場で、{sk['price']:,}文で特性を学ぶ（持てるのは {sk['size']} つまで。埋まったら、強くなるときか、同じ能力でより大きく上がる特性のときに付け替える）",
-    f"町に出ていれば、大物の依頼に 1 人で挑む。はじめて討つと、その型の要の能力 2 つが +{tac['first_kill']['elite']} 上がる",
-    f"大物と同じ型の物の怪を {tac['kills']['elite']} 体倒していれば、大物のいる町の指南所で、その大物の戦法を覚える（{tac['size']['elite']} つまで。"
-    "埋まったら、強くなるときだけ入れ替える。その大物を討っていなくてもよい）",
-    f"主のいる地方で大物が {party['boss']['wake_after']} 体討たれると、主が目覚めて、主の依頼が貼られる",
-    f"町に出ていれば、主の依頼に 1 人で挑む。主と同じ型の物の怪を {tac['kills']['boss']} 体倒していれば（主を討っていなくてもよい）、"
-    f"主の依頼を貼る町の{game.GOMADO}で、主の{game.FORBIDDEN}を授かる（{tac['size']['boss']} つまで。はじめて主を討つと、その型の要の能力 2 つが +{tac['first_kill']['boss']} 上がる）",
-    f"地方・海域の物の怪を {cfg['blessings']['kills']} 体倒していれば、その加護の祠のある町で、加護を受ける"
-    f"（{cfg['blessings']['size']} つまで）",
+  dangers = "・".join(f"{d['power']:g} 倍" for d in (world.get("deliveries") or {}).get("dangers", []))
+  qr = world["quest_reward"]
+  return guide_table(
+    ("依頼", "すること", "報酬（文）"),
+    [
+      (
+        "討伐",
+        "狩り場へ行き、目当ての物の怪を決まった数だけ倒す",
+        f"{qr['action'] * game.HUNT_PAY:g} ＋ {qr['kill']:g} × 倒す数",
+      ),
+      (
+        "配達",
+        "ほかの町へ荷を運ぶ。危ない荷ほど、道の物の怪が強い",
+        f"{qr['action']:g} × 行動回数（距離）× 危なさの倍率",
+      ),
+      ("護衛", "人をほかの町まで送る。物の怪に出会いやすい", f"{qr['escort']:g} × 行動回数（距離）"),
+      (
+        "緊急依頼",
+        f"旅や散策の途中で急に頼まれる討伐（{urgent_text(world)} 体）。その行動で終わる",
+        f"同じ数の討伐の {cfg['urgent']['reward_rate']:.0%}",
+      ),
+    ],
+  ) + more(
+    html_list(
+      f"討伐は、町から狩り場への移動 {game.HUNT_TRIP} ＋ 討伐 1 行動。目当ての数を倒したら報酬を受け取り、すぐに町へ戻る。逃げられ続けると、あきらめて失敗になる",
+      f"危ない荷を運んでいる間は、道の物の怪の能力が上がる（{escape(dangers)}）",
+      "護衛の道のりは配達と同じで、隣町より先のこともある",
+      f"緊急依頼は、生命が最大生命の {cfg['prep']['hunt_below']:.0%} を下回っていれば見送る。達成・失敗は、討伐と同じく数える",
+      "失敗すると、報酬はもらえない。高札の依頼は次の行動の糶の前に、受付中に戻る（大物・主は戻らず、次の張り出しではがす）",
+    )
+  )
+
+
+def guide_foes(world: dict) -> str:
+  """手引きの「大物と主」: 違いを左右に並べる（#921）。"""
+  cfg = world["season"]
+  kinds = ("elite", "boss")
+  pc = {k: game.party_cfg(world, k) for k in kinds}
+  first = cfg["tactics"]["first_kill"]
+  return (
+    "<p>どちらも 1 人で挑む。挑めるのは 1 つの依頼に 1 回だけで、勝っても負けても、次の張り出しではがす。</p>"
+    + guide_table(
+      ("項目", "大物", "主"),
+      [
+        (
+          "いつ貼られるか",
+          f"張り出しのたびに {pc['elite']['post_chance']:.0%} の割合",
+          f"その地方の大物が {pc['boss']['wake_after']} 体討たれ、主が目覚めたとき",
+        ),
+        ("受付", f"張り出し {cfg['quest_open_days']} 回まで", f"張り出し {pc['boss']['open_days']} 回まで"),
+        ("かかる行動", *(steps_text(pc[k]["steps"]) for k in kinds)),
+        ("能力の合計", *(f"{cfg['combat']['standards'][k]['total']:g}" for k in kinds)),
+        ("使う技", "自分の戦法", f"自分の{game.FORBIDDEN}"),
+        ("報酬", *(f"{pc[k]['reward']['gold']}文" for k in kinds)),
+        ("はじめて討つと", *(f"要の能力 2 つが +{first[k]}" for k in kinds)),
+      ],
+      both=True,
+    )
+    + more(
+      html_list(
+        "町にいて依頼を持たないもののふは、みな糶の最初のくじで望む。何人もいれば、くじで 1 人に決め、外れた人はほかの依頼を選び直す",
+        f"同じ町に大物と主が両方貼られていれば、試しに {game.BID_TRIALS} 回ずつ戦わせて（今の生命と能力で。生命は減らない）、勝つ割合の高いほうを望む",
+        "行きの道でも、ほかの道と同じように物の怪に出会う。道で力尽きても、挑んだことになる",
+        "戦いは、そのときの生命で挑む（相手の生命は満タン）。終わったら、すぐに町へ戻る",
+        "大物は、もう貼られていれば（受けられている間も含む）、重ねて貼らない",
+        "主が何体もいる地方では、長く眠っているほうから目覚める",
+        *([f"霊場への山道の行動回数{trails}"] if (trails := trail_text(world)) else []),
+      )
+    )
+  )
+
+
+def guide_travel(world: dict) -> str:
+  """手引きの「旅」。"""
+  cfg = world["season"]
+  potion, prep = cfg["potion"], cfg["prep"]
+
+  names = {"battle": "物の怪", "nothing": "なし", "urgent": "緊急依頼"}
+  doing = {"hunt": "討伐・大物・主", "travel": "旅・散策", "deliver": "配達", "escort": "護衛"}
+
+  def share(table_: dict, key: str) -> str:
+    return f"{table_.get(key, 0) / sum(table_.values()):.0%}" if table_.get(key) else "—"
+
+  rows = [
+    ("お金", "単位は文。依頼の報酬で入り、道場・旅籠・丸薬に使う。物の怪を倒しても入らない"),
+    (
+      "丸薬",
+      f"町で {potion['price']}文。{potion['keep']} つまで持つ。物の怪との戦いのあと、生命が最大生命の {prep['potion_below']:.0%} を下回っていたら 1 つ使い、"
+      f"最大生命の {potion['heal_rate']:.0%} 戻る",
+    ),
+    (
+      "旅籠",
+      f"{cfg['inn']['price']}文で、1 行動で生命が全回復する。お金が足りなければ野宿で、最大生命の {cfg['rest_heal_rate']:.0%} 戻る",
+    ),
+    (
+      "力尽きた",
+      "最後に寄った町で、生命 1 で目を覚ます。お金・スキルは減らない。受けていた依頼は失敗になる。次の行動から、また動く（まず旅籠か野宿で休む）",
+    ),
   ]
   return (
-    "<p>1 回の行動では、上から順に見て、最初に当てはまることをする（依頼を受けるなど、行動回数を使わないことは、したあと続けて次を見る）。"
-    f"張り出しの時刻（{hours_text(posting_hours(world))}）なら、行動の前に高札を貼り替える。行動のたびに、その前の糶で依頼の受け手を決める。</p>"
-    + "<ol>"
-    + "".join(f"<li>{escape(t)}</li>" for t in act_steps)
-    + "</ol>"
-    + "<p>町に着いたら、依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 指南所で戦法を覚える・護摩堂で禁呪を授かる → 祠で加護を受ける、の順にする（どれも行動回数は使わない）。</p>"
-    + "<p>育ち方（能力は旅立ちのときに決まり、強くなるのは、スキルを身につけたときと、大物・主をはじめて討ったときだけ）:</p>"
-    + "<ol>"
-    + "".join(f"<li>{escape(t)}</li>" for t in grow_steps)
-    + "</ol>"
+    guide_table(("もの・こと", "どうなるか"), rows)
+    + "<p>道を 1 行動進むごとに、していること（受けている依頼）に合わせて、次の割合で出来事が起きる。</p>"
+    + guide_table(
+      ("道中", *names.values()),
+      [(what, *(share(cfg["road_events"][k], e) for e in names)) for k, what in doing.items()],
+    )
+    + more(
+      html_list(
+        "「物の怪」は、その道に出る 1 体との戦い",
+        f"丸薬は、町に着くと、どの町でも {potion['keep']} つになるまで買い足す（旅籠 1 泊分のお金は残す）",
+        "丸薬を使っても、行動回数は減らない。戦いの中や、大物・主との戦いでは使わない",
+      )
+    )
   )
 
 
-GUIDE_CARDS = (  # 手引きの項目（出す順）と、中身を作る関数
-  ("流れ", guide_flow),
-  ("行動指針", guide_policy),
+def guide_season(world: dict) -> str:
+  """手引きの「シーズン」（#894）。"""
+  days = world["season"]["season_days"]
+  return (
+    f"<p>{days} 日で 1 シーズン。順位は、総当たりの勝ち数で決まる（同じなら、最後の番付が上の人が上）。"
+    f"{days} 日目の番付と行動が終わると、朝 {game.DAY_START_HOUR} 時に、最初の町から次のシーズンが始まる。</p>"
+    + guide_table(
+      ("次のシーズンに", "もの"),
+      [
+        ("引き継ぐ", "お金・丸薬・特性・戦法/禁呪・加護"),
+        ("はじめに戻る", "倒した数とそのほかの成績、はじめて討った大物・主の分の能力の伸び、居場所、生命（満タン）"),
+      ],
+    )
+  )
+
+
+GUIDE_CARDS = (  # 手引きの項目（出す順）と、中身を作る関数。前半は遊びのあらまし、後半は戦いの仕様（#921）
+  ("はじめに", guide_intro),
+  ("1 日の流れ", guide_day),
+  ("行動の決め方", guide_policy),
+  ("強くなり方", guide_grow),
+  ("依頼", guide_quests),
+  ("大物と主", guide_foes),
+  ("旅", guide_travel),
+  ("シーズン", guide_season),
   ("能力", guide_stats),
   ("型", guide_types),
-  ("スキル", guide_skills),
   ("戦いの決まり", guide_rules),
-  ("依頼", guide_quests),
-  ("旅", guide_travel),
 )
 
 
 def build_guide(world: dict) -> str:
-  """手引き: 能力・型・スキルのあらまし・戦いの決まり・旅の決まりの説明（値は world/ から）。"""
+  """手引き: 遊びのあらまし・依頼・旅・能力・型・戦いの決まりの説明（値は world/ から。細かい決まりは畳む）。"""
   cards = [(title, make(world)) for title, make in GUIDE_CARDS]
   nav = page_nav([(f"g{i}", h) for i, (h, _) in enumerate(cards)])
   body = (

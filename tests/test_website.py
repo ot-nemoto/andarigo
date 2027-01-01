@@ -683,8 +683,9 @@ class PagesTest(unittest.TestCase):
     self.assertIn("目標の戦法: 鉄壁・鼓舞・連撃・呪縛", text)
     guide = website.build_guide(WORLD) + website.build_skills(WORLD)
     dojo = WORLD["season"]["dojo"]
-    self.assertIn(f"もとの能力の高いほうから {dojo['top']} つのどれかで、1 : {dojo['top_weight']} の割合", guide)
-    self.assertIn("目標の戦法は、もののふごとに 4 つ", guide)
+    self.assertIn(f"もとの能力の高いほうから {dojo['top']} つ）", guide)
+    self.assertIn(f"地方の能力と得意な能力は、1 : {dojo['top_weight']} の割合で出る", guide)
+    self.assertIn("<b>目標の戦法</b>は、もののふごとに 4 つ", guide)
     pages = (
       guide + html + text + website.build_heroes(WORLD, entries, today) + website.build_ranking(WORLD, entries, today)
     )
@@ -1029,7 +1030,7 @@ class PagesTest(unittest.TestCase):
     for title, _ in website.SKILL_CARDS:
       self.assertIn(f"<h3>{title}</h3>", skills)
       self.assertNotIn(f"<h3>{title}</h3>", guide)
-    self.assertIn("<h3>スキル</h3>", guide)
+    self.assertIn("<h3>強くなり方</h3>", guide)
     self.assertIn('<a href="skills.html">スキル</a>', guide)
     size = WORLD["season"]["tactics"]["size"]
     self.assertIn(f'体倒す</td><td class="num">{size["elite"]}</td>', guide)
@@ -1045,8 +1046,9 @@ class PagesTest(unittest.TestCase):
     skills, guide = website.build_skills(WORLD), website.build_guide(WORLD)
     for gone in ("最大 HP", "2026-12-16", "図鑑", "呪縛は、戦う相手を弱める"):
       self.assertNotIn(gone, skills + guide)
-    self.assertIn("同じ能力でより大きく上がる特性のときに付け替える", guide)
+    self.assertIn("同じ能力でより大きく上がるものなら、強さの差が出なくても替える", skills)
     self.assertIn("毎日 2 時に、全員が総当たりで戦って番付を決める", guide)
+    self.assertIn("<td>2 時</td><td>全員が総当たりで戦い、番付を決める</td>", guide)
     self.assertIn("--h2:'町';--h3:'大物・主';--h4:'型';--h5:'要る数';--h6:'効き';", skills)
     self.assertIn('<table class="guide stack"><tr><th>場面</th><th>どうなるか</th></tr>', guide)  # 2 列の表は要らない
     widest = max(len(re.findall("<th", x.split("</tr>")[0])) for x in (skills + guide).split('class="guide stack')[1:])
@@ -1085,35 +1087,33 @@ class PagesTest(unittest.TestCase):
       ("護衛", "85%", "15%", "—"),
     ):
       self.assertIn(f"<td>{what}</td>" + "".join(f"<td>{c}</td>" for c in cells), html)
-    for text in ("護衛は 32 × 行動回数", "その場で物の怪 1〜2 体と続けて戦い", "同じ数の討伐の依頼の 50%"):
+    for text in ("<td>32 × 行動回数（距離）</td>", "急に頼まれる討伐（1〜2 体）", "同じ数の討伐の 50%"):
       self.assertIn(text, html)
     for t in WORLD["season"]["tactics"]["list"].values():  # 戦法の表（#574）
       self.assertIn(f"<i>{escape(t['name'])}</i>", html)
       self.assertIn(escape(t["text"]), html)
     kills = WORLD["season"]["tactics"]["kills"]
-    self.assertIn(f"大物の戦法なら {kills['elite']} 体、主の禁呪なら {kills['boss']} 体倒して", html)
-    self.assertIn("その大物・主を討っていなくてもよい", html)  # #659
+    need = "".join(f"<td>同じ型の物の怪を {kills[k]} 体倒す</td>" for k in ("elite", "boss"))
+    self.assertIn(f"<td>条件</td>{need}", html)
+    self.assertIn("その大物・主を討っていなくても覚えられる", html)  # #659
     bl = WORLD["season"]["blessings"]
     self.assertIn("<h3>加護</h3>", html)  # 加護（#660）
-    self.assertIn(f"その地方・海域の物の怪を {bl['kills']} 体倒していれば", html)
-    self.assertIn("5 秒ごとに 1 度発動するスキル", html)  # #684
+    self.assertIn(f"<td>条件</td><td>その地方・海域の物の怪を {bl['kills']} 体倒す</td>", html)
+    self.assertIn("戦いの間、5 秒ごとに 1 度効く", html)  # #684
     for b, x in bl["list"].items():  # 加護の表: 道場の能力・効き
       stat = website.B.STAT_NAMES[WORLD["season"]["dojo"]["stats"][b]]
       self.assertIn(f"<td>{stat}</td><td>{escape(x['text'])}</td>", html)
     self.assertIn("奥羽・蝦夷・琉球・北海の加護は、その地方・海域を開くときに決める", html)
     self.assertIn("四国・内海・南海には、加護がない", html)  # 開いているが、加護のない地方・海域（#871）
-    self.assertIn("その加護の祠のある町に着いたときに受ける", html)  # #665
+    self.assertIn("<td>受ける場所</td><td>その加護の祠のある町", html)  # #665
     self.assertIn("<th>祠のある町</th>", html)
     for b, want in (("bando", "小田原"), ("tokai", "宇治山田"), ("pacific", "大島"), ("tosan", "長野")):
       name = escape(game.blessing_name(WORLD, b))
       region = escape(game.region_name(WORLD, b))
       self.assertRegex(html, rf'<span class="nowrap">{region}</span></td>(<td>[^<]*</td>){{2}}<td>{want}</td>')
-    self.assertIn("主の依頼を貼る町の護摩堂で授かる", html)
     # 戦法は指南所（#671）。手引きに、戦法を道場で覚えるという文を残さない
-    self.assertIn("その大物のいる町の指南所で覚える", html)
-    self.assertIn("その町の指南所（禁呪なら護摩堂）で覚えられる", html)
-    self.assertIn("大物のいる町の指南所で、その大物の戦法を覚える", html)
-    self.assertIn("指南所で戦法を", html)
+    self.assertIn("<td>その大物のいる町の指南所</td><td>その主の依頼を貼る町の護摩堂</td>", html)
+    self.assertIn("指南所で戦法を覚える・護摩堂で禁呪を授かる", html)
     for stale in ("道場で戦法", "道場（禁呪", "道場で特性や戦法"):
       self.assertNotIn(stale, html)
     lord = next(iter(WORLD["bosses"].values()))
@@ -1134,11 +1134,15 @@ class PagesTest(unittest.TestCase):
       self.assertEqual(rpg.posting_at(WORLD, (h - game.DAY_START_HOUR) % 24), i)
       if i:
         self.assertEqual(rpg.posting_at(WORLD, (h - 1 - game.DAY_START_HOUR) % 24), i - 1)
-    self.assertIn(f"高札は 1 日 {posts} 回（{'・'.join(map(str, hours))} 時）張り出す", html)
+    self.assertIn(f"<td>{'・'.join(map(str, hours))} 時</td><td>町の高札の依頼を貼り替える", html)
+    self.assertEqual(len(hours), posts)
     first = website.FIRST_ACTION_HOUR
     self.assertEqual(rpg.due_slots(WORLD, first - game.DAY_START_HOUR), 1)  # 1 回目の行動は、この時刻のバッチ
     self.assertEqual(rpg.due_slots(WORLD, first - game.DAY_START_HOUR - 1), 0)
-    self.assertIn(f"{cfg['actions_per_day']} 回行動する（{first} 時から {game.SLOT_HOURS} 時間ごとに 1 回）", html)
+    self.assertIn(
+      f"<td>{first} 時から {game.SLOT_HOURS} 時間ごと</td><td>もののふが 1 回ずつ行動する（1 日 {cfg['actions_per_day']} 回）",
+      html,
+    )
     self.assertIn(f"{coef['dt']:g} 秒ごとに両者が同時に動く。{coef['time_limit']:g} 秒たっても", html)
     self.assertIn(f"高札の張り出しの回（{period} 行動）ごとに 1 つまで", html)  # 戦法（tactic_learned は turn の目印）
     self.assertIn(
@@ -1151,59 +1155,86 @@ class PagesTest(unittest.TestCase):
       self.assertNotIn(word, html)
 
   def test_guide_explains_the_flow(self):
-    """手引きの先頭に、1 回の行動の順番と育ち方を、依頼の表に大物・主の行を出す（値は world/ から。#649）。"""
-    html = website.build_guide(WORLD) + website.build_skills(WORLD)
+    """手引きは、どんなゲームかから始め、1 回の行動の順番・強くなり方・大物と主の違いを出す（値は world/ から。#649・#921）。"""
+    guide = website.build_guide(WORLD)
+    html = guide + website.build_skills(WORLD)
     cfg, party = WORLD["season"], WORLD["season"]["combat"]["party"]
-    flow = html[html.index('id="g0"') : html.index('id="g1"')]
-    self.assertIn("<h3>流れ</h3>", flow)
-    self.assertEqual(flow.count("<ol>"), 2)  # 1 回の行動の順番と、育ち方
-    order = ["次の町へ進む", "旅籠か野宿", "依頼を受ける", "依頼を進める"]  # game.Day.act の順
-    acts = flow[flow.index("<ol>") : flow.index("</ol>")]
+    cards = dict(
+      re.findall(r'<div class="card" id="g\d+"><h3>([^<]+)</h3>(.*?)(?=<div class="card"|<footer|$)', guide, re.S)
+    )
+    self.assertEqual(list(cards), [title for title, _ in website.GUIDE_CARDS])
+    self.assertEqual(next(iter(cards)), "はじめに")
+    self.assertIn(f"{len(store.load_roster(WORLD))} 人のもののふ", cards["はじめに"])
+    self.assertIn(f"{cfg['season_days']} 日（1 シーズン）", cards["はじめに"])
+    policy = cards["行動の決め方"]
+    self.assertEqual(policy.count("<ol>"), 2)  # 1 回の行動の順番と、依頼の選び方
+    acts, aims = re.findall(r"<ol>(.*?)</ol>", policy)
+    order = [
+      "次の町へ進む",
+      "町で休む",
+      "すぐ覚えられる",
+      "依頼を受けて進める",
+      "となりの町へ旅に出る",
+    ]  # game.Day.act の順
     self.assertEqual([acts.index(w) for w in order], sorted(acts.index(w) for w in order))
-    self.assertIn(f"最大生命の {cfg['prep']['inn_below']:.0%} を下回っていたら", flow)
-    self.assertIn(
-      "依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 指南所で戦法を覚える・護摩堂で禁呪を授かる → 祠で加護を受ける", flow
-    )  # game.Day.visit_town の順
-    self.assertIn(f"大物が {party['boss']['wake_after']} 体討たれると、主が目覚めて", flow)
-    self.assertIn("大物の依頼に 1 人で挑む", flow)
+    self.assertIn(f"生命が {cfg['prep']['inn_below']:.0%} を下回っていたら", acts)
+    order = ["大物・主", "覚えたい戦法/禁呪", "お金"]  # 依頼の選び方（#749）
+    self.assertEqual([aims.index(w) for w in order], sorted(aims.index(w) for w in order))
+    self.assertIn("勝てる見込みに関係なく挑む", aims)
     self.assertNotIn("勝てそうなら", html)  # 見込みに関係なく挑む（#842）
-    # 行動指針（#749）
-    policy = html.split("<h3>行動指針</h3>")[1].split("<h3>")[0]
-    self.assertEqual(re.findall(r"<tr><td>(挑む|集める|育てる)</td>", policy), ["挑む", "集める", "育てる"])
-    self.assertIn("勝てる見込みに関係なく挑む", policy)
-    self.assertIn(f"最大生命の {cfg['prep']['inn_below']:.0%} を下回っていれば、先に休む", policy)
     self.assertEqual(
       policy.count("<table"), 1
     )  # もののふごとの戦法/禁呪・町は並べない（増えるたびに長くなるため。#755）
+    self.assertIn(
+      "依頼の報告 → 丸薬を買う → 道場で特性を学ぶ → 指南所で戦法を覚える・護摩堂で禁呪を授かる → 祠で加護を受ける",
+      policy,
+    )  # game.Day.visit_town の順
+    self.assertIn("行動のたびに、その前に、町にいて依頼を持たない全員が", policy)  # 糶は行動ごと（#612）
+    # 細かい決まりは畳んで残す（#921）
+    for title in ("行動の決め方", "依頼", "大物と主", "旅", "型"):
+      self.assertEqual(cards[title].count('<details class="more"><summary>細かい決まり</summary>'), 1, title)
     # 実際の動きに合わせた説明（#734）
     self.assertIn(f"反撃する（自分の一撃の {cfg['combat']['coef']['counter']:.0%}）", html)
     self.assertIn("相手の攻撃をかわしたときの反撃にも効く", html)
-    self.assertEqual(html.count("大物・主をはじめて討ったときだけ"), 2)  # 能力と、流れの育ち方
-    self.assertIn("効きは、持ち主の能力で決まる（どの能力かは、表の「効き」のとおり）", html)
+    self.assertIn("大物・主をはじめて討ったときだけ", cards["強くなり方"])
+    self.assertIn("効き</b>は、持ち主の能力で決まる（どの能力かは、表の「効き」のとおり）", html)
     self.assertIn("物の怪は逃げる（倒した数に入らない）", html)
     self.assertIn("機動が高いほど、先に斬りやすい", html)
-    self.assertEqual(html.count("勝つ割合の高いほうを望む"), 2)  # 大物と主
-    self.assertIn("目当ての数を倒したら達成で、報酬を受け取り、すぐに町へ戻る", html)  # 帰り道はない（#842）
-    self.assertIn("主の依頼に 1 人で挑む", flow)
-    self.assertIn(f"{cfg['skills']['price']:,}文で特性を学ぶ（持てるのは {cfg['skills']['size']} つまで", flow)
-    kills = cfg["tactics"]["kills"]
-    self.assertIn(f"物の怪を {kills['elite']} 体倒していれば", flow)
-    self.assertIn(f"物の怪を {kills['boss']} 体倒していれば", flow)
-    self.assertIn("行動のたびに、その前の糶で依頼の受け手を決める", flow)  # 糶は行動ごと（#612）
-    for kind, name in (("elite", "大物"), ("boss", "主")):
-      pc = party[kind]
-      row = html[html.index(f"<td>{name}</td><td>") :]
-      row = row[: row.index("</tr>")]
-      roads = website.trail_text(WORLD) if kind == "boss" else ""  # 主は山道ごとの道のりを添える（#686）
-      self.assertIn(
-        f"{website.steps_text(pc['steps'])}{roads}。行きは、ほかの道と同じく 1 行動ごとに道の出来事が起きる", row
-      )
-      self.assertIn(f"そのときの生命で挑む（{name}の生命は満タン）", row)
-      self.assertIn(f"{name}は、自分の{'禁呪' if kind == 'boss' else '戦法'}を使う", row)  # #842
-      self.assertIn("挑めるのは 1 回だけ", row)
-      self.assertIn("1 人で挑む", row)
-      self.assertIn("みな糶の最初のくじで望む（勝てる見込みは考えない）。何人もいれば、くじで 1 人に決める", row)
-      self.assertIn(f"報酬は {pc['reward']['gold']}文", row)
+    self.assertIn("目当ての数を倒したら報酬を受け取り、すぐに町へ戻る", html)  # 帰り道はない（#842）
+    grow, tac = cards["強くなり方"], cfg["tactics"]
+    for cells in (
+      f'<td>{cfg["skills"]["price"]:,}文</td><td class="num">{cfg["skills"]["size"]}</td>',
+      f'物の怪を {tac["kills"]["elite"]} 体倒す</td><td class="num">{tac["size"]["elite"]}</td>',
+      f'物の怪を {tac["kills"]["boss"]} 体倒す</td><td class="num">{tac["size"]["boss"]}</td>',
+      f'物の怪を {cfg["blessings"]["kills"]} 体倒す</td><td class="num">{cfg["blessings"]["size"]}</td>',
+    ):
+      self.assertIn(cells, grow)
+    foes = cards["大物と主"]
+    rows = {k: (e, b) for k, e, b in re.findall(r"<tr><td>([^<]+)</td><td>([^<]+)</td><td>([^<]+)</td></tr>", foes)}
+    steps = [website.steps_text(party[k]["steps"]) for k in ("elite", "boss")]
+    self.assertEqual(rows["かかる行動"], tuple(steps))
+    self.assertEqual(rows["報酬"], tuple(f"{party[k]['reward']['gold']}文" for k in ("elite", "boss")))
+    self.assertEqual(rows["使う技"], ("自分の戦法", "自分の禁呪"))  # #842
+    self.assertEqual(
+      rows["いつ貼られるか"],
+      (
+        f"張り出しのたびに {party['elite']['post_chance']:.0%} の割合",
+        f"その地方の大物が {party['boss']['wake_after']} 体討たれ、主が目覚めたとき",
+      ),
+    )
+    self.assertEqual(
+      rows["受付"], (f"張り出し {cfg['quest_open_days']} 回まで", f"張り出し {party['boss']['open_days']} 回まで")
+    )
+    for text in (
+      "どちらも 1 人で挑む",
+      "1 回だけ",
+      "みな糶の最初のくじで望む。何人もいれば、くじで 1 人に決め",
+      "勝つ割合の高いほうを望む",
+      "そのときの生命で挑む（相手の生命は満タン）",
+      "行きの道でも、ほかの道と同じように物の怪に出会う",
+      f"霊場への山道の行動回数{website.trail_text(WORLD)}",  # 山道ごとの道のり（#686）
+    ):
+      self.assertIn(text, foes)
     self.assertIn("行き 1・戦い 1 行動", website.steps_text([["go", 1], ["fight", 1]]))  # 表示の形
     trail = website.steps_text([["go", "trail"], ["fight", 1]])  # 主の行きは山道の道のり（#686）
     self.assertEqual(trail, "行きは霊場への山道の道のりぶん・戦い 1 行動")
@@ -1211,12 +1242,7 @@ class PagesTest(unittest.TestCase):
       f"{WORLD['places'][f['dungeon']]['name']} {n}"
       for f, n in zip(WORLD["bosses"].values(), (4, 4, 6, 4, 5, 6, 4, 4, 9, 5, 5, 6, 4), strict=True)
     ]
-    self.assertIn(f"{trail}（{'・'.join(roads)}）。行きは", html)
-    self.assertIn(
-      f"張り出しのたびに {party['elite']['post_chance']:.0%} の割合で貼る（受付は張り出し {cfg['quest_open_days']} 回まで）",
-      html,
-    )
-    self.assertIn(f"受付は張り出し {party['boss']['open_days']} 回まで", html)
+    self.assertEqual(website.trail_text(WORLD), f"（{'・'.join(roads)}）")
 
   def test_training_page(self):
     # 表の形だけを見るので、戦わずに作った小さな表を渡す（値はどれも 0.5。戦う中身は test_battle_sim）

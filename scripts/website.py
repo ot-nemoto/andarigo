@@ -125,7 +125,6 @@ a{color:var(--accent)}
 .por{display:block;position:relative;flex:none;background:center/cover;border:1px solid var(--line);border-radius:6px;overflow:hidden;
   box-shadow:0 1px 2px rgba(0,0,0,.15)}
 .por img{display:block;width:100%;height:100%;object-fit:contain;object-position:center bottom}
-.por .fg,.pz-por .pz-fg{position:absolute;inset:0;pointer-events:none;object-fit:cover;object-position:center}
 .por-l{width:176px;height:264px}
 .hl-box,.hl-top>div{border:1px solid var(--line);border-radius:8px;background:var(--card)}
 .hl-box{overflow-x:auto}
@@ -169,7 +168,6 @@ a.face{background:var(--fill,var(--line));box-shadow:0 0 0 2.5px var(--rim,trans
 .pz-por{position:relative;width:min(352px,90vw,calc((90vh - 40px)*2/3));aspect-ratio:2/3;background:center/cover;border-radius:8px;
   overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,.4)}
 .pz-por img{display:block;width:100%;height:100%;object-fit:contain;object-position:center bottom}
-.pz-fg[hidden]{display:none}
 #pz figcaption{margin-top:8px;color:#fff;text-align:center;font-weight:bold}
 .pz-close{position:absolute;top:-12px;right:-12px;width:32px;height:32px;border:1px solid var(--line);border-radius:50%;
   background:var(--card);color:var(--ink);font-size:20px;line-height:1;cursor:pointer}
@@ -594,10 +592,10 @@ def hero_href(hero_id: str, depth: int = 0) -> str:
 
 def zoom_link(hero: dict, depth: int, css: str, inner: str, style: str = "") -> str:
   """押すと立ち絵をモーダルで大きく見せるリンク（PORTRAIT_ZOOM_JS。もののふのページの立ち絵と、一覧の顔アイコン。#915）。
-  背景があれば、背景とオブジェクトの URL も持たせる。JavaScript が動かなければ、幅 352 の立ち絵を開く。"""
+  背景があれば、背景の URL も持たせる。JavaScript が動かなければ、幅 352 の立ち絵を開く。"""
   img = "../" * depth + "img"
   bg = hero.get("background")
-  layers = f' data-bg="{img}/backgrounds/{escape(bg)}.webp" data-fg="{img}/foregrounds/{escape(bg)}.webp"' if bg else ""
+  layers = f' data-bg="{img}/backgrounds/{escape(bg)}.webp"' if bg else ""
   full = escape(store.full_name(hero))
   return (
     f'<a class="{css}" href="{img}/portraits/{escape(hero["portrait"])}-352.webp"{style}{layers} data-name="{full}"'
@@ -606,9 +604,9 @@ def zoom_link(hero: dict, depth: int, css: str, inner: str, style: str = "") -> 
 
 
 def portrait(hero: dict, depth: int = 0) -> str:
-  """もののふのページの立ち絵（176×264）を、背景 → 立ち絵 → オブジェクト（背景と組の、手前に重ねる絵。#399）の順に重ねた HTML
+  """もののふのページの立ち絵（176×264）を、背景に重ねた HTML
   （名簿に portrait がなければ空。#374）。立ち絵は幅 176 と 352 の 2 枚があり、高解像度の画面には 352 を出す。
-  幅 352 の立ち絵へのリンクにし、PORTRAIT_ZOOM_JS がクリックでモーダル（PORTRAIT_ZOOM）に背景・オブジェクトと重ねて出す
+  幅 352 の立ち絵へのリンクにし、PORTRAIT_ZOOM_JS がクリックでモーダル（PORTRAIT_ZOOM）に背景と重ねて出す
   （JavaScript が動かなければ、画像を開く。#376）。"""
   name = hero.get("portrait")
   if not name:
@@ -617,11 +615,9 @@ def portrait(hero: dict, depth: int = 0) -> str:
   src = f"{up}img/portraits/{escape(name)}"
   bg = hero.get("background")
   bg_url = f"{up}img/backgrounds/{escape(bg)}.webp" if bg else ""
-  fg_url = f"{up}img/foregrounds/{escape(bg)}.webp" if bg else ""
   style = f' style="background-image:url({bg_url})"' if bg else ""
-  fg = f'<img class="fg" src="{fg_url}" alt="" width="176" height="264">' if bg else ""
   img = f'<img src="{src}-176.webp" srcset="{src}-176.webp 1x, {src}-352.webp 2x" alt="" width="176" height="264">'
-  return zoom_link(hero, depth, "por por-l", img + fg, style)
+  return zoom_link(hero, depth, "por por-l", img, style)
 
 
 FACE_SIZE = 94  # 顔アイコンに切り抜く、幅 176 の立ち絵の中の一辺（CSS の .face img の幅 187.2% は 176 / 94）
@@ -634,19 +630,15 @@ def face_centers() -> dict[str, list[int]]:
   return json.loads((store.IMG_DIR / "faces.json").read_text(encoding="utf-8"))
 
 
-FACE_COLORS = {  # 背景 → 顔アイコンの（丸の中 = 背景の地の色, 縁 = 花や鳥の色）。地の色は似たものが多いので、縁で見分ける（#937）
-  "01-pine-crane": ("#fdd274", "#4f6b2f"),
-  "02-plum-warbler": ("#fdd29b", "#e0718a"),
-  "03-cherry-curtain": ("#fdd4b8", "#c8202c"),
-  "04-wisteria-cuckoo": ("#d8c8d9", "#8d5fc0"),
-  "05-iris-bridge": ("#deeec0", "#4b2a86"),
-  "06-peony-butterflies": ("#fed374", "#e2483d"),
-  "07-clover-boar": ("#fed37a", "#b8447a"),
-  "08-pampas-moon": ("#bd1201", "#b81200"),
-  "09-chrysanthemum-cup": ("#fdd27b", "#e3b23c"),
-  "10-maple-deer": ("#fed47d", "#e8641b"),
-  "11-willow-swallow": ("#c9d7d7", "#5f8a94"),
-  "12-paulownia-phoenix": ("#fdd387", "#8a3a5c"),
+FACE_COLORS = {  # 背景 → 顔アイコンの（丸の中, 縁）の色。縁の色で、いちばん高い能力を見分ける（#937・#939）
+  "sakura-torii": ("#f7c4cf", "#e0718a"),
+  "snow-village": ("#dbe9f7", "#7fa6d0"),
+  "maple-temple": ("#f5b3a0", "#c8141c"),
+  "ginkgo-pagoda": ("#fde08a", "#dc9f00"),
+  "bamboo-path": ("#cdebb5", "#2f8a3a"),
+  "sea-rocks": ("#bdeeea", "#12a3a8"),
+  "wisteria-bridge": ("#dcc9f2", "#7d3fc4"),
+  "moon-fuji": ("#b9c3ea", "#23318f"),
 }
 
 
@@ -669,16 +661,15 @@ def face(hero: dict) -> str:
 
 # 立ち絵を大きく見るモーダル（#376）。立ち絵のあるページにだけ置く
 PORTRAIT_ZOOM = (
-  '<dialog id="pz" aria-label="立ち絵"><figure><div class="pz-por"><img alt="" width="352" height="528"><img class="pz-fg" alt="" width="352" height="528" hidden></div>'
+  '<dialog id="pz" aria-label="立ち絵"><figure><div class="pz-por"><img alt="" width="352" height="528"></div>'
   '<figcaption></figcaption><button type="button" class="pz-close" aria-label="閉じる">×</button></figure></dialog>'
 )
 PORTRAIT_ZOOM_JS = """
 (()=>{const d=document.getElementById('pz');if(!d||!d.showModal)return;
-const box=d.querySelector('.pz-por'),img=box.querySelector('img'),fg=box.querySelector('.pz-fg'),cap=d.querySelector('figcaption');
+const box=d.querySelector('.pz-por'),img=box.querySelector('img'),cap=d.querySelector('figcaption');
 document.addEventListener('click',e=>{const a=e.target.closest('a.por,a.face');
 if(!a||e.button||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();
 img.removeAttribute('src');img.src=a.getAttribute('href');box.style.backgroundImage=a.dataset.bg?'url('+a.dataset.bg+')':'';
-fg.removeAttribute('src');fg.hidden=!a.dataset.fg;if(a.dataset.fg)fg.src=a.dataset.fg;
 cap.textContent=a.dataset.name||'';d.showModal();});
 d.addEventListener('click',e=>{if(e.target===d)d.close();});
 d.querySelector('.pz-close').addEventListener('click',()=>d.close());})();

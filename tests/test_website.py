@@ -363,19 +363,19 @@ class SiteTest(unittest.TestCase):
     self.assertNotIn('class="hn-side', (self.out / "heroes" / "h1.html").read_text())
 
   def test_hero_portraits(self):
-    """名簿に立ち絵があれば、もののふのページ（176×264）に、背景 → 立ち絵 → オブジェクトの順に重ねて出す（#374・#399）。
+    """名簿に立ち絵があれば、もののふのページ（176×264）に、背景に重ねて出す（#374）。
     一覧には、立ち絵を切り抜いた顔アイコンを出す（#909）。"""
     entries, _, today = party(2, 2)
     (h1, s1), (h2, s2) = entries[:2]
-    h1 = {**h1, "portrait": "female-13-tsuru", "background": "08-pampas-moon"}
+    h1 = {**h1, "portrait": "female-13-tsuru", "background": "moon-fuji"}
     h2 = {k: v for k, v in h2.items() if k not in ("portrait", "background")}
     por = "img/portraits/female-13-tsuru"
     html = website.build_heroes(WORLD, [(h1, s1), (h2, s2)], today)
     x, y = website.face_centers()["female-13-tsuru"]  # 顔の中央が、丸の中央より 8px 右に来る（#911・#913）
     name = escape(store.full_name(h1))
     self.assertIn(  # 顔を押すと立ち絵を大きく見て、名前を押すとページへ移る（#915）
-      f'<div><a class="face" href="{por}-352.webp" style="--fill:#bd1201;--rim:#b81200" data-bg="img/backgrounds/08-pampas-moon.webp"'
-      f' data-fg="img/foregrounds/08-pampas-moon.webp" data-name="{name}" aria-label="{name}の立ち絵を大きく見る">'
+      f'<div><a class="face" href="{por}-352.webp" style="--fill:#b9c3ea;--rim:#23318f" data-bg="img/backgrounds/moon-fuji.webp"'
+      f' data-name="{name}" aria-label="{name}の立ち絵を大きく見る">'
       f'<img src="{por}-176.webp" alt="" width="176" height="264" loading="lazy"'
       f' style="left:{(55 - x) / 94:.1%};top:{(47 - y) / 94:.1%}"></a>'
       f'<a class="name" href="heroes/{h1["id"]}.html">{name}</a></div>',
@@ -383,29 +383,30 @@ class SiteTest(unittest.TestCase):
     )
     # 立ち絵がなければ空の丸（押せない）
     self.assertIn(f'<div><span class="face"></span><a class="name" href="heroes/{h2["id"]}.html">', html)
-    bg, fg = "../img/backgrounds/08-pampas-moon.webp", "../img/foregrounds/08-pampas-moon.webp"
+    bg = "../img/backgrounds/moon-fuji.webp"
     large = website.portrait(h1, 1)
     self.assertIn(f'<div class="hp-head">{large}<div>', website.build_hero(WORLD, h1, s1))
-    # 背景 → 立ち絵 → オブジェクトの順に重ね、大きく見るリンクは幅 352 の立ち絵
+    # 背景に立ち絵を重ね、大きく見るリンクは幅 352 の立ち絵
     self.assertTrue(large.startswith(f'<a class="por por-l" href="../{por}-352.webp" '), large)
-    self.assertIn(f'style="background-image:url({bg})" data-bg="{bg}" data-fg="{fg}"', large)
+    self.assertIn(f'style="background-image:url({bg})" data-bg="{bg}"', large)
     self.assertIn(f'data-name="{name}" aria-label="{name}の立ち絵を大きく見る">', large)
-    self.assertLess(large.index(f'<img src="../{por}-176.webp"'), large.index(f'<img class="fg" src="{fg}"'))
-    self.assertEqual(large.count('width="176" height="264"'), 2)
+    self.assertEqual(large.count('width="176" height="264"'), 1)
     # 飾りの画像なので alt は空（名前は aria-label）
-    self.assertEqual((large.count("<img "), large.count('alt=""')), (2, 2))
+    self.assertEqual((large.count("<img "), large.count('alt=""')), (1, 1))
     self.assertTrue(large.endswith("</a>"))
     self.assertIn(f'srcset="../{por}-176.webp 1x, ../{por}-352.webp 2x"', large)  # 高解像度の画面には 352
     self.assertNotIn('<a class="por', website.build_hero(WORLD, h2, s2))
-    # 背景がなければ、立ち絵だけを出す（オブジェクトも出さない）
+    # 背景がなければ、立ち絵だけを出す
     only = website.build_hero(WORLD, {**h2, "portrait": "male-01-matsu"}, s2)
     self.assertIn('<a class="por por-l" href="../img/portraits/male-01-matsu-352.webp" data-name=', only)
-    self.assertNotIn('class="fg"', only)
+    self.assertNotIn("backgrounds/", only)
 
   def test_every_background_has_face_colors(self):
     """顔アイコンの色は、背景の絵のすべてにあり、縁の色はどれも違う（#937）。"""
     names = {p.stem for p in (website.store.IMG_DIR / "backgrounds").glob("*.webp")}
     self.assertEqual(set(website.FACE_COLORS), names)
+    self.assertEqual(set(store.BACKGROUNDS.values()), names)  # 能力ごとの背景（#939）
+    self.assertEqual(list(store.BACKGROUNDS), list(website.B.STATS))
     self.assertEqual(len({rim for _, rim in website.FACE_COLORS.values()}), len(names))
 
   def test_every_portrait_has_a_face_center(self):
@@ -421,7 +422,7 @@ class SiteTest(unittest.TestCase):
     """立ち絵のあるページにだけ、立ち絵を大きく見るモーダルを置く（もののふのページと一覧。#376・#915）。"""
     entries, _, today = party(1, 1)
     (h1, s1) = entries[0]
-    with_por = {**h1, "portrait": "female-13-tsuru", "background": "08-pampas-moon"}
+    with_por = {**h1, "portrait": "female-13-tsuru", "background": "moon-fuji"}
     for html in (website.build_hero(WORLD, with_por, s1), website.build_heroes(WORLD, [(with_por, s1)], today)):
       self.assertEqual(html.count('<dialog id="pz"'), 1)
       self.assertIn(website.PORTRAIT_ZOOM_JS, html)
@@ -483,12 +484,12 @@ class SiteTest(unittest.TestCase):
     found = 0
     for path in pages:
       text = path.read_text(encoding="utf-8")
-      for ref in re.findall(r'(?:src="|href="|data-bg="|data-fg="|url\(|, )([^"),]*\.webp)', text):
+      for ref in re.findall(r'(?:src="|href="|data-bg="|url\(|, )([^"),]*\.webp)', text):
         self.assertTrue((path.parent / ref.split(" ")[0]).resolve().is_file(), (path, ref))
         found += 1
-    # 一覧 4（顔アイコンとモーダルの立ち絵・背景・オブジェクト。#915）＋ページ 7（立ち絵 3・背景 2・オブジェクト 2）。
-    # 立ち絵の href（大きく見る）と、背景の data-bg・オブジェクトの data-fg も数える（#399）
-    self.assertGreaterEqual(found, len(entries) * 11)
+    # 一覧 3（顔アイコンとモーダルの立ち絵・背景。#915）＋ページ 5（立ち絵 3・背景 2）。
+    # 立ち絵の href（大きく見る）と、背景の data-bg も数える
+    self.assertGreaterEqual(found, len(entries) * 8)
 
   def test_pie_and_terrain_shares(self):
     shares = website.terrain_shares(WORLD["monsters"], WORLD["road_info"][("fukashi", "nagano")]["monsters"])

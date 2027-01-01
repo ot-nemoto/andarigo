@@ -85,6 +85,54 @@ class StatsTest(unittest.TestCase):
     self.assertAlmostEqual(sum(values) / len(values), 50)
     self.assertTrue(max(values) > 100 and min(values) < 10)
 
+  def test_untie(self):
+    """いちばん高い能力が同点なら 1 だけずらす。合計は変わらず、直したものはもう変わらない（#939）。"""
+
+    def stats(*values):
+      return dict(zip(B.STATS, values, strict=True))
+
+    for before, after in (
+      ((66, 34, 61, 85, 85, 5, 37, 27), (66, 34, 61, 86, 84, 5, 37, 27)),
+      ((90, 90, 90, 50, 40, 20, 10, 10), (91, 89, 90, 50, 40, 20, 10, 10)),
+      ((200, 0, 200, 0, 0, 0, 0, 0), (200, 1, 199, 0, 0, 0, 0, 0)),  # 上限なので足せない
+      ((60, 50, 50, 50, 50, 50, 50, 40), (60, 50, 50, 50, 50, 50, 50, 40)),
+    ):
+      self.assertEqual(game.untie(stats(*before), 200), stats(*after))
+      self.assertEqual(game.untie(stats(*after), 200), stats(*after))
+    tie = stats(66, 34, 61, 85, 85, 5, 37, 27)
+    self.assertEqual(game.untie(tie, 200, "vit"), stats(66, 34, 61, 84, 86, 5, 37, 27))  # 高くするほうを選べる
+    self.assertEqual(game.untie(tie, 200, "sight"), game.untie(tie, 200))  # 同点でないものは選ばれない
+
+  def test_the_best_stat_is_balanced_for_new_heroes(self):
+    """h151 からは、いちばん高い人が少ない能力から埋まる。h150 までは配ったまま（#939）。"""
+    total, cap = (WORLD["season"]["hero"][k] for k in ("total", "stat_max"))
+    got = [game.random_stats(WORLD, f"h{i}") for i in range(1, 401)]
+    for s in got:
+      self.assertEqual((sum(s.values()), sorted(s.values())[-2] < max(s.values()) <= cap), (total, True))
+    self.assertEqual(got[:150], [game.dealt_stats(total, cap, f"h{i}") for i in range(1, 151)])
+    spread = []
+    for n in range(150, 401):
+      count = collections.Counter(game.best_stat(s) for s in got[:n])
+      spread.append(max(count.values()) - min(count[k] for k in B.STATS))
+    even = next(i for i, x in enumerate(spread) if x <= 1)  # 差は広がらずに 1 以下になり、そのあとも 1 以下のまま
+    self.assertEqual(spread[:even], sorted(spread[:even], reverse=True))
+    self.assertLess(even, 50)
+    self.assertLessEqual(max(spread[even:]), 1)
+    dealt = game.dealt_stats(total, cap, "h151")  # 値は入れ替えるだけ
+    self.assertEqual(sorted(got[150].values()), sorted(dealt.values()))
+    game._bests.cache_clear()  # 先の番号から聞いても同じ
+    self.assertEqual(game.random_stats(WORLD, "h400"), got[399])
+
+  def test_load_state_unties_the_stats(self):
+    """同点をなくす前に配った状態は、読むときに能力だけ直す（#939）。"""
+    state = game.new_state(WORLD, "h17", "銭六")
+    old = {**state, "stats": {**state["stats"], "art": 85, "vit": 85}, "goals": None}
+    self.assertEqual((state["stats"]["art"], state["stats"]["vit"]), (84, 86))
+    with tempfile.TemporaryDirectory() as d:
+      path = Path(d) / "h17.json"
+      path.write_text(json.dumps(old), encoding="utf-8")
+      self.assertEqual(game.load_state(WORLD, path, "h17", "銭六"), {**state, "goals": None})
+
   def test_random_stats_keep_the_cap(self):
     """1 つの能力は hero.stat_max まで。超えた分はほかの能力に配り直し、合計は total のまま。"""
     cap = WORLD["season"]["hero"]["stat_max"]

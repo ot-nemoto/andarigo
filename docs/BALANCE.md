@@ -110,7 +110,7 @@ python3 tools/battle_sim.py --enemy boss -j 4       # 型ごとのまとめと�
 python3 tools/battle_sim.py --calibrate monster -j 4  # 目安ちょうどになる合計を探す
 ```
 
-サイトの「調練」のページにも、同じ表を出します（結果は `cache_key` でキャッシュする）。
+サイトの「調練」のページには、組み合わせごとの値と平均を、色付きの表で出します（#923。結果は `cache_key` でキャッシュする）。
 
 ### スキルの強さの測り方（#821）
 

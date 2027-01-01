@@ -105,8 +105,6 @@ a{color:var(--accent)}
 .note{color:var(--sub);font-size:13px}
 .season{margin:-8px 0 14px;font-weight:bold}
 .notice{margin:0 0 16px;padding:10px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
-td.hard{background:#fbe3e0}
-td.easy{background:#e2f1e4}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:10px 0}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:12px}
 .grid .card{margin:0}
@@ -237,6 +235,23 @@ h3.sub{font-size:15px;margin:18px 0 0}
 .more{margin-top:10px}
 .more summary{cursor:pointer;color:var(--accent);font-size:14px}
 .more[open] summary{margin-bottom:4px}
+.mx{table-layout:fixed}
+.mx th,.mx td{padding:7px 4px;text-align:center}
+.mx td{border-left:1px solid var(--card)}
+.mx .name,.mx th[scope]{text-align:left;white-space:nowrap}
+.mx .over{border-bottom:0;padding-bottom:0}
+.mx .self{color:var(--sub)}
+.mx .avg{font-weight:bold;border-left:2px solid var(--line)}
+.mx .foot>*{border-top:2px solid var(--line);font-weight:bold}
+.good{background:color-mix(in srgb,#3f9a58 calc(var(--p)*.55),transparent)}
+.bad{background:color-mix(in srgb,#d2543f calc(var(--p)*.55),transparent)}
+.tone{padding:1px 8px;border-radius:5px;margin:0 2px}
+@media (max-width:600px){
+  .mx th,.mx td{padding:6px 0;font-size:12px}
+  .mx .head th{font-size:10.5px;letter-spacing:-.5px}
+  .mx .head .name{width:41px}
+  .mx th[scope]{font-size:11.5px;letter-spacing:-.3px}
+}
 .icon{text-align:center;white-space:nowrap}
 .roads{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 16px;margin-top:8px}
 .road-card summary{cursor:pointer;font-weight:bold;color:var(--accent)}
@@ -1446,9 +1461,9 @@ def html_list(*items: str, tag: str = "ul") -> str:
   return f"<{tag}>" + "".join(f"<li>{x}</li>" for x in items) + f"</{tag}>"
 
 
-def more(inner: str) -> str:
-  """畳んで見せる「細かい決まり」（手引きとスキル。#921）。大事なことは畳む前に書く。"""
-  return f'<details class="more"><summary>細かい決まり</summary>{inner}</details>'
+def more(inner: str, label: str = "細かい決まり") -> str:
+  """畳んで見せる「細かい決まり」など（手引き・スキル・調練。#921）。大事なことは畳む前に書く。"""
+  return f'<details class="more"><summary>{label}</summary>{inner}</details>'
 
 
 def guide_stats(world: dict) -> str:
@@ -2212,125 +2227,124 @@ def totals_text(world: dict) -> str:
   return "・".join(f"{escape(std['name'])} {std['total']:g}" for std in world["season"]["combat"]["standards"].values())
 
 
-def standards_text(world: dict) -> str:
-  """敵の強さの目安の文（例: 物の怪は 1 人で全体の平均の残り生命 80.0%、大物は 1 人でいちばん勝てる型の勝つ割合 7.1%）。"""
-  words = {"hp": "残り生命", "win": "勝つ割合"}
-  return "、".join(
-    f"{escape(std['name'])}は {std['size']} 人で"
-    + (f"全体の平均の{words[std['measure']]}" if "best" not in std else f"いちばん勝てる型の{words[std['measure']]}")
-    + f" {training.goal(world, kind):.1%}"
-    for kind, std in world["season"]["combat"]["standards"].items()
+TONE_MIN = 0.12  # これより基準に近い値には、色を付けない（色の濃さ 0〜1）
+
+
+def tone(v: float, mid: float, low: float, high: float) -> str:
+  """調練の表のマスの色（class と濃さの属性）。基準 mid より高ければ緑、低ければ赤。low・high だけ離れたら、いちばん濃い（#923）。"""
+  p = min(1.0, abs(v - mid) / (high if v > mid else low)) if low > 0 and high > 0 else 0.0
+  return "" if p < TONE_MIN else f' class="{"good" if v > mid else "bad"}" style="--p:{p:.0%}"'
+
+
+def rate(v: float) -> str:
+  """調練の割合: 整数の %。0 ではないが 1% に満たなければ <1%。"""
+  return "&lt;1%" if 0 < v < 0.01 else f"{v:.0%}"
+
+
+def versus_table(
+  over: str,
+  heads: list[str],
+  rows: list[tuple[str, list[float]]],
+  scale: tuple[float, float, float],
+  same: bool = False,
+) -> str:
+  """調練の色付きの表: 左がもののふの型、上（over）が相手の型、右端が平均。scale は tone の mid・low・high。
+  same なら型どうしの表で、同じ型どうしのマスは色を付けず、下の平均の行も出さない（右の平均と裏表なので）。"""
+  body = []
+  for i, (name, vals) in enumerate(rows):
+    cells = "".join(
+      f'<td class="self">{rate(v)}</td>' if same and i == j else f"<td{tone(v, *scale)}>{rate(v)}</td>"
+      for j, v in enumerate(vals)
+    )
+    body.append(f'<tr><th scope="row">{name}</th>{cells}<td class="avg">{rate(sum(vals) / len(vals))}</td></tr>')
+  if not same:
+    means = [sum(col) / len(col) for col in zip(*(vals for _, vals in rows), strict=True)]
+    cells = "".join(f"<td>{rate(v)}</td>" for v in means)
+    body.append(
+      f'<tr class="foot"><th scope="row">平均</th>{cells}<td class="avg">{rate(sum(means) / len(means))}</td></tr>'
+    )
+  return (
+    '<div class="scroll"><table class="mx">'
+    f'<tr class="head"><th class="name" rowspan="2">もののふ</th><th class="over" colspan="{len(heads)}">{over}</th>'
+    '<th rowspan="2">平均</th></tr>'
+    f'<tr class="head">{"".join(f"<th>{h}</th>" for h in heads)}</tr>{"".join(body)}</table></div>'
   )
 
 
 def build_training(world: dict, report: dict | None) -> str:
-  """調練: 型どうしの勝率と、敵（物の怪・大物・主）の強さ（training.py。どの敵も同じ作り方で測る）。"""
+  """調練: 型どうしの勝率と、敵（物の怪・大物・主）の強さ（training.py。どの敵も同じ作り方で測る）を、色付きの表で見せる（#923）。"""
   title = "<h2>調練</h2>"
   if report is None:
     return page("調練", title + "<p>調練結果はサイトの公開時に生成されます。</p>", "training.html")
   types = world["season"]["types"]
-  name = {t: escape(x["name"]) for t, x in types.items()}  # もののふの型名（組み合わせ・型どうし）
+  name = {t: escape(x["name"]) for t, x in types.items()}  # もののふの型名
   foe_name = {t: escape(x["monster_name"]) for t, x in types.items()}  # 物の怪・大物・主の型名
+  good, bad = (f'<span class="tone {c}" style="--p:70%">{w}</span>' for c, w in (("good", "緑"), ("bad", "赤")))
 
   def combo(text: str) -> str:
     return "＋".join(name.get(x, escape(x)) for x in text.split("+"))
 
-  def type_matrix(table: dict) -> str:
-    cols = [c for c in types if c in next(iter(table.values()), {})]
-    rows = []
-    for r, vals in table.items():
-      if r not in types:
-        continue
-      avg = sum(vals[c] for c in cols) / len(cols)
-      rows.append(
-        f'<tr><th scope="row">{name[r]}</th>'
-        + "".join(f'<td class="num">{vals[c]:.1%}</td>' for c in cols)
-        + f'<td class="num"><b>{avg:.1%}</b></td></tr>'
-      )
-    return (
-      '<section class="card"><h3>型どうしの勝率</h3><div class="scroll"><table class="guide">'
-      "<tr><th></th>"
-      + "".join(f'<th class="num">{name[c]}</th>' for c in cols)
-      + '<th class="num">平均</th></tr>'
-      + "".join(rows)
-      + '</table></div><p class="note">行の型が、列の型に勝つ割合（生命が満タンから。先に並ぶ側は交互）。</p></section>'
+  def card(head: str, text: str, body: str) -> str:
+    return f'<section class="card"><h3>{head}</h3><p>{text}</p>{body}</section>'
+
+  def type_card(table: dict) -> str:
+    ids = [t for t in types if t in table and t in next(iter(table.values()))]
+    rows = [(name[r], [table[r][c] for c in ids]) for r in ids]
+    return card(
+      "型どうし",
+      f"左の型が、上の型に勝つ割合。{good}は得意、{bad}は苦手で、色が濃いほど差が大きい。"
+      "平均するとどの型も 5 割ほどで、いちばん強い型はない。",
+      versus_table("相手", [name[t] for t in ids], rows, (0.5, 0.25, 0.25), same=True),
     )
 
-  def enemy_card(kind: str, std: dict) -> str:
-    """敵の種類ごとのカード: 型ごとのまとめ（合計・平均・最低・最高）と、組み合わせごとの値（得意・苦手）。"""
-    table = {ft: row for ft, row in std["table"].items() if ft in types}
+  def enemy_card(std: dict) -> str:
+    """敵の種類ごとの表。色の基準は、表全体の平均。"""
+    table = {ft: row["values"] for ft, row in std["table"].items() if ft in types}
     if not table:
       return ""
-    who, by_best = escape(std["name"]), "best" in std
-    target = std["best"] if by_best else std["target"]
-    what = {"hp": "もののふに残る生命", "win": "勝つ割合"}[std["measure"]]
-    band = min(target, 1 - target) * 2 / 3  # これより目安から離れた組み合わせに色を付ける
-
-    def cell(v: float, b: bool = False) -> str:
-      cls = " hard" if v < target - band else " easy" if v > target + band else ""
-      text = f"<b>{v:.1%}</b>" if b else f"{v:.1%}"
-      return f'<td class="num{cls}">{text}</td>'
-
-    head = (
-      f'<tr><th>{who}の型</th><th class="num">平均</th>'
-      '<th class="num">最低</th><th>型</th><th class="num">最高</th><th>型</th></tr>'
-    )
-    mean, high = training.overall(table), training.best_mean(table)
-
-    def high_cell(v: float) -> str:  # 大物・主は、いちばん勝てる型の値が目安と比べる値
-      return cell(v, b=True) if by_best else f'<td class="num">{v:.1%}</td>'
-
-    rows = (
-      "".join(
-        f'<tr><th scope="row">{foe_name[ft]}</th>'
-        + (f'<td class="num">{r["mean"]:.1%}</td>' if by_best else cell(r["mean"], b=True))
-        + f'<td class="num">{r["low"]:.1%}</td><td>{combo(r["low_combo"])}</td>'
-        + high_cell(r["high"])
-        + f"<td>{combo(r['high_combo'])}</td></tr>"
-        for ft, r in table.items()
+    who = escape(std["name"])
+    rows = [(combo(c), [vals[c] for vals in table.values()]) for c in next(iter(table.values()))]
+    mean = sum(v for _, vals in rows for v in vals) / sum(len(vals) for _, vals in rows)
+    if std["measure"] == "hp":
+      head, scale = f"{who}と戦う", (mean, 0.15, 0.15)
+      text = (
+        f"1 人で戦ったあとに残る生命の割合。平均で {mean * 10:.0f} 割ほど残る。{good}は多めに、{bad}は少なめに残る。"
       )
-      + f'<tr><th scope="row">全体</th><td class="num">{"" if by_best else "<b>"}{mean:.1%}{"" if by_best else "</b>"}</td>'
-      + '<td colspan="2"></td>'
-      + (f'<td class="num"><b>{high:.1%}</b></td><td></td></tr>' if by_best else '<td colspan="2"></td></tr>')
-    )
-    aim = (
-      f"{who}の型ごとの、いちばん勝てるもののふの型の{what}（最高）の、型どうしの平均を、目安 {target:.1%} と並べる"
-      f"（見本の値は参考。実際の{who}は 1 体ずつ決めた能力で、強さを 1 体ずつそろえてはいない）"
-      if by_best
-      else f"全体の平均の目安は {target:.1%}"
-    )
-    combos = list(next(iter(table.values()))["values"])
-    detail = "".join(
-      f'<tr><th scope="row">{combo(c)}</th>' + "".join(cell(r["values"][c]) for r in table.values()) + "</tr>"
-      for c in combos
-    )
-    return (
-      f'<section class="card"><h3>{who}（1 人で挑む。能力の合計 {std["total"]:g}）</h3>'
-      f'<div class="scroll"><table class="guide">{head}{rows}</table></div>'
-      f'<p class="note">型どおりのもののふ 1 人（{len(combos)} つの型）が挑んだときの{what}。'
-      f"型ごとに {std['per_combo']:,} 回。{who}の能力の合計はどの型も {std['total']:g} で、"
-      f"{aim}。型ごとの手強さと、型どうしの得意・苦手は、配分から自然に出たまま。"
-      f"色: 目安より {band:.1%} 以上低い（手強い）・高い（やさしい）。</p>"
-      f"<details><summary>もののふの型ごとの{what}</summary>"
-      f'<div class="scroll"><table class="guide"><tr><th>型＼{who}</th>'
-      + "".join(f'<th class="num">{foe_name[ft]}</th>' for ft in table)
-      + f"</tr>{detail}</table></div>"
-      "</details></section>"
-    )
+    else:  # 勝つ割合は低いほうに寄るので、高いほうは平均の 3 倍で、低いほうは 0 で、いちばん濃くする
+      head, scale = f"{who}に挑む", (mean, mean, mean * 2)
+      text = f"1 人で挑んで勝つ割合。{good}は勝ちやすく、{bad}は勝ちにくい。"
+    return card(head, text, versus_table(f"{who}の型", [foe_name[ft] for ft in table], rows, scale))
 
-  standards = report.get("standards") if isinstance(report.get("standards"), dict) else {}
-  intro = (
-    f"<p>型の配分そのままのもののふ（スキルなし・生命が満タン）で戦わせた結果。型どうしは組み合わせごとに {report['trials']:,} 回。"
-    f"物の怪・大物・主の能力の合計は、種類ごとに一律（{totals_text(world)}）。どれも同じ測り方で確かめている"
-    f"（型どおりのもののふが 1 人で挑み、物の怪は全体の平均、大物・主はいちばん勝てる型の値を目安と比べる。敵は同じ型でも能力が違うので、型ごとに、物の怪はその型の物の怪すべて、大物・主は、物の怪と同じ作り方で合計と条件をそろえた見本 {training.SAMPLES} 体と戦ってならす。{standards_text(world)}）。"
-    '型の説明は<a href="guide.html">手引き</a>。戦法・禁呪・加護の強さは<a href="skills.html#power">スキル</a>のページ。</p>'
-  )
+  def how_card(standards: list[dict]) -> str:
+    items = [
+      "もののふは、型の配分そのままの能力で、スキルなし・生命が満タン",
+      f"型どうしは、組み合わせごとに {report['trials']:,} 回。先に並ぶ側は交互",
+    ]
+    if standards:
+      fights = "・".join(f"{escape(s['name'])} {s['per_combo']:,} 回" for s in standards)
+      aims = "・".join(
+        f"{escape(s['name'])}は{'いちばん勝てる型の勝つ割合' if 'best' in s else '残る生命の平均'}が {s['best'] if 'best' in s else s['target']:.0%}"
+        for s in standards
+      )
+      items += [
+        f"敵とは、1 人で、組み合わせごとに戦う（{fights}）。能力の合計は、種類ごとに同じ（{totals_text(world)}）",
+        "敵は同じ型でも能力が違うので、物の怪はその型のすべて、大物・主は同じ作り方の見本 "
+        f"{training.SAMPLES} 体と戦って、ならす。実際の大物・主は 1 体ずつ能力が決まっているので、見本とは少し違う",
+        f"敵の強さの目安: {aims}",
+      ]
+    return f'<section class="card"><h3>測り方</h3>{more(html_list(*items), "くわしく見る")}</section>'
+
+  saved = report.get("standards")
+  standards = [s for s in (saved.values() if isinstance(saved, dict) else ()) if isinstance(s, dict) and "table" in s]
   return page(
     "調練",
-    title
-    + intro
-    + type_matrix(report["types"])
-    + "".join(enemy_card(kind, std) for kind, std in standards.items() if isinstance(std, dict) and "table" in std),
+    title + "<p>型どうしの相性と、敵の手強さを、くり返し戦わせて調べたもの。"
+    "実際のもののふは、型どおりの能力ではなく、スキルも持つので、<b>目安</b>として見る。</p>"
+    '<p class="note">型の説明は<a href="guide.html">手引き</a>。'
+    '戦法・禁呪・加護の強さは<a href="skills.html#power">スキル</a>のページ。</p>'
+    + type_card(report["types"])
+    + "".join(enemy_card(s) for s in standards)
+    + how_card(standards),
     "training.html",
   )
 

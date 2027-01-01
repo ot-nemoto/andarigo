@@ -10,7 +10,7 @@
   skills.html         スキル（特性・戦法/禁呪・加護の説明と一覧、強さのシミュレーション。skill_power.py）
   training.html       調練（型どうしの勝率と、物の怪と戦ったあとの残り生命。training.py）
   guide.html          手引き（能力・型・戦いの決まり・依頼・旅の説明）
-  guild.html          町ごとの口入れ屋の高札（地方ごとのタブ。大物・主が先で、依頼の種類で絞り込める。受けられた依頼は 引受済）
+  guild.html          町ごとの口入れ屋の高札（地方ごとのタブ。大物・主が先で、依頼の種類で絞り込める。受けられた依頼は、受けたもののふの顔アイコンと 引受済）
   heroes/<id>.html    もののふごとの詳細（能力・スキル・依頼・成績・冒険の記録）
 
 データは .state/（もののふの状態・口入れ屋の受けられた依頼）と world/ から読む。
@@ -195,6 +195,19 @@ border:2px solid var(--card)}
 #sp-tip{position:fixed;z-index:20;pointer-events:none;background:var(--ink);color:var(--card);padding:4px 10px;border-radius:6px;
 font-size:12px;line-height:1.6;white-space:pre}
 .taken{color:var(--hero);white-space:nowrap}
+.taker{display:inline-flex;align-items:center;gap:8px;padding:2px 14px 2px 2px;border:1.5px solid var(--hero);border-radius:999px;
+background:color-mix(in srgb,var(--hero) 7%,var(--card));font-size:13px;font-weight:bold}
+.taker .face{width:32px;height:32px}
+@media (max-width:600px){
+  .posts{display:block;min-width:0}
+  .posts tbody{display:block}
+  .posts colgroup,.posts tr:first-child{display:none}
+  .posts tr[data-f]:not([hidden]){display:grid;grid-template-columns:1fr auto;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+  .posts td{padding:2px 4px;border:0}
+  .posts td:first-child{grid-column:1/-1}
+  .posts td.num{grid-area:2/2}
+  .posts td:last-child{grid-area:2/1;display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px}
+}
 .free{color:var(--sub);white-space:nowrap}
 .open{color:#15803d;white-space:nowrap}
 .filters{display:flex;flex-direction:column;gap:10px}
@@ -1015,9 +1028,12 @@ def name_html(name: str, en: str | None) -> str:
 
 
 # ---- 口入れ屋 -------------------------------------------------------------------------------
-def guild_status(world: dict, e: dict, today: date, period: int | None = None) -> str:
+def guild_status(
+  world: dict, e: dict, today: date, period: int | None = None, heroes: dict[str, dict] | None = None
+) -> str:
   """高札の依頼の状態（today の period 回目の張り出しの高札として。省くと、その日の最後の回）。
-  誰かが受けた依頼は、名前を出さずに「引受済」と赤字（.taken）で出す（#389）。
+  誰かが受けた依頼は、赤字の「引受済」（.taken）を、受けたもののふの顔アイコンと 1 つの札にして出す。名前の文字は出さない
+  （#389・#927）。heroes は id → もののふ。いない人・立ち絵のない人だけなら、文字だけにする。
   受付中なら、受付が終わる張り出しの時刻（#612）。"""
   now = game.tick(world, today, game.postings_per_day(world) - 1 if period is None else period)
   last = game.last_open_tick(world, e)
@@ -1025,7 +1041,11 @@ def guild_status(world: dict, e: dict, today: date, period: int | None = None) -
     note = {"done": "次の張り出しで入れ替え", "failed": "次の行動でまた受付"}.get(e["status"])
     if e["status"] == "failed" and e.get("type") == "boss" and last <= now:  # 主は、負けても受付が延びない（#806）
       note = "受付終了（次の張り出しではがす）" if last < now else "次の張り出しまでなら、次の行動でまた受付"
-    return '<span class="taken">引受済</span>' + (f'<div class="note">{note}</div>' if note else "")
+    takers = [h for hid in game.holders_of(e) if (h := (heroes or {}).get(hid)) and h.get("portrait")]
+    label = '<span class="taken">引受済</span>'
+    if takers:
+      label = f'<div class="taker">{"".join(face(h) for h in takers)}{label}</div>'
+    return label + (f'<div class="note">{note}</div>' if note else "")
   if last < now:
     return '<span class="free">受付終了</span>'
   end, hour = game.posting_time(world, game.last_open_tick(world, e) + 1)  # この張り出しで、はがす
@@ -1049,6 +1069,7 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
   mark, _, nth = max(guild["refreshed"].values()).partition("#")
   day, period = date.fromisoformat(mark), int(nth or 0)
   places = world["places"]
+  heroes = {hero["id"]: hero for hero, _ in entries}
 
   def card(town: str) -> str:
     p = places[town]
@@ -1067,12 +1088,12 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
         + "".join(f'<div class="note">{n}</div>' for n in notes)
         + "</td>"
         f'<td class="num">{e["reward"]["gold"]}文</td>'
-        f"<td>{guild_status(world, e, day, period)}</td></tr>"
+        f"<td>{guild_status(world, e, day, period, heroes)}</td></tr>"
       )
     return (
       f'<div class="card board" id="{escape(town)}"><h3>{escape(p.get("emoji", ""))} {name_html(p["name"], p.get("en"))}'
       f'<span class="note">（{escape(p.get("alias", ""))}・{escape(p.get("region", ""))}）</span></h3>'
-      '<div class="scroll"><table class="wide-table"><colgroup><col>'
+      '<div class="scroll"><table class="wide-table posts"><colgroup><col>'
       '<col style="width:7em"><col style="width:13em"></colgroup><tr><th>依頼</th>'
       '<th class="num">報酬</th><th>状態</th></tr>' + "".join(rows) + "</table></div></div>"
     )
@@ -1085,7 +1106,8 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
   ]
   for aid, area, members in groups:
     body.append(tab_panel(aid, name_html(area["name"], area.get("en")), "".join(card(t) for t in members)))
-  return page("口入れ屋", "".join(body), "guild.html", script=FILTER_JS + TABS_JS)
+  html, zoom = with_zoom("".join(body))
+  return page("口入れ屋", html, "guild.html", script=FILTER_JS + TABS_JS + zoom)
 
 
 # ---- 町 ---------------------------------------------------------------------------------

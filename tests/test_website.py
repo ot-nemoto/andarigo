@@ -223,7 +223,7 @@ class SiteTest(unittest.TestCase):
     self.assertTrue(taken)
     self.assertEqual(html.count('<span class="taken">引受済</span>'), len(taken))  # 受付中と同じ書き方の赤字（#389）
     self.assertNotIn("stamp", html)
-    self.assertNotIn("heroes/", html.split("<main")[1])  # 受けたもののふの名前は出さない
+    self.assertNotIn("heroes/", html.split("<main")[1])  # 受けたもののふの名前の文字は出さない（#389・#927）
     self.assertNotIn("滞在中", html)
     total = sum(len(es) for es in guild["towns"].values())
     self.assertEqual(html.count("<tr data-f="), total)
@@ -244,6 +244,32 @@ class SiteTest(unittest.TestCase):
     e = next(e for es in guild["towns"].values() for e in es if e["status"] == "open")
     end, hour = game.posting_time(WORLD, game.last_open_tick(WORLD, e) + 1)
     self.assertIn(f"{end.month}/{end.day} {hour} 時まで", html)  # 受付中の依頼には、はがす張り出しの時刻を出す（#612）
+
+  def test_taken_quests_show_the_face_of_the_taker(self):
+    """「引受済」の札に、受けたもののふの顔アイコンを付ける（終わった依頼・失敗した依頼も。押すと立ち絵が開く。#927）。"""
+    heroes = {h["id"]: h for h in store.load_roster(WORLD)[:2]}
+    a, b = heroes
+    guild = game.new_guild()
+    game.refresh_guild(WORLD, guild, DAY)
+    e = next(e for es in guild["towns"].values() for e in es)
+    for status in ("held", "done", "failed"):
+      e.update(status=status, holder=a)
+      html = website.guild_status(WORLD, e, DAY, 0, heroes)
+      chip = f'<div class="taker">{website.face(heroes[a])}<span class="taken">引受済</span></div>'
+      self.assertTrue(html.startswith(chip), status)
+    self.assertEqual(website.guild_status(WORLD, {**e, "holder": [a, b]}, DAY, 0, heroes).count('class="face"'), 2)
+    # 名簿にいない人・立ち絵のない人なら、文字だけ。受付中の依頼には出さない
+    for entry, known in (
+      ({**e, "holder": "h999"}, heroes),
+      (e, {a: {"id": a, "name": "x"}}),
+      ({**e, "holder": None}, heroes),
+    ):
+      self.assertTrue(website.guild_status(WORLD, entry, DAY, 0, known).startswith('<span class="taken">引受済</span>'))
+    self.assertNotIn("face", website.guild_status(WORLD, {**e, "status": "open", "holder": None}, DAY, 0, heroes))
+    page = website.build_guild(WORLD, [(h, {}) for h in heroes.values()], DAY, guild)
+    self.assertEqual(page.count('<a class="face"'), 1)
+    self.assertIn(website.PORTRAIT_ZOOM, page)  # 押すと立ち絵を大きく見せる
+    self.assertIn(website.PORTRAIT_ZOOM_JS, page)
 
   def test_guild_page_for_a_later_day_than_the_board(self):
     entries, guild, today = party(2, 2)

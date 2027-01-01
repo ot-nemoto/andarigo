@@ -127,10 +127,15 @@ a{color:var(--accent)}
 .por img{display:block;width:100%;height:100%;object-fit:contain;object-position:center bottom}
 .por .fg,.pz-por .pz-fg{position:absolute;inset:0;pointer-events:none;object-fit:cover;object-position:center}
 .por-l{width:176px;height:264px}
-.hl-box{overflow:auto;max-height:80vh;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.hl-box,.hl-top>div{border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.hl-box{overflow-x:auto}
+.hl-top{position:sticky;top:0;z-index:4;height:39px;margin-bottom:-39px;background:var(--bg)}
+.sticky-header .hl-top{top:calc(var(--site-header-height) - 1px)}
+.hl-top>div{overflow:hidden;border-bottom:0;border-radius:8px 8px 0 0}
+.hl-top .focus{outline:2px solid var(--accent);outline-offset:-2px}
 .hl{min-width:1010px;font-size:14px;font-variant-numeric:tabular-nums;border-collapse:separate;border-spacing:0}
 .hl th,.hl td{padding:3px 6px;vertical-align:middle;white-space:nowrap;text-align:right}
-.hl th{position:sticky;top:0;z-index:2;padding:0;background:var(--card)}
+.hl th{padding:0;background:var(--card)}
 .hl th button{width:100%;height:38px;padding:0 6px;border:0;background:none;color:inherit;font:inherit;text-align:inherit;
   white-space:nowrap;cursor:pointer}
 .hl th button:hover{color:var(--ink)}
@@ -138,7 +143,6 @@ a{color:var(--accent)}
 .hl th[aria-sort] button::after{content:"▼";font-size:9px}
 .hl th[aria-sort=ascending] button::after{content:"▲"}
 .hl .who{position:sticky;left:0;z-index:1;background:var(--card);text-align:left}
-.hl th.who{z-index:3}
 .hl .who div{display:flex;align-items:center;gap:8px}
 .hl .name{width:8.2em;font-weight:bold;line-height:1.3;text-decoration:none;white-space:normal}
 /* 顔: 幅 176 の立ち絵の 94px 四方（FACE_SIZE）を切り抜く。位置は立ち絵ごと（face。#911） */
@@ -908,7 +912,9 @@ def season_ranks(entries: list[tuple[dict, dict]]) -> dict[str, int]:
 
 
 # 一覧の並び替え（#909）。列の見出しを押すと多い順（順位は 1 位から）、もう一度押すと逆の順。「もののふ」でもとの順。
-# 値は、そのセルの文字のはじめの数。数のないもの（番付がまだのときの順位）は、どちらの順でも最後
+# 値は、そのセルの文字のはじめの数。数のないもの（番付がまだのときの順位）は、どちらの順でも最後。
+# 縦はページのスクロールだけにし、表の見出しの写し（.hl-top）を、上の帯のすぐ下に留める。表は横にだけ動くので、写しも横の位置と列の幅を合わせる。
+# 写しは見た目だけで、読み上げとキーボードは、もとの見出しを使う（#935）
 SORT_JS = """
 (()=>{const body=document.querySelector('.hl tbody'),heads=[...document.querySelectorAll('.hl th')];if(!body)return;
 const first=[...body.rows];let col=0,dir=1;
@@ -918,7 +924,21 @@ rows.sort(([,a],[,b])=>isNaN(a)||isNaN(b)?isNaN(a)-isNaN(b):(a-b)*dir);
 rows.forEach(([tr])=>{[...tr.cells].forEach((c,i)=>c.classList.toggle('on',i>0&&i===col));body.append(tr);});
 heads.forEach((h,i)=>{if(i&&i===col)h.setAttribute('aria-sort',dir>0?'ascending':'descending');else h.removeAttribute('aria-sort');});};
 heads.forEach((h,i)=>{const b=h.querySelector('button');if(b)b.addEventListener('click',()=>{
-if(i&&i===col)dir=-dir;else{col=i;dir=h.dataset.first==='up'?1:-1;}draw();});});})();
+if(i&&i===col)dir=-dir;else{col=i;dir=h.dataset.first==='up'?1:-1;}draw();});});
+const box=document.querySelector('.hl-box'),table=box.querySelector('.hl'),top=document.createElement('div'),clip=document.createElement('div'),
+copy=table.cloneNode(false);copy.append(table.tHead.cloneNode(true));clip.append(copy);top.append(clip);
+top.className='hl-top';top.setAttribute('aria-hidden','true');copy.style.tableLayout='fixed';
+const marks=[...copy.querySelectorAll('th')];
+heads.forEach((h,i)=>{const b=h.querySelector('button'),m=marks[i].querySelector('button');if(!b)return;m.tabIndex=-1;
+m.addEventListener('click',()=>b.click());
+b.addEventListener('focus',()=>m.classList.toggle('focus',b.matches(':focus-visible')));
+b.addEventListener('blur',()=>m.classList.remove('focus'));
+new MutationObserver(()=>{const s=h.getAttribute('aria-sort');if(s)marks[i].setAttribute('aria-sort',s);
+else marks[i].removeAttribute('aria-sort');fit();}).observe(h,{attributes:true,attributeFilter:['aria-sort']});});
+const fit=()=>{copy.style.width=table.offsetWidth+'px';
+heads.forEach((h,i)=>{marks[i].style.width=h.getBoundingClientRect().width+'px';});clip.scrollLeft=box.scrollLeft;};
+box.addEventListener('scroll',()=>{clip.scrollLeft=box.scrollLeft;});
+box.before(top);fit();new ResizeObserver(fit).observe(table);})();
 """
 
 
@@ -953,7 +973,7 @@ def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date, lab
     up = ' data-first="up"' if text == "順位" else ""  # 初めに押したとき、小さい順に並べる
     cells.append(f'<th{up}><button type="button" title="{name}" aria-label="{name}">{text}</button></th>')
   table = f'<table class="hl"><thead><tr>{"".join(cells)}</tr></thead><tbody>{"".join(rows)}</tbody></table>'
-  html, script = with_zoom(f'{top}<div class="hl-box">{table}</div>')
+  html, script = with_zoom(f'{top}<div class="hl-wrap"><div class="hl-box">{table}</div></div>')
   return page("もののふ", html, "heroes.html", script=SORT_JS + script)
 
 

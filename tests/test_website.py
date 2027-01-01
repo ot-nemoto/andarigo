@@ -829,6 +829,10 @@ class PagesTest(unittest.TestCase):
     ):  # 1 文字の見出しにも、読み上げる名前を付ける
       self.assertIn(f'aria-label="{name}"', head)
     self.assertIn(website.SORT_JS, html)
+    # 縦に動くのはページだけ。表は、幅が足りないときに横へ動くだけにする（#935）
+    self.assertIn(".hl-box{overflow-x:auto}", website.CSS)
+    self.assertNotIn("80vh", website.CSS)
+    self.assertIn('<div class="hl-wrap"><div class="hl-box"><table class="hl"><thead>', html)
     page = website.build_hero(WORLD, *entries[0])
     self.assertIn("番付", page)
     self.assertIn('<span class="sk"><b>軍略</b><s> </s><i>+20</i></span>', page)

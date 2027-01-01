@@ -169,7 +169,7 @@ class SeasonTest(unittest.TestCase):
     self.assertIn("トータル成績", table)
     self.assertEqual(table.index("heroes/h1.html"), min(table.index(f"heroes/h{n}.html") for n in (1, 2, 3)))
     self.assertIn("159 勝", table)  # 99 + 前のシーズンの 60
-    self.assertIn("第 1 シーズン（2027-01-10 〜 2027-02-08）", past)
+    self.assertIn("<summary>第 1 シーズン</summary>", past)
     self.assertLess(past.index("heroes/h3.html"), past.index("heroes/h1.html"))  # 前のシーズンの順位の順
     self.assertNotIn("最高", html)
     self.assertIn(label, website.build_heroes(WORLD, pairs, second["start"], label))

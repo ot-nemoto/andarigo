@@ -1041,6 +1041,33 @@ class PagesTest(unittest.TestCase):
     self.assertTrue(all(escape(t) in skills and escape(t) not in guide for t in text))
     self.assertIn("まだ測っていません", skills)  # 測った結果がなくても、一覧は出る
 
+  def test_tactics_can_be_filtered(self):
+    """戦法/禁呪の一覧は、種類と型で絞り込める（行の印とボタンがそろっている。#925）。"""
+    html = website.build_skills(WORLD)
+    tactics, types = WORLD["season"]["tactics"]["list"], WORLD["season"]["types"]
+    rows = re.findall(r'<tr data-kind="(\w+)" data-type="(\w+)"><td><span class="sk[^"]*"[^>]*><b>([^<]+)</b>', html)
+    want = [
+      (game.tactic_kind(WORLD, t), game.tactic_foe(WORLD, t)["type"], game.tactic_label(WORLD, t)) for t in tactics
+    ]
+    self.assertEqual(rows, want)
+    chips = re.findall(r'class="chip" data-g="(\w+)" data-v="(\w+)" aria-pressed="false">([^<]+)<', html)
+    self.assertEqual(
+      [c for c in chips if c[0] == "kind"], [("kind", "elite", "戦法"), ("kind", "boss", game.FORBIDDEN)]
+    )
+    self.assertEqual([c for c in chips if c[0] == "type"], [("type", k, x["monster_name"]) for k, x in types.items()])
+    self.assertIn(f"全 {len(tactics)} 件", html)
+    self.assertIn(website.TACTIC_FILTER_JS, html)
+
+  def test_menu_splits_play_and_spec_pages(self):
+    """メニューは、遊びのページと仕様のページに分ける（手引き → スキル → 調練。深いページでもリンクが届く。#925）。"""
+    for current, depth in (("guide.html", 0), ("heroes.html", 1)):
+      html = website.page("x", "", current, depth)
+      play, spec = re.findall(r"<nav[^>]*>(.*?)</nav>", html)
+      for part, pages in ((play, website.PAGES), (spec, website.SPEC_PAGES)):
+        links = re.findall(r'<a href="([^"]+)"( class="on")?>([^<]+)</a>', part)
+        self.assertEqual(links, [("../" * depth + h, ' class="on"' if h == current else "", n) for h, n in pages])
+    self.assertEqual([n for _, n in website.SPEC_PAGES], ["手引き", "スキル", "調練"])
+
   def test_reference_pages_match_the_game(self):
     """スキル・手引きに、今のゲームと合わない文を残さない。狭い画面で縦に積む表は、列の見出しを CSS に渡す（#919）。"""
     skills, guide = website.build_skills(WORLD), website.build_guide(WORLD)

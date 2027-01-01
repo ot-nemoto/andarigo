@@ -57,15 +57,17 @@ VERSION = "dev"
 ICON_ART = Path(__file__).resolve().parent.parent / "assets" / "icon" / "tsukimichi.svg"
 ICON_COLORS = {"production": "#b91c1c", "development": "#1d5fa8"}
 ICON_FRAME = "#f2c14e"
-PAGES = (
+PAGES = (  # 遊びのページ（メニューの順）
   ("index.html", "絵図"),
   ("ranking.html", "番付"),
   ("heroes.html", "もののふ"),
   ("towns.html", "町"),
   ("guild.html", "口入れ屋"),
   ("monsters.html", "物の怪"),
-  ("skills.html", "スキル"),
+)
+SPEC_PAGES = (  # 仕様を確かめるページ。メニューでは「仕様」として分ける（#925）
   ("guide.html", "手引き"),
+  ("skills.html", "スキル"),
   ("training.html", "調練"),
 )
 
@@ -89,7 +91,7 @@ header{border-bottom:1px solid var(--line);background:var(--card)}
 html.sticky-header{scroll-padding-top:var(--site-header-offset)}
 .sticky-header body > header{position:sticky;top:0;z-index:10}
 .wrap{max-width:1100px;margin:0 auto;padding-inline:16px}
-header .wrap{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:baseline;padding-block:10px}
+header .wrap{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center;padding-block:10px}
 header h1{font-size:20px;margin:0;max-width:100%}
 header h1 a{display:inline-block;color:inherit;text-decoration:none}
 .site-title{height:19px;width:auto;max-width:100%;overflow:visible}
@@ -97,6 +99,10 @@ header h1 a{display:inline-block;color:inherit;text-decoration:none}
 nav{display:flex;gap:14px;flex-wrap:wrap}
 nav a{color:var(--sub);text-decoration:none;padding:2px 0;border-bottom:2px solid transparent}
 nav a.on{color:var(--ink);border-color:var(--accent);font-weight:bold}
+nav.spec{margin-left:auto;gap:12px;align-items:center;font-size:14px}
+nav.spec span{font-size:12px;line-height:1.6;color:var(--sub);border:1px solid var(--line);border-radius:4px;padding:0 6px}
+@media (max-width:600px){nav{gap:2px 12px}nav.spec{margin-left:0;width:100%}}
+@media (max-width:360px){nav{gap:2px 8px}nav a{font-size:14px}}
 main{padding-block:16px 40px}
 h2{font-size:18px;margin:28px 0 8px;border-left:4px solid var(--accent);padding-left:8px}
 h2 .when{display:inline-block}
@@ -307,6 +313,16 @@ border:solid;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
 .chip{font:inherit;font-size:14px;font-weight:bold;color:var(--ink);background:var(--card);border:1.5px solid #f0a868;
 border-radius:999px;padding:4px 14px;cursor:pointer;box-shadow:0 0 0 2px rgba(240,168,104,.15)}
 .chip:hover{border-color:#e8833a}
+.sk-filter{display:flex;flex-direction:column;gap:8px;margin:14px 0 4px}
+.sk-filter .f-label{width:3em}
+.sk-filter .chip{padding:2px 12px}
+.sk-filter .note{margin:0}
+.sk-list tr[hidden]{display:none}
+@media (max-width:600px){
+  .sk-filter .f-row{display:grid;grid-template-columns:3em repeat(4,1fr);gap:6px}
+  .sk-filter .chip:nth-child(6){grid-column:2}
+  .sk-filter .chip{padding:2px 0}
+}
 .chip[aria-pressed="true"]{background:#e8833a;border-color:#e8833a;color:#fff}
 .link{font:inherit;background:none;border:0;color:var(--accent);text-decoration:underline;cursor:pointer;margin-left:10px}
 pre{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow-x:auto;
@@ -521,15 +537,19 @@ def title_art() -> str:
 def page(title: str, body: str, current: str, depth: int = 0, script: str = "") -> str:
   """ページの HTML（depth はサイトの一番上からの深さ。リンクの先頭に ../ をつける）。"""
   up = "../" * depth
-  nav = "".join(
-    f'<a href="{up}{href}"' + (' class="on"' if href == current else "") + f">{name}</a>" for href, name in PAGES
-  )
+
+  def links(pages: tuple[tuple[str, str], ...]) -> str:
+    return "".join(
+      f'<a href="{up}{href}"' + (' class="on"' if href == current else "") + f">{name}</a>" for href, name in pages
+    )
+
   script = SITE_HEADER_JS + script
   return (
     f'<!doctype html>\n<html lang="ja"><head><meta charset="utf-8">'
     f'<meta name="viewport" content="width=device-width,initial-scale=1">'
     f"<title>{escape(title)} | {TITLE}</title>{favicon_link(VERSION)}<style>{CSS}</style></head><body>"
-    f'<header><div class="wrap"><h1><a href="{up}index.html">{title_art()}</a></h1><nav>{nav}</nav></div></header>'
+    f'<header><div class="wrap"><h1><a href="{up}index.html">{title_art()}</a></h1><nav>{links(PAGES)}</nav>'
+    f'<nav class="spec" aria-label="仕様"><span aria-hidden="true">仕様</span>{links(SPEC_PAGES)}</nav></div></header>'
     f'<main class="wrap">{body}<footer class="site-version">{escape(VERSION)}</footer></main>'
     + (f"<script>{script}</script>" if script else "")
     + "</body></html>\n"
@@ -1435,10 +1455,16 @@ FIRST_ACTION_HOUR = game.DAY_START_HOUR + 1  # 1 回目の行動の時刻（1 �
 
 
 def guide_table(
-  head: tuple[str, ...], rows: list[tuple[str, ...]], num: int = 0, long: int = 0, both: bool = False
+  head: tuple[str, ...],
+  rows: list[tuple[str, ...]],
+  num: int = 0,
+  long: int = 0,
+  both: bool = False,
+  attrs: list[str] | None = None,
 ) -> str:
   """手引きの表。rows は HTML（エスケープ済み）。num なら、最後の num 列を数の列（右寄せ）にする（#712）。
-  long なら、狭い画面でその列（いまは 4 だけ）に 1 行を使う（#919）。both は 2 つを左右に比べる 3 列の表（狭い画面では上下に並べる。#921）。"""
+  long なら、狭い画面でその列（いまは 4 だけ）に 1 行を使う（#919）。both は 2 つを左右に比べる 3 列の表（狭い画面では上下に並べる。#921）。
+  attrs は行ごとの tr の属性（絞り込みに使う。#925）。"""
   start = len(head) - num
   # 狭い画面では行を縦に積むので、列の見出しを CSS に渡して、中身の前に出す。2 列の表は 1 列目が見出しになるので要らない
   labels = "".join(f"--h{i}:'{h}';" for i, h in enumerate(head[1:], 2)) if len(head) > 2 else ""
@@ -1451,7 +1477,10 @@ def guide_table(
     f'<div class="scroll"><table class="guide stack{f" long{long}" if long else ""}{" both" if both else ""}"{style}><tr>'
     + "".join(cell("th", i, h) for i, h in enumerate(head))
     + "</tr>"
-    + "".join("<tr>" + "".join(cell("td", i, c) for i, c in enumerate(r)) + "</tr>" for r in rows)
+    + "".join(
+      f"<tr{f' {a}' if a else ''}>" + "".join(cell("td", i, c) for i, c in enumerate(r)) + "</tr>"
+      for r, a in zip(rows, attrs or [""] * len(rows), strict=True)
+    )
     + "</table></div>"
   )
 
@@ -1607,10 +1636,46 @@ def skills_traits(world: dict) -> str:
   )
 
 
+# 戦法/禁呪の一覧の絞り込み（#925）。同じ段（data-g）のボタンはどれかに合えばよく、段どうしは両方に合う行だけを残す
+TACTIC_FILTER_JS = """
+(()=>{const box=document.querySelector('.sk-filter');if(!box)return;
+const chips=[...box.querySelectorAll('.chip')],rows=[...document.querySelectorAll('.sk-list tr[data-kind]')];
+const count=box.querySelector('b'),clear=box.querySelector('.link');
+const apply=()=>{const on={kind:[],type:[]};
+chips.forEach(c=>{if(c.getAttribute('aria-pressed')==='true')on[c.dataset.g].push(c.dataset.v);});
+const any=on.kind.length+on.type.length>0;let n=0;
+rows.forEach(r=>{const ok=Object.keys(on).every(g=>!on[g].length||on[g].includes(r.dataset[g]));r.hidden=!ok;if(ok)n++;});
+clear.hidden=!any;count.textContent=any?`${n} 件（全 ${rows.length} 件のうち）`:`全 ${n} 件`;};
+chips.forEach(c=>c.addEventListener('click',()=>{
+c.setAttribute('aria-pressed',c.getAttribute('aria-pressed')==='true'?'false':'true');apply();}));
+clear.addEventListener('click',()=>{chips.forEach(c=>c.setAttribute('aria-pressed','false'));apply();});apply();})();
+"""
+
+
+def tactic_filter(groups: list[tuple[str, str, list[tuple[str, str]]]], total: int) -> str:
+  """戦法/禁呪の一覧の絞り込みのボタン（TACTIC_FILTER_JS で動かす）。groups は（段の見出し, 行の属性の名, [(値, 名前)]）。"""
+  return (
+    '<div class="sk-filter">'
+    + "".join(
+      f'<div class="f-row" role="group" aria-label="{label}"><span class="f-label">{label}</span>'
+      + "".join(
+        f'<button type="button" class="chip" data-g="{g}" data-v="{escape(v)}" aria-pressed="false">{escape(name)}</button>'
+        for v, name in chips
+      )
+      + "</div>"
+      for label, g, chips in groups
+    )
+    + f'<div class="note"><b role="status">全 {total} 件</b> '
+    '<button type="button" class="link" hidden>選択を解除</button></div></div>'
+  )
+
+
 def skills_tactics(world: dict) -> str:
   """スキルのページの「戦法/禁呪」。"""
   cfg = world["season"]
   tac = cfg["tactics"]
+  listed = [(tid, t, foe) for tid, t in tac["list"].items() if (foe := game.tactic_foe(world, tid))]
+  used = {foe["type"] for _, _, foe in listed}
   return (
     f"<p>能力は上げず、戦い方を変える。大物が 1 つずつ持つ技が<b>戦法</b>、主が 1 つずつ持つ技が<b>{game.FORBIDDEN}</b>で、{game.FORBIDDEN}のほうが強い。</p>"
     + guide_table(
@@ -1635,6 +1700,14 @@ def skills_tactics(world: dict) -> str:
       )
     )
     + "<p><b>効き</b>は、持ち主の能力で決まる（どの能力かは、表の「効き」のとおり）。</p>"
+    + tactic_filter(
+      [
+        ("種類", "kind", [("elite", "戦法"), ("boss", game.FORBIDDEN)]),
+        ("型", "type", [(ft, x["monster_name"]) for ft, x in cfg["types"].items() if ft in used]),
+      ],
+      len(listed),
+    )
+    + '<div class="sk-list">'
     + guide_table(
       ("戦法/禁呪", "町", "大物・主", "型", "要る数", "効き"),
       [
@@ -1646,10 +1719,11 @@ def skills_tactics(world: dict) -> str:
           f"{game.tactic_need(world, tid)} 体",
           escape(t["text"]),
         )
-        for tid, t in tac["list"].items()
-        if (foe := game.tactic_foe(world, tid))
+        for tid, t, foe in listed
       ],
+      attrs=[f'data-kind="{game.tactic_kind(world, tid)}" data-type="{escape(foe["type"])}"' for tid, _, foe in listed],
     )
+    + "</div>"
   )
 
 
@@ -2218,7 +2292,7 @@ def build_skills(world: dict, views: dict[str, dict] | None = None, rules: str =
     )
     + power
   )
-  return page("スキル", body, "skills.html", script=script)
+  return page("スキル", body, "skills.html", script=TACTIC_FILTER_JS + script)
 
 
 # ---- 調練 ------------------------------------------------------------------------------------

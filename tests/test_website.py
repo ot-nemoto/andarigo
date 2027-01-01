@@ -204,24 +204,40 @@ class SiteTest(unittest.TestCase):
         self.assertIn(f'<td class="num">{e["reward"]["gold"]}文</td>', card)
     self.assertNotIn("★", html.split("<main")[1].split("</main>")[0])
 
-  def test_failed_boss_on_its_last_day(self):
-    """挑まずに宙に浮いた主の依頼（#842）が、受付の最後の日なら、「次の行動でまた受付」に、次の張り出しまでと添える。過ぎたら、受付が終わると出す（#806）。"""
+  def test_guild_until_shows_only_deadlines(self):
+    """期限の列は、受付中の依頼の、受付が終わる張り出しの時刻だけ。受付終了と引受済（負けた主の最後の日も。#806）は「—」（#929）。"""
     guild = game.new_guild()
     guild["areas"] = {"bando": {"elites": 3}}
     game.refresh_guild(WORLD, guild, DAY)
     boss = next(e for e in guild["towns"]["kofu"] if e.get("type") == "boss")
-    boss.update(status="failed", holder=["h1", "h2", "h3"])
     # 日付ではなく、張り出しの回で比べる（#612）
     end = game.last_open_tick(WORLD, boss)
-    for k, note in ((-1, ">次の行動でまた受付"), (0, "次の張り出しまでなら、次の行動でまた受付"), (1, "受付終了")):
-      self.assertIn(note, website.guild_status(WORLD, boss, *game.tick_date(WORLD, end + k)))
+    day, hour = game.posting_time(WORLD, end + 1)
+    until = f"{day.month}/{day.day} {hour} 時まで"
+    for k, label, text in ((-1, "受付中", until), (0, "受付中", until), (1, "受付終了", "—")):
+      badge, shown = website.guild_status(WORLD, boss, *game.tick_date(WORLD, end + k))
+      self.assertIn(f"<span>{label}</span>", badge)
+      self.assertIn(">？</span>", badge)  # だれも受けていないので、アイコンは「？」
+      self.assertEqual(shown, text)
+    for status in ("held", "done", "failed"):
+      boss.update(status=status, holder=["h1"])
+      for k in (-1, 0, 1):
+        badge, shown = website.guild_status(WORLD, boss, *game.tick_date(WORLD, end + k))
+        self.assertIn("<span>引受済</span>", badge)
+        self.assertEqual(shown, "—")
 
   def test_guild_shows_who_took_todays_quests(self):
     entries, guild, today = party(4, 3)
     html = website.build_guild(WORLD, entries, today, guild)
     taken = [e for es in guild["towns"].values() for e in es if e["status"] != "open"]
     self.assertTrue(taken)
-    self.assertEqual(html.count('<span class="taken">引受済</span>'), len(taken))  # 受付中と同じ書き方の赤字（#389）
+    self.assertEqual(html.count("<span>引受済</span>"), len(taken))  # 受付中と同じ形の札（#929）
+    rows = re.findall(
+      r'<td class="state"><div class="badge (\w+)">.*?</td><td class="until( none)?">([^<]+)</td></tr>', html
+    )
+    self.assertEqual(len(rows), sum(len(es) for es in guild["towns"].values()))
+    for css, none, until in rows:  # 期限があるのは、受付中だけ
+      self.assertEqual((css == "open", not none), (until != "—", until != "—"))
     self.assertNotIn("stamp", html)
     self.assertNotIn("heroes/", html.split("<main")[1])  # 受けたもののふの名前の文字は出さない（#389・#927）
     self.assertNotIn("滞在中", html)
@@ -254,18 +270,18 @@ class SiteTest(unittest.TestCase):
     e = next(e for es in guild["towns"].values() for e in es)
     for status in ("held", "done", "failed"):
       e.update(status=status, holder=a)
-      html = website.guild_status(WORLD, e, DAY, 0, heroes)
-      chip = f'<div class="taker">{website.face(heroes[a])}<span class="taken">引受済</span></div>'
-      self.assertTrue(html.startswith(chip), status)
-    self.assertEqual(website.guild_status(WORLD, {**e, "holder": [a, b]}, DAY, 0, heroes).count('class="face"'), 2)
-    # 名簿にいない人・立ち絵のない人なら、文字だけ。受付中の依頼には出さない
+      badge = f'<div class="badge taken">{website.face(heroes[a])}<span>引受済</span></div>'
+      self.assertEqual(website.guild_status(WORLD, e, DAY, 0, heroes)[0], badge, status)
+    self.assertEqual(website.guild_status(WORLD, {**e, "holder": [a, b]}, DAY, 0, heroes)[0].count('class="face"'), 2)
+    # 名簿にいない人・立ち絵のない人なら、アイコンは「？」。受付中の依頼も
     for entry, known in (
       ({**e, "holder": "h999"}, heroes),
       (e, {a: {"id": a, "name": "x"}}),
       ({**e, "holder": None}, heroes),
     ):
-      self.assertTrue(website.guild_status(WORLD, entry, DAY, 0, known).startswith('<span class="taken">引受済</span>'))
-    self.assertNotIn("face", website.guild_status(WORLD, {**e, "status": "open", "holder": None}, DAY, 0, heroes))
+      self.assertIn(">？</span><span>引受済</span>", website.guild_status(WORLD, entry, DAY, 0, known)[0])
+    opened = website.guild_status(WORLD, {**e, "status": "open", "holder": None}, DAY, 0, heroes)[0]
+    self.assertIn(">？</span><span>受付中</span>", opened)
     page = website.build_guild(WORLD, [(h, {}) for h in heroes.values()], DAY, guild)
     self.assertEqual(page.count('<a class="face"'), 1)
     self.assertIn(website.PORTRAIT_ZOOM, page)  # 押すと立ち絵を大きく見せる
@@ -277,10 +293,10 @@ class SiteTest(unittest.TestCase):
     later = today + timedelta(days=WORLD["season"]["quest_open_days"] + 2)
     html = website.build_guild(WORLD, entries, later, guild)
     self.assertNotIn("受付終了", html)  # その日の朝の高札に貼り替えて見せる
-    self.assertIn('<span class="open">受付中</span>', html)
+    self.assertIn("<span>受付中</span>", html)
     self.assertEqual(guild["refreshed"], before)  # 元の高札は変えない
     e = {"posted": (today - timedelta(days=10)).isoformat(), "status": "open"}
-    self.assertIn("受付終了", website.guild_status(WORLD, e, today))
+    self.assertIn("受付終了", website.guild_status(WORLD, e, today)[0])
 
   def test_first_page_is_the_map(self):
     """ホームはなくして、最初のページ（index.html）は絵図（#261）。"""
@@ -487,7 +503,7 @@ class SiteTest(unittest.TestCase):
 
   def test_guild_before_anyone_played(self):
     html = website.build_guild(WORLD, [], DAY, game.new_guild())
-    self.assertIn('<span class="open">受付中</span>', html)
+    self.assertIn("<span>受付中</span>", html)
     self.assertNotIn("引受済</span>", html)
     for p in (WORLD["places"][t] for t in WORLD["towns"]):
       self.assertIn(p["name"], html)

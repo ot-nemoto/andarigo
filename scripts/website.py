@@ -194,22 +194,27 @@ border:2px solid var(--card)}
 #skills select{font:inherit;font-size:14px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 6px}
 #sp-tip{position:fixed;z-index:20;pointer-events:none;background:var(--ink);color:var(--card);padding:4px 10px;border-radius:6px;
 font-size:12px;line-height:1.6;white-space:pre}
-.taken{color:var(--hero);white-space:nowrap}
-.taker{display:inline-flex;align-items:center;gap:8px;padding:2px 14px 2px 2px;border:1.5px solid var(--hero);border-radius:999px;
-background:color-mix(in srgb,var(--hero) 7%,var(--card));font-size:13px;font-weight:bold}
-.taker .face{width:32px;height:32px}
+.badge{display:inline-flex;align-items:center;gap:8px;padding:2px 14px 2px 2px;border:1.5px solid var(--tone);border-radius:999px;
+background:color-mix(in srgb,var(--tone) 7%,var(--card));color:var(--tone);font-size:13px;font-weight:bold;white-space:nowrap}
+.badge .face{width:32px;height:32px}
+.badge .unk{display:grid;place-items:center;background:color-mix(in srgb,var(--tone) 16%,var(--card));font-size:16px;line-height:1}
+.taken{--tone:var(--hero)}
+.free{--tone:var(--sub)}
+.open{--tone:#15803d}
+.posts td{vertical-align:middle}
+.until{color:var(--sub);font-size:13px}
 @media (max-width:600px){
   .posts{display:block;min-width:0}
   .posts tbody{display:block}
   .posts colgroup,.posts tr:first-child{display:none}
-  .posts tr[data-f]:not([hidden]){display:grid;grid-template-columns:1fr auto;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+  .posts tr[data-f]:not([hidden]){display:grid;grid-template-columns:auto 1fr auto;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
   .posts td{padding:2px 4px;border:0}
   .posts td:first-child{grid-column:1/-1}
-  .posts td.num{grid-area:2/2}
-  .posts td:last-child{grid-area:2/1;display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px}
+  .posts td.num{grid-area:2/3}
+  .posts td.state{grid-area:2/1}
+  .posts td.until{grid-area:2/2;padding-left:6px}
+  .posts td.none{visibility:hidden}
 }
-.free{color:var(--sub);white-space:nowrap}
-.open{color:#15803d;white-space:nowrap}
 .filters{display:flex;flex-direction:column;gap:10px}
 .f-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .f-label{font-size:13px;color:var(--sub);width:5.5em}
@@ -1030,26 +1035,24 @@ def name_html(name: str, en: str | None) -> str:
 # ---- 口入れ屋 -------------------------------------------------------------------------------
 def guild_status(
   world: dict, e: dict, today: date, period: int | None = None, heroes: dict[str, dict] | None = None
-) -> str:
-  """高札の依頼の状態（today の period 回目の張り出しの高札として。省くと、その日の最後の回）。
-  誰かが受けた依頼は、赤字の「引受済」（.taken）を、受けたもののふの顔アイコンと 1 つの札にして出す。名前の文字は出さない
-  （#389・#927）。heroes は id → もののふ。いない人・立ち絵のない人だけなら、文字だけにする。
-  受付中なら、受付が終わる張り出しの時刻（#612）。"""
-  now = game.tick(world, today, game.postings_per_day(world) - 1 if period is None else period)
-  last = game.last_open_tick(world, e)
+) -> tuple[str, str]:
+  """高札の依頼の（状態の札, 期限）。today の period 回目の張り出しの高札として見る（省くと、その日の最後の回）。
+  札は、アイコンと文字を並べる（#929）。誰かが受けた依頼は、受けたもののふの顔アイコンと「引受済」で、名前の文字は出さない
+  （#389・#927）。heroes は id → もののふ。いない人・立ち絵のない人だけなら、アイコンは「？」にする。
+  期限は、受付中の依頼の、受付が終わる張り出しの時刻（#612）。ほかは「—」（入れ替えや受付に戻る予定は書かない。#929）。"""
+
+  def badge(css: str, text: str, icons: str = "") -> str:
+    icons = icons or '<span class="face unk" aria-hidden="true">？</span>'
+    return f'<div class="badge {css}">{icons}<span>{text}</span></div>'
+
   if e["status"] in ("held", "done", "failed"):
-    note = {"done": "次の張り出しで入れ替え", "failed": "次の行動でまた受付"}.get(e["status"])
-    if e["status"] == "failed" and e.get("type") == "boss" and last <= now:  # 主は、負けても受付が延びない（#806）
-      note = "受付終了（次の張り出しではがす）" if last < now else "次の張り出しまでなら、次の行動でまた受付"
     takers = [h for hid in game.holders_of(e) if (h := (heroes or {}).get(hid)) and h.get("portrait")]
-    label = '<span class="taken">引受済</span>'
-    if takers:
-      label = f'<div class="taker">{"".join(face(h) for h in takers)}{label}</div>'
-    return label + (f'<div class="note">{note}</div>' if note else "")
-  if last < now:
-    return '<span class="free">受付終了</span>'
-  end, hour = game.posting_time(world, game.last_open_tick(world, e) + 1)  # この張り出しで、はがす
-  return f'<span class="open">受付中</span><div class="note">{end.month}/{end.day} {hour} 時まで</div>'
+    return badge("taken", "引受済", "".join(face(h) for h in takers)), "—"
+  last = game.last_open_tick(world, e)
+  if last < game.tick(world, today, game.postings_per_day(world) - 1 if period is None else period):
+    return badge("free", "受付終了"), "—"
+  end, hour = game.posting_time(world, last + 1)  # この張り出しで、はがす
+  return badge("open", "受付中"), f"{end.month}/{end.day} {hour} 時まで"
 
 
 def build_empty_guild() -> str:
@@ -1083,19 +1086,20 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
         ["前のもののふが失敗した依頼"] if e.get("returned") else []
       )
       kind = "party" if e.get("type") in game.PARTY_TYPES else e["type"]
+      status, until = guild_status(world, e, day, period, heroes)
       rows.append(
         f'<tr data-f="{kind}"><td>{escape(game.quest_text(world, e))}'
         + "".join(f'<div class="note">{n}</div>' for n in notes)
         + "</td>"
         f'<td class="num">{e["reward"]["gold"]}文</td>'
-        f"<td>{guild_status(world, e, day, period, heroes)}</td></tr>"
+        f'<td class="state">{status}</td><td class="until{" none" if until == "—" else ""}">{until}</td></tr>'
       )
     return (
       f'<div class="card board" id="{escape(town)}"><h3>{escape(p.get("emoji", ""))} {name_html(p["name"], p.get("en"))}'
       f'<span class="note">（{escape(p.get("alias", ""))}・{escape(p.get("region", ""))}）</span></h3>'
       '<div class="scroll"><table class="wide-table posts"><colgroup><col>'
-      '<col style="width:7em"><col style="width:13em"></colgroup><tr><th>依頼</th>'
-      '<th class="num">報酬</th><th>状態</th></tr>' + "".join(rows) + "</table></div></div>"
+      '<col style="width:7em"><col style="width:8.5em"><col style="width:9em"></colgroup><tr><th>依頼</th>'
+      '<th class="num">報酬</th><th>状態</th><th>期限</th></tr>' + "".join(rows) + "</table></div></div>"
     )
 
   groups = area_groups(world, world["towns"])

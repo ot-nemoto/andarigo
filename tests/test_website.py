@@ -1245,42 +1245,73 @@ class PagesTest(unittest.TestCase):
     self.assertEqual(website.trail_text(WORLD), f"（{'・'.join(roads)}）")
 
   def test_training_page(self):
-    # 表の形だけを見るので、戦わずに作った小さな表を渡す（値はどれも 0.5。戦う中身は test_battle_sim）
+    # 表の形だけを見るので、戦わずに作った小さな表を渡す（戦う中身は test_battle_sim）。1 つの型だけ、ほかと違う値にする
     def measure(world, kind, ft, total=None, n=None):
-      return dict.fromkeys(training.combos(world, kind), 0.5)
+      return {c: 0.004 if c == "monk" else 0.5 for c in training.combos(world, kind)}
 
-    with mock.patch.object(training, "measure", measure), mock.patch.object(training, "win_rate", return_value=0.5):
+    def win_rate(world, a, b, n, seed):
+      return {"type-monk-general": 0.673, "type-general-monk": 0.331}.get(seed, 0.5)
+
+    with mock.patch.object(training, "measure", measure), mock.patch.object(training, "win_rate", win_rate):
       report = training.build_report(WORLD, 4, 1)
     html = website.build_training(WORLD, report)
-    n = len(WORLD["season"]["types"])
-    self.assertIn("組み合わせごとに 4 回", html)
-    self.assertIn("型どうしの勝率", html)
-    monster, elite = training.goal(WORLD, "monster"), training.goal(WORLD, "elite")
+    types, n = WORLD["season"]["types"], len(WORLD["season"]["types"])
+    cards = dict(re.findall(r'<section class="card"><h3>([^<]+)</h3>(.*?)</section>', html, re.S))
+    self.assertEqual(list(cards), ["型どうし", "物の怪と戦う", "大物に挑む", "主に挑む", "測り方"])
+    cells = {
+      title: {
+        row: re.findall(r"<td([^>]*)>([^<]*|&lt;1%)</td>", body)
+        for row, body in re.findall(r'<tr[^>]*><th scope="row">([^<]+)</th>(.*?)</tr>', card, re.S)
+      }
+      for title, card in cards.items()
+    }
+    # 型どうし: 左の型が上の型に勝つ割合。得意は緑、苦手は赤。同じ型どうしには色を付けない。下の平均はない
+    duel, ids = cells["型どうし"], list(types)
+    monk, samurai = types["monk"]["name"], types["general"]["name"]
+    self.assertEqual(list(duel), [x["name"] for x in types.values()])
+    self.assertEqual([len(row) for row in duel.values()], [n + 1] * n)  # 型ごとと、平均
+    self.assertEqual(duel[monk][ids.index("general")], (' class="good" style="--p:69%"', "67%"))
+    self.assertEqual(duel[samurai][ids.index("monk")], (' class="bad" style="--p:68%"', "33%"))
+    self.assertEqual(duel[monk][ids.index("monk")], (' class="self"', "50%"))
+    self.assertEqual(duel[monk][-1], (' class="avg"', f"{(0.673 + 0.5 * (n - 1)) / n:.0%}"))
+    # 敵: 上は敵の型（物の怪の型の名前）、右と下に平均。0 ではないが 1% に満たない値は <1%
+    for title, over in (("物の怪と戦う", "物の怪の型"), ("大物に挑む", "大物の型"), ("主に挑む", "主の型")):
+      rows = cells[title]
+      self.assertEqual(list(rows), [x["name"] for x in types.values()] + ["平均"])
+      self.assertIn(f'colspan="{n}">{over}</th>', cards[title])
+      for x in types.values():
+        self.assertIn(f"<th>{x['monster_name']}</th>", cards[title])
+      self.assertEqual({v for _, v in rows[monk]}, {"&lt;1%"})
+      self.assertTrue(all('class="bad"' in a for a, _ in rows[monk][:-1]))
+      mean = f"{(0.004 + 0.5 * (n - 1)) / n:.0%}"
+      self.assertEqual([v for _, v in rows["平均"]], [mean] * (n + 1))
+    # 測り方は、いちばん下に畳む（値は設定と結果から）
+    how = cards["測り方"]
+    self.assertIn('<details class="more"><summary>くわしく見る</summary>', how)
+    std = WORLD["season"]["combat"]["standards"]
     for text in (
-      "物の怪（1 人で挑む。",
-      "大物（1 人で挑む。",
-      "主（1 人で挑む。",
-      f"物の怪は 1 人で全体の平均の残り生命 {monster:.1%}",
-      f"大物は 1 人でいちばん勝てる型の勝つ割合 {elite:.1%}",
-      f"大物の型ごとの、いちばん勝てるもののふの型の勝つ割合（最高）の、型どうしの平均を、目安 {elite:.1%} と並べる",
-      f"全体の平均の目安は {monster:.1%}",
+      "組み合わせごとに 4 回",
+      "物の怪 1 回・大物 1 回・主 1 回",
+      f"物の怪 {std['monster']['total']}・大物 {std['elite']['total']}・主 {std['boss']['total']}",
+      f"見本 {training.SAMPLES} 体",
+      f"物の怪は残る生命の平均が {training.goal(WORLD, 'monster'):.0%}",
+      f"大物はいちばん勝てる型の勝つ割合が {training.goal(WORLD, 'elite'):.0%}",
     ):
-      self.assertIn(text, html)
-    self.assertIn('<td class="num">50.0%</td>', html)  # 割合は小数点 1 位まで（#759）
-    self.assertNotRegex(html.split("<h2>調練</h2>")[1], r"(?<![\d.])\d+%")
-    self.assertIn(f"大物（1 人で挑む。能力の合計 {WORLD['season']['combat']['standards']['elite']['total']}）", html)
-    # 型どうし n 行 + 敵 3 種の、型ごとのまとめ n 行と全体 1 行、もののふの型ごとの行（どれも 1 人で n 行。#726）
-    self.assertEqual(html.count('<th scope="row">'), n + 3 * (n + 1) + 3 * n)
-    for words in ("2 人で", "3 人で", "何人かで", "組み合わせごとに 4 回"):  # 1 人で挑む形の説明だけ（#726）
-      self.assertNotIn(words, html.split("<h3>型どうしの勝率</h3>")[1])
-    self.assertIn("<th>主の型</th>", html)
-    for t in WORLD["season"]["types"].values():  # 敵の型は、物の怪の型の名前
-      self.assertIn(f'<th scope="row">{t["monster_name"]}</th>', html)
-      self.assertIn(f'<th class="num">{t["monster_name"]}</th>', html)
-    old = {"trials": 4, "types": report["types"]}  # 敵の強さを入れる前のキャッシュ
-    self.assertNotIn("挑む）", website.build_training(WORLD, old))
+      self.assertIn(text, how)
+    for words in ("2 人で", "3 人で", "何人かで"):  # 1 人で挑む形の説明だけ（#726）
+      self.assertNotIn(words, html)
+    old = website.build_training(WORLD, {"trials": 4, "types": report["types"]})  # 敵の強さを入れる前のキャッシュ
+    self.assertIn("<h3>型どうし</h3>", old)
+    self.assertNotIn("に挑む</h3>", old)
     self.assertIn("公開時に生成", website.build_training(WORLD, None))
     self.assertIn('href="skills.html#power"', html)  # スキルの強さは、スキルのページ（#823）
+
+  def test_training_tone(self):
+    """調練の表の色: 基準に近い値には付けず、離れるほど濃い。離れる幅がない（全部 0 など）ときも落ちない（#923）。"""
+    self.assertEqual(website.tone(0.52, 0.5, 0.25, 0.25), "")
+    self.assertIn("--p:100%", website.tone(0.9, 0.5, 0.25, 0.25))
+    self.assertEqual(website.tone(0.0, 0.0, 0.0, 0.0), "")
+    self.assertEqual([website.rate(v) for v in (0, 0.004, 0.01, 0.673)], ["0%", "&lt;1%", "1%", "67%"])
 
 
 class HeadingDateTest(unittest.TestCase):

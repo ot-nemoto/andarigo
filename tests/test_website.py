@@ -1380,7 +1380,7 @@ class PagesTest(unittest.TestCase):
 
 
 class NowTest(unittest.TestCase):
-  """いつの状態か（十二支の時計と「第 1 シーズン 第 12 日 申の刻」。#931）。"""
+  """いつの状態か（「第 1 シーズン 第 12 日 申の刻」と、刻の目盛り。#931・#933）。"""
 
   CURRENT = {"number": 1, "start": DAY - timedelta(days=2)}
 
@@ -1390,11 +1390,18 @@ class NowTest(unittest.TestCase):
       hour = game.action_time(DAY, n)[1]
       self.assertEqual((hour - 23) % 24 // 2, website.BRANCHES.index(website.koku(n)))
 
-  def test_clock_marks_only_the_current_koku(self):
-    clock = website.koku_clock("申")
-    self.assertEqual(re.findall(r">([^<>])</text>", clock), list(website.BRANCHES))
-    self.assertEqual(re.findall(r'font-weight="bold">(.)</text>', clock), ["申"])
-    self.assertEqual(clock.count("#e8833a"), 1)
+  def test_bar_marks_only_the_current_koku(self):
+    """今の刻だけを目立たせ、昼（5〜19 時）か夜かを色で分ける。"""
+    for done in range(1, 13):
+      cells = re.findall(r'<i(?: class="([^"]*)")?>(.)</i>', website.koku_bar(done))
+      self.assertEqual("".join(name for _, name in cells), "辰巳午未申酉戌亥子丑寅卯")
+      for n, (css, _) in enumerate(cells, 1):
+        night = not 5 <= game.action_time(DAY, n)[1] < 19
+        self.assertEqual(css.split(), ["n"] * night + ["on"] * (n == done))
+    self.assertEqual(
+      re.findall(r"<span>(.*?)</span>", website.koku_bar(1)),
+      ["朝", "", "昼", "", "", "夕", "", "", "夜中", "", "", "明け方"],
+    )
 
   def test_heroes_ranking_and_guild_show_the_last_action(self):
     entries = [({"id": f"h{i}", "name": f"も{i}"}, game.new_state(WORLD, f"h{i}", f"も{i}")) for i in (1, 2, 3)]
@@ -1415,9 +1422,10 @@ class NowTest(unittest.TestCase):
         html = make()
         self.assertIn(f"<h2>{title}</h2>", html)
         if name:
-          self.assertIn(website.koku_clock(name) + f"<span>{label} <b>{name}の刻</b></span>", html)
+          self.assertIn(f'<p class="now">{label} <b>{name}の刻</b></p>{website.koku_bar(slots)}', html)
         else:  # まだだれも行動していなければ、日だけ
           self.assertIn(f'<p class="now">{label}</p>', html)
+          self.assertNotIn('class="koku"', html)
         self.assertNotIn(DAY.isoformat(), html)
 
   def test_guild_of_the_next_morning(self):

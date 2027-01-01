@@ -108,9 +108,16 @@ h2{font-size:18px;margin:28px 0 8px;border-left:4px solid var(--accent);padding-
 h3{font-size:16px;margin:0}
 a{color:var(--accent)}
 .note{color:var(--sub);font-size:13px}
-.now{display:flex;align-items:center;gap:14px;margin:0 0 14px;font-weight:bold}
-.now svg{flex:none;font-weight:normal}
+.now{margin:0 0 8px;font-weight:bold}
 .now b{font-size:1.15em;white-space:nowrap}
+.koku{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:2px;max-width:480px;margin:11px 0 16px;text-align:center}
+.koku i{font-style:normal;font-size:13px;line-height:26px;border-radius:3px;background:#f3c98b66}
+.koku i.n{background:#5b5f8a55}
+.koku i.on{font-size:15px;font-weight:bold;color:#fff;background:var(--on);box-shadow:0 0 0 3px var(--on);--on:#d9691c}
+.koku i.n.on{--on:#3f4480}
+.koku span{font-size:12px;line-height:1.3;margin-top:3px;color:var(--sub);white-space:nowrap}
+.koku span:last-child{justify-self:end}
+@media (prefers-color-scheme:dark){.koku i.n.on{--on:#6a71c9}}
 .notice{margin:0 0 16px;padding:10px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:10px 0}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:12px}
@@ -678,38 +685,27 @@ def slots_done(entries: list[tuple[dict, dict]], day: date) -> int:
   return max((s["slots"] for _, s in entries if s.get("last_date") == day.isoformat()), default=0)
 
 
-def koku_clock(now: str) -> str:
-  """十二支の時計。now の刻を目立たせる（上が昼の午、下が真夜中の子。明るい側が昼、暗い側が夜）。"""
+KOKU_MARKS = {"辰": "朝", "午": "昼", "酉": "夕", "子": "夜中", "卯": "明け方"}  # 目盛りの下に出す、時間帯の目印
 
-  def point(radius: float, deg: float) -> str:
-    a = math.radians(deg)
-    return f"{50 + radius * math.sin(a):.1f},{50 - radius * math.cos(a):.1f}"
 
-  parts = []
-  for i, name in enumerate(BRANCHES):
-    mid = i * 30 + 180
-    day = 3 <= i <= 9  # 卯（5 時）から酉（19 時まで）
-    fill, ink = ("#e8833a", "#fff") if name == now else ("#f7e3bd", "#5a4630") if day else ("#5b5f8a", "#fff")
-    x, y = point(36, mid).split(",")
-    parts.append(
-      f'<path d="M{point(48, mid - 15)}A48,48 0 0 1 {point(48, mid + 15)}L{point(24, mid + 15)}A24,24 0 0 0 {point(24, mid - 15)}Z"'
-      f' fill="{fill}" stroke="var(--bg)"/><text x="{x}" y="{float(y) + 4.7:.1f}" fill="{ink}"'
-      + (' font-weight="bold"' if name == now else "")
-      + f">{name}</text>"
-    )
-  return (
-    '<svg width="72" height="72" viewBox="0 0 100 100" font-size="13" text-anchor="middle" aria-hidden="true">'
-    + "".join(parts)
-    + "</svg>"
-  )
+def koku_bar(done: int) -> str:
+  """1 日の 12 の刻の目盛り（左が 1 回目の行動の辰、右が 12 回目の卯）。done 回目の刻だけを、濃く大きくする。
+  昼（卯〜酉。5〜19 時）はオレンジ、夜（戌〜寅）は紺。時は now_line の文にあるので、読み上げない。#933"""
+  names = [koku(n) for n in range(1, len(BRANCHES) + 1)]
+  cells = []
+  for n, name in enumerate(names, 1):
+    css = " ".join(["n"] * (name in "戌亥子丑寅") + ["on"] * (n == done))
+    cells.append(f'<i class="{css}">{name}</i>' if css else f"<i>{name}</i>")
+  marks = "".join(f"<span>{KOKU_MARKS.get(name, '')}</span>" for name in names)
+  return f'<div class="koku" aria-hidden="true">{"".join(cells)}{marks}</div>'
 
 
 def now_line(text: str, done: int) -> str:
-  """見出しの下に出す、いつの状態か（十二支の時計と「第 1 シーズン 第 12 日 申の刻」）。done は、その日に済んだ行動の数。
-  まだだれも行動していなければ、刻がないので、時計も出さない。"""
+  """見出しの下に出す、いつの状態か（「第 1 シーズン 第 12 日 申の刻」と、刻の目盛り）。done は、その日に済んだ行動の数。
+  まだだれも行動していなければ、刻がないので、目盛りも出さない。"""
   if not done:
     return f'<p class="now">{escape(text)}</p>'
-  return f'<p class="now">{koku_clock(koku(done))}<span>{escape(text)} <b>{koku(done)}の刻</b></span></p>'
+  return f'<p class="now">{escape(text)} <b>{koku(done)}の刻</b></p>{koku_bar(done)}'
 
 
 # ---- 絵図（最初のページ） ------------------------------------------------------------------

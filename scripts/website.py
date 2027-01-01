@@ -147,6 +147,7 @@ a{color:var(--accent)}
 .hl .name{width:8.2em;font-weight:bold;line-height:1.3;text-decoration:none;white-space:normal}
 /* 顔: 幅 176 の立ち絵の 94px 四方（FACE_SIZE）を切り抜く。位置は立ち絵ごと（face。#911） */
 .face{display:block;position:relative;flex:none;width:40px;height:40px;border-radius:50%;overflow:hidden;background:var(--line)}
+a.face{background:var(--fill,var(--line));box-shadow:0 0 0 2.5px var(--rim,transparent)}
 .face img{position:absolute;width:187.2%;max-width:none;height:auto}
 .hl small{color:var(--sub);font-size:12px}
 .hl .loc{padding-inline:6px;line-height:1.3;text-align:left}
@@ -209,6 +210,7 @@ font-size:12px;line-height:1.6;white-space:pre}
 .badge{display:inline-flex;align-items:center;gap:8px;padding:2px 14px 2px 2px;border:1.5px solid var(--tone);border-radius:999px;
 background:color-mix(in srgb,var(--tone) 7%,var(--card));color:var(--tone);font-size:13px;font-weight:bold;white-space:nowrap}
 .badge .face{width:32px;height:32px}
+.badge a.face{width:28px;height:28px;margin:2px}
 .badge .unk{display:grid;place-items:center;background:color-mix(in srgb,var(--tone) 16%,var(--card));font-size:16px;line-height:1}
 .taken{--tone:var(--hero)}
 .free{--tone:var(--sub)}
@@ -632,9 +634,26 @@ def face_centers() -> dict[str, list[int]]:
   return json.loads((store.IMG_DIR / "faces.json").read_text(encoding="utf-8"))
 
 
+FACE_COLORS = {  # 背景 → 顔アイコンの（丸の中 = 背景の地の色, 縁 = 花や鳥の色）。地の色は似たものが多いので、縁で見分ける（#937）
+  "01-pine-crane": ("#fdd274", "#4f6b2f"),
+  "02-plum-warbler": ("#fdd29b", "#e0718a"),
+  "03-cherry-curtain": ("#fdd4b8", "#c8202c"),
+  "04-wisteria-cuckoo": ("#d8c8d9", "#8d5fc0"),
+  "05-iris-bridge": ("#deeec0", "#4b2a86"),
+  "06-peony-butterflies": ("#fed374", "#e2483d"),
+  "07-clover-boar": ("#fed37a", "#b8447a"),
+  "08-pampas-moon": ("#bd1201", "#b81200"),
+  "09-chrysanthemum-cup": ("#fdd27b", "#e3b23c"),
+  "10-maple-deer": ("#fed47d", "#e8641b"),
+  "11-willow-swallow": ("#c9d7d7", "#5f8a94"),
+  "12-paulownia-phoenix": ("#fdd387", "#8a3a5c"),
+}
+
+
 def face(hero: dict) -> str:
   """もののふの一覧の顔アイコン（立ち絵の顔の所を、顔の中央が丸の中央より少し右に来るように CSS で切り抜く。
-  押すと、立ち絵をモーダルで大きく見せる。名簿に portrait がなければ、空の丸。#909・#911・#913・#915）。"""
+  丸の中と縁は、背景ごとの色（FACE_COLORS）。押すと、立ち絵をモーダルで大きく見せる。名簿に portrait がなければ、空の丸。
+  #909・#911・#913・#915・#937）。"""
   name = hero.get("portrait")
   if not name:
     return '<span class="face"></span>'
@@ -643,7 +662,9 @@ def face(hero: dict) -> str:
   left, top = FACE_SIZE / 2 + FACE_RIGHT - x, FACE_SIZE / 2 - y
   style = f"left:{left / FACE_SIZE:.1%};top:{top / FACE_SIZE:.1%}"
   img = f'<img src="{src}" alt="" width="176" height="264" loading="lazy" style="{style}">'
-  return zoom_link(hero, 0, "face", img)
+  bg = hero.get("background")
+  colors = ' style="--fill:{};--rim:{}"'.format(*FACE_COLORS[bg]) if bg else ""
+  return zoom_link(hero, 0, "face", img, colors)
 
 
 # 立ち絵を大きく見るモーダル（#376）。立ち絵のあるページにだけ置く

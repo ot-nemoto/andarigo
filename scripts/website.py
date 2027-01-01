@@ -157,7 +157,15 @@ a.face{background:var(--fill,var(--line));box-shadow:0 0 0 2.5px var(--rim,trans
 .hl .mid{background:#d98a1f}
 .hl .low{background:var(--minus)}
 .hl .st{width:44px}
-.hl .st i{display:block;height:3px;border-radius:2px;background:var(--accent);opacity:.7}
+.hl .st i{display:block;height:3px;border-radius:2px;
+  background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 70%,transparent) var(--base,100%),#f0601c 0)}
+.hl-opt{display:flex;justify-content:flex-end;margin:-4px 0 10px}
+.hl-opt[hidden]{display:none}
+.sw{display:inline-flex;align-items:center;gap:8px;padding:4px 0;border:0;background:none;color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.sw i{position:relative;width:38px;height:22px;border-radius:11px;background:var(--sub)}
+.sw i::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .12s}
+.sw[aria-checked="true"] i{background:#e8833a}
+.sw[aria-checked="true"] i::after{left:19px}
 .hl td.on{background:color-mix(in srgb,var(--accent) 12%,var(--card));font-weight:bold}
 .hl tbody tr:hover td{background:color-mix(in srgb,var(--accent) 8%,var(--card))}
 @media (max-width:600px){.hl .who div{gap:6px}.hl .name{width:4.6em;font-size:13px}.face{width:34px;height:34px}}
@@ -927,6 +935,7 @@ def season_ranks(entries: list[tuple[dict, dict]]) -> dict[str, int]:
 # 値は、そのセルの文字のはじめの数。数のないもの（番付がまだのときの順位）は、どちらの順でも最後。
 # 縦はページのスクロールだけにし、表の見出しの写し（.hl-top）を、上の帯のすぐ下に留める。表は横にだけ動くので、写しも横の位置と列の幅を合わせる。
 # 写しは見た目だけで、読み上げとキーボードは、もとの見出しを使う（#935）
+# 能力と合計（data-base・data-up のセル）は、はじめはもとの値だけ。「特性を含む」を入れると上がった分を足し、並べ直す（#945）
 SORT_JS = """
 (()=>{const body=document.querySelector('.hl tbody'),heads=[...document.querySelectorAll('.hl th')];if(!body)return;
 const first=[...body.rows];let col=0,dir=1;
@@ -937,6 +946,10 @@ rows.forEach(([tr])=>{[...tr.cells].forEach((c,i)=>c.classList.toggle('on',i>0&&
 heads.forEach((h,i)=>{if(i&&i===col)h.setAttribute('aria-sort',dir>0?'ascending':'descending');else h.removeAttribute('aria-sort');});};
 heads.forEach((h,i)=>{const b=h.querySelector('button');if(b)b.addEventListener('click',()=>{
 if(i&&i===col)dir=-dir;else{col=i;dir=h.dataset.first==='up'?1:-1;}draw();});});
+const sw=document.querySelector('.sw');sw.parentElement.hidden=false;
+sw.addEventListener('click',()=>{const on=sw.getAttribute('aria-checked')!=='true';sw.setAttribute('aria-checked',String(on));
+body.querySelectorAll('[data-up]').forEach(c=>{const base=+c.dataset.base,v=base+(on?+c.dataset.up:0),bar=c.querySelector('i');
+c.firstChild.data=v;if(bar){bar.style.width=Math.min(v/bar.dataset.full,1)*100+'%';bar.style.setProperty('--base',base/v*100+'%');}});draw();});
 const box=document.querySelector('.hl-box'),table=box.querySelector('.hl'),top=document.createElement('div'),clip=document.createElement('div'),
 copy=table.cloneNode(false);copy.append(table.tHead.cloneNode(true));clip.append(copy);top.append(clip);
 top.className='hl-top';top.setAttribute('aria-hidden','true');copy.style.tableLayout='fixed';
@@ -950,29 +963,34 @@ else marks[i].removeAttribute('aria-sort');fit();}).observe(h,{attributes:true,a
 const fit=()=>{copy.style.width=table.offsetWidth+'px';
 heads.forEach((h,i)=>{marks[i].style.width=h.getBoundingClientRect().width+'px';});clip.scrollLeft=box.scrollLeft;};
 box.addEventListener('scroll',()=>{clip.scrollLeft=box.scrollLeft;});
-box.before(top);fit();new ResizeObserver(fit).observe(table);})();
+box.before(top);fit();const seen=new ResizeObserver(fit);[table,...heads].forEach(e=>seen.observe(e));})();
 """
 
 
 def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date, label: str = "") -> str:
   """旅をしているもののふの一覧（1 人 1 行の表。顔と名前・シーズンの順位・居場所・生命・お金と丸薬・能力。名前から詳細のページへ。
-  能力は上がった分も入れた値で、内訳・スキル・目当て・出来事は詳細のページだけ。#813・#909）。"""
+  能力ははじめはもとの値で、「特性を含む」を入れると、特性とはじめて討った大物・主で上がった分も足す（#945）。
+  内訳・スキル・目当て・出来事は詳細のページだけ。#813・#909）。"""
   top = "<h2>もののふたち</h2>" + now_line(label or today.isoformat(), slots_done(entries, today))
   if not entries:
     return page("もののふ", top + '<p class="note">まだもののふがいません。</p>', "heroes.html")
   full, ranks = world["season"]["hero"]["stat_max"], season_ranks(entries)
   rows = []
   for h, s in entries:
-    hero, st = s["hero"], game.stats(world, s)
-    stats = [W.half_up(st[k]) for k in view.STAT_SHORT]
+    hero, st, parts = s["hero"], game.stats(world, s), stat_parts(world, s)
+    stats = [parts[k] for k in view.STAT_SHORT]
+    total, total_up = (sum(x) for x in zip(*stats, strict=True))
     to = f"<small>→{escape(world['places'][s['road']['to']]['name'])}</small>" if s["road"] else ""
     rows.append(
       f'<tr><td class="who"><div>{face(h)}<a class="name" href="{hero_href(h["id"])}">{escape(store.full_name(h))}</a></div></td>'
       f"<td>{ranks.get(h['id'], '—')}</td>"
       f'<td class="loc">{escape(world["places"][s["place"]]["name"])}{to}</td>'
       f"{life_cell(hero['hp'], st['max_hp'])}<td>{hero['gold']}</td><td>{hero['potions']}</td>"
-      + "".join(f'<td class="st">{v}<i style="width:{min(v / full, 1):.0%}"></i></td>' for v in stats)
-      + f"<td>{sum(stats)}</td></tr>"
+      + "".join(
+        f'<td class="st" data-base="{v}" data-up="{up}">{v}<i data-full="{full}" style="width:{min(v / full, 1):.0%}"></i></td>'
+        for v, up in stats
+      )
+      + f'<td data-base="{total}" data-up="{total_up}">{total}</td></tr>'
     )
   heads = [("順位", "シーズンの順位" if label else "順位"), None, ("生命", "生命"), ("文", "お金"), ("💊", "丸薬")]
   heads += [(short, B.STAT_NAMES[k]) for k, short in view.STAT_SHORT.items()] + [("計", "能力の合計")]
@@ -985,7 +1003,11 @@ def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date, lab
     up = ' data-first="up"' if text == "順位" else ""  # 初めに押したとき、小さい順に並べる
     cells.append(f'<th{up}><button type="button" title="{name}" aria-label="{name}">{text}</button></th>')
   table = f'<table class="hl"><thead><tr>{"".join(cells)}</tr></thead><tbody>{"".join(rows)}</tbody></table>'
-  html, script = with_zoom(f'{top}<div class="hl-wrap"><div class="hl-box">{table}</div></div>')
+  switch = (  # JavaScript が出す
+    '<div class="hl-opt" hidden><button type="button" class="sw" role="switch" aria-checked="false" '
+    'title="特性と、大物・主をはじめて討って上がった分を足す"><i></i>特性を含む</button></div>'
+  )
+  html, script = with_zoom(f'{top}{switch}<div class="hl-wrap"><div class="hl-box">{table}</div></div>')
   return page("もののふ", html, "heroes.html", script=SORT_JS + script)
 
 

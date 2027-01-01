@@ -806,7 +806,8 @@ class PagesTest(unittest.TestCase):
     self.assertIn("まだない", sec)  # 地方・海域は、討ったところがなければ「まだない」
 
   def test_heroes_page(self):
-    """もののふの一覧: 1 人 1 行で、列の数がそろい、能力は上がった分も入れた値。内訳とスキルは詳細のページだけ（#813・#909）。"""
+    """もののふの一覧: 1 人 1 行で、列の数がそろい、能力は、はじめはもとの値で、
+    上がった分は「特性を含む」を入れると足す（#945）。内訳とスキルは詳細のページだけ（#813・#909）。"""
     entries, _, today = party(2, 1)
     state = entries[0][1]
     state["skills"] = [{"stat": "wit", "kind": "flat", "value": 20}]
@@ -821,11 +822,18 @@ class PagesTest(unittest.TestCase):
     self.assertIn(f"1<small>/{st['max_hp']}</small></td><td>47</td><td>2</td>", rows[0])
     self.assertIn('<td class="loc">江戸<small>→小田原</small></td>', rows[0])
     self.assertIn('<td class="loc">江戸</td>', rows[1])
-    stats = {k: v + (20 if k == "wit" else 0) for k, v in state["stats"].items()}
+    stats, ups = state["stats"], {"wit": 20}
     self.assertIn(
-      "".join(f'<td class="st">{stats[k]}<i style="width:{stats[k] / 200:.0%}"></i></td>' for k in view.STAT_SHORT)
-      + f"<td>{sum(stats.values())}</td></tr>",
+      "".join(
+        f'<td class="st" data-base="{stats[k]}" data-up="{ups.get(k, 0)}">{stats[k]}'
+        f'<i data-full="200" style="width:{stats[k] / 200:.0%}"></i></td>'
+        for k in view.STAT_SHORT
+      )
+      + f'<td data-base="{sum(stats.values())}" data-up="20">{sum(stats.values())}</td></tr>',
       rows[0],
+    )
+    self.assertIn(
+      '<div class="hl-opt" hidden><button type="button" class="sw" role="switch" aria-checked="false"', html
     )
     self.assertNotIn('class="sk"', rows[0])
     for name in (

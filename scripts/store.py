@@ -30,7 +30,17 @@ HERO_ID = re.compile(r"h[1-9][0-9]*")
 IMG_DIR = common.ROOT / "assets" / "img"
 PORTRAIT_WIDTHS = (176, 352)
 IMG_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
-ROSTER_KEYS = {"id", "name", "title", "portrait", "background", "start"}
+ROSTER_KEYS = {"id", "name", "title", "portrait", "start"}
+BACKGROUNDS = {  # もとの能力でいちばん高いもの → 立ち絵の背景（#939）
+  "spi": "sakura-torii",
+  "guard": "snow-village",
+  "might": "maple-temple",
+  "art": "ginkgo-pagoda",
+  "vit": "bamboo-path",
+  "mob": "sea-rocks",
+  "wit": "wisteria-bridge",
+  "sight": "moon-fuji",
+}
 NAME_MARKS = (
   "・",
   "/",
@@ -50,7 +60,7 @@ def roster_errors(world: dict, data) -> list[str]:
   """名簿の誤りの一覧（空なら問題なし）。"""
   rows = data.get("heroes") if isinstance(data, dict) else None
   if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
-    return ['roster.json は {"heroes": [{id, name, title, portrait, background, start}, ...]} の形にしてください']
+    return ['roster.json は {"heroes": [{id, name, title, portrait, start}, ...]} の形にしてください']
   errors = []
   ids, names, portraits = set(), set(), set()
   for i, row in enumerate(rows, 1):
@@ -101,14 +111,8 @@ def background_file(name: str) -> Path:
   return IMG_DIR / "backgrounds" / f"{name}.webp"
 
 
-def foreground_file(name: str) -> Path:
-  """背景と組になる、立ち絵の手前に重ねるオブジェクトの絵（#399）。"""
-  return IMG_DIR / "foregrounds" / f"{name}.webp"
-
-
 def image_errors(where: str, row: dict, portraits: set) -> list[str]:
-  """名簿の行の portrait（立ち絵）・background（背景）の誤り。どちらも書かなくてよい（書かなければ絵を出さない）が、
-  background だけは書けない。
+  """名簿の行の portrait（立ち絵）の誤り。書かなくてよい（書かなければ絵を出さない）。
   立ち絵はもののふごとに違うものにする（portraits に、前の行で使った立ち絵を足していく）。"""
   errors = []
   if "portrait" in row:
@@ -119,25 +123,12 @@ def image_errors(where: str, row: dict, portraits: set) -> list[str]:
       errors.append(f"{where}: portrait「{name}」がほかのもののふと重なっています")
     else:
       portraits.add(name)
-  if "background" in row:
-    name = row["background"]
-    if "portrait" not in row:  # 背景は立ち絵の後ろに敷くので、背景だけでは出せない
-      errors.append(f"{where}: background は portrait と一緒に書いてください")
-    elif (
-      not isinstance(name, str)
-      or not IMG_NAME.fullmatch(name)
-      or not (background_file(name).is_file() and foreground_file(name).is_file())
-    ):
-      errors.append(
-        f"{where}: background は assets/img/backgrounds/ と assets/img/foregrounds/ にある背景の名前にしてください"
-        "（例: 01-pine-crane）"
-      )
   return errors
 
 
 def load_roster(world: dict, path: Path | None = None) -> list[dict]:
   """名簿の行（名簿の順）。二つ名（title）は、書いていなければ、もとの能力で決まる名を入れる（game.hero_titles）。
-  誤りがあれば SystemExit。"""
+  立ち絵のある行には、もとの能力でいちばん高いもので決まる背景（background。BACKGROUNDS）も入れる（#939）。誤りがあれば SystemExit。"""
   path = path or ROSTER_PATH
   try:
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -150,7 +141,12 @@ def load_roster(world: dict, path: Path | None = None) -> list[dict]:
     raise SystemExit("名簿に誤りがあります:\n" + "\n".join(f"  - {e}" for e in errors))
   rows = data["heroes"]
   titles = game.hero_titles(world, rows)
-  return [row | {"title": titles[row["id"]]} for row in rows]
+  return [
+    row
+    | {"title": titles[row["id"]]}
+    | ({"background": BACKGROUNDS[game.best_stat(game.random_stats(world, row["id"]))]} if "portrait" in row else {})
+    for row in rows
+  ]
 
 
 def stray_states(roster: list[dict]) -> list[str]:

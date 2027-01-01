@@ -15,9 +15,11 @@
 from __future__ import annotations
 
 import copy
+import functools
 import json
 import math
 import random
+import re
 from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
@@ -53,9 +55,72 @@ def seed_key(world: dict, key: str) -> str:
 def random_stats(world: dict, hero_id: str) -> dict[str, int]:
   """もののふの 8 つの能力。合計 hero.total（400）を、もののふの ID で決まる乱数で配る（整数。合計はちょうど total）。
   能力ごとの重みはガンマ分布（形 2）で、平均は total / 8。0 の能力も、100 を超える能力も出る。
-  1 つの能力は hero.stat_max（200）まで。超えた分は、上限に届いていない能力に、重みの割合で配り直す。"""
+  1 つの能力は hero.stat_max（200）まで。超えた分は、上限に届いていない能力に、重みの割合で配り直す。
+  いちばん高い能力は 1 つだけにする（untie）。h151（BALANCED_FROM）からは、いちばん高い能力が偏らないように、
+  番号順で前のもののふ（h1〜）に少ない能力がいちばん高くなるよう、値を入れ替える（#939）。"""
   total, cap = world["season"]["hero"]["total"], world["season"]["hero"]["stat_max"]
-  return W.whole_stats(W.deal_shares(total, cap, random.Random(f"stats-{hero_id}")), total, cap)
+  n = int(hero_id[1:]) if re.fullmatch(r"h[1-9][0-9]*", hero_id) else 0
+  return balanced_stats(total, cap, n) if n >= BALANCED_FROM else dealt_stats(total, cap, hero_id)
+
+
+RAISED = {
+  "h17": "vit"
+}  # 同点のうち、先のものでなくこちらを高くする人（銭六。武芸の人が多く、体力の人が少ないため。#939）
+BALANCED_FROM = 151  # いちばん高い能力のつり合いを取り始める番号（前からいる h1〜h150 の能力は変えない）
+
+
+def dealt_stats(total: int, cap: int, hero_id: str) -> dict[str, int]:
+  """ID で決まる乱数で配ったままの能力（同点だけ直す）。"""
+  return untie(
+    W.whole_stats(W.deal_shares(total, cap, random.Random(f"stats-{hero_id}")), total, cap), cap, RAISED.get(hero_id)
+  )
+
+
+def best_stat(stats: dict) -> str:
+  """いちばん高い能力（同じ値なら、能力の順で先のもの）。"""
+  return max(B.STATS, key=lambda k: stats[k])
+
+
+def untie(stats: dict[str, int], cap: int, raised: str | None = None) -> dict[str, int]:
+  """いちばん高い能力が 2 つ以上あれば、1 だけずらして 1 つにする（合計は変えない。#939）。同点のうち raised
+  （なければ、能力の順で先のもの）を +1、次のものを -1。上限 cap に届いていて足せなければ、そのほかを -1 し、その分を
+  いちばん低い能力に足す。"""
+  best = best_stat(stats)
+  if raised and stats[raised] == stats[best]:
+    best = raised
+  top, out = stats[best], dict(stats)
+  tied = [k for k in B.STATS if stats[k] == top and k != best]
+  if tied and top < cap:
+    out[best] += 1
+    out[tied[0]] -= 1
+    return out
+  for k in tied:
+    low = min(B.STATS, key=lambda x: out[x])
+    if out[low] + 1 >= top:  # 足せる能力がない（上限が小さく、ほとんどが上限のとき）
+      break
+    out[k] -= 1
+    out[low] += 1
+  return out
+
+
+@functools.lru_cache(maxsize=4)
+def _bests(total: int, cap: int) -> list[str]:
+  """h1 から番号順の、いちばん高い能力（balanced_stats が後ろに足していく）。"""
+  return [best_stat(dealt_stats(total, cap, f"h{i}")) for i in range(1, BALANCED_FROM)]
+
+
+def balanced_stats(total: int, cap: int, n: int) -> dict[str, int]:
+  """h{n}（BALANCED_FROM から）の能力。h1〜h{n-1} に、いちばん高い人がいちばん少ない能力（同じなら ID で決まる乱数で選ぶ）を、
+  いちばん高くする。配った値のうちいちばん高い値を、その能力の値と入れ替える（値の散らばり方は変わらない）。"""
+  bests = _bests(total, cap)
+  while len(bests) < n:
+    count, rng = Counter(bests), random.Random(f"best-h{len(bests) + 1}")
+    few = min(count[k] for k in B.STATS)
+    bests.append(rng.choice([k for k in B.STATS if count[k] == few]))
+  stats, want = dealt_stats(total, cap, f"h{n}"), bests[n - 1]
+  best = best_stat(stats)
+  stats[best], stats[want] = stats[want], stats[best]
+  return stats
 
 
 def stats_ok(world: dict, value) -> bool:
@@ -441,7 +506,7 @@ def title_pool(world: dict, stats: dict) -> list[str]:
   2. 平らな型: いちばん高い能力が flat_max 以下なら、平らな型の名（flat）
   3. それ以外は、いちばん高い能力の名（stat。同じ値なら能力の順で先のもの）"""
   titles = world["season"]["titles"]
-  best = max(B.STATS, key=lambda k: stats[k])  # 同じ値なら能力の順で先のもの
+  best = best_stat(stats)
   if stats[best] >= titles["top_min"]:
     return titles["top"][best]
   if stats[best] <= titles["flat_max"]:
@@ -530,6 +595,8 @@ def load_state(world: dict, path: Path, hero_id: str = "h1", name: str = "もの
   if not stats_ok(world, loaded.get("stats")):  # 前の形式（レベル制。master の v0.6.0 の状態）
     return migrate(world, loaded, hero_id, name)
   state = {**new_state(world, hero_id, name), **loaded}
+  # 同点をなくす前に配った能力（#939）
+  state["stats"] = untie(state["stats"], world["season"]["hero"]["stat_max"], RAISED.get(hero_id))
   state["hero"] = {**new_state(world, hero_id, name)["hero"], **state["hero"]}
   gold = state["hero"].get("gold")
   state["hero"]["gold"] = gold if type(gold) is int and gold >= 0 else 0

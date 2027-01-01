@@ -105,11 +105,12 @@ nav.spec span{font-size:12px;line-height:1.6;color:var(--sub);border:1px solid v
 @media (max-width:360px){nav{gap:2px 8px}nav a{font-size:14px}}
 main{padding-block:16px 40px}
 h2{font-size:18px;margin:28px 0 8px;border-left:4px solid var(--accent);padding-left:8px}
-h2 .when{display:inline-block}
 h3{font-size:16px;margin:0}
 a{color:var(--accent)}
 .note{color:var(--sub);font-size:13px}
-.season{margin:-8px 0 14px;font-weight:bold}
+.now{display:flex;align-items:center;gap:14px;margin:0 0 14px;font-weight:bold}
+.now svg{flex:none;font-weight:normal}
+.now b{font-size:1.15em;white-space:nowrap}
 .notice{margin:0 0 16px;padding:10px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:10px 0}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:12px}
@@ -658,15 +659,57 @@ def with_zoom(body: str) -> tuple[str, str]:
   return (body + PORTRAIT_ZOOM, PORTRAIT_ZOOM_JS) if found else (body, "")
 
 
-def dated(title: str, day: date, hour: int | None = None) -> str:
-  """ページの見出しに、いつの状態かを添える（例: 番付（2026-12-24 13 時）。#765）。"""
-  return f'<h2>{title}<span class="when">（{day.isoformat()}{"" if hour is None else f" {hour} 時"}）</span></h2>'
+# ---- ゲームの時（第 n 日 〜の刻。時刻で書くと、速く進む開発で実際と合わない。#931）---------------------------
+BRANCHES = "子丑寅卯辰巳午未申酉戌亥"  # 刻の名前（23 時からの子の刻から、2 時間ずつ）
 
 
-def acted(title: str, entries: list[tuple[dict, dict]], today: date) -> str:
-  """もののふの状態を出すページの見出し。時は、その日にいちばん進んだもののふの、最後の行動の時（行動がなければ日付だけ）。"""
-  done = max((s["slots"] for _, s in entries if s.get("last_date") == today.isoformat()), default=0)
-  return dated(title, *game.action_time(today, done)) if done else dated(title, today)
+def koku(n: int) -> str:
+  """その日の n 回目（1 から）の行動の刻（1 回目は 7 時からの「辰」。行動の時刻は game.action_time）。"""
+  return BRANCHES[(game.action_time(date(2000, 1, 1), n)[1] + 1) // 2 % 12]
+
+
+def day_text(day: date, start: date | None) -> str:
+  """ゲームの日付を「第 12 日」に（start は今のシーズンの 1 日目。シーズンのないゲームと、始まる前の日は日付のまま）。"""
+  return f"第 {(day - start).days + 1} 日" if start and day >= start else day.isoformat()
+
+
+def slots_done(entries: list[tuple[dict, dict]], day: date) -> int:
+  """day にいちばん進んだもののふの、行動の数（まだだれも行動していなければ 0）。"""
+  return max((s["slots"] for _, s in entries if s.get("last_date") == day.isoformat()), default=0)
+
+
+def koku_clock(now: str) -> str:
+  """十二支の時計。now の刻を目立たせる（上が昼の午、下が真夜中の子。明るい側が昼、暗い側が夜）。"""
+
+  def point(radius: float, deg: float) -> str:
+    a = math.radians(deg)
+    return f"{50 + radius * math.sin(a):.1f},{50 - radius * math.cos(a):.1f}"
+
+  parts = []
+  for i, name in enumerate(BRANCHES):
+    mid = i * 30 + 180
+    day = 3 <= i <= 9  # 卯（5 時）から酉（19 時まで）
+    fill, ink = ("#e8833a", "#fff") if name == now else ("#f7e3bd", "#5a4630") if day else ("#5b5f8a", "#fff")
+    x, y = point(36, mid).split(",")
+    parts.append(
+      f'<path d="M{point(48, mid - 15)}A48,48 0 0 1 {point(48, mid + 15)}L{point(24, mid + 15)}A24,24 0 0 0 {point(24, mid - 15)}Z"'
+      f' fill="{fill}" stroke="var(--bg)"/><text x="{x}" y="{float(y) + 4.7:.1f}" fill="{ink}"'
+      + (' font-weight="bold"' if name == now else "")
+      + f">{name}</text>"
+    )
+  return (
+    '<svg width="72" height="72" viewBox="0 0 100 100" font-size="13" text-anchor="middle" aria-hidden="true">'
+    + "".join(parts)
+    + "</svg>"
+  )
+
+
+def now_line(text: str, done: int) -> str:
+  """見出しの下に出す、いつの状態か（十二支の時計と「第 1 シーズン 第 12 日 申の刻」）。done は、その日に済んだ行動の数。
+  まだだれも行動していなければ、刻がないので、時計も出さない。"""
+  if not done:
+    return f'<p class="now">{escape(text)}</p>'
+  return f'<p class="now">{koku_clock(koku(done))}<span>{escape(text)} <b>{koku(done)}の刻</b></span></p>'
 
 
 # ---- 絵図（最初のページ） ------------------------------------------------------------------
@@ -782,19 +825,13 @@ def past_seasons(entries: list[tuple[dict, dict]]) -> str:
   parts = []
   for number, results in sorted(seasons.items(), reverse=True):
     results.sort(key=lambda x: x[1]["rank"] or len(entries) + 1)
-    first = results[0][1]
     cells = [(result_cells(r), h) for h, r in results]
     parts.append(
-      f'<details class="hp-more"><summary>第 {number} シーズン（{first["start"]} 〜 {first["end"]}）</summary>'
+      f'<details class="hp-more"><summary>第 {number} シーズン</summary>'
       + rank_table(heads, [(c[0], hero_link(h), *c[1:]) for c, h in cells])
       + "</details>"
     )
   return "".join(parts)
-
-
-def season_line(label: str) -> str:
-  """見出しの下の「第 1 シーズン 第 12 日」（シーズンのないゲームは空）。"""
-  return f'<p class="season">{escape(label)}</p>' if label else ""
 
 
 def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date, label: str = "") -> str:
@@ -812,8 +849,8 @@ def build_ranking(world: dict, entries: list[tuple[dict, dict]], today: date, la
   if past := past_seasons(entries):
     sections.append(("終わったシーズン", past))
   body = (
-    acted("番付", entries, today)
-    + season_line(label)
+    "<h2>番付</h2>"
+    + now_line(label or today.isoformat(), slots_done(entries, today))
     + page_nav([(f"r{i}", h) for i, (h, _) in enumerate(sections)])
     + "".join(f'<div class="card" id="r{i}"><h3>{escape(h)}</h3>{inner}</div>' for i, (h, inner) in enumerate(sections))
   )
@@ -892,7 +929,7 @@ if(i&&i===col)dir=-dir;else{col=i;dir=h.dataset.first==='up'?1:-1;}draw();});});
 def build_heroes(world: dict, entries: list[tuple[dict, dict]], today: date, label: str = "") -> str:
   """旅をしているもののふの一覧（1 人 1 行の表。顔と名前・シーズンの順位・居場所・生命・お金と丸薬・能力。名前から詳細のページへ。
   能力は上がった分も入れた値で、内訳・スキル・目当て・出来事は詳細のページだけ。#813・#909）。"""
-  top = acted("もののふたち", entries, today) + season_line(label)
+  top = "<h2>もののふたち</h2>" + now_line(label or today.isoformat(), slots_done(entries, today))
   if not entries:
     return page("もののふ", top + '<p class="note">まだもののふがいません。</p>', "heroes.html")
   full, ranks = world["season"]["hero"]["stat_max"], season_ranks(entries)
@@ -1034,12 +1071,17 @@ def name_html(name: str, en: str | None) -> str:
 
 # ---- 口入れ屋 -------------------------------------------------------------------------------
 def guild_status(
-  world: dict, e: dict, today: date, period: int | None = None, heroes: dict[str, dict] | None = None
+  world: dict,
+  e: dict,
+  today: date,
+  period: int | None = None,
+  heroes: dict[str, dict] | None = None,
+  start: date | None = None,
 ) -> tuple[str, str]:
   """高札の依頼の（状態の札, 期限）。today の period 回目の張り出しの高札として見る（省くと、その日の最後の回）。
   札は、アイコンと文字を並べる（#929）。誰かが受けた依頼は、受けたもののふの顔アイコンと「引受済」で、名前の文字は出さない
   （#389・#927）。heroes は id → もののふ。いない人・立ち絵のない人だけなら、アイコンは「？」にする。
-  期限は、受付中の依頼の、受付が終わる張り出しの時刻（#612）。ほかは「—」（入れ替えや受付に戻る予定は書かない。#929）。"""
+  期限は、受付中の依頼を受けられる最後の行動の日と刻（start は day_text のもの。#612・#931）。ほかは「—」（入れ替えや受付に戻る予定は書かない。#929）。"""
 
   def badge(css: str, text: str, icons: str = "") -> str:
     icons = icons or '<span class="face unk" aria-hidden="true">？</span>'
@@ -1051,8 +1093,8 @@ def guild_status(
   last = game.last_open_tick(world, e)
   if last < game.tick(world, today, game.postings_per_day(world) - 1 if period is None else period):
     return badge("free", "受付終了"), "—"
-  end, hour = game.posting_time(world, last + 1)  # この張り出しで、はがす
-  return badge("open", "受付中"), f"{end.month}/{end.day} {hour} 時まで"
+  day, nth = game.tick_date(world, last)  # この回の最後の行動まで受けられる（次の張り出しで、はがす）
+  return badge("open", "受付中"), f"{day_text(day, start)} {koku((nth + 1) * game.auction_period(world))}の刻まで"
 
 
 def build_empty_guild() -> str:
@@ -1061,8 +1103,12 @@ def build_empty_guild() -> str:
   return page("口入れ屋", body, "guild.html")
 
 
-def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guild: dict) -> str:
-  """町ごとの口入れ屋の高札（日をまたいで残る。依頼は糶で決まる。#426。張り出しは 1 日 4 回。#612）。地方ごとのタブで、依頼の種類で絞り込める。"""
+def build_guild(
+  world: dict, entries: list[tuple[dict, dict]], today: date, guild: dict, current: dict | None = None
+) -> str:
+  """町ごとの口入れ屋の高札（日をまたいで残る。依頼は糶で決まる。#426。張り出しは 1 日 4 回。#612）。地方ごとのタブで、依頼の種類で絞り込める。
+  current は season.load() のもの（シーズンのないゲームは None で、日は日付のまま出す）。"""
+  start = current["start"] if current else None
   if not guild.get("towns") or any(guild.get("refreshed", {}).get(t, "") < today.isoformat() for t in world["towns"]):
     # まだ誰も進めていない・その日の高札になっていない: その日の朝の高札を見せる（保存はしない）
     guild = copy.deepcopy(guild)
@@ -1086,7 +1132,7 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
         ["前のもののふが失敗した依頼"] if e.get("returned") else []
       )
       kind = "party" if e.get("type") in game.PARTY_TYPES else e["type"]
-      status, until = guild_status(world, e, day, period, heroes)
+      status, until = guild_status(world, e, day, period, heroes, start)
       rows.append(
         f'<tr data-f="{kind}"><td>{escape(game.quest_text(world, e))}'
         + "".join(f'<div class="note">{n}</div>' for n in notes)
@@ -1104,7 +1150,8 @@ def build_guild(world: dict, entries: list[tuple[dict, dict]], today: date, guil
 
   groups = area_groups(world, world["towns"])
   body = [
-    dated("町の口入れ屋の高札", *game.posting_time(world, game.tick(world, day, period))),
+    "<h2>町の口入れ屋の高札</h2>",
+    now_line(season.label(current, day) or day.isoformat(), slots_done(entries, day)),
     tab_bar([(aid, a["name"]) for aid, a, _ in groups]),
     chip_filter("種類", [(v, escape(name)) for v, name in QUEST_KINDS], "条件に合う依頼はありません。"),
   ]
@@ -1440,17 +1487,6 @@ STAT_TEXTS = {  # 能力の説明（戦いの計算は scripts/battle.py と doc
 }
 
 
-# ---- 時刻（JST。どれも game.py の値から出す。文に時刻を直書きしない）------------------------------
-def posting_hours(world: dict) -> list[int]:
-  """高札の張り出しの時刻（1 日の順。例: 6・12・18・0 時）。"""
-  day0 = game.tick(world, date(2000, 1, 1))
-  return [game.posting_time(world, day0 + p)[1] for p in range(game.postings_per_day(world))]
-
-
-def hours_text(hours: list[int]) -> str:
-  return "・".join(str(h) for h in hours) + " 時"
-
-
 STEP_NAMES = {"go": "行き", "fight": "戦い"}
 
 
@@ -1475,9 +1511,6 @@ def trail_text(world: dict) -> str:
   if not parts or all(n != "trail" for _, n in game.party_cfg(world, "boss")["steps"]):
     return ""
   return f"（{'・'.join(parts)}）"
-
-
-FIRST_ACTION_HOUR = game.DAY_START_HOUR + 1  # 1 回目の行動の時刻（1 日の始まりの 1 時間後。rpg.due_slots）
 
 
 def guide_table(
@@ -1841,7 +1874,7 @@ def guide_rules(world: dict) -> str:
     ("生命", "戦いのあとも減ったまま。旅籠か野宿で休むか、丸薬を使うと戻る（戦いの中では丸薬を使わない）"),
     (
       "番付の一騎打ち",
-      "毎日 2 時に、全員が総当たりで戦って番付を決める。生命が満タンから戦う（冒険の生命には響かない）。時間切れなら、残り生命の割合が多いほうの勝ち",
+      "1 日に 1 回、全員が総当たりで戦って番付を決める。生命が満タンから戦う（冒険の生命には響かない）。時間切れなら、残り生命の割合が多いほうの勝ち",
     ),
   ]
   return guide_table(("決まり", "説明"), rules)
@@ -1865,15 +1898,14 @@ def guide_intro(world: dict) -> str:
 
 def guide_day(world: dict) -> str:
   """手引きの「1 日の流れ」。"""
+  n = world["season"]["actions_per_day"]
+  posts = "・".join(koku(p * game.auction_period(world)) for p in range(1, game.postings_per_day(world)))
   return guide_table(
     ("いつ", "すること"),
     [
-      (hours_text(posting_hours(world)), "町の高札の依頼を貼り替える（張り出し）"),
-      (
-        f"{FIRST_ACTION_HOUR} 時から {game.SLOT_HOURS} 時間ごと",
-        f"もののふが 1 回ずつ行動する（1 日 {world['season']['actions_per_day']} 回）",
-      ),
-      ("2 時", "全員が総当たりで戦い、番付を決める"),
+      (f"{koku(1)}の刻から{koku(n)}の刻まで、刻ごと", f"もののふが 1 回ずつ行動する（1 日 {n} 回）"),
+      (f"1 日の始まりと、{posts}の刻の行動のあと", "町の高札の依頼を貼り替える（張り出し）"),
+      ("1 日に 1 回", "全員が総当たりで戦い、番付を決める"),
     ],
   )
 
@@ -2100,7 +2132,7 @@ def guide_season(world: dict) -> str:
   days = world["season"]["season_days"]
   return (
     f"<p>{days} 日で 1 シーズン。順位は、総当たりの勝ち数で決まる（同じなら、最後の番付が上の人が上）。"
-    f"{days} 日目の番付と行動が終わると、朝 {game.DAY_START_HOUR} 時に、最初の町から次のシーズンが始まる。</p>"
+    f"{days} 日目の番付と行動が終わると、次の日の朝に、最初の町から次のシーズンが始まる。</p>"
     + guide_table(
       ("次のシーズンに", "もの"),
       [
@@ -2650,7 +2682,7 @@ def hero_marks(world: dict, state: dict) -> str:
   return f'<div class="hp-marks"><h3>初討伐の証</h3>{"".join(groups)}</div>' if groups else ""
 
 
-def hero_results(world: dict, state: dict) -> str:
+def hero_results(world: dict, state: dict, start: date | None = None) -> str:
   rec = state["record"]
   tiles = (
     ("依頼達成", rec["quests_done"]),
@@ -2661,7 +2693,9 @@ def hero_results(world: dict, state: dict) -> str:
     ("力尽きた", rec["deaths"]),
   )
   d = state.get("duel")
-  duel = f"最後の番付: {d['wins']} 勝 {d['losses']} 敗（{d['date']}）" if d else "まだ番付に出ていない"
+  duel = "まだ番付に出ていない"
+  if d:
+    duel = f"最後の番付: {d['wins']} 勝 {d['losses']} 敗（{day_text(date.fromisoformat(d['date']), start)}）"
   in_season, total = win_loss(rec["duel_wins"], rec["duel_losses"]), win_loss(*game.total_duels(state))
   duels = f"トータル成績: {total[0]}（勝率 {total[1]}）"
   if state["season"]:
@@ -2686,7 +2720,7 @@ def hero_seasons(state: dict) -> str:
   return f'<section class="hp-sec"><h3>終わったシーズンの成績</h3>{table}</section>'
 
 
-def hero_journal(state: dict) -> str:
+def hero_journal(state: dict, start: date | None = None) -> str:
   """冒険の記録（新しい順）。直近 JOURNAL_OPEN_DAYS 日を開き、それより前は「もっと見る」で開く。"""
   journal = state["journal"]
   if not journal:
@@ -2695,7 +2729,9 @@ def hero_journal(state: dict) -> str:
   for i, j in enumerate(journal):
     rows = shown if i < JOURNAL_OPEN_DAYS else folded
     events = "".join(f"<li>{escape(e)}</li>" for e in j["text"].split(" / "))
-    rows.append(f'<li><div class="d">{j["date"]}<br><span>{j["actions"]}回 行動</span></div><ul>{events}</ul></li>')
+    rows.append(
+      f'<li><div class="d">{day_text(date.fromisoformat(j["date"]), start)}<br><span>{j["actions"]}回 行動</span></div><ul>{events}</ul></li>'
+    )
   more = (
     f'<details class="hp-more"><summary>もっと見る（{len(journal) - JOURNAL_OPEN_DAYS} 日分）</summary>'
     f'<ul class="hp-tl">{"".join(folded)}</ul></details>'
@@ -2703,7 +2739,7 @@ def hero_journal(state: dict) -> str:
     else ""
   )
   return (
-    f'<section class="hp-sec"><h3>冒険の記録<small class="note">直近 {game.JOURNAL_DAYS} 日。日付は進めた日</small></h3>'
+    f'<section class="hp-sec"><h3>冒険の記録<small class="note">直近 {game.JOURNAL_DAYS} 日</small></h3>'
     f'<ul class="hp-tl">{"".join(shown)}</ul>{more}</section>'
   )
 
@@ -2731,17 +2767,24 @@ def hero_nav(prev: dict | None, nxt: dict | None) -> str:
 
 
 def build_hero(
-  world: dict, hero: dict, state: dict, prev: dict | None = None, nxt: dict | None = None, label: str = ""
+  world: dict,
+  hero: dict,
+  state: dict,
+  prev: dict | None = None,
+  nxt: dict | None = None,
+  label: str = "",
+  start: date | None = None,
 ) -> str:
-  """もののふのページ。prev・nxt は一覧で前後のもののふ（名簿の行。省くとボタンを出さない）。"""
+  """もののふのページ。prev・nxt は一覧で前後のもののふ（名簿の行。省くとボタンを出さない）。
+  label は今の時（「第 1 シーズン 第 12 日 申の刻」）、start は今のシーズンの 1 日目。"""
   body = (
     hero_head(world, hero, state, label)
     + f'<div class="hp-cols">{hero_today(state)}{hero_quest(world, state)}</div>'
     + f'<div class="hp-cols">{hero_stats(world, state)}{hero_skills(world, state)}</div>'
     + f'<div class="hp-cols">{hero_slain(world, state)}</div>'
-    + hero_results(world, state)
+    + hero_results(world, state, start)
     + hero_seasons(state)
-    + hero_journal(state)
+    + hero_journal(state, start)
     + '<p><a href="../heroes.html">もののふの一覧へ戻る</a></p>'
     + hero_nav(prev, nxt)
   )
@@ -2793,11 +2836,11 @@ def write_site(
   skill_views: dict[str, dict] | None = None,
   skill_rules: str = "",
   starts: date | None = None,
-  label: str = "",
+  current: dict | None = None,
 ) -> list[Path]:
   """サイトを out に書き出す（out の中身は作り直す）。書き出したファイルの一覧を返す。
   starts は、初期化したゲームがまだ始まっていないとき、その始まる日付（どのページの上にも知らせを出し、高札は出さない。#893）。
-  label は「第 1 シーズン 第 12 日」（番付ともののふのページに出す。#894）。"""
+  current は今のシーズン（season.load() のもの。ページに「第 1 シーズン 第 12 日」を出す。#894）。"""
   check_out(out)
   if out.exists():
     shutil.rmtree(out)
@@ -2806,22 +2849,25 @@ def write_site(
     store.IMG_DIR.is_dir()
   ):  # もののふの絵（立ち絵と背景。#374）と家紋（#725。まだ登場しない大物・主の drafts は出さない）
     shutil.copytree(store.IMG_DIR, out / "img", ignore=shutil.ignore_patterns("*.md", "*.json", "drafts"))
+  label, done = season.label(current, today), slots_done(entries, today)
   files = {
     "index.html": build_map(world),
     "map.html": MOVED_MAP,  # 前の地図のページ（ブックマーク・外からのリンク）は、絵図（index.html）へ移す
     "ranking.html": build_ranking(world, entries, today, label),
     "heroes.html": build_heroes(world, entries, today, label),
-    "guild.html": build_empty_guild() if starts else build_guild(world, entries, today, guild),
+    "guild.html": build_empty_guild() if starts else build_guild(world, entries, today, guild, current),
     "monsters.html": build_monsters(world),
     "skills.html": build_skills(world, skill_views, skill_rules),
     "guide.html": build_guide(world),
     "training.html": build_training(world, training_report),
     "towns.html": build_towns(world, entries),
   }
+  now = f"{label} {koku(done)}の刻" if label and done else label
+  start = current["start"] if current else None
   for i, (hero, state) in enumerate(entries):  # 前後は一覧と同じ順。端は最初・最後につなぐ（#388）
     others = len(entries) > 1
     prev, nxt = (entries[i - 1][0], entries[(i + 1) % len(entries)][0]) if others else (None, None)
-    files[f"heroes/{hero['id']}.html"] = build_hero(world, hero, state, prev, nxt, label)
+    files[f"heroes/{hero['id']}.html"] = build_hero(world, hero, state, prev, nxt, now, start)
   written = []
   for rel, text in files.items():
     if starts:
@@ -2890,7 +2936,7 @@ def main() -> int:
     skill_views=skill_views,
     skill_rules=skill_rules,
     starts=current["start"] if season.waiting(current, now) else None,
-    label=season.label(current, today),
+    current=current,
   )
   print(f"{a.out} に {len(written)} ファイルを書き出しました")
   return 0

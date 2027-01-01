@@ -205,15 +205,16 @@ class SiteTest(unittest.TestCase):
     self.assertNotIn("★", html.split("<main")[1].split("</main>")[0])
 
   def test_guild_until_shows_only_deadlines(self):
-    """期限の列は、受付中の依頼の、受付が終わる張り出しの時刻だけ。受付終了と引受済（負けた主の最後の日も。#806）は「—」（#929）。"""
+    """期限の列は、受付中の依頼の、受けられる最後の行動の日と刻だけ。受付終了と引受済（負けた主の最後の日も。#806）は「—」（#929）。"""
     guild = game.new_guild()
     guild["areas"] = {"bando": {"elites": 3}}
     game.refresh_guild(WORLD, guild, DAY)
     boss = next(e for e in guild["towns"]["kofu"] if e.get("type") == "boss")
     # 日付ではなく、張り出しの回で比べる（#612）
     end = game.last_open_tick(WORLD, boss)
-    day, hour = game.posting_time(WORLD, end + 1)
-    until = f"{day.month}/{day.day} {hour} 時まで"
+    day, nth = game.tick_date(WORLD, end)
+    until = f"{day} {'午酉子卯'[nth]}の刻まで"  # 3 行動ごとに張り出すので、その前の行動は 3・6・9・12 回目
+    self.assertEqual(website.guild_status(WORLD, boss, DAY, start=DAY)[1], f"第 {(day - DAY).days + 1} 日{until[10:]}")
     for k, label, text in ((-1, "受付中", until), (0, "受付中", until), (1, "受付終了", "—")):
       badge, shown = website.guild_status(WORLD, boss, *game.tick_date(WORLD, end + k))
       self.assertIn(f"<span>{label}</span>", badge)
@@ -258,8 +259,8 @@ class SiteTest(unittest.TestCase):
       panel = panel[: panel.index("</section>")]
       self.assertIn(f'<div class="card board" id="{town}">', panel)
     e = next(e for es in guild["towns"].values() for e in es if e["status"] == "open")
-    end, hour = game.posting_time(WORLD, game.last_open_tick(WORLD, e) + 1)
-    self.assertIn(f"{end.month}/{end.day} {hour} 時まで", html)  # 受付中の依頼には、はがす張り出しの時刻を出す（#612）
+    end, nth = game.tick_date(WORLD, game.last_open_tick(WORLD, e))
+    self.assertIn(f"{end} {'午酉子卯'[nth]}の刻まで", html)  # 受付中の依頼には、受けられる最後の刻を出す（#612・#931）
 
   def test_taken_quests_show_the_face_of_the_taker(self):
     """「引受済」の札に、受けたもののふの顔アイコンを付ける（終わった依頼・失敗した依頼も。押すと立ち絵が開く。#927）。"""
@@ -456,12 +457,12 @@ class SiteTest(unittest.TestCase):
     self.assertIn("受付中", pages["guild.html"])
     self.assertFalse(any('class="notice"' in text for text in pages.values()))
     normal = pages["guild.html"]
-    self.assertEqual(normal, website.build_guild(WORLD, [], current["start"], game.new_guild()))
+    self.assertEqual(normal, website.build_guild(WORLD, [], current["start"], game.new_guild(), current))
     current |= {"speed": 2, "since": current["start"]}  # 速く進めるゲーム（開発）でも、速さは知らせない（#907）
     pages = site(current["start"], 6)
     # まだ張り出していない日の高札は、ゲームが張り出すもの（環境の印を付けた種。#917）と同じ
     seeded = {**WORLD, "seed": website.season.seed(current)}
-    self.assertEqual(pages["guild.html"], website.build_guild(seeded, [], current["start"], game.new_guild()))
+    self.assertEqual(pages["guild.html"], website.build_guild(seeded, [], current["start"], game.new_guild(), current))
     self.assertNotEqual(pages["guild.html"], normal)
     self.assertFalse(any('class="notice"' in text for text in pages.values()))
 
@@ -533,7 +534,8 @@ class PagesTest(unittest.TestCase):
     positions = [html.index(f'href="heroes/{hid}.html"') for hid in order]
     self.assertEqual(positions, sorted(positions))  # 番付の順に並ぶ
     # 見出しの段は手引きと同じ: ページの名前 → 項目 → 表（項目はどれも同じ大きさ。#742・#763）
-    self.assertEqual(re.findall(r"<h2>(.+?)</h2>", html), ['番付<span class="when">（2026-12-03 5 時）</span>'])
+    self.assertEqual(re.findall(r"<h2>(.+?)</h2>", html), ["番付"])
+    self.assertIn("<b>卯の刻</b>", html)
     heads = ["総当たりの番付", "依頼達成数", "大物・主の討伐数", "型ごとの討伐数", "地方ごとの討伐数"]
     self.assertEqual(re.findall(r"<h3>([^<]+)</h3>", html), heads)
     quests, foes = (html.split(f"<h3>{t}</h3>")[1].split("<h3>")[0] for t in heads[1:3])
@@ -1116,8 +1118,8 @@ class PagesTest(unittest.TestCase):
     for gone in ("最大 HP", "2026-12-16", "図鑑", "呪縛は、戦う相手を弱める"):
       self.assertNotIn(gone, skills + guide)
     self.assertIn("同じ能力でより大きく上がるものなら、強さの差が出なくても替える", skills)
-    self.assertIn("毎日 2 時に、全員が総当たりで戦って番付を決める", guide)
-    self.assertIn("<td>2 時</td><td>全員が総当たりで戦い、番付を決める</td>", guide)
+    self.assertIn("1 日に 1 回、全員が総当たりで戦って番付を決める", guide)
+    self.assertIn("<td>1 日に 1 回</td><td>全員が総当たりで戦い、番付を決める</td>", guide)
     self.assertIn("--h2:'町';--h3:'大物・主';--h4:'型';--h5:'要る数';--h6:'効き';", skills)
     self.assertIn('<table class="guide stack"><tr><th>場面</th><th>どうなるか</th></tr>', guide)  # 2 列の表は要らない
     widest = max(len(re.findall("<th", x.split("</tr>")[0])) for x in (skills + guide).split('class="guide stack')[1:])
@@ -1198,19 +1200,13 @@ class PagesTest(unittest.TestCase):
     html = website.build_guide(WORLD) + website.build_skills(WORLD)
     cfg, coef, period = WORLD["season"], WORLD["season"]["combat"]["coef"], game.auction_period(WORLD)
     posts = game.postings_per_day(WORLD)
-    hours = website.posting_hours(WORLD)
-    for i, h in enumerate(hours):  # 書いた時刻は、張り出しのバッチがその回になる時刻（その 1 時間前は前の回）
-      self.assertEqual(rpg.posting_at(WORLD, (h - game.DAY_START_HOUR) % 24), i)
-      if i:
-        self.assertEqual(rpg.posting_at(WORLD, (h - 1 - game.DAY_START_HOUR) % 24), i - 1)
-    self.assertIn(f"<td>{'・'.join(map(str, hours))} 時</td><td>町の高札の依頼を貼り替える", html)
-    self.assertEqual(len(hours), posts)
-    first = website.FIRST_ACTION_HOUR
-    self.assertEqual(rpg.due_slots(WORLD, first - game.DAY_START_HOUR), 1)  # 1 回目の行動は、この時刻のバッチ
-    self.assertEqual(rpg.due_slots(WORLD, first - game.DAY_START_HOUR - 1), 0)
+    # 張り出しは、1 日の始まり（最初の行動の前）と、period 行動ごと
+    for p in range(1, posts):
+      self.assertEqual(rpg.posting_at(WORLD, p * period * game.SLOT_HOURS), p)
+      self.assertEqual(rpg.due_slots(WORLD, p * period * game.SLOT_HOURS), p * period)
+    self.assertIn("<td>1 日の始まりと、午・酉・子の刻の行動のあと</td><td>町の高札の依頼を貼り替える", html)
     self.assertIn(
-      f"<td>{first} 時から {game.SLOT_HOURS} 時間ごと</td><td>もののふが 1 回ずつ行動する（1 日 {cfg['actions_per_day']} 回）",
-      html,
+      f"<td>辰の刻から卯の刻まで、刻ごと</td><td>もののふが 1 回ずつ行動する（1 日 {cfg['actions_per_day']} 回）", html
     )
     self.assertIn(f"{coef['dt']:g} 秒ごとに両者が同時に動く。{coef['time_limit']:g} 秒たっても", html)
     self.assertIn(f"高札の張り出しの回（{period} 行動）ごとに 1 つまで", html)  # 戦法（tactic_learned は turn の目印）
@@ -1383,40 +1379,66 @@ class PagesTest(unittest.TestCase):
     self.assertEqual([website.rate(v) for v in (0, 0.004, 0.01, 0.673)], ["0%", "&lt;1%", "1%", "67%"])
 
 
-class HeadingDateTest(unittest.TestCase):
-  """見出しに添える日付と時（#765）。"""
+class NowTest(unittest.TestCase):
+  """いつの状態か（十二支の時計と「第 1 シーズン 第 12 日 申の刻」。#931）。"""
 
-  def test_heroes_and_ranking_show_the_last_action(self):
+  CURRENT = {"number": 1, "start": DAY - timedelta(days=2)}
+
+  def test_koku_matches_the_action_times(self):
+    self.assertEqual("".join(website.koku(n) for n in range(1, 13)), "辰巳午未申酉戌亥子丑寅卯")
+    for n in range(1, 13):  # 子の刻は 23 時から。1 つの刻は 2 時間
+      hour = game.action_time(DAY, n)[1]
+      self.assertEqual((hour - 23) % 24 // 2, website.BRANCHES.index(website.koku(n)))
+
+  def test_clock_marks_only_the_current_koku(self):
+    clock = website.koku_clock("申")
+    self.assertEqual(re.findall(r">([^<>])</text>", clock), list(website.BRANCHES))
+    self.assertEqual(re.findall(r'font-weight="bold">(.)</text>', clock), ["申"])
+    self.assertEqual(clock.count("#e8833a"), 1)
+
+  def test_heroes_ranking_and_guild_show_the_last_action(self):
     entries = [({"id": f"h{i}", "name": f"も{i}"}, game.new_state(WORLD, f"h{i}", f"も{i}")) for i in (1, 2, 3)]
+    guild = game.new_guild()
+    game.refresh_guild(WORLD, guild, DAY)
+    label = "第 1 シーズン 第 3 日"
     pages = {
-      "番付": lambda: website.build_ranking(WORLD, entries, DAY),
-      "もののふたち": lambda: website.build_heroes(WORLD, entries, DAY),
+      "番付": lambda: website.build_ranking(WORLD, entries, DAY, label),
+      "もののふたち": lambda: website.build_heroes(WORLD, entries, DAY, label),
+      "町の口入れ屋の高札": lambda: website.build_guild(WORLD, entries, DAY, guild, self.CURRENT),
     }
-    next_day = DAY + timedelta(days=1)
-    # まだ進めていなければ日付だけ。1 回目は 7 時、10 回目（1 時）からは次の暦の日
-    for slots, text in ((0, f"{DAY}"), (1, f"{DAY} 7 時"), (9, f"{DAY} 23 時"), (10, f"{next_day} 1 時")):
+    for slots, name in ((0, None), (1, "辰"), (9, "子"), (12, "卯")):
       if slots:
         entries[0][1].update(last_date=DAY.isoformat(), slots=slots)
         entries[1][1].update(last_date=DAY.isoformat(), slots=max(slots - 1, 0))  # 遅れているもののふ
         entries[2][1].update(last_date=(DAY - timedelta(days=1)).isoformat(), slots=12)  # 前の日のまま
       for title, make in pages.items():
         html = make()
-        self.assertIn(f'<h2>{title}<span class="when">（{text}）</span></h2>', html)
-        self.assertNotIn("ゲームの日の状態", html)
-    self.assertNotIn("ゲームの日の状態", website.build_map(WORLD))
+        self.assertIn(f"<h2>{title}</h2>", html)
+        if name:
+          self.assertIn(website.koku_clock(name) + f"<span>{label} <b>{name}の刻</b></span>", html)
+        else:  # まだだれも行動していなければ、日だけ
+          self.assertIn(f'<p class="now">{label}</p>', html)
+        self.assertNotIn(DAY.isoformat(), html)
 
-  def test_guild_shows_the_posting_time(self):
-    next_day = DAY + timedelta(days=1)
-    for day, period, text in (
-      (DAY, 0, f"{DAY} 6 時"),
-      (DAY, 1, f"{DAY} 12 時"),
-      (DAY, 3, f"{next_day} 0 時"),
-      (next_day, 0, f"{next_day} 6 時"),  # 朝の張り出しのあと、まだだれも行動していない
-    ):
-      guild = game.new_guild()
-      game.refresh_guild(WORLD, guild, day, period=period)
-      html = website.build_guild(WORLD, [], DAY, guild)
-      self.assertIn(f'<h2>町の口入れ屋の高札<span class="when">（{text}）</span></h2>', html)
+  def test_guild_of_the_next_morning(self):
+    """朝の張り出しのあと、まだだれも行動していなければ、もののふの最後の日ではなく、高札の日を出す（#765）。"""
+    entry = ({"id": "h1", "name": "も1"}, game.new_state(WORLD, "h1", "も1"))
+    entry[1].update(last_date=DAY.isoformat(), slots=12)
+    guild = game.new_guild()
+    game.refresh_guild(WORLD, guild, DAY + timedelta(days=1))
+    html = website.build_guild(WORLD, [entry], DAY, guild, self.CURRENT)
+    self.assertIn('<p class="now">第 1 シーズン 第 4 日</p>', html)
+
+  def test_hero_page_has_no_calendar_dates(self):
+    hero, state = {"id": "h1", "name": "も1"}, game.new_state(WORLD, "h1", "も1")
+    state["journal"] = [{"date": DAY.isoformat(), "actions": 9, "text": "野宿"}]
+    state["duel"] = {"date": (DAY - timedelta(days=1)).isoformat(), "rank": 2, "of": 3, "wins": 1, "losses": 1}
+    html = website.build_hero(WORLD, hero, state, label="第 1 シーズン 第 3 日 子の刻", start=self.CURRENT["start"])
+    self.assertIn('<span class="hp-chip">第 1 シーズン 第 3 日 子の刻</span>', html)
+    self.assertIn('<div class="d">第 3 日<br>', html)
+    self.assertIn("最後の番付: 1 勝 1 敗（第 2 日）", html)
+    self.assertNotRegex(html.split("<main")[1], r"\d{4}-\d\d-\d\d")
+    self.assertIn(f'<div class="d">{DAY}<br>', website.build_hero(WORLD, hero, state))  # シーズンのないゲーム
 
 
 class ImportsTest(unittest.TestCase):

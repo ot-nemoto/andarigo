@@ -830,12 +830,6 @@ def action_time(d: date, n: int) -> tuple[date, int]:
   return clock(d, DAY_START_HOUR + 1 + (n - 1) * SLOT_HOURS)
 
 
-def posting_time(world: dict, t: int) -> tuple[date, int]:
-  """通し番号 t の張り出しの、暦の (日付, 時)（JST。0 時の張り出しは、次の暦の日）。"""
-  d, period = tick_date(world, t)
-  return clock(d, DAY_START_HOUR + period * SLOT_HOURS * auction_period(world))
-
-
 def postings_per_day(world: dict) -> int:
   """1 日の高札の張り出しの回数（6・12・18・0 時。actions_per_auction 行動ごと。#612）。"""
   return -(-world["season"]["actions_per_day"] // auction_period(world))

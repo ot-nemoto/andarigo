@@ -1,0 +1,4 @@
+interface:
+  display_name: "もののふの立ち絵"
+  short_description: "andarigo のもののふの立ち絵を新規制作・リデザイン・検品する"
+  default_prompt: "$mononofu 女性110番の立ち絵を検品して。"

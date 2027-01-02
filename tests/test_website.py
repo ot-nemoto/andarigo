@@ -406,8 +406,8 @@ class SiteTest(unittest.TestCase):
     self.assertIn(f'srcset="../{por}-176.webp 1x, ../{por}-352.webp 2x"', large)  # 高解像度の画面には 352
     self.assertNotIn('<a class="por', website.build_hero(WORLD, h2, s2))
     # 背景がなければ、立ち絵だけを出す
-    only = website.build_hero(WORLD, {**h2, "portrait": "male-01-matsu"}, s2)
-    self.assertIn('<a class="por por-l" href="../img/portraits/male-01-matsu-352.webp" data-name=', only)
+    only = website.build_hero(WORLD, {**h2, "portrait": "female-02-ume"}, s2)
+    self.assertIn('<a class="por por-l" href="../img/portraits/female-02-ume-352.webp" data-name=', only)
     self.assertNotIn("backgrounds/", only)
 
   def test_every_background_has_face_colors(self):

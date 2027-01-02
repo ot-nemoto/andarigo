@@ -118,7 +118,9 @@ def image_errors(where: str, row: dict, portraits: set) -> list[str]:
   if "portrait" in row:
     name = row["portrait"]
     if not isinstance(name, str) or not IMG_NAME.fullmatch(name) or not all(p.is_file() for p in portrait_files(name)):
-      errors.append(f"{where}: portrait は assets/img/portraits/ にある立ち絵の名前にしてください（例: male-01-matsu）")
+      errors.append(
+        f"{where}: portrait は assets/img/portraits/ にある立ち絵の名前にしてください（例: female-01-matsu）"
+      )
     elif name in portraits:
       errors.append(f"{where}: portrait「{name}」がほかのもののふと重なっています")
     else:

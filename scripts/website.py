@@ -12,6 +12,7 @@
   guide.html          手引き（能力・型・戦いの決まり・依頼・旅の説明）
   guild.html          町ごとの口入れ屋の高札（地方ごとのタブ。大物・主が先で、依頼の種類で絞り込める。受けられた依頼は、受けたもののふの顔アイコンと 引受済）
   heroes/<id>.html    もののふごとの詳細（能力・スキル・依頼・成績・冒険の記録）
+  cards.json          もののふにカーソルを置くと出す簡易ステータス（{ID: HTML}。HERO_CARD_JS が読む）
 
 データは .state/（もののふの状態・口入れ屋の受けられた依頼）と world/ から読む。
 ゲームを進めたあとに pages.yml が書き出して公開する（書き出したファイルはコミットしない）。
@@ -146,7 +147,7 @@ a{color:var(--accent)}
 .hl .name{width:8.2em;font-weight:bold;line-height:1.3;text-decoration:none;white-space:normal}
 /* 顔: 幅 176 の立ち絵の 94px 四方（FACE_SIZE）を切り抜く。位置は立ち絵ごと（face。#911） */
 .face{display:block;position:relative;flex:none;width:40px;height:40px;border-radius:50%;overflow:hidden;background:var(--line)}
-a.face{background:var(--fill,var(--line));box-shadow:0 0 0 2.5px var(--rim,transparent)}
+.face[style]{background:var(--fill,var(--line));box-shadow:0 0 0 2.5px var(--rim,transparent)}
 .face img{position:absolute;width:187.2%;max-width:none;height:auto}
 .hl small{color:var(--sub);font-size:12px}
 .hl .loc{padding-inline:6px;line-height:1.3;text-align:left}
@@ -169,6 +170,28 @@ a.face{background:var(--fill,var(--line));box-shadow:0 0 0 2.5px var(--rim,trans
 .hl td.on{background:color-mix(in srgb,var(--accent) 12%,var(--card));font-weight:bold}
 .hl tbody tr:hover td{background:color-mix(in srgb,var(--accent) 8%,var(--card))}
 @media (max-width:600px){.hl .who div{gap:6px}.hl .name{width:4.6em;font-size:13px}.face{width:34px;height:34px}}
+/* 簡易ステータス（hero_card。#947） */
+.hc{position:absolute;z-index:50;box-sizing:border-box;width:272px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;
+  background:var(--card);box-shadow:0 4px 18px rgba(0,0,0,.28);font-size:12px;line-height:1.35;font-variant-numeric:tabular-nums;pointer-events:none}
+.hc[hidden]{display:none}
+.hc .face{width:36px;height:36px}
+.hc-top{display:flex;align-items:center;gap:10px}
+.hc-top>div{flex:1;min-width:0}
+.hc-name{font-size:14px;font-weight:bold}
+.hc-life{display:flex;align-items:center;gap:8px}
+.hc-life small{color:var(--sub);font-weight:normal}
+.hc-life .bar{flex:1;height:5px;border-radius:3px;background:var(--line);overflow:hidden}
+.hc-life .bar i{display:block;height:100%}
+.hc .high{background:var(--plus)}
+.hc .mid{background:#d98a1f}
+.hc .low{background:var(--minus)}
+.hc-stats{display:grid;grid-template-columns:repeat(8,1fr);gap:0 1px;margin:6px 0}
+.hc-stats div{display:flex;flex-direction:column;align-items:center;padding:1px 0;border-radius:4px;line-height:1.25}
+.hc-stats span{color:var(--sub);font-size:11px}
+.hc-stats .best{background:color-mix(in srgb,var(--accent) 24%,transparent)}
+.hc .sks{flex-wrap:nowrap;gap:4px;margin-top:4px}
+.hc .sk{font-size:10.5px;line-height:1.5}
+.hc .sk b,.hc .sk i{padding:0 4px;white-space:nowrap}
 #pz{padding:0;border:0;background:none;overflow:visible;max-width:none;max-height:none}
 #pz:not([open]){display:none}
 #pz::backdrop{background:rgba(0,0,0,.7)}
@@ -582,6 +605,8 @@ def page(title: str, body: str, current: str, depth: int = 0, script: str = "") 
     )
 
   script = SITE_HEADER_JS + script
+  if not depth and ('href="heroes/' in body or "data-hero=" in body):
+    script += HERO_CARD_JS
   return (
     f'<!doctype html>\n<html lang="ja"><head><meta charset="utf-8">'
     f'<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -650,10 +675,10 @@ FACE_COLORS = {  # 背景 → 顔アイコンの（丸の中, 縁）の色。縁
 }
 
 
-def face(hero: dict) -> str:
+def face(hero: dict, link: bool = True) -> str:
   """もののふの一覧の顔アイコン（立ち絵の顔の所を、顔の中央が丸の中央より少し右に来るように CSS で切り抜く。
-  丸の中と縁は、背景ごとの色（FACE_COLORS）。押すと、立ち絵をモーダルで大きく見せる。名簿に portrait がなければ、空の丸。
-  #909・#911・#913・#915・#937）。"""
+  丸の中と縁は、背景ごとの色（FACE_COLORS）。押すと、立ち絵をモーダルで大きく見せる。link でなければ、押せない丸だけ（簡易ステータス）。
+  名簿に portrait がなければ、空の丸。#909・#911・#913・#915・#937）。"""
   name = hero.get("portrait")
   if not name:
     return '<span class="face"></span>'
@@ -664,7 +689,9 @@ def face(hero: dict) -> str:
   img = f'<img src="{src}" alt="" width="176" height="264" loading="lazy" style="{style}">'
   bg = hero.get("background")
   colors = ' style="--fill:{};--rim:{}"'.format(*FACE_COLORS[bg]) if bg else ""
-  return zoom_link(hero, 0, "face", img, colors)
+  if not link:
+    return f'<span class="face"{colors}>{img}</span>'
+  return zoom_link(hero, 0, "face", img, f'{colors} data-hero="{escape(hero["id"])}"')
 
 
 # 立ち絵を大きく見るモーダル（#376）。立ち絵のあるページにだけ置く
@@ -688,6 +715,29 @@ def with_zoom(body: str) -> tuple[str, str]:
   """立ち絵か顔アイコンのリンクがあれば、モーダルとその JavaScript を足す（ページの中身, script）。"""
   found = '<a class="por ' in body or '<a class="face"' in body
   return (body + PORTRAIT_ZOOM, PORTRAIT_ZOOM_JS) if found else (body, "")
+
+
+# もののふにカーソルを置く（かキーボードで選ぶ）と、簡易ステータス（hero_card）を出す（#947）。中身は cards.json を、はじめて要るときに
+# 1 度だけ読む（読めなければ何も出さない）。カーソルのない端末では出さない。通り過ぎただけでちらつかないよう、少し待ってから出す。
+# 名前などの下に出し、下に入らなければ上に出す。町の記号の title は、ブラウザーの説明と重なるので、出すときに外す（aria-label に残る）
+HERO_CARD_JS = """
+(()=>{const box=document.createElement('div');box.className='hc';box.hidden=true;box.setAttribute('aria-hidden','true');
+document.body.append(box);let cards,now=null,timer=0;
+const link=e=>e.target.closest&&e.target.closest('main a[data-hero],main a[href^="heroes/"]');
+const hide=()=>{now=null;clearTimeout(timer);box.hidden=true;};
+const draw=(a,all)=>{const id=a.dataset.hero||a.getAttribute('href').slice(7).replace(/\\.html$/,'');
+if(a!==now||!all[id])return;a.removeAttribute('title');box.innerHTML=all[id];box.hidden=false;
+const r=a.getBoundingClientRect(),w=box.offsetWidth,h=box.offsetHeight,W=document.documentElement.clientWidth;
+const y=r.bottom+6+h>innerHeight-8&&r.top-h-6>=8?r.top-h-6:r.bottom+6;
+box.style.left=scrollX+Math.max(8,Math.min(r.left,W-w-8))+'px';box.style.top=scrollY+y+'px';};
+const show=a=>{if(a===now)return;hide();now=a;timer=setTimeout(()=>{
+cards=cards||fetch('cards.json').then(r=>r.ok?r.json():{}).catch(()=>({}));cards.then(all=>draw(a,all));},100);};
+document.addEventListener('pointerover',e=>{if(e.pointerType==='touch')return;const a=link(e);if(a)show(a);else if(now)hide();});
+document.documentElement.addEventListener('pointerleave',hide);
+document.addEventListener('focusin',e=>{const a=link(e);if(a&&a.matches(':focus-visible'))show(a);});
+document.addEventListener('focusout',hide);document.addEventListener('click',hide);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hide();});})();
+"""
 
 
 # ---- ゲームの時（第 n 日 〜の刻。時刻で書くと、速く進む開発で実際と合わない。#931）---------------------------
@@ -898,13 +948,38 @@ def ranking_cards(entries: list[tuple[dict, dict]], rankings, hide_zero: bool = 
 
 
 # ---- もののふ ---------------------------------------------------------------------------------
-def life_cell(hp: int, hp_max: int) -> str:
-  """一覧の生命（横棒と数値）。6 割以上は緑、3 割以上は橙、それより下は赤。1 でも残っていれば、棒が見えるだけの幅（2%）を付ける（#813）。"""
+def life_bar(hp: int, hp_max: int) -> str:
+  """生命の横棒（一覧と簡易ステータス）。6 割以上は緑、3 割以上は橙、それより下は赤。1 でも残っていれば、棒が見えるだけの幅（2%）を
+  付ける（#813）。"""
   rate = hp / hp_max
   color = "high" if rate >= 0.6 else "mid" if rate >= 0.3 else "low"
+  return f'<span class="bar"><i class="{color}" style="width:{max(rate, 0.02 if hp else 0):.1%}"></i></span>'
+
+
+def life_cell(hp: int, hp_max: int) -> str:
+  """一覧の生命（横棒と数値）。"""
+  return f"<td>{life_bar(hp, hp_max)}{hp}<small>/{hp_max}</small></td>"
+
+
+def hero_card(world: dict, hero: dict, state: dict) -> str:
+  """簡易ステータスの中身（#947）: 顔・名前・生命と、上がった分も入れた 8 つの能力（いちばん高いものを目立たせる）と、スキルのバッジ。
+  バッジは特性・戦法/禁呪・加護を 1 段ずつにし、ない種類の段は出さない。"""
+  hp, st = state["hero"]["hp"], game.stats(world, state)
+  stats = {k: W.half_up(st[k]) for k in view.STAT_SHORT}
+  best = max(stats, key=stats.get)
+  cells = "".join(
+    f"<div{' class="best"' if k == best else ''}><span>{view.STAT_SHORT[k]}</span><b>{v}</b></div>"
+    for k, v in stats.items()
+  )
+  skills = (
+    [skill_badge(world, sk) for sk in state["skills"]],
+    [tactic_badge(world, t) for t in state["tactics"]],
+    [blessing_badge(world, state, b) for b in state["blessings"]],
+  )
   return (
-    f'<td><span class="bar"><i class="{color}" style="width:{max(rate, 0.02 if hp else 0):.1%}"></i></span>'
-    f"{hp}<small>/{hp_max}</small></td>"
+    f'<div class="hc-top">{face(hero, link=False)}<div><div class="hc-name">{escape(store.full_name(hero))}</div>'
+    f'<div class="hc-life">{life_bar(hp, st["max_hp"])}<b>{hp}<small>/{st["max_hp"]}</small></b></div></div></div>'
+    f'<div class="hc-stats">{cells}</div>' + "".join(f'<div class="sks">{"".join(row)}</div>' for row in skills if row)
   )
 
 
@@ -2911,6 +2986,9 @@ def write_site(
     "guide.html": build_guide(world),
     "training.html": build_training(world, training_report),
     "towns.html": build_towns(world, entries),
+    "cards.json": json.dumps(
+      {hero["id"]: hero_card(world, hero, state) for hero, state in entries}, ensure_ascii=False
+    ),
   }
   now = f"{label} {koku(done)}の刻" if label and done else label
   start = current["start"] if current else None

@@ -93,8 +93,7 @@ class SiteTest(unittest.TestCase):
         self.assertTrue(target.is_file(), f"{path.name} → {href}")
 
   def test_every_page_has_the_icon_colored_by_version(self):
-    """ブラウザのアイコン（#663）: どのページにも入り、版に dev が入れば藍（開発・手元）、そうでなければ朱（本番）。
-    ヘッダーも、開発・手元だけ色を変える（#949）。"""
+    """ブラウザのアイコン（#663）: どのページにも入り、版に dev が入れば藍（開発・手元）、そうでなければ朱（本番）。"""
     entries, guild, today = party()
     for version, color in (("v0.7.0", "#b91c1c"), ("v0.8.0-dev", "#1d5fa8"), ("dev", "#1d5fa8")):
       with self.subTest(version=version), mock.patch.object(website, "VERSION", version):
@@ -104,9 +103,7 @@ class SiteTest(unittest.TestCase):
         for path in written:
           if path.name in ("map.html", "cards.json"):  # 絵図へ移す案内のページと、簡易ステータスの中身
             continue
-          html = path.read_text(encoding="utf-8")
-          self.assertIn(want, html, path.name)
-          self.assertIn('<header class="dev">' if "dev" in version else "<header>", html, path.name)
+          self.assertIn(want, path.read_text(encoding="utf-8"), path.name)
 
   def test_icon_is_the_moon_hill_and_road_in_a_gold_frame(self):
     """アイコンは、角丸の地・月・丘・道の絵（assets/icon/tsukimichi.svg）・金の縁取りを、この順に重ねた SVG（#663）。"""

@@ -218,8 +218,10 @@ class SiteTest(unittest.TestCase):
     # 日付ではなく、張り出しの回で比べる（#612）
     end = game.last_open_tick(WORLD, boss)
     day, nth = game.tick_date(WORLD, end)
-    until = f"{day} {'午酉子卯'[nth]}の刻まで"  # 3 行動ごとに張り出すので、その前の行動は 3・6・9・12 回目
-    self.assertEqual(website.guild_status(WORLD, boss, DAY, start=DAY)[1], f"第 {(day - DAY).days + 1} 日{until[10:]}")
+    until = f"{day} <b>{'午酉子卯'[nth]}</b> の刻"  # 3 行動ごとに張り出すので、その前の行動は 3・6・9・12 回目
+    self.assertEqual(
+      website.guild_status(WORLD, boss, DAY, start=DAY)[1], f"第 <b>{(day - DAY).days + 1}</b> 日{until[10:]}"
+    )
     for k, label, text in ((-1, "受付中", until), (0, "受付中", until), (1, "受付終了", "—")):
       badge, shown = website.guild_status(WORLD, boss, *game.tick_date(WORLD, end + k))
       self.assertIn(f"<span>{label}</span>", badge)
@@ -239,7 +241,7 @@ class SiteTest(unittest.TestCase):
     self.assertTrue(taken)
     self.assertEqual(html.count("<span>引受済</span>"), len(taken))  # 受付中と同じ形の札（#929）
     rows = re.findall(
-      r'<td class="state"><div class="badge (\w+)">.*?</td><td class="until( none)?">([^<]+)</td></tr>', html
+      r'<td class="state"><div class="badge (\w+)">.*?</td><td class="until( none)?">(.+?)</td></tr>', html
     )
     self.assertEqual(len(rows), sum(len(es) for es in guild["towns"].values()))
     for css, none, until in rows:  # 期限があるのは、受付中だけ
@@ -265,7 +267,8 @@ class SiteTest(unittest.TestCase):
       self.assertIn(f'<div class="card board" id="{town}">', panel)
     e = next(e for es in guild["towns"].values() for e in es if e["status"] == "open")
     end, nth = game.tick_date(WORLD, game.last_open_tick(WORLD, e))
-    self.assertIn(f"{end} {'午酉子卯'[nth]}の刻まで", html)  # 受付中の依頼には、受けられる最後の刻を出す（#612・#931）
+    # 受付中の依頼には、受けられる最後の刻を出す（#612・#931）
+    self.assertIn(f"{end} <b>{'午酉子卯'[nth]}</b> の刻</td>", html)
 
   def test_taken_quests_show_the_face_of_the_taker(self):
     """「引受済」の札に、受けたもののふの顔アイコンを付ける（終わった依頼・失敗した依頼も。押すと立ち絵が開く。#927）。"""

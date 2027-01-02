@@ -63,9 +63,7 @@ def random_stats(world: dict, hero_id: str) -> dict[str, int]:
   return balanced_stats(total, cap, n) if n >= BALANCED_FROM else dealt_stats(total, cap, hero_id)
 
 
-RAISED = {
-  "h17": "vit"
-}  # 同点のうち、先のものでなくこちらを高くする人（銭六。武芸の人が多く、体力の人が少ないため。#939）
+RAISED = {"h17": "vit"}  # 同点のうち、先のものでなくこちらを高くする人（武芸の人が多く、体力の人が少ないため。#939）
 BALANCED_FROM = 151  # いちばん高い能力のつり合いを取り始める番号（前からいる h1〜h150 の能力は変えない）
 
 

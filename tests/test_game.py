@@ -125,13 +125,13 @@ class StatsTest(unittest.TestCase):
 
   def test_load_state_unties_the_stats(self):
     """同点をなくす前に配った状態は、読むときに能力だけ直す（#939）。"""
-    state = game.new_state(WORLD, "h17", "銭六")
+    state = game.new_state(WORLD, "h17", "つぐみ")
     old = {**state, "stats": {**state["stats"], "art": 85, "vit": 85}, "goals": None}
     self.assertEqual((state["stats"]["art"], state["stats"]["vit"]), (84, 86))
     with tempfile.TemporaryDirectory() as d:
       path = Path(d) / "h17.json"
       path.write_text(json.dumps(old), encoding="utf-8")
-      self.assertEqual(game.load_state(WORLD, path, "h17", "銭六"), {**state, "goals": None})
+      self.assertEqual(game.load_state(WORLD, path, "h17", "つぐみ"), {**state, "goals": None})
 
   def test_random_stats_keep_the_cap(self):
     """1 つの能力は hero.stat_max まで。超えた分はほかの能力に配り直し、合計は total のまま。"""

@@ -89,6 +89,9 @@ CSS = """
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 'Hiragino Sans','Hiragino Kaku Gothic ProN',
 'Noto Sans JP','Yu Gothic',Meiryo,sans-serif}
 header{border-bottom:1px solid var(--line);background:var(--card)}
+/* 開発のサイトは、本番と間違えないよう藍の地に白い文字（明るい画面でも暗い画面でも同じ。#949） */
+header.dev{--card:#1d4e89;--ink:#fff;--sub:#fff;--accent:#ffe2a3;--line:#5f86b5;color:var(--ink);border-color:var(--card)}
+header.dev nav.spec span{color:#c9dbf0}
 html.sticky-header{scroll-padding-top:var(--site-header-offset)}
 .sticky-header body > header{position:sticky;top:0;z-index:10}
 .wrap{max-width:1100px;margin:0 auto;padding-inline:16px}
@@ -563,9 +566,14 @@ if(window.ResizeObserver)new ResizeObserver(sync).observe(header);
 """
 
 
+def is_dev(version: str) -> bool:
+  """開発のサイト（手元で書き出したものも）の版か。アイコンとヘッダーの色を本番と分ける（#663・#949）。"""
+  return "dev" in version
+
+
 def icon_color(version: str) -> str:
-  """ブラウザのアイコンの地の色（版に dev が入れば開発の藍、そうでなければ本番の朱。#663）。"""
-  return ICON_COLORS["development" if "dev" in version else "production"]
+  """ブラウザのアイコンの地の色（開発は藍、本番は朱。#663）。"""
+  return ICON_COLORS["development" if is_dev(version) else "production"]
 
 
 @functools.cache
@@ -611,7 +619,7 @@ def page(title: str, body: str, current: str, depth: int = 0, script: str = "") 
     f'<!doctype html>\n<html lang="ja"><head><meta charset="utf-8">'
     f'<meta name="viewport" content="width=device-width,initial-scale=1">'
     f"<title>{escape(title)} | {TITLE}</title>{favicon_link(VERSION)}<style>{CSS}</style></head><body>"
-    f'<header><div class="wrap"><h1><a href="{up}index.html">{title_art()}</a></h1><nav>{links(PAGES)}</nav>'
+    f'<header{' class="dev"' if is_dev(VERSION) else ""}><div class="wrap"><h1><a href="{up}index.html">{title_art()}</a></h1><nav>{links(PAGES)}</nav>'
     f'<nav class="spec" aria-label="仕様"><span aria-hidden="true">仕様</span>{links(SPEC_PAGES)}</nav></div></header>'
     f'<main class="wrap">{body}<footer class="site-version">{escape(VERSION)}</footer></main>'
     + (f"<script>{script}</script>" if script else "")

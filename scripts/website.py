@@ -29,6 +29,7 @@ import functools
 import json
 import math
 import os
+import re
 import shutil
 import sys
 from datetime import UTC, date, datetime
@@ -246,6 +247,8 @@ background:color-mix(in srgb,var(--tone) 7%,var(--card));color:var(--tone);font-
 .open{--tone:#15803d}
 .posts td{vertical-align:middle}
 .until{color:var(--sub);font-size:13px}
+.until b{padding:0 1px;color:var(--ink);font-size:18px}
+@media (max-width:360px){.until b{padding:0;font-size:15px}}  /* 1 行に収める */
 @media (max-width:600px){
   .posts{display:block;min-width:0}
   .posts tbody{display:block}
@@ -1206,7 +1209,8 @@ def guild_status(
   """高札の依頼の（状態の札, 期限）。today の period 回目の張り出しの高札として見る（省くと、その日の最後の回）。
   札は、アイコンと文字を並べる（#929）。誰かが受けた依頼は、受けたもののふの顔アイコンと「引受済」で、名前の文字は出さない
   （#389・#927）。heroes は id → もののふ。いない人・立ち絵のない人だけなら、アイコンは「？」にする。
-  期限は、受付中の依頼を受けられる最後の行動の日と刻（start は day_text のもの。#612・#931）。ほかは「—」（入れ替えや受付に戻る予定は書かない。#929）。"""
+  期限は、受付中の依頼を受けられる最後の行動の日と刻（start は day_text のもの。#612・#931）。日の数字と刻の字を
+  大きく見せる（#953）。ほかは「—」（入れ替えや受付に戻る予定は書かない。#929）。"""
 
   def badge(css: str, text: str, icons: str = "") -> str:
     icons = icons or '<span class="face unk" aria-hidden="true">？</span>'
@@ -1219,7 +1223,8 @@ def guild_status(
   if last < game.tick(world, today, game.postings_per_day(world) - 1 if period is None else period):
     return badge("free", "受付終了"), "—"
   day, nth = game.tick_date(world, last)  # この回の最後の行動まで受けられる（次の張り出しで、はがす）
-  return badge("open", "受付中"), f"{day_text(day, start)} {koku((nth + 1) * game.auction_period(world))}の刻まで"
+  text = re.sub(r"(?<=^第 )\d+", r"<b>\g<0></b>", day_text(day, start))
+  return badge("open", "受付中"), f"{text} <b>{koku((nth + 1) * game.auction_period(world))}</b> の刻"
 
 
 def build_empty_guild() -> str:

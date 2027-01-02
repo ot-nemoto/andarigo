@@ -50,7 +50,6 @@ def bounds(widths, index):
 
 def ratios(reference, candidate):
   for i, label in enumerate(("肩", "胴"), 1):
-
     a, b = bounds(reference, i)
     c, d = bounds(candidate, i)
     print(f"{label}幅÷顔幅  基準 {a:.4f}〜{b:.4f}  候補 {c:.4f}〜{d:.4f}  差 {(c / b - 1):+.4%}〜{(d / a - 1):+.4%}")

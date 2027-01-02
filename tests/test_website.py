@@ -72,10 +72,15 @@ class SiteTest(unittest.TestCase):
         "guide.html",
         "training.html",
         "towns.html",
+        "cards.json",
         "heroes/h1.html",
         "heroes/h2.html",
         "heroes/h3.html",
       },
+    )
+    self.assertEqual(
+      json.loads((self.out / "cards.json").read_text(encoding="utf-8")),
+      {h["id"]: website.hero_card(WORLD, h, s) for h, s in entries},
     )
     for path in written:  # サイトの中のリンクは、すべて書き出したファイルを指す
       parser = Links()
@@ -96,7 +101,7 @@ class SiteTest(unittest.TestCase):
         want = website.favicon_link(version)
         self.assertIn(color.replace("#", "%23"), want)
         for path in written:
-          if path.name == "map.html":  # 絵図へ移す案内のページ
+          if path.name in ("map.html", "cards.json"):  # 絵図へ移す案内のページと、簡易ステータスの中身
             continue
           self.assertIn(want, path.read_text(encoding="utf-8"), path.name)
 
@@ -213,8 +218,10 @@ class SiteTest(unittest.TestCase):
     # 日付ではなく、張り出しの回で比べる（#612）
     end = game.last_open_tick(WORLD, boss)
     day, nth = game.tick_date(WORLD, end)
-    until = f"{day} {'午酉子卯'[nth]}の刻まで"  # 3 行動ごとに張り出すので、その前の行動は 3・6・9・12 回目
-    self.assertEqual(website.guild_status(WORLD, boss, DAY, start=DAY)[1], f"第 {(day - DAY).days + 1} 日{until[10:]}")
+    until = f"{day} <b>{'午酉子卯'[nth]}</b> の刻"  # 3 行動ごとに張り出すので、その前の行動は 3・6・9・12 回目
+    self.assertEqual(
+      website.guild_status(WORLD, boss, DAY, start=DAY)[1], f"第 <b>{(day - DAY).days + 1}</b> 日{until[10:]}"
+    )
     for k, label, text in ((-1, "受付中", until), (0, "受付中", until), (1, "受付終了", "—")):
       badge, shown = website.guild_status(WORLD, boss, *game.tick_date(WORLD, end + k))
       self.assertIn(f"<span>{label}</span>", badge)
@@ -234,7 +241,7 @@ class SiteTest(unittest.TestCase):
     self.assertTrue(taken)
     self.assertEqual(html.count("<span>引受済</span>"), len(taken))  # 受付中と同じ形の札（#929）
     rows = re.findall(
-      r'<td class="state"><div class="badge (\w+)">.*?</td><td class="until( none)?">([^<]+)</td></tr>', html
+      r'<td class="state"><div class="badge (\w+)">.*?</td><td class="until( none)?">(.+?)</td></tr>', html
     )
     self.assertEqual(len(rows), sum(len(es) for es in guild["towns"].values()))
     for css, none, until in rows:  # 期限があるのは、受付中だけ
@@ -260,7 +267,8 @@ class SiteTest(unittest.TestCase):
       self.assertIn(f'<div class="card board" id="{town}">', panel)
     e = next(e for es in guild["towns"].values() for e in es if e["status"] == "open")
     end, nth = game.tick_date(WORLD, game.last_open_tick(WORLD, e))
-    self.assertIn(f"{end} {'午酉子卯'[nth]}の刻まで", html)  # 受付中の依頼には、受けられる最後の刻を出す（#612・#931）
+    # 受付中の依頼には、受けられる最後の刻を出す（#612・#931）
+    self.assertIn(f"{end} <b>{'午酉子卯'[nth]}</b> の刻</td>", html)
 
   def test_taken_quests_show_the_face_of_the_taker(self):
     """「引受済」の札に、受けたもののふの顔アイコンを付ける（終わった依頼・失敗した依頼も。押すと立ち絵が開く。#927）。"""
@@ -374,7 +382,8 @@ class SiteTest(unittest.TestCase):
     x, y = website.face_centers()["female-13-tsuru"]  # 顔の中央が、丸の中央より 8px 右に来る（#911・#913）
     name = escape(store.full_name(h1))
     self.assertIn(  # 顔を押すと立ち絵を大きく見て、名前を押すとページへ移る（#915）
-      f'<div><a class="face" href="{por}-352.webp" style="--fill:#b9c3ea;--rim:#23318f" data-bg="img/backgrounds/moon-fuji.webp"'
+      f'<div><a class="face" href="{por}-352.webp" style="--fill:#b9c3ea;--rim:#23318f"'
+      f' data-hero="{h1["id"]}" data-bg="img/backgrounds/moon-fuji.webp"'
       f' data-name="{name}" aria-label="{name}の立ち絵を大きく見る">'
       f'<img src="{por}-176.webp" alt="" width="176" height="264" loading="lazy"'
       f' style="left:{(55 - x) / 94:.1%};top:{(47 - y) / 94:.1%}"></a>'
@@ -397,8 +406,8 @@ class SiteTest(unittest.TestCase):
     self.assertIn(f'srcset="../{por}-176.webp 1x, ../{por}-352.webp 2x"', large)  # 高解像度の画面には 352
     self.assertNotIn('<a class="por', website.build_hero(WORLD, h2, s2))
     # 背景がなければ、立ち絵だけを出す
-    only = website.build_hero(WORLD, {**h2, "portrait": "male-01-matsu"}, s2)
-    self.assertIn('<a class="por por-l" href="../img/portraits/male-01-matsu-352.webp" data-name=', only)
+    only = website.build_hero(WORLD, {**h2, "portrait": "female-02-ume"}, s2)
+    self.assertIn('<a class="por por-l" href="../img/portraits/female-02-ume-352.webp" data-name=', only)
     self.assertNotIn("backgrounds/", only)
 
   def test_every_background_has_face_colors(self):
@@ -806,7 +815,8 @@ class PagesTest(unittest.TestCase):
     self.assertIn("まだない", sec)  # 地方・海域は、討ったところがなければ「まだない」
 
   def test_heroes_page(self):
-    """もののふの一覧: 1 人 1 行で、列の数がそろい、能力は上がった分も入れた値。内訳とスキルは詳細のページだけ（#813・#909）。"""
+    """もののふの一覧: 1 人 1 行で、列の数がそろい、能力は、はじめはもとの値で、
+    上がった分は「特性を含む」を入れると足す（#945）。内訳とスキルは詳細のページだけ（#813・#909）。"""
     entries, _, today = party(2, 1)
     state = entries[0][1]
     state["skills"] = [{"stat": "wit", "kind": "flat", "value": 20}]
@@ -821,11 +831,18 @@ class PagesTest(unittest.TestCase):
     self.assertIn(f"1<small>/{st['max_hp']}</small></td><td>47</td><td>2</td>", rows[0])
     self.assertIn('<td class="loc">江戸<small>→小田原</small></td>', rows[0])
     self.assertIn('<td class="loc">江戸</td>', rows[1])
-    stats = {k: v + (20 if k == "wit" else 0) for k, v in state["stats"].items()}
+    stats, ups = state["stats"], {"wit": 20}
     self.assertIn(
-      "".join(f'<td class="st">{stats[k]}<i style="width:{stats[k] / 200:.0%}"></i></td>' for k in view.STAT_SHORT)
-      + f"<td>{sum(stats.values())}</td></tr>",
+      "".join(
+        f'<td class="st" data-base="{stats[k]}" data-up="{ups.get(k, 0)}">{stats[k]}'
+        f'<i data-full="200" style="width:{stats[k] / 200:.0%}"></i></td>'
+        for k in view.STAT_SHORT
+      )
+      + f'<td data-base="{sum(stats.values())}" data-up="20">{sum(stats.values())}</td></tr>',
       rows[0],
+    )
+    self.assertIn(
+      '<div class="hl-opt" hidden><button type="button" class="sw" role="switch" aria-checked="false"', html
     )
     self.assertNotIn('class="sk"', rows[0])
     for name in (
@@ -843,6 +860,37 @@ class PagesTest(unittest.TestCase):
     page = website.build_hero(WORLD, *entries[0])
     self.assertIn("番付", page)
     self.assertIn('<span class="sk"><b>軍略</b><s> </s><i>+20</i></span>', page)
+
+  def test_hero_cards(self):
+    """簡易ステータス（#947）: 生命・上がった分も入れた能力（いちばん高いものだけ目立つ）・スキルのバッジ。ない種類のバッジの段は出さない。
+    もののふへのリンクのあるページだけが読む。"""
+    entries, guild, today = party(2, 1)
+    (hero, state), _ = entries
+    hero = {**hero, "portrait": "female-13-tsuru", "background": "moon-fuji"}
+    state["stats"] = {k: 10 * (i + 1) for i, k in enumerate(view.STAT_SHORT)}  # 見切が 80
+    state["skills"] = [{"stat": "spi", "kind": "flat", "value": 90}]
+    state |= {"tactics": ["bind"], "blessings": []}
+    state["hero"]["hp"] = 1
+    card = website.hero_card(WORLD, hero, state)
+    self.assertIn(f"<b>1<small>/{game.stats(WORLD, state)['max_hp']}</small></b>", card)
+    self.assertEqual(re.findall(r'<div class="best"><span>(.)</span><b>(\d+)</b>', card), [("気", "100")])
+    self.assertEqual(
+      re.findall(r"<span>(.)</span><b>(\d+)</b>", card),
+      [(short, "100" if k == "spi" else str(state["stats"][k])) for k, short in view.STAT_SHORT.items()],
+    )
+    self.assertEqual(card.count('<div class="sks">'), 2)
+    self.assertIn('<span class="face" style="', card)  # 顔は押せない（リンクにしない）
+    self.assertNotIn("<a ", card)
+    state |= {"skills": [], "tactics": []}
+    self.assertNotIn('class="sks"', website.hero_card(WORLD, hero, state))
+    for html, found in (
+      (website.build_ranking(WORLD, entries, today), True),
+      (website.build_heroes(WORLD, entries, today), True),
+      (website.build_towns(WORLD, entries), True),
+      (website.build_monsters(WORLD), False),
+      (website.build_hero(WORLD, *entries[0], entries[1][0], entries[1][0]), False),
+    ):
+      self.assertEqual(website.HERO_CARD_JS in html, found)
 
   def test_heroes_page_ranks(self):
     """一覧の順位は、番付のページの表と同じ（シーズンの順位。#909）。番付がまだなら「—」。"""

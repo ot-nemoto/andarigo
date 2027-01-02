@@ -97,15 +97,15 @@ class RosterTest(unittest.TestCase):
     self.assertEqual(len(rows), store.MAX_HEROES)
     raw = json.loads(store.ROSTER_PATH.read_text(encoding="utf-8"))["heroes"]
     self.assertEqual(store.roster_errors(WORLD, {"heroes": raw}), [])
-    # 二つ名は、もとの能力で決まり、重ならない（名簿に書くのは銭六だけ。同点を直しても、ほかの人の名を変えないため。#939）
+    # 二つ名は、もとの能力で決まり、重ならない（名簿に書くのは h17 だけ。同点を直しても、ほかの人の名を変えないため。#939）
     self.assertEqual([r["id"] for r in raw if "title" in r], ["h17"])
     for r, title in zip(rows, game.hero_titles(WORLD, raw).values(), strict=True):
       self.assertEqual(r["title"], title)
       self.assertIn(title, game.title_pool(WORLD, game.random_stats(WORLD, r["id"])))
     self.assertEqual(len({r["title"] for r in rows}), len(rows))
     titles = WORLD["season"]["titles"]
-    self.assertIn(rows[9]["title"], titles["flat"])  # 甚八: いちばん高い能力が 66（平らな型）
-    self.assertIn(rows[26]["title"], titles["top"]["wit"])  # お竜: 軍略 152（突出型）
+    self.assertIn(rows[9]["title"], titles["flat"])  # h10: いちばん高い能力が 66（平らな型）
+    self.assertIn(rows[26]["title"], titles["top"]["wit"])  # h27: 軍略 152（突出型）
     # 能力はもののふごとに違い、いちばん高い能力もいろいろ
     stats = [game.random_stats(WORLD, r["id"]) for r in rows]
     self.assertEqual(len({tuple(s.values()) for s in stats}), len(rows))
@@ -160,15 +160,15 @@ class RosterTest(unittest.TestCase):
       return store.roster_errors(WORLD, {"heroes": list(rows)})
 
     a = {**row(1, "アリス"), "portrait": "female-01-matsu"}
-    b = {**row(2, "ボブ"), "portrait": "male-01-matsu"}
+    b = {**row(2, "ボブ"), "portrait": "female-02-ume"}
     self.assertEqual(errors(a, b), [])
     self.assertEqual(errors(row(1, "アリス")), [])  # 書かなければ絵を出さない
     self.assertTrue(errors(a, {**b, "portrait": "female-01-matsu"}))  # 立ち絵が重なる
-    for bad in ("female-99-nope", "../portraits/female-01-matsu", "Female-01-matsu", "", None, ["male-01-matsu"]):
+    for bad in ("female-99-nope", "../portraits/female-01-matsu", "Female-01-matsu", "", None, ["female-02-ume"]):
       self.assertTrue(errors({**a, "portrait": bad}), bad)
     self.assertTrue(errors({**a, "background": "sakura-torii"}))
-    self.assertEqual(len(list((store.IMG_DIR / "portraits").glob("male-*-352.webp"))), 120)  # 男性 120 種・女性 30 種
-    self.assertEqual(len(list((store.IMG_DIR / "portraits").glob("female-*-352.webp"))), 30)
+    self.assertEqual(len(list((store.IMG_DIR / "portraits").glob("*-176.webp"))), 150)  # 女性 150 種（#955）
+    self.assertEqual(len(list((store.IMG_DIR / "portraits").glob("*-352.webp"))), 150)
 
   def test_full_name(self):
     self.assertEqual(store.full_name(row(1, "権六", "金剛の")), "金剛の権六")
